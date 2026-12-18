@@ -80,7 +80,7 @@ pub fn draw(
     let r = w / s - 24.;
     let b = h / s - 24.;
     let mut bar = |x: f32, y: f32, w: f32, h: f32, t| m.panel(x * s, y * s, 0., w * s, h * s, t);
-    bar(24., 24., 235., 40., ink);
+    bar(24., 24., 258., 40., ink);
     bar(24., 24., 6., 40., 0xff4c36);
     bar(r - 337., 24., 337., 40., ink);
     bar(r - 254., b - 70., 254., 70., ink);
@@ -109,7 +109,7 @@ pub fn draw(
         label(m, t, [x * s, y * s, 0.], scale * s, 1., tint)
     };
     text(44., 36., "JAPAN HORIZON", unit, light);
-    text(211., 36., "0.1", unit, mint);
+    text(211., 36., env!("CARGO_PKG_VERSION"), unit, mint);
     text(
         r - 234.,
         b - 52.,

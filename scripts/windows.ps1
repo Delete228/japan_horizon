@@ -8,7 +8,7 @@ try {
     $exe = Join-Path $base "$target\release\japan-horizon.exe"
     New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
     Copy-Item $exe 'dist\japan-horizon.exe' -Force
-    Compress-Archive -Path 'dist\japan-horizon.exe','LICENSE','AUTHORS' -DestinationPath 'dist\japan-horizon-0.1.0-windows-x64.zip' -Force
+    Compress-Archive -Path 'dist\japan-horizon.exe','LICENSE','AUTHORS' -DestinationPath 'dist\japan-horizon-0.1.1-windows-x64.zip' -Force
 } finally {
     Pop-Location
 }

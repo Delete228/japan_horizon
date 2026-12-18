@@ -16,6 +16,7 @@ debug-api = { workspace = true, optional = true }
 presentation.workspace = true
 wgpu.workspace = true
 pollster = "0.4"
+cpal = "0.16"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 winit = "0.30.13"

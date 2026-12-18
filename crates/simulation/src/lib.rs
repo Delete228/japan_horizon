@@ -122,7 +122,8 @@ impl Simulation {
         let dz = aim.z - c.z;
         let err = wrap(dx.atan2(-dz) - c.yaw);
         let desired = (5.04 * err.sin() / dx.hypot(dz).max(1.)).atan();
-        let stick = desired * 1.15 / c.steer_limit(self.tune);
+        // Compensate for mild understeer relative to the geometric steering angle.
+        let stick = desired * 1.28 / c.steer_limit(self.tune);
         let delta = target_mps.clamp(0., 23.) - c.speed;
         Input {
             steer: stick.clamp(-1., 1.),

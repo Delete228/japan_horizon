@@ -1,4 +1,5 @@
 use model::{Input, STEP};
+mod audio;
 mod controls;
 use presentation::{FrameResult, Renderer, Stats};
 use simulation::Simulation;
@@ -15,6 +16,8 @@ pub use desktop::run;
 struct Client {
     renderer: Option<Renderer>,
     sim: Simulation,
+    camera: presentation::DriverCamera,
+    audio: audio::Audio,
     #[cfg(feature = "debug-api")]
     debug: debug_api::Debug,
     input: Input,
@@ -34,6 +37,8 @@ impl Client {
         self.suspend();
     }
     fn suspend(&mut self) {
+        self.audio.suspend();
+        self.camera.center();
         self.input = Input::default();
         #[cfg(feature = "debug-api")]
         self.debug.release();
@@ -50,7 +55,7 @@ impl Client {
             self.input = input;
         }
     }
-    fn frame(&mut self) {
+    fn frame(&mut self, foreground: bool) {
         let Some(renderer) = &mut self.renderer else {
             return;
         };
@@ -59,12 +64,17 @@ impl Client {
             .previous
             .replace(now)
             .map_or(0., |t| now.duration_since(t).as_secs_f64());
+        self.camera.update(&mut renderer.view, dt.min(0.1) as f32);
         #[cfg(feature = "debug-api")]
         let (rate, input) = {
             self.debug
                 .poll(&mut self.sim, self.stats.fps, self.stats.frame_ms);
             self.stats.agent_control = self.debug.agent_active();
-            renderer.view.camera = self.debug.camera;
+            if self.stats.agent_control {
+                self.camera.center();
+                renderer.view.camera = self.debug.camera;
+                renderer.view.look = self.debug.look;
+            }
             renderer.view.overlay = self.debug.overlay;
             renderer.view.eye = self.debug.eye;
             renderer.view.target = self.debug.target;
@@ -77,7 +87,10 @@ impl Client {
         let (rate, input) = (1., self.input);
         #[cfg(feature = "debug-api")]
         let physics_start = Instant::now();
-        self.accumulator += dt.min(0.1) * rate;
+        let running = foreground || self.stats.agent_control;
+        if running {
+            self.accumulator += dt.min(0.1) * rate;
+        }
         while self.accumulator >= STEP {
             #[cfg(feature = "debug-api")]
             let input = self.debug.input(self.input);
@@ -89,6 +102,13 @@ impl Client {
         }
         #[cfg(feature = "debug-api")]
         let render_start = Instant::now();
+        self.audio.update(&self.sim, input, foreground && rate > 0.);
+        #[cfg(feature = "debug-api")]
+        {
+            let (stream, skid) = self.audio.status();
+            self.debug
+                .feedback(renderer.view.camera, renderer.view.look, stream, skid);
+        }
         let result = renderer.draw(&self.sim, input, &self.stats);
         self.elapsed += dt as f32;
         match result {

@@ -20,6 +20,15 @@ impl HasWindowHandle for Window {
     }
 }
 
+// Android source flags may combine the joystick, keyboard and gamepad bits.
+fn from_controller(source: Source) -> bool {
+    let bits = u32::from(source);
+    [Source::Gamepad, Source::Joystick].into_iter().any(|s| {
+        let mask = u32::from(s);
+        bits & mask == mask
+    })
+}
+
 fn input(
     game: &mut Client,
     state: &mut Controls,
@@ -29,10 +38,15 @@ fn input(
 ) -> InputStatus {
     let local = !game.stats.agent_control;
     match event {
-        InputEvent::MotionEvent(m) if matches!(m.source(), Source::Joystick | Source::Gamepad) => {
+        InputEvent::MotionEvent(m) if from_controller(m.source()) => {
             let Some(p) = m.pointers().next() else {
                 return InputStatus::Unhandled;
             };
+            if local {
+                // Android maps the right stick to Z/RZ, positive down.
+                game.camera
+                    .stick(p.axis_value(Axis::Z), -p.axis_value(Axis::Rz));
+            }
             state.x = p.axis_value(Axis::X);
             state
                 .gas
@@ -53,6 +67,7 @@ fn input(
                         && action_pointer
                         && matches!(m.action(), MotionAction::Down | MotionAction::PointerDown);
                     match zone(p.x() / w, p.y() / h) {
+                        Zone::Camera if tap => game.camera.cycle(),
                         Zone::Reset if tap => game.sim.reset(),
                         Zone::Skidpad if tap => controls::skidpad(&mut game.sim),
                         Zone::Steer(v) => state.touch.steer = v,
@@ -75,6 +90,17 @@ fn input(
                 Keycode::ButtonR2 => state.gas.down = pressed,
                 Keycode::ButtonL2 => state.brake.down = pressed,
                 Keycode::ButtonA => state.handbrake = pressed,
+                // Unhandled B can fall through to Android's Back action. Consume both
+                // edges of B, including Back mapped by a gamepad. Keep system Back.
+                Keycode::ButtonB => return InputStatus::Handled,
+                Keycode::Back if from_controller(k.source()) => {
+                    return InputStatus::Handled;
+                }
+                Keycode::ButtonR1 => {
+                    if tap {
+                        game.camera.cycle();
+                    }
+                }
                 Keycode::ButtonStart => {
                     if tap {
                         game.sim.reset();
@@ -164,7 +190,7 @@ fn android_main(app: AndroidApp) {
                 state = Controls::default();
             }
             (w, h) = size;
-            game.frame();
+            game.frame(true);
         }
     }
 }

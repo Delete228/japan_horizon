@@ -113,7 +113,7 @@ impl Car {
     }
 
     pub(crate) fn steer_limit(&self, tune: Tune) -> f32 {
-        (0.56 / (1. + 0.008 * self.speed.powi(2)) + 0.014) * tune.steer_gain.clamp(0.5, 1.5)
+        (0.56 / (1. + 0.0105 * self.speed.powi(2)) + 0.010) * tune.steer_gain.clamp(0.5, 1.5)
     }
 
     // Brake to a stop before engaging reverse. In reverse, the accelerator
@@ -148,7 +148,8 @@ impl Car {
     pub(crate) fn integrate(&mut self, cmd: Input, tune: Tune, road: Point) {
         let cmd = self.automatic(cmd);
         let desired = self.steer_limit(tune) * cmd.steer;
-        let rate = if desired.abs() < self.steering.abs() {
+        // Unwind quickly even when the driver crosses centre in one tick.
+        let rate = if desired.abs() < self.steering.abs() || self.steering * desired < 0. {
             12.
         } else {
             7.5
@@ -195,7 +196,8 @@ impl Car {
             };
             let brake = cmd.brake * if front { 1500. } else { 1000. };
             let lock = if front { 0. } else { cmd.handbrake };
-            let (traction, cornering) = w.forces(forward, side, drive, brake, lock, tire_tune);
+            let (traction, cornering) =
+                w.forces((forward, side), drive, brake, lock, tire_tune, front);
             let f = traction * cos - cornering * sin;
             let l = traction * sin + cornering * cos;
             w.longitudinal_force = f;
@@ -264,23 +266,34 @@ impl Wheel {
 
     fn forces(
         &mut self,
-        forward: f32,
-        side: f32,
+        velocity: (f32, f32),
         drive: f32,
         brake: f32,
         lock: f32,
         tune: Tune,
+        front: bool,
     ) -> (f32, f32) {
+        let (forward, side) = velocity;
         let scale = forward.abs().max(4.);
         self.slip = side.atan2(scale);
-        let grip = self.load * 1.12 * tune.grip.clamp(0.5, 1.8);
+        // The front washes wide first. Rear tyres retain more lateral grip past the peak.
+        let grip = self.load * (if front { 1.12 } else { 1.19 }) * tune.grip.clamp(0.5, 1.8);
+        let stiffness = if front { 10.2 } else { 11.5 };
+        let beyond = (self.slip.abs() - 0.16).max(0.);
+        let falloff = 1. - (if front { 0.35 } else { 0.07 }) * (beyond * 3.).tanh();
+        // A locked tyre drags against its travel direction instead of tracking the rim.
+        let side_demand =
+            -(self.slip * stiffness).tanh() * falloff * (1. - lock) - self.slip.sin() * lock;
+        // Reserve 83% of the requested lateral force even during wheelspin.
+        // After integrating torque, allocate the remaining friction circle to cornering.
+        let longitudinal = grip * (1. - (0.83 * side_demand).powi(2)).sqrt();
         let drive = if tune.tcs {
-            drive.signum() * drive.abs().min(grip * RADIUS * 0.87)
+            drive.signum() * drive.abs().min(longitudinal * RADIUS * 0.87)
         } else {
             drive
         };
         let brake = if tune.abs {
-            brake.min(grip * RADIUS * 0.94)
+            brake.min(longitudinal * RADIUS * 0.94)
         } else {
             brake
         };
@@ -290,18 +303,13 @@ impl Wheel {
         const SUB: f32 = DT / 4.;
         for _ in 0..4 {
             self.longitudinal_slip = (self.omega * RADIUS - forward) / scale;
-            let f = grip * (self.longitudinal_slip * 11.).tanh();
+            let f = longitudinal * (self.longitudinal_slip * 11.).tanh();
             force += f * 0.25;
             let omega = self.omega + (drive - f * RADIUS) * SUB / 1.65;
             self.omega =
                 omega.signum() * (omega.abs() - (brake + lock * 2600.) * SUB / 1.65).max(0.);
         }
         let remaining = (grip * grip - force * force).max(0.).sqrt();
-        let beyond = (self.slip.abs() - 0.16).max(0.);
-        let falloff = 1. - 0.23 * (beyond * 3.).tanh();
-        (
-            force,
-            -remaining * (self.slip * 10.).tanh() * falloff * (1. - 0.8 * lock),
-        )
+        (force, (grip * side_demand).clamp(-remaining, remaining))
     }
 }

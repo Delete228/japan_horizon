@@ -155,3 +155,70 @@ fn impacts_do_not_cross_rails_or_invent_laps() {
     assert!(sim.car.distance > sim.track.length - 10.);
     assert_eq!(sim.laps, 0);
 }
+
+#[test]
+fn deliberate_slide_recovers_with_periodic_countersteering() {
+    let mut sim = Simulation::default();
+    for direction in [-1., 1.] {
+        sim.teleport(sim.track.skidpad_distance() - 12., 17.);
+        let slip = |c: &Car| c.side_speed.atan2(c.speed).to_degrees().abs();
+        for _ in 0..66 {
+            sim.tick(Input {
+                handbrake: 1.,
+                steer: 0.45 * direction,
+                ..Default::default()
+            });
+        }
+        // Release after 0.55 s. Update the stick at 24 Hz, slower than the physics loop.
+        let mut peak = slip(&sim.car);
+        for _ in 0..30 {
+            let steer = (sim.car.side_speed * 0.13 - sim.car.yaw_rate * 0.5).clamp(-1., 1.);
+            for _ in 0..5 {
+                sim.tick(Input {
+                    steer,
+                    ..Default::default()
+                });
+                peak = peak.max(slip(&sim.car));
+            }
+        }
+        assert!((7.0..25.0).contains(&peak), "peak slip {peak}");
+        assert!(slip(&sim.car) < 1.);
+        assert_eq!(sim.contacts, 0);
+    }
+}
+
+#[test]
+fn full_throttle_mid_corner_preserves_steering_and_recovers_on_release() {
+    // Use a constant road plane so the rails cannot hide a spin.
+    let road = Track::default().sample(720.);
+    let tune = Tune::default();
+    assert!(tune.abs && !tune.tcs && !tune.stability);
+    for speed in [9., 14., 17., 22., 28., 36., 46.] {
+        for steer in [-1., -0.65, -0.4, -0.2, 0.2, 0.4, 0.65, 1.] {
+            let mut car = Car::new(road, speed);
+            let slip = |c: &Car| c.side_speed.atan2(c.speed).to_degrees().abs();
+            // Enter on 10% throttle for 0.5 s, floor it for 1.5 s and coast for 1 s.
+            for tick in 0..360 {
+                let input = if tick < 240 {
+                    Input {
+                        steer,
+                        gas: if tick < 60 { 0.1 } else { 1. },
+                        ..GAS
+                    }
+                } else {
+                    Input::default()
+                };
+                car.integrate(input, tune, road);
+                assert!(
+                    slip(&car) < 10.,
+                    "speed {speed}, steer {steer}, tick {tick}"
+                );
+                if tick == 239 {
+                    assert!(car.yaw_rate * steer > 0.);
+                    assert!(car.lateral_accel.abs() > 6. * steer.abs());
+                }
+            }
+            assert!(slip(&car) < 0.4, "speed {speed}, steer {steer}");
+        }
+    }
+}

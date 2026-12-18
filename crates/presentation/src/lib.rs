@@ -3,7 +3,7 @@ use bytemuck::{Pod, Zeroable};
 use model::Input;
 use simulation::{Simulation, Track};
 mod camera;
-pub use camera::View;
+pub use camera::{DriverCamera, View};
 #[cfg(feature = "debug-api")]
 mod capture;
 #[cfg(feature = "debug-api")]
@@ -257,7 +257,9 @@ impl Renderer {
         let bytes = bytemuck::cast_slice(&self.hud.verts);
         assert!(bytes.len() as u64 <= HUD_BYTES);
         self.queue.write_buffer(&self.overlay, 0, bytes);
-        let show_car = self.view.camera != 1;
+        // A hood camera can see the bonnet. Hide the exterior when looking into the cab.
+        let show_car =
+            self.view.camera != 5 && (self.view.camera != 1 || self.view.look[0].abs() < 1.1);
         let hud_vertices = self.hud.verts.len() as u32;
         let mut enc = self.device.create_command_encoder(&Default::default());
         {

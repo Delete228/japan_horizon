@@ -1,9 +1,61 @@
 use glam::{Mat4, Vec3};
 use simulation::Simulation;
+use std::f32::consts::PI;
+
+// Camera input stays in presentation time. Releasing the stick recentres the view
+// without touching steering or waiting for another physics step.
+#[derive(Default)]
+pub struct DriverCamera {
+    mode: u8,
+    target: [f32; 2],
+    look: [f32; 2],
+}
+
+impl DriverCamera {
+    pub fn cycle(&mut self) {
+        self.mode = match self.mode {
+            0 => 3,
+            3 => 1,
+            1 => 5,
+            _ => 0,
+        };
+    }
+
+    pub fn center(&mut self) {
+        self.target = [0.; 2];
+        self.look = [0.; 2];
+    }
+
+    /// The stick points where the driver wants to look. Up is forward, down is behind.
+    pub fn stick(&mut self, right: f32, forward: f32) {
+        let radius = right.hypot(forward);
+        self.target = if radius.is_finite() && radius > 0.16 {
+            let strength = ((radius - 0.16) / 0.65).min(1.);
+            let angle = right.atan2(forward);
+            // Blend small deflections towards straight ahead. Maintain a continuous
+            // direction across the +/- pi boundary when looking back.
+            let yaw = angle - (1. - strength) * angle.sin();
+            [yaw, forward.clamp(0., 1.) * strength * 0.11]
+        } else {
+            [0.; 2]
+        };
+    }
+
+    pub fn update(&mut self, view: &mut View, dt: f32) {
+        let alpha = 1. - (-15. * dt.clamp(0., 0.1)).exp();
+        let wrap = |angle: f32| (angle + PI).rem_euclid(2. * PI) - PI;
+        self.look[0] = wrap(self.look[0] + alpha * wrap(self.target[0] - self.look[0]));
+        self.look[1] += alpha * (self.target[1] - self.look[1]);
+        view.camera = self.mode;
+        view.look = self.look;
+    }
+}
 
 #[derive(Default, Clone, Copy)]
 pub struct View {
     pub camera: u8,
+    /// View yaw to the right and pitch down in radians.
+    pub look: [f32; 2],
     pub overlay: bool,
     pub eye: [f32; 3],
     pub target: [f32; 3],
@@ -36,16 +88,37 @@ impl View {
             };
             return (perspective * Mat4::look_to_rh(eye, dir, up), car, eye);
         }
-        let (offset, dip) = match self.camera {
-            1 => (Vec3::new(0., 1.22, -1.28), 0.10),
-            3 => (Vec3::new(0., 4.25, 10.7), 0.21),
-            _ => (Vec3::new(0., 2.65, 6.95), 0.14),
+        let [yaw, down] = self.look;
+        let orbit = chassis * Mat4::from_rotation_y(-yaw);
+        let (eye, dir) = if matches!(self.camera, 1 | 5) {
+            // Hood and bumper sightlines stay attached to the front of the car.
+            let (offset, dip) = if self.camera == 1 {
+                (Vec3::new(0., 1.25, -1.17), 0.095)
+            } else {
+                (Vec3::new(0., 0.60, -2.07), 0.045)
+            };
+            let aim = orbit * Mat4::from_rotation_x(-dip - down);
+            (
+                origin + chassis.transform_vector3(offset),
+                aim.transform_vector3(-Vec3::Z),
+            )
+        } else {
+            let (height, distance, dip) = if self.camera == 3 {
+                (4.25, 10.7, 0.21)
+            } else {
+                (2.65, 6.95, 0.14)
+            };
+            // Dampen yaw during a slide. Keep both chase cameras under the deck.
+            let drift = c.side_speed.atan2(c.speed.abs().max(6.)).clamp(-0.55, 0.55);
+            let follow = orbit * Mat4::from_rotation_y(-drift * 0.52);
+            let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
+            let eye_offset = follow.transform_vector3(offset);
+            // Use the same uphill axis as the eye so a crest doesn't move the car
+            // in the frame. look_to_rh takes a unit forward vector, not a displacement.
+            let target_offset = chassis.transform_vector3(Vec3::Y * (height - dip * distance));
+            let forward = (target_offset - eye_offset).normalize();
+            (origin + eye_offset, forward)
         };
-        // Aim partly into the direction of travel while sliding.
-        let drift = c.side_speed.atan2(c.speed.abs().max(6.)).clamp(-0.55, 0.55);
-        let follow = chassis * Mat4::from_rotation_y(-drift * 0.52);
-        let eye = origin + follow.transform_vector3(offset);
-        let dir = follow.transform_vector3(Vec3::new(0., -dip, -1.));
         (perspective * Mat4::look_to_rh(eye, dir, Vec3::Y), car, eye)
     }
 }
@@ -53,6 +126,105 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn perspective_projects_a_camera_facing_square_to_equal_pixel_sides() {
+        let mut sim = Simulation::default();
+        sim.teleport(64., 12.); // bridge incline
+        for camera in [0, 1, 3, 5] {
+            for yaw in [0., PI * 0.5, PI] {
+                let view = View {
+                    camera,
+                    look: [yaw, 0.07],
+                    ..View::default()
+                };
+                for (w, h) in [(1080., 1080.), (1920., 1080.), (2400., 1080.)] {
+                    let (vp, _, eye) = view.matrices(&sim, w / h);
+                    // The last row maps a world point to its forward depth.
+                    let forward = vp.row(3).truncate().normalize();
+                    let right = forward.cross(Vec3::Y).normalize();
+                    let up = right.cross(forward);
+                    let centre = eye + forward * 8.;
+                    let ndc = vp.project_point3(centre);
+                    let horizontal = vp.project_point3(centre + right) - ndc;
+                    let vertical = vp.project_point3(centre + up) - ndc;
+                    let pixels_x = horizontal.x * w * 0.5;
+                    let pixels_y = vertical.y * h * 0.5;
+                    assert!(pixels_x > 0. && (pixels_x - pixels_y).abs() < 0.02);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn chase_framing_tracks_road_pitch_in_both_directions() {
+        let mut sim = Simulation::default();
+        for camera in [0, 3] {
+            let view = View {
+                camera,
+                ..View::default()
+            };
+            let roof_y = [0., 64., 176.].map(|distance| {
+                sim.teleport(distance, 12.);
+                let (vp, car, _) = view.matrices(&sim, 16. / 9.);
+                (vp * car).project_point3(Vec3::Y * 1.4).y
+            });
+            assert!(roof_y.iter().all(|y| (y - roof_y[0]).abs() < 0.0001));
+        }
+    }
+
+    #[test]
+    fn stick_returns_to_center_and_crosses_rear_without_a_spin() {
+        let mut camera = DriverCamera::default();
+        let mut view = View::default();
+        for (x, y, yaw) in [
+            (1., 0., PI * 0.5),
+            (0.01, -1., PI),
+            (-0.01, -1., -PI),
+            (-1., 0., -PI * 0.5),
+            (0.05, 0., 0.),
+        ] {
+            camera.stick(x, y);
+            for _ in 0..30 {
+                camera.update(&mut view, 1. / 60.);
+                if x < 0. && y < 0. {
+                    assert!(view.look[0].abs() > 3.);
+                }
+            }
+            assert!((view.look[0] - yaw).abs() < 0.02);
+        }
+        camera.stick(1., 0.);
+        camera.update(&mut view, 0.1);
+        camera.center();
+        camera.update(&mut view, 0.);
+        assert_eq!(view.look, [0.; 2]);
+    }
+
+    #[test]
+    fn player_cameras_clear_the_lower_pass_and_skip_debug_modes() {
+        let mut sim = Simulation::default();
+        let lower = sim
+            .track
+            .points
+            .iter()
+            .filter(|p| p.y < 0.1)
+            .min_by(|a, b| a.x.hypot(a.z).total_cmp(&b.x.hypot(b.z)))
+            .unwrap();
+        sim.teleport(lower.distance, 10.);
+        let mut camera = DriverCamera::default();
+        let mut view = View::default();
+        for mode in [0, 3, 1, 5, 0] {
+            for i in 0..32 {
+                let a = i as f32 * PI / 16.;
+                camera.stick(a.sin(), a.cos());
+                camera.update(&mut view, 0.1);
+                assert_eq!(view.camera, mode);
+                let (vp, _, eye) = view.matrices(&sim, 1.78);
+                assert!(vp.is_finite() && (0.35..6.4).contains(&eye.y));
+            }
+            camera.cycle();
+        }
+    }
 
     #[test]
     fn overhead_frames_both_edges_on_desktop_and_mobile() {

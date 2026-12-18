@@ -17,12 +17,15 @@ struct Desktop {
     keys: HashSet<K>,
     pads: Option<Gilrs>,
     active: bool,
+    camera_held: bool,
     reset_held: bool,
     skidpad_held: bool,
 }
 impl Desktop {
     fn controls(&mut self) {
         let mut input = Input::default();
+        let mut camera = false;
+        let mut look = (0., 0.);
         let mut reset = false;
         let mut skidpad = false;
         if let Some(pads) = &mut self.pads {
@@ -37,6 +40,8 @@ impl Desktop {
                 );
                 skidpad = pad.is_pressed(Button::West);
                 reset = pad.is_pressed(Button::Start);
+                camera = pad.is_pressed(Button::RightTrigger);
+                look = (pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
             }
         }
         if !self.game.stats.agent_control && reset && !self.reset_held {
@@ -45,6 +50,18 @@ impl Desktop {
         if !self.game.stats.agent_control && skidpad && !self.skidpad_held {
             controls::skidpad(&mut self.game.sim);
         }
+        if !self.game.stats.agent_control {
+            if camera && !self.camera_held {
+                self.game.camera.cycle();
+            }
+            let held = |key| self.keys.contains(&key) as i8 as f32;
+            let keyboard = (held(K::KeyL) - held(K::KeyJ), held(K::KeyI) - held(K::KeyK));
+            if keyboard != (0., 0.) {
+                look = keyboard;
+            }
+            self.game.camera.stick(look.0, look.1);
+        }
+        self.camera_held = camera;
         self.skidpad_held = skidpad;
         self.reset_held = reset;
         let down = |a, b| self.keys.contains(&a) || self.keys.contains(&b);
@@ -71,13 +88,15 @@ impl ApplicationHandler for Desktop {
                 events
                     .create_window(
                         Window::default_attributes()
-                            .with_title("Japan Horizon   /   0.1")
+                            .with_title(concat!("Japan Horizon   /   ", env!("CARGO_PKG_VERSION")))
                             .with_inner_size(LogicalSize::new(1120., 630.)),
                     )
                     .expect("Desktop window"),
             )
         });
-        self.active = true;
+        // A background debug launch can emit an initial Focused(false) without
+        // ever gaining focus. Only a real loss should release the startup lease.
+        self.active = win.has_focus();
         win.request_redraw();
     }
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -87,11 +106,11 @@ impl ApplicationHandler for Desktop {
         match event {
             WindowEvent::CloseRequested => events.exit(),
             WindowEvent::Focused(active) => {
-                self.active = active;
-                self.keys.clear();
-                if !active {
+                if self.active && !active {
+                    self.keys.clear();
                     self.game.suspend();
                 }
+                self.active = active;
                 if active {
                     win.request_redraw();
                 }
@@ -107,6 +126,9 @@ impl ApplicationHandler for Desktop {
                     if event.state == ElementState::Pressed {
                         match key {
                             K::Escape => events.exit(),
+                            K::KeyC if !self.game.stats.agent_control && !event.repeat => {
+                                self.game.camera.cycle()
+                            }
                             K::KeyR if !self.game.stats.agent_control && !event.repeat => {
                                 self.game.sim.reset()
                             }
@@ -138,7 +160,7 @@ impl ApplicationHandler for Desktop {
                 }
                 #[cfg(feature = "debug-api")]
                 let start = Instant::now();
-                self.game.frame();
+                self.game.frame(self.active);
                 #[cfg(feature = "debug-api")]
                 if !self.active {
                     // Keep the MCP endpoint responsive without spinning in the background.

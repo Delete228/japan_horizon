@@ -63,6 +63,7 @@ pub mod mobile {
     #[derive(PartialEq, Debug)]
     pub enum Zone {
         Reset,
+        Camera,
         Skidpad,
         Steer(f32),
         Handbrake,
@@ -75,6 +76,8 @@ pub mod mobile {
             Zone::Reset
         } else if y < 0.16 && x > 0.82 {
             Zone::Skidpad
+        } else if y < 0.16 && (0.38..=0.62).contains(&x) {
+            Zone::Camera
         } else if x < 0.5 {
             Zone::Steer(((x - 0.25) * 4.).clamp(-1., 1.))
         } else if x < 0.65 {
@@ -155,6 +158,7 @@ mod tests {
 
     #[test]
     fn corner_taps_are_separate_from_pedals() {
+        assert_eq!(zone(0.5, 0.08), Zone::Camera);
         assert_eq!(zone(0.1, 0.06), Zone::Reset);
         assert_eq!(zone(0.85, 0.06), Zone::Skidpad);
         assert_eq!(zone(0.85, 0.25), Zone::Brake);

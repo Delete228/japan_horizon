@@ -181,6 +181,12 @@ fn coupe(m: &mut Mesh) {
     m.block([0., 0.56, 0.], [1.94, 0.62, 3.95], paint);
     m.block([0., 0.34, 0.02], [1.97, 0.17, 4.02], DARK);
     m.block([0., 0.81, 0.], [1.85, 0.25, 3.82], paint);
+    // Recessed grille, running lights and turn indicators visible in rearward orbit.
+    m.block([0., 0.67, -1.982], [1.91, 0.21, 0.045], black);
+    for side in [-1., 1.] {
+        m.block([0.66 * side, 0.67, -2.01], [0.44, 0.14, 0.02], CREAM);
+        m.block([0.79 * side, 0.38, -2.016], [0.23, 0.066, 0.02], 0xffa243);
+    }
     m.block([0., 0.60, 1.97], [1.91, 0.31, 0.1], black);
     m.block([0., 0.45, 2.02], [1.96, 0.07, 0.08], paint);
     m.quad(

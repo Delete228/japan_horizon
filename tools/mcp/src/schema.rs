@@ -106,8 +106,8 @@ pub fn tools(headless: bool) -> Value {
             &["factor"],
         ));
         let point = json!({"type":"array","items":num(-5000.,5000.),"minItems":3,"maxItems":3});
-        list.push(tool("camera_set","0 chase, 1 hood, 2 overhead, 3 far, 4 free (requires eye and target XYZ, Y up). Optional debug overlay.",json!({
-            "mode":{"type":"integer","minimum":0,"maximum":4},"eye":point,"target":point,"overlay":{"type":"boolean"}
+        list.push(tool("camera_set","0 chase, 1 hood, 2 overhead, 3 far, 4 free (requires eye and target XYZ, Y up), 5 bumper. Orbit yaw_deg positive right, pitch_deg positive down. Optional debug overlay.",json!({
+            "mode":{"type":"integer","minimum":0,"maximum":5},"yaw_deg":num(-180.,180.),"pitch_deg":num(-12.,18.),"eye":point,"target":point,"overlay":{"type":"boolean"}
         }),&["mode"]));
     }
     json!({"tools":list})

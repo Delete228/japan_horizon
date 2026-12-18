@@ -28,6 +28,9 @@ pub struct Debug {
     physics_ms: f32,
     render_ms: f32,
     pub camera: u8,
+    pub look: [f32; 2],
+    last_view: (u8, [f32; 2]),
+    audio: (bool, f32),
     pub overlay: bool,
     pub eye: [f32; 3],
     pub target: [f32; 3],
@@ -66,6 +69,9 @@ impl Debug {
             physics_ms: 0.,
             render_ms: 0.,
             camera: 0,
+            look: [0.; 2],
+            last_view: (0, [0.; 2]),
+            audio: (false, 0.),
             overlay: false,
             eye: [0., 50., 30.],
             target: [0.; 3],
@@ -83,10 +89,15 @@ impl Debug {
         self.paused = false;
         self.scale = 1.;
         self.camera = 0;
+        self.look = [0.; 2];
         self.overlay = false;
         self.controls = None;
         self.local = Input::default();
         self.capture = None;
+    }
+    pub fn feedback(&mut self, camera: u8, look: [f32; 2], stream: bool, skid: f32) {
+        self.last_view = (camera, look);
+        self.audio = (stream, skid);
     }
     pub fn speed(&self) -> f64 {
         if self.paused { 0. } else { self.scale }
@@ -259,9 +270,11 @@ impl Debug {
             "camera_set" if realtime => {
                 let camera = args["mode"]
                     .as_u64()
-                    .filter(|&v| v <= 4)
-                    .ok_or("Expected camera mode 0-4")?;
+                    .filter(|&v| v <= 5)
+                    .ok_or("Expected camera mode 0-5")?;
                 let overlay = flag(args, "overlay", self.overlay)?;
+                let yaw = optional(args, "yaw_deg", -180., 180., 0.)?;
+                let pitch = optional(args, "pitch_deg", -12., 18., 0.)?;
                 if camera == 4 {
                     let eye = point(&args["eye"])?;
                     let target = point(&args["target"])?;
@@ -271,6 +284,7 @@ impl Debug {
                     self.eye = eye;
                     self.target = target;
                 }
+                self.look = [yaw.to_radians(), pitch.to_radians()];
                 self.camera = camera as u8;
                 self.overlay = overlay;
             }
@@ -295,7 +309,9 @@ impl Debug {
         v["paused"] = json!(self.paused);
         if self.server.is_some() {
             v["local_input"] = axes(self.local);
+            v["audio"] = json!({"active": self.audio.0, "skid": self.audio.1});
             v["display"] = json!({
+                "last_camera": self.last_view.0, "last_look_rad": self.last_view.1,
                 "fps":self.fps, "frame_ms":self.frame_ms,
                 "camera":self.camera, "overlay":self.overlay,
                 "draws":self.draws, "triangles":self.triangles,
@@ -408,6 +424,42 @@ mod tests {
         call("vehicle_tune", json!({"abs":true}));
         call("simulation_restore", json!({}));
         assert_eq!(first, call("simulation_sequence", inputs));
+    }
+
+    #[test]
+    fn camera_override_is_atomic_and_reports_the_last_frame() {
+        let mut debug = Debug {
+            server: Some(Server::disconnected()),
+            ..Debug::headless()
+        };
+        let mut sim = Simulation::default();
+        debug.acquire();
+        debug
+            .execute(
+                &mut sim,
+                "camera_set",
+                &json!({"mode":5,"yaw_deg":90,"pitch_deg":-10}),
+            )
+            .unwrap();
+        assert_eq!(debug.camera, 5);
+        let look = debug.look;
+        assert!((look[0] - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+        assert!((look[1] + 10f32.to_radians()).abs() < 1e-5);
+        for bad in [
+            json!({"mode":0,"yaw_deg":181}),
+            json!({"mode":3,"pitch_deg":-13}),
+            json!({"mode":6}),
+        ] {
+            assert!(debug.execute(&mut sim, "camera_set", &bad).is_err());
+            assert_eq!((debug.camera, debug.look), (5, look));
+        }
+        debug.feedback(5, look, true, 0.75);
+        debug.release();
+        assert_eq!(debug.look, [0.; 2]);
+        let state = debug.state(&sim);
+        assert_eq!(state["display"]["last_camera"], 5);
+        assert_eq!(state["display"]["last_look_rad"], json!(look));
+        assert_eq!(state["audio"], json!({"active":true,"skid":0.75}));
     }
 
     #[test]
