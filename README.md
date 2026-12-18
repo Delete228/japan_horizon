@@ -15,7 +15,7 @@ Japan Horizon — автомобильная песочница на Rust и wgp
 
 **Графика 0.1.12** · [Мастерская и инструкция для дизайнера](ART_GUIDE.md) · [Исходники](art/) · [Агент дизайнера и бюджет текстур](art/AGENTS.md)
 
-[Художественное направление](ART_DIRECTION.md) · [Исследования](docs/art/RESEARCH.md) · [История решений](docs/art/DECISIONS.md)
+[Art direction](ART_DIRECTION.md) · [Research](docs/art/RESEARCH.md) · [Decision log](docs/art/DECISIONS.md)
 
 В игре теперь общие материалы, фасады трёх районов и сменные кузова. Выше показан кадр из рендерера без интерфейса. [Старый квартал](docs/old-town.png) · [Старт на Thor в 0.1](docs/figure-eight.png)
 

@@ -5,6 +5,8 @@ Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant section
 
 ## Work together
 
+- Write project documentation, commit messages, pull requests and GitHub discussions in English. Use the user's preferred language in chat.
+
 - For work spanning several systems, the lead coordinates and delegates implementation to subagents. Start with the user goal, observable acceptance criteria and a small shared interface. Assign each file a single writer. Typical boundaries are physics and tests, presentation, platform adapters, and development tools. Do not delegate a second edit to an occupied file.
 - Send interface changes directly to affected owners. Authors should test their part and report assumptions, edge cases and remaining risks. Keep new behaviour covered by focused regressions. The lead handles integration, collects the actual diff including new files, reviews every change and reruns checks on the combined tree. Check signs, units, timing, lifecycle, failure paths, content provenance and feature isolation. Resolve findings before handoff.
 - Prefer small typed APIs, explicit units and clear state ownership. Keep the fixed-step code free of I/O. Avoid per-tick allocations and unnecessary copies. Treat any performance claim as a measurement with a device and scenario.

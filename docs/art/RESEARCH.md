@@ -1,36 +1,36 @@
-# Исследования графики
+# Art research
 
-[Художественное направление](../../ART_DIRECTION.md) · [Журнал решений](DECISIONS.md) · [Мастерская](../../ART_GUIDE.md)
+[Art direction](../../ART_DIRECTION.md) · [Decision log](DECISIONS.md) · [Artist guide](../../ART_GUIDE.md)
 
-На каждый вопрос заводим запись R с очередным номером. Указываем дату, автора или PR, статус, источники, гипотезу и способ сравнения. По итогам добавляем наблюдения, ограничения проверки и ссылку на решение, если оно принято. На внешние работы даём ссылки с указанием автора и интересующей детали. Происхождение добавленных в игру материалов фиксируем в [CREDITS.md](../../art/CREDITS.md).
+Give each question the next R number. Record the date, author or PR, status, sources, hypothesis and comparison method. Add observations, test limitations and a link to any resulting decision. For external references, link to the original work, credit the creator and describe the detail of interest. Record the provenance of assets added to the game in [CREDITS.md](../../art/CREDITS.md).
 
 ## R-001
 
-**Фасады Electric в движении · 19 декабря 2026 · запланировано**
+**Electric facades in motion · 19 December 2026 · Planned**
 
-Как сохранить ощущение фототекстуры на остановке и избежать ряби в окнах при разгоне? Гипотеза — крупные пятна отражений и упрощённые рамы позволят различать витрины даже при небольшой детализации.
+How can shop windows retain photographic detail at a stop without shimmering under acceleration? Large areas of reflected light and simpler frames may help players distinguish shopfronts even at low resolution.
 
-Исходный материал — [улица Electric](../electric.png) и [окно](../../art/buildings/electric/window.png) версии 0.1.12. В мастерской сравнить исходник и собственный вариант с фотографической фактурой. Для проверки детализации подготовить две версии одной картинки с разным разрешением, записать размеры исходников и итогового слоя после импорта. Если импорт приводит варианты к одному размеру, учитывать это при интерпретации.
+Start with the [Electric street scene](../electric.png) and [window texture](../../art/buildings/electric/window.png) from version 0.1.12. Use the workshop to compare the original with a photographic variant of your own. Export the same image at two resolutions. Record the dimensions of both sources and the resulting texture layers. If the importer resizes both to the same dimensions, account for that when interpreting the results.
 
-1. Выбрать один фасад и соседний дом с тем же окном. Снять обе версии с места у витрины и с подхода к перекрёстку. Сохранить машину, камеру, свет и разрешение экрана.
-2. Повторить один маршрут медленно и на скорости. Записать скорости, устройство и версию игры. Для управления соблюдать [правила отладки](../DEBUG.md).
-3. Сравнить повторы окон, швы, мерцание рам, силуэт автомобиля, видимость кромки дороги и поворота. Отдельно отметить, что видно на экране Thor и в Windows.
-4. Приложить сравнение к PR. Для постоянного примера можно сохранить свои парные кадры в `docs/art/comparisons/R-001/`. Для замеров указать условия и доступные показатели из [инструкции дизайнера](../../art/AGENTS.md).
+1. Choose a facade and a neighboring building that uses the same window. Capture each variant outside the shop and on the approach to the intersection. Keep the car, camera, lighting and display resolution fixed.
+2. Drive the same route slowly and at speed. Record both speeds, the device and the game version. Follow the [debugging rules](../DEBUG.md) when controlling the game.
+3. Compare repetition, seams, frame shimmer and visibility of the car silhouette, road edge and turn. Record observations separately for Thor and Windows.
+4. Attach the comparison to the PR. For a lasting example, save your own paired screenshots under `docs/art/comparisons/R-001/`. Include test conditions and available metrics from the [design agent brief](../../art/AGENTS.md).
 
-**Результаты пока отсутствуют.** Размеры текстур и способ фильтрации остаются открытыми.
+**No results yet.** Texture dimensions and filtering remain open questions.
 
 ## R-002
 
-**Подбор визуальных ориентиров · 19 декабря 2026 · сбор референсов**
+**Visual references · 19 December 2026 · Gathering references**
 
-Какие детали передают характер гонок середины 2000-х при чётком выводе на современный экран? Стартовые ориентиры для поиска из обсуждения команды приведены ниже. Конкретные кадры ещё предстоит подобрать.
+Which details evoke mid-2000s racing games on a modern display? The team suggested the following starting points. Individual screenshots still need to be selected.
 
-| Что сравнить | Где искать примеры |
+| What to compare | Where to look |
 |---|---|
-| Кузов, блики и свет улицы | Need for Speed Underground 2 |
-| Асфальт, фасады и плотность деталей | Need for Speed Most Wanted (2005) |
-| Дневной свет, пропорции, читаемость на портативном экране | Gran Turismo 4 и Gran Turismo PSP |
-| Дорожная инфраструктура Японии | Tokyo Xtreme Racer и фотографии реальных улиц |
-| Горные дороги и растительность | Initial D Street Stage |
+| Bodywork, highlights and street lighting | Need for Speed Underground 2 |
+| Asphalt, facades and density of detail | Need for Speed Most Wanted (2005) |
+| Daylight, proportions and readability on a handheld | Gran Turismo 4 and Gran Turismo PSP |
+| Japanese road infrastructure | Tokyo Xtreme Racer and photographs of real streets |
+| Mountain roads and vegetation | Initial D Street Stage |
 
-Для каждого кадра из подборки указать ссылку на первоисточник, что видно с игровой камеры, какой приём стоит проверить и где он может помешать вождению. Отдельно собрать примеры HUD. Для выбранного приёма повторить композицию на полигоне с собственными ассетами и сравнить с исходным видом игры.
+For each image, link to the original source. Describe what players can see from the driving camera, which technique to try and how it might interfere with driving. Collect HUD examples separately. Test the chosen technique by staging a similar view on the test map using original assets and compare it with the current game.

@@ -1,42 +1,42 @@
-# Художественное направление Japan Horizon
+# Japan Horizon art direction
 
-[Концепция](CONCEPT.md) · [Мастерская и форматы](ART_GUIDE.md) · [Исследования](docs/art/RESEARCH.md) · [История решений](docs/art/DECISIONS.md)
+[Game concept](CONCEPT.md) · [Workshop and file formats](ART_GUIDE.md) · [Research](docs/art/RESEARCH.md) · [Decision log](docs/art/DECISIONS.md)
 
-Представьте автомобильную игру о Японии середины 2000-х на современном экране. На остановке у магазина видна мягкая фактура фотографии в витрине. При разгоне контур машины остаётся чистым, разметка уходит вдаль без ряби, а между домами уже виден следующий поворот.
+Imagine a mid-2000s driving game set in Japan, running on a modern display. Pull up outside a shop and you can see the soft photographic detail in the window. Accelerate and the car's outline stays crisp, the lane markings recede without shimmering, and you can already see the next turn between the buildings.
 
-## Что принято
+## Agreed direction
 
-**Характер эпохи задают модели и материалы.** Упрощаем формы, сохраняем реальные пропорции и используем фототекстуры ограниченного разрешения. Детали, которые меняют силуэт, заслуживают геометрии. Мелкий рисунок поверхности можно передать текстурой. Ориентир по эпохе — PSP и ранние гонки Need for Speed. Обоснование хранится в [AD-001](docs/art/DECISIONS.md#ad-001).
+**Models and materials evoke the era.** Simplify shapes, keep real-world proportions and use low-resolution photographic textures. Model details that change the silhouette. Use textures for fine surface detail. PSP games and early Need for Speed titles provide a starting point. See [AD-001](docs/art/DECISIONS.md#ad-001) for the rationale.
 
-**Вывод изображения остаётся современным.** Ценим плавность в движении, гладкие контуры и читаемую даль. Избегаем общей пикселизации кадра, дрожания вершин, имитации ЭЛТ, сильного размытия и густого тумана ради эффекта ретро. Плавность здесь описывает впечатление игрока. Частоту кадров, разрешение, память и условия измерений определяют [концепция](CONCEPT.md) и [архитектура](ARCHITECTURE.md#budgets).
+**Keep the image clear on modern displays.** Aim for smooth motion, clean edges and a readable view into the distance. Avoid full-screen pixelation, vertex jitter, CRT effects, heavy blur and dense fog added for a retro look. Smoothness describes how driving should feel. The [game concept](CONCEPT.md) and [architecture](ARCHITECTURE.md#budgets) define frame rate, resolution, memory budgets and measurement conditions.
 
-**Место узнаётся с дороги.** Сохраняем масштаб, последовательность поворотов и виды на ориентиры. Общая библиотека даёт району окна, крыши, витрины и материалы. Для будущих реальных районов сборщик подбирает сочетания по геометрии участка и характеру улицы. Уникальные силуэты можно сделать вручную. См. [AD-002](docs/art/DECISIONS.md#ad-002).
+**Make places recognizable from the road.** Preserve scale, the sequence of turns and sightlines to landmarks. A shared library supplies windows, roofs, shopfronts and materials. For future real-world districts, the world compiler will select combinations that suit each lot and street. Artists can model distinctive landmarks individually. See [AD-002](docs/art/DECISIONS.md#ad-002).
 
-## Как строим кадр
+## Composing the scene
 
-Ниже рабочие ориентиры для первых проб. Точную палитру, степень детализации, свет и оформление приборов уточняем по сравнениям в игре.
+Use these ideas for early experiments. Compare them in the game before settling on a palette, level of detail, lighting or instrument design.
 
-| Область | Что попробовать | Что должно читаться в движении |
+| Area | Try | What players should see at speed |
 |---|---|---|
-| Дорога | Неброский зернистый асфальт, заплаты, выцветшая краска | Кромка полотна, съезд и направление поворота |
-| Здания | Объёмные козырьки и балконы, оконные рамы и содержимое витрин на текстуре | Входы, ритм фасадов, промежутки между домами |
-| Свет и цвет | Мягкий дневной свет, тень под навесами, спокойные стены и локальные яркие вывески | Машина и знаки различимы в тени и на солнце |
-| Дальний план | Лёгкая дымка, различимые планы гор, простые группы крон | Линия горизонта и ориентиры за кварталом |
-| Машина | Больше деталей в арках, дисках и оптике, мягкий блик на кузове | Положение колёс, силуэт и стоп-сигналы |
-| Камера и HUD | Сравнить вид водителя и погоню, проверить приборы на портативном экране | Скорость считывается за короткий взгляд, интерфейс оставляет поворот открытым |
+| Road | Subtle asphalt grain, patches and faded paint | The road edge, exits and the direction of the next bend |
+| Buildings | Model awnings and balconies, texture window frames and shop displays | Entrances, the rhythm of facades and gaps between buildings |
+| Light and color | Soft daylight, shade under awnings, muted walls and occasional bright signs | Cars and road signs stand out in sun and shade |
+| Distance | Light haze, distinct mountain ridges and simple groups of tree crowns | The skyline and landmarks beyond the block |
+| Car | More detail around wheel arches, rims and lights, a soft highlight on the body | Wheel position, body outline and brake lights |
+| Camera and HUD | Compare driver and chase views, check instruments on a handheld | Players can read speed at a glance and see the turn past the HUD |
 
-## Как отличаем районы
+## Distinguishing districts
 
-Начинаем с вымышленного полигона. [Electric](docs/electric.png) подходит для проверки плотных вывесок, [Old Town](docs/old-town.png) для навесов и мелких витрин, Rural для открытого горизонта и редкой застройки. Эти кадры показывают исходное состояние проекта.
+Start on the fictional test map. Use [Electric](docs/electric.png) to study dense signage, [Old Town](docs/old-town.png) for awnings and small shopfronts, and Rural for open horizons and scattered houses. The screenshots show the starting point.
 
-Для реальных районов из [плана](PLAN.md) проверяем, узнаётся ли место со скрытым текстом вывесок.
+For the real-world districts in the [roadmap](PLAN.md), hide the text on signs and see if players can still recognize the area.
 
-- **Акихабара.** Многоэтажная торговля, узкие тылы магазинов, тень путепровода. Среди рекламы виден поворот.
-- **Асакуса.** Жильё рядом с небольшими магазинами, навесы, тесные улицы и выходы к воде. Современные здания соседствуют со старыми.
-- **Пригород Тибы.** Низкие дома, открытые парковки, высокие вывески и отдельные придорожные магазины. С дороги понятен въезд на участок.
+- **Akihabara.** Multi-story shops, narrow service alleys and the shadow of an overpass. Drivers can pick out the turn among the advertisements.
+- **Asakusa.** Homes beside small shops, awnings, narrow streets and glimpses of the waterfront. Modern buildings sit alongside older ones.
+- **Suburban Chiba.** Low houses, open parking lots, tall signs and freestanding roadside shops. Drivers can see where to enter each lot.
 
-## Как принимаем правку
+## Reviewing changes
 
-Сравниваем одинаковые кадры и проезд на двух скоростях. Вблизи ищем швы и растяжение текстур, на соседних домах повторы, вдали мерцание. Проверяем видимость края дороги и машины на Windows и портативном экране по мере доступности устройств. Записываем, где проверили результат и что осталось неизвестным.
+Compare matching views and drive the same route at two speeds. Check for seams and stretched textures up close, obvious repetition on neighboring buildings and shimmer in the distance. Check the road edge and car silhouette on Windows and a handheld when available. Record the devices tested and any open questions.
 
-Первый опыт описан в [R-001](docs/art/RESEARCH.md#r-001). Когда меняется общее правило, обновляем этот документ и объясняем причину в журнале. Условия импорта и команды поддерживаем в [ART_GUIDE.md](ART_GUIDE.md).
+Start with [R-001](docs/art/RESEARCH.md#r-001). When a shared rule changes, update this page and explain why in the decision log. Keep import requirements and commands in [ART_GUIDE.md](ART_GUIDE.md).

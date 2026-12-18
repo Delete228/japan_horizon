@@ -1,21 +1,21 @@
-# История художественных решений
+# Art direction decisions
 
-[Действующие правила](../../ART_DIRECTION.md) · [Исследования](RESEARCH.md) · [Техническое руководство](../../ART_GUIDE.md)
+[Current direction](../../ART_DIRECTION.md) · [Research](RESEARCH.md) · [Artist guide](../../ART_GUIDE.md)
 
-Новая запись получает следующий номер AD, дату, статус, область действия, причину и последствия для игрока. Добавляем ссылку на исследование или PR, когда они есть. Используем статусы «предложено», «эксперимент», «принято», «отклонено», «заменено». При пересмотре сохраняем прежнее обоснование, связываем обе записи и обновляем действующее правило в том же PR.
+Give each entry the next AD number, a date, status, scope, rationale and expected effect on players. Link related research or a pull request when available. Use the statuses Proposed, Experimental, Accepted, Rejected and Superseded. When revisiting a decision, preserve the original rationale, link both entries and update the current guidance in the same PR.
 
 ## AD-001
 
-**Эстетика середины 2000-х · 19 декабря 2026 · принято · вся игра**
+**Mid-2000s aesthetic · 19 December 2026 · Accepted · Entire game**
 
-Команда выбрала образ автомобильной игры эпохи PSP, запущенной на современном оборудовании. Упрощённые формы и фототекстуры ограниченного разрешения передают эпоху. Чёткий вывод позволяет видеть силуэт машины, край дороги и дальние ориентиры.
+The team chose the look of a PSP-era driving game on modern hardware. Simple shapes and low-resolution photographic textures evoke the period. A clear image helps drivers see the car's silhouette, the edge of the road and distant landmarks.
 
-Поэтому избегаем пикселизации всего кадра и искусственного сокращения видимости. Упоминание высокой частоты кадров в обсуждении иллюстрировало ощущение плавности. Действующие технические цели сохраняются по [концепции](../../CONCEPT.md) и [архитектуре](../../ARCHITECTURE.md#budgets). Конкретные способы сглаживания, освещения и фильтрации предстоит проверить.
+Avoid full-screen pixelation and artificial limits on visibility for stylistic effect. The high frame rate mentioned during discussion illustrated how smooth driving should feel. The technical targets in the [game concept](../../CONCEPT.md) and [architecture](../../ARCHITECTURE.md#budgets) remain unchanged. Anti-aliasing, lighting and texture filtering techniques still need testing.
 
 ## AD-002
 
-**Общая библиотека японской застройки · 19 декабря 2026 · принято как направление · окружение**
+**Shared library for Japanese buildings · 19 December 2026 · Accepted direction · Environment**
 
-Реальные участки различаются глубиной, контуром и положением относительно дороги. Чтобы новая улица сохраняла свой ритм без ручной работы над каждым домом, художник готовит семейства фасадов, материалы, крыши, витрины и детали. При сборке района алгоритм учитывает доступную геометрию, назначение здания и местные особенности. Для узнаваемых ориентиров оставляем возможность авторской замены.
+Real lots vary in depth, shape and orientation to the road. Artists create families of facades, materials, roofs, shopfronts and details so each street can retain its character without modeling every building by hand. The world compiler should account for available geometry, building use and local character. Artists should be able to replace generated buildings with custom landmarks.
 
-Из машины район должен узнаваться по силуэтам и характеру улицы даже без текста вывесок. Первый шаг на вымышленном полигоне — [проверка повторов окон](RESEARCH.md#r-001). Сборка реальных районов описана в [архитектуре мира](../../ARCHITECTURE.md#world) и остаётся задачей [плана разработки](../../PLAN.md).
+Drivers should recognize a district from its silhouettes and street layout even with sign text hidden. Start by [checking for repetitive windows](RESEARCH.md#r-001) on the fictional map. Compiling real districts remains part of the [roadmap](../../PLAN.md). See the [world architecture](../../ARCHITECTURE.md#world) for the design.

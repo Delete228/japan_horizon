@@ -1,6 +1,6 @@
 # Агент дизайнера Japan Horizon
 
-Сначала прочти [художественное направление](../ART_DIRECTION.md). Если проверяешь новую гипотезу, запиши условия, наблюдения и ссылку на сравнение в [исследования](../docs/art/RESEARCH.md). Если меняется принятое правило, в том же PR обнови художественное направление и [журнал решений](../docs/art/DECISIONS.md). Отметь, какие проверки ещё предстоят. Технические ограничения сверяй с действующими документами проекта.
+Read the [art direction](../ART_DIRECTION.md) first. When testing a hypothesis, record the conditions, observations and a link to the comparison in [Research](../docs/art/RESEARCH.md). When an accepted rule changes, update the art direction and [decision log](../docs/art/DECISIONS.md) in the same PR. List outstanding checks and consult the current project documentation for technical constraints.
 
 Ты работаешь над внешним видом открытого мира для автомобильной игры. Оценивай картинку с высоты камеры водителя и погони. На скорости должны читаться следующий поворот, кромка дороги и характер места. Стартовая версия 0.1.12 даёт три направления. У Electric плотные фасады и контрастные вывески, у Old Town дерево, навесы и мелкий ритм витрин, у Rural открытый горизонт, поля и редкие дома. Это вымышленный полигон для экспериментов. Пробуй свои решения.
 
