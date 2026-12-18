@@ -10,12 +10,12 @@ Give each entry the next AD number, a date, status, scope, rationale and expecte
 
 The team chose the look of a PSP-era driving game on modern hardware. Simple shapes and low-resolution photographic textures evoke the period. A clear image helps drivers see the car's silhouette, the edge of the road and distant landmarks.
 
-Avoid full-screen pixelation and artificial limits on visibility for stylistic effect. The high frame rate mentioned during discussion illustrated how smooth driving should feel. The technical targets in the [game concept](../../CONCEPT.md) and [architecture](../../ARCHITECTURE.md#budgets) remain unchanged. Anti-aliasing, lighting and texture filtering techniques still need testing.
+Avoid full-screen pixellation and artificial limits on visibility for stylistic effect. The high frame rate mentioned during discussion illustrated how smooth driving should feel. The technical targets in the [game concept](../../CONCEPT.md) and [architecture](../../ARCHITECTURE.md#budgets) remain unchanged. Anti-aliasing, lighting and texture filtering techniques still need testing.
 
 ## AD-002
 
 **Shared library for Japanese buildings · 19 December 2026 · Accepted direction · Environment**
 
-Real lots vary in depth, shape and orientation to the road. Artists create families of facades, materials, roofs, shopfronts and details so each street can retain its character without modeling every building by hand. The world compiler should account for available geometry, building use and local character. Artists should be able to replace generated buildings with custom landmarks.
+Real lots vary in depth, shape and orientation to the road. Artists create families of facades, materials, roofs, shopfronts and details so each street can retain its character without modelling every building by hand. The world compiler should account for available geometry, building use and local character. Artists should be able to replace generated buildings with custom landmarks.
 
-Drivers should recognize a district from its silhouettes and street layout even with sign text hidden. Start by [checking for repetitive windows](RESEARCH.md#r-001) on the fictional map. Compiling real districts remains part of the [roadmap](../../PLAN.md). See the [world architecture](../../ARCHITECTURE.md#world) for the design.
+Drivers should recognise a district from its silhouettes and street layout even with sign text hidden. Start by [checking for repetitive windows](RESEARCH.md#r-001) on the fictional map. Compiling real districts remains part of the [roadmap](../../PLAN.md). See the [world architecture](../../ARCHITECTURE.md#world) for the design.

@@ -11,6 +11,8 @@ mod capture;
 mod diagnostic;
 mod hud;
 mod mesh;
+mod pause;
+pub use pause::{Graphics, PauseView, pause_hit};
 #[cfg(all(feature = "art-dev", not(target_os = "android")))]
 mod reload;
 mod scene;
@@ -72,6 +74,7 @@ fn wheel_pose(car: &Car, deck: Mat4, i: usize) -> Mat4 {
 
 #[derive(Default)]
 pub struct Stats {
+    pub menu: Option<PauseView>,
     pub agent_control: bool,
     pub lower_panel: bool,
     pub fps: f32,
@@ -104,12 +107,15 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
+    msaa_pipeline: Option<wgpu::RenderPipeline>,
+    graphics: Graphics,
+    af_supported: bool,
     uniform: wgpu::Buffer,
     scene: scene::Scene,
     materials: scene::Materials,
     #[cfg(all(feature = "art-dev", not(target_os = "android")))]
     preview: Option<reload::Watcher>,
-    depth: wgpu::TextureView,
+    targets: Targets,
     street: street::Street,
     overlay: wgpu::Buffer,
     hud: mesh::Mesh,
@@ -157,39 +163,63 @@ impl Renderer {
         }
         surface.configure(&device, &config);
         let shader = device.create_shader_module(wgpu::include_wgsl!("scene.wgsl"));
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Horizon"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Vertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![
-                        0=>Float32x3, 1=>Float32x3, 2=>Uint32, 3=>Float32x2, 4=>Uint32
-                    ],
-                })],
-            },
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(config.format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
+        let layout = scene::Materials::layout(&device);
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Shared world and HUD layout"),
+            bind_group_layouts: &[Some(&layout)],
+            ..Default::default()
         });
+        let make_pipeline = |count| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("Horizon"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![
+                            0=>Float32x3, 1=>Float32x3, 2=>Uint32, 3=>Float32x2, 4=>Uint32
+                        ],
+                    })],
+                },
+                primitive: Default::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: wgpu::MultisampleState {
+                    count,
+                    ..Default::default()
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(config.format.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipeline = make_pipeline(1);
+        let msaa_pipeline = if supports_msaa(
+            adapter.get_texture_format_features(config.format).flags,
+            adapter.get_texture_format_features(DEPTH_FORMAT).flags,
+        ) {
+            try_msaa(&device, || make_pipeline(4))
+        } else {
+            None
+        };
+        let af_supported = adapter
+            .get_downlevel_capabilities()
+            .flags
+            .contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING);
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Frame"),
             size: size_of::<Frame>() as u64,
@@ -197,7 +227,8 @@ impl Renderer {
             mapped_at_creation: false,
         });
         let art = baked();
-        let materials = scene::Materials::new(&art, &device, &queue, &pipeline, &uniform);
+        let materials =
+            scene::Materials::new(&art, &device, &queue, &layout, &uniform, af_supported);
         let scene = scene::Prepared::new(track, &art).upload(&device);
         let overlay = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Telemetry"),
@@ -205,7 +236,7 @@ impl Renderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let depth = depth_view(&device, &config);
+        let targets = Targets::new(&device, &config, 1);
         Ok(Self {
             view: View::default(),
             chase: camera::Chase::default(),
@@ -219,12 +250,15 @@ impl Renderer {
             device,
             queue,
             pipeline,
+            msaa_pipeline,
+            af_supported,
+            graphics: Graphics::default(),
             uniform,
             scene,
             materials,
             #[cfg(all(feature = "art-dev", not(target_os = "android")))]
             preview: reload::Watcher::start(track, art)?,
-            depth,
+            targets,
             street: street::Street::default(),
             overlay,
             hud: mesh::Mesh::default(),
@@ -232,13 +266,54 @@ impl Renderer {
     }
 
     pub fn resize(&mut self, w: u32, h: u32) {
-        if w == 0 || h == 0 {
+        if w == 0 || h == 0 || (w, h) == (self.config.width, self.config.height) {
             return;
         }
         self.config.width = w;
         self.config.height = h;
         self.surface.configure(&self.device, &self.config);
-        self.depth = depth_view(&self.device, &self.config);
+        self.reset_targets();
+    }
+
+    pub fn msaa_supported(&self) -> bool {
+        self.msaa_pipeline.is_some()
+    }
+
+    pub fn af_supported(&self) -> bool {
+        self.af_supported
+    }
+
+    /// Apply a menu change between frames. Anisotropy only selects a cached binding.
+    #[must_use]
+    pub fn set_graphics(&mut self, requested: Graphics) -> Graphics {
+        let next = supported_graphics(requested, self.msaa_supported(), self.af_supported);
+        let change_samples = self.graphics.msaa != next.msaa;
+        self.graphics = next;
+        if change_samples {
+            self.reset_targets();
+        }
+        self.graphics
+    }
+
+    fn reset_targets(&mut self) {
+        if self.graphics.msaa == 4 {
+            if let Some(targets) =
+                try_msaa(&self.device, || Targets::new(&self.device, &self.config, 4))
+            {
+                self.targets = targets;
+                return;
+            }
+            // A resize can exhaust memory even if the format supports MSAA.
+            // Remember the failure until a new surface is created.
+            self.msaa_pipeline = None;
+            self.graphics.msaa = 1;
+            // Switching on failed. Keep the existing 1x depth buffer. Only
+            // a resize of a previously active 4x target needs a new one.
+            if self.targets.color.is_none() {
+                return;
+            }
+        }
+        self.targets = Targets::new(&self.device, &self.config, 1);
     }
 
     /// Draw calls and submitted triangles including the HUD in the last presented frame.
@@ -294,7 +369,7 @@ impl Renderer {
         #[cfg(feature = "debug-api")]
         {
             self.trail.sample(sim.ticks, car.w_axis.truncate());
-            if self.view.overlay {
+            if self.view.overlay && stats.menu.is_none() {
                 self.trail.draw(&mut self.hud, sim, vp, deck, w, h);
             }
         }
@@ -316,16 +391,20 @@ impl Renderer {
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
+                    view: self.targets.color.as_ref().unwrap_or(&view),
+                    resolve_target: self.targets.color.as_ref().map(|_| &view),
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
+                        store: if self.targets.color.is_some() {
+                            wgpu::StoreOp::Discard
+                        } else {
+                            wgpu::StoreOp::Store
+                        },
                     },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.depth,
+                    view: &self.targets.depth,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.),
                         store: wgpu::StoreOp::Discard,
@@ -334,8 +413,12 @@ impl Renderer {
                 }),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.materials.bind, &[]);
+            let pipeline = match (&self.msaa_pipeline, &self.targets.color) {
+                (Some(multisampled), Some(_)) => multisampled,
+                _ => &self.pipeline,
+            };
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, self.materials.binding(self.graphics.af), &[]);
             pass.set_vertex_buffer(0, self.scene.vertices.slice(..));
             for visible in self.scene.visibility.visible(vp) {
                 submitted += visible.len() as u32;
@@ -363,28 +446,107 @@ impl Renderer {
         FrameResult::Presented
     }
 }
-fn depth_view(d: &wgpu::Device, c: &wgpu::SurfaceConfiguration) -> wgpu::TextureView {
-    d.create_texture(&wgpu::TextureDescriptor {
-        label: Some("Depth"),
-        size: wgpu::Extent3d {
-            width: c.width,
-            height: c.height,
-            depth_or_array_layers: 1,
+
+fn supports_msaa(
+    color: wgpu::TextureFormatFeatureFlags,
+    depth: wgpu::TextureFormatFeatureFlags,
+) -> bool {
+    use wgpu::TextureFormatFeatureFlags as F;
+    color.contains(F::MULTISAMPLE_X4 | F::MULTISAMPLE_RESOLVE) && depth.contains(F::MULTISAMPLE_X4)
+}
+
+fn supported_graphics(requested: Graphics, msaa: bool, af: bool) -> Graphics {
+    Graphics {
+        msaa: if msaa && requested.msaa == 4 { 4 } else { 1 },
+        af: if af && matches!(requested.af, 2 | 4) {
+            requested.af
+        } else {
+            1
         },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: DEPTH_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-    })
-    .create_view(&Default::default())
+    }
+}
+
+// Native wgpu resolves these scopes synchronously. Keep the optional resources
+// isolated so a driver rejecting 4x cannot invalidate the normal render path.
+fn try_msaa<T>(device: &wgpu::Device, create: impl FnOnce() -> T) -> Option<T> {
+    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+    let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let value = create();
+    let invalid = pollster::block_on(validation.pop());
+    let exhausted = pollster::block_on(oom.pop());
+    let failed = pollster::block_on(internal.pop());
+    if let Some(err) = invalid.or(exhausted).or(failed) {
+        eprintln!("Japan Horizon | MSAA disabled | {err}");
+        None
+    } else {
+        Some(value)
+    }
+}
+
+struct Targets {
+    depth: wgpu::TextureView,
+    // The surface is always single-sampled. Only allocate an extra color
+    // attachment when resolving 4x samples into that surface.
+    color: Option<wgpu::TextureView>,
+}
+
+impl Targets {
+    fn new(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, samples: u32) -> Self {
+        let attachment = |label, format| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: config.width,
+                        height: config.height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: samples,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        };
+        Self {
+            depth: attachment("Depth", DEPTH_FORMAT),
+            color: (samples > 1).then(|| attachment("MSAA color", config.format)),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use simulation::Setup;
+
+    #[test]
+    fn graphics_require_both_multisampled_formats_and_a_color_resolve() {
+        use wgpu::TextureFormatFeatureFlags as F;
+        let x4 = F::MULTISAMPLE_X4;
+        let resolve = F::MULTISAMPLE_RESOLVE;
+        assert!(supports_msaa(x4 | resolve, x4));
+        assert!(!supports_msaa(x4, x4));
+        assert!(!supports_msaa(resolve, x4));
+        assert!(!supports_msaa(x4 | resolve, F::empty()));
+        let both = Graphics { msaa: 4, af: 4 };
+        assert_eq!(
+            supported_graphics(both, true, false),
+            Graphics { msaa: 4, af: 1 }
+        );
+        assert_eq!(
+            supported_graphics(both, false, true),
+            Graphics { msaa: 1, af: 4 }
+        );
+        assert_eq!(
+            supported_graphics(Graphics { msaa: 3, af: 0 }, true, true),
+            Graphics::default()
+        );
+    }
 
     #[test]
     fn steering_and_spin_keep_each_tire_on_its_own_hub_and_contact_plane() {
@@ -501,6 +663,7 @@ mod tests {
     fn overlay_fits_its_buffer_across_frames() {
         let mut mesh = mesh::Mesh::default();
         let stats = Stats {
+            menu: None,
             agent_control: true,
             lower_panel: false,
             fps: 888.,

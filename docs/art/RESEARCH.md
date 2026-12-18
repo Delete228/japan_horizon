@@ -10,12 +10,14 @@ Give each question the next R number. Record the date, author or PR, status, sou
 
 How can shop windows retain photographic detail at a stop without shimmering under acceleration? Large areas of reflected light and simpler frames may help players distinguish shopfronts even at low resolution.
 
-Start with the [Electric street scene](../electric.png) and [window texture](../../art/buildings/electric/window.png) from version 0.1.12. Use the workshop to compare the original with a photographic variant of your own. Export the same image at two resolutions. Record the dimensions of both sources and the resulting texture layers. If the importer resizes both to the same dimensions, account for that when interpreting the results.
+Start with the [Electric street scene](../electric.png) and [window texture](../../art/buildings/electric/window.png) from version 0.1.12. Use the Art Workshop to compare the original with a photographic variant of your own. Export the same image at two resolutions. Record the dimensions of both sources and the resulting texture layers. If the importer resizes both to the same dimensions, account for that when interpreting the results.
 
-1. Choose a facade and a neighboring building that uses the same window. Capture each variant outside the shop and on the approach to the intersection. Keep the car, camera, lighting and display resolution fixed.
+1. Choose a facade and a neighbouring building that uses the same window. Capture each variant outside the shop and on the approach to the intersection. Keep the car, camera, lighting, display resolution and graphics settings fixed.
 2. Drive the same route slowly and at speed. Record both speeds, the device and the game version. Follow the [debugging rules](../DEBUG.md) when controlling the game.
 3. Compare repetition, seams, frame shimmer and visibility of the car silhouette, road edge and turn. Record observations separately for Thor and Windows.
 4. Attach the comparison to the PR. For a lasting example, save your own paired screenshots under `docs/art/comparisons/R-001/`. Include test conditions and available metrics from the [design agent brief](../../art/AGENTS.md).
+
+For a separate [graphics settings](../../README.md) comparison in 0.1.13 or later, pause at the same viewpoint with one texture variant. Record **ANTI-ALIASING** and **ANISOTROPY** on each device. Change one setting at a time, check facade edges and the road surface, then resume at the same speed to judge shimmer. Note any unavailable modes.
 
 **No results yet.** Texture dimensions and filtering remain open questions.
 

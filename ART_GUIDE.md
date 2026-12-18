@@ -1,19 +1,19 @@
-# Графика Japan Horizon · 0.1.12
+# Japan Horizon artist guide · 0.1.12
 
 [Art direction](ART_DIRECTION.md) · [Research](docs/art/RESEARCH.md) · [Decision log](docs/art/DECISIONS.md)
 
-[Задача агента, приёмы и бюджет памяти](art/AGENTS.md) · [Права на графику](art/CREDITS.md) · [Сборка игры](README.md)
+[Design agent brief, techniques and memory budget](art/AGENTS.md) · [Artwork credits](art/CREDITS.md) · [Building the game](README.md)
 
-![Улица Electric с игровыми материалами](docs/electric.png)
+![A street in Electric with in-game materials](docs/electric.png)
 
-## Начните с одного окна
+## Start with one window
 
-1. В своей ветке откройте [окно Electric](art/buildings/electric/window.png). Сделайте раму шире или измените отражение. Для проверки сохраните пробный вариант под другим именем.
-2. Откройте `art-viewer.html` из комплекта дизайнера в браузере. Для работы с этим файлом достаточно браузера. Выберите Electric и материал ELECTRIC_WINDOW, примерьте PNG, сравните A/B. Можно открыть GLB кнопкой или перетащить его на сцену. Примерки живут только в этой вкладке.
-3. Если всё нравится, сохраните PNG по исходному пути в `art/`. Проверьте результат в игре на ближнем доме и в конце улицы. Мастерская показывает схему квартала, в игре другие перспектива, свет и масштаб. HTML сохраняет снимок исходников на момент создания. После правок его можно собрать заново.
-4. В PR добавьте изменённый исходник, кадры до и после и сведения об авторстве. Для передачи в игру достаточно файлов в репозитории. Релизные сборки включают их автоматически.
+1. On your branch, open the [Electric window](art/buildings/electric/window.png). Widen the frame or change the reflection. Save your test version under a different name.
+2. Open `art-viewer.html` from the artist kit in a browser. The file runs entirely in the browser. Select Electric and the `ELECTRIC_WINDOW` material, click **Try PNG** and compare **A · Original** with **B · Preview**. To try a GLB, click **Open GLB** or drag it onto the scene. Previews last only for the current tab.
+3. When you’re happy with the result, save the PNG at the original path in `art/`. Check it in the game on a nearby building and at the far end of the street. The Art Workshop shows a simplified block layout. Perspective, lighting and scale differ in the game. The HTML file captures the source assets at the time you generate it. You can rebuild it after editing.
+4. Include the changed source file, before and after shots and attribution in your pull request. The game takes its assets directly from the repository. Release builds include them automatically.
 
-### Команды из корня репозитория
+### Commands to run from the repository root
 
 ```sh
 cargo run --locked -p jh-art --features authoring -- check
@@ -21,32 +21,32 @@ cargo run --locked -p jh-art --features authoring -- view
 cargo run --locked -p jh-art --features authoring -- bake
 ```
 
-`check` проверяет активный комплект. `view` создаёт автономный `target/art-viewer.html`, можно добавить путь к пробному GLB после `view`. `bake` показывает размер сжатого пакета `target/starter.jha`. Обычная сборка сама выполняет упаковку. Тесты `cargo test --locked -p jh-art --features authoring` проверяют также все четыре шаблона и целостность пакета.
+`check` validates the active set. `view` creates a standalone `target/art-viewer.html`. You can pass a path to a test GLB after `view`. `bake` reports the size of the compressed package, `target/starter.jha`. A regular build packs the assets automatically. Run `cargo test --locked -p jh-art --features authoring` to check all four templates and package integrity as well.
 
-### Смотреть изменения в игре
+### Preview changes in the game
 
-На macOS или Linux запустите из корня проекта
+On macOS or Linux, run this command from the project root.
 
 ```sh
 JH_ART_DIR="$PWD/art" cargo run --locked -p client --features art-dev --bin japan-horizon
 ```
 
-В Windows PowerShell
+On Windows, use PowerShell.
 
 ```powershell
 $env:JH_ART_DIR = (Resolve-Path art).Path
 cargo run --locked -p client --features art-dev --bin japan-horizon
 ```
 
-Сохраните файл. Проверка изменений идёт в фоне примерно каждые 0,6 с. При ошибке остаётся последняя загруженная сцена, диагностика выводится в терминал. Код Rust и WGSL потребует пересборки. На Android установите заново собранный APK. Автоматизированные заезды выполняются отдельно по [правилам отладки](docs/DEBUG.md).
+Save the file. The game checks for changes in the background roughly every 0.6 s. If an error occurs, it keeps the last loaded scene and prints diagnostics to the terminal. Rust and WGSL changes require a rebuild. On Android, install the rebuilt APK. Run automated drives separately under the [debugging guidelines](docs/DEBUG.md).
 
-## Материалы и район
+## Materials and districts
 
-Изменения общего материала видны на всех его экземплярах. Стены, покрытие дорог и дерево удобно делать бесшовными, с мягким контрастом. Для тонируемых деталей оставляйте светлую базу, в игре она умножается на цвет поверхности. Окно или вывеску рисуйте целиком от края до края. Вывеска показывается в пропорции 4:1, фасад автомата — 1,44 × 2,06 м. Текущий сборщик помещает каждый рисунок в отдельный слой 256² и генерирует уменьшенные копии. Исходник может быть прямоугольным.
+Editing a shared material changes every instance. Use seamless textures with gentle contrast for walls, road surfaces and wood. Give tintable details a light base colour. The game multiplies it by the surface colour. Draw windows and signs edge to edge. Signs appear at a 4:1 aspect ratio and vending machine fronts measure 1.44 × 2.06 m. The current packer puts each image in its own 256² layer and generates mipmaps. Source images can be rectangular.
 
-[Electric](art/styles/electric.toml), [Old Town](art/styles/old_town.toml) и [Rural](art/styles/rural.toml) задают шесть оттенков `walls`, пять `accents` в формате #RRGGBB и имена материалов `wall`, `window`, `sign`, `vending`. Поле `sign_every` управляет шагом вывесок (1–1024). Например, Rural использует вывеску и автомат Old Town вместе со своими стенами и окнами.
+[Electric](art/styles/electric.toml), [Old Town](art/styles/old_town.toml) and [Rural](art/styles/rural.toml) each define six `walls` colours and five `accents` in `#RRGGBB` format, plus material names for `wall`, `window`, `sign` and `vending`. The `sign_every` field controls sign spacing (1–1024). Rural, for example, uses the Old Town sign and vending machine alongside its own walls and windows.
 
-| Имя материала в GLB или TOML | Редактируемый PNG |
+| Material name in GLB or TOML | Editable PNG |
 |---|---|
 | `ASPHALT` | [materials/asphalt.png](art/materials/asphalt.png) |
 | `GRAVEL` | [materials/gravel.png](art/materials/gravel.png) |
@@ -73,23 +73,23 @@ cargo run --locked -p client --features art-dev --bin japan-horizon
 | `MOUNTAINS` | [environment/mountains.png](art/environment/mountains.png) |
 | `SIDEWALK` | [materials/sidewalk.png](art/materials/sidewalk.png) |
 
-Текущий импорт поддерживает один кадр PNG 8 бит RGB или полностью непрозрачный RGBA до 2048 × 2048 и 20 МиБ. Новый слот добавляется в [SLOTS](crates/art/src/lib.rs) и в нужную поверхность или стиль. Для отдельного эксперимента `python3 tools/generate_starter_art.py` воспроизводит стартовый набор в `output/`. PNG художника в `art/` остаются на месте.
+The current importer accepts single-frame PNGs with 8-bit RGB or fully opaque RGBA, up to 2048 × 2048 pixels and 20 MiB. Add a new slot to [SLOTS](crates/art/src/lib.rs) and to the relevant surface or style. To experiment separately, run `python3 tools/generate_starter_art.py` to recreate the starter set in `output/`. This leaves the artists’ PNGs in `art/` untouched.
 
-![Деревянные фасады Old Town](docs/old-town.png)
+![Timber facades in Old Town](docs/old-town.png)
 
-## Модели из Blender и других редакторов
+## Models from Blender and other editors
 
-Экспортируйте статический GLB в метрах с треугольниками и непрозрачными материалами. Сохраните имена из таблицы и первый UV-канал TEXCOORD_0. Цвет материала работает как множитель. Для плоского цвета есть SOLID, для стоп-сигналов кузова — BRAKE_LIGHT. Поддерживаются суффиксы Blender вроде PAINT.001. Изображения берутся из общей библиотеки. Сейчас импорт принимает GLB до 16 МиБ без встроенных картинок, анимации, скелетов, морфов и разреженных данных. Мастерская даёт предварительный просмотр, окончательная проверка проходит в Rust.
+Export a static GLB in metres with triangles and opaque materials. Keep the names from the table and the first UV channel, `TEXCOORD_0`. The material colour acts as a multiplier. Use `SOLID` for flat colours and `BRAKE_LIGHT` for brake lights on the car body. Blender suffixes such as `PAINT.001` work. The game uses images from the shared library. The importer currently accepts GLBs up to 16 MiB without embedded images, animation, skeletons, morph targets or sparse data. The Art Workshop gives you a preview. The Rust importer performs the final checks.
 
-**Автомат.** Редактируйте [model.glb](art/props/vending_machine/model.glb). Начало координат по центру нижнего заднего края. Габариты в метрах X ±0,72, Y от 0 до 2,06, Z от 0 до 0,16 в сторону улицы. До 48 треугольников. Лицевая сторона VENDING_ELECTRIC автоматически получает материал района.
+**Vending machine.** Edit [model.glb](art/props/vending_machine/model.glb). Place the origin at the midpoint of the bottom rear edge. In metres, the bounds are ±0.72 on X, 0 to 2.06 on Y and 0 to 0.16 on Z towards the street. Use up to 48 triangles. The `VENDING_ELECTRIC` front automatically takes the district’s material.
 
-**Машины.** Импортируйте `template.glb` из нужной папки. Экспортируйте только кузов рядом как `body.glb`. Чтобы вернуть процедурную модель, переместите свой `body.glb` в папку набросков вне `art/`. Колёса движутся отдельно. Оставляйте зазоры для поворота и хода подвески. В игре проверьте торможение и все камеры. Текущий предел на кузов 32 000 треугольников и ±8 м по каждой оси. Перед автомобиля направлен к −Z, вверх +Y, вправо +X. Начало на земле под центром масс. У колёс радиус 0,31 м и центры X ±0,75 м, Y 0,31 м.
+**Cars.** Import `template.glb` from the appropriate folder. Export only the body as `body.glb` alongside the template. To restore the procedural model, move your `body.glb` to a drafts folder outside `art/`. The wheels move independently. Leave room for steering and suspension travel. Test braking and all camera views in the game. The current limit per body is 32,000 triangles and ±8 m on each axis. The front points towards −Z, up is +Y and right is +X. Place the origin on the ground below the centre of mass. Wheels have a radius of 0.31 m and their centres are at X ±0.75 m, Y 0.31 m.
 
-| Шаблон | Z передней оси, м | Z задней оси, м |
+| Template | Front axle Z, m | Rear axle Z, m |
 |---|---:|---:|
-| [B600](art/vehicles/b600/template.glb) | −1,1844 | 1,3356 |
-| [Supercar](art/vehicles/supercar/template.glb) | −1,4112 | 1,1088 |
-| [SUV](art/vehicles/suv/template.glb) | −1,1340 | 1,3860 |
-| [Drift](art/vehicles/drift/template.glb) | −1,3356 | 1,1844 |
+| [B600](art/vehicles/b600/template.glb) | −1.1844 | 1.3356 |
+| [Supercar](art/vehicles/supercar/template.glb) | −1.4112 | 1.1088 |
+| [SUV](art/vehicles/suv/template.glb) | −1.1340 | 1.3860 |
+| [Drift](art/vehicles/drift/template.glb) | −1.3356 | 1.1844 |
 
-Отдельные здания пока собирает [генератор района](crates/presentation/src/mesh/district.rs). Для новых форм, других правил сборки или эффектов можно менять и его, и рендерер. Сверяйте любые изменения формата с игрой, мастерской и тестами.
+The [district generator](crates/presentation/src/mesh/district.rs) currently assembles individual buildings. You can change both the generator and the renderer to try new shapes, assembly rules or effects. Check any format changes against the game, the Art Workshop and the tests.

@@ -4,7 +4,7 @@ use std::{collections::HashSet, sync::Arc};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, WindowEvent},
+    event::{ElementState, MouseButton, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop},
     keyboard::{KeyCode as K, PhysicalKey},
     window::{Window, WindowId},
@@ -18,22 +18,35 @@ struct Desktop {
     pads: Option<Gilrs>,
     active: bool,
     camera_held: bool,
-    reset_held: bool,
+    menu: controls::MenuEdges,
+    gate: controls::DriveGate,
+    cursor: Option<(f64, f64)>,
     skidpad_held: bool,
     travel_held: bool,
     compare_held: bool,
 }
 
-fn vehicle_buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> (bool, bool, f32) {
-    let mut left = keys.contains(&K::ArrowLeft);
-    let mut right = keys.contains(&K::ArrowRight);
-    let mut hat = 0.;
-    if let Some((_, pad)) = pads.and_then(|p| p.gamepads().next()) {
-        left |= pad.is_pressed(Button::DPadLeft);
-        right |= pad.is_pressed(Button::DPadRight);
-        hat = pad.value(Axis::DPadX);
+fn buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> controls::Pad {
+    let mut pad = controls::Pad {
+        left: keys.contains(&K::ArrowLeft),
+        right: keys.contains(&K::ArrowRight),
+        up: keys.contains(&K::ArrowUp),
+        down: keys.contains(&K::ArrowDown),
+        accept: keys.contains(&K::Enter) || keys.contains(&K::NumpadEnter),
+        ..Default::default()
+    };
+    if let Some((_, p)) = pads.and_then(|p| p.gamepads().next()) {
+        pad.left |= p.is_pressed(Button::DPadLeft);
+        pad.right |= p.is_pressed(Button::DPadRight);
+        pad.up |= p.is_pressed(Button::DPadUp);
+        pad.down |= p.is_pressed(Button::DPadDown);
+        pad.x = p.value(Axis::DPadX);
+        pad.y = -p.value(Axis::DPadY);
+        pad.accept |= p.is_pressed(Button::South);
+        pad.back = p.is_pressed(Button::East);
+        pad.start = p.is_pressed(Button::Start);
     }
-    (left, right, hat)
+    pad
 }
 
 impl Desktop {
@@ -41,15 +54,14 @@ impl Desktop {
         let mut input = Input::default();
         let mut camera = false;
         let mut look = (0., 0.);
-        let mut reset = false;
         let mut skidpad = false;
         let mut travel = false;
         let mut compare = false;
         if let Some(pads) = &mut self.pads {
             // Catch taps whose press and release arrive between two frames.
             while pads.next_event().is_some() {
-                let (left, right, hat) = vehicle_buttons(&self.keys, Some(pads));
-                self.game.vehicle_buttons(left, right, hat);
+                self.menu
+                    .route(&mut self.game, buttons(&self.keys, Some(pads)), true);
             }
             if let Some((_, pad)) = pads.gamepads().next() {
                 let value = |b| pad.button_data(b).map_or(0., |d| d.value());
@@ -62,20 +74,19 @@ impl Desktop {
                 skidpad = pad.is_pressed(Button::West);
                 travel = pad.is_pressed(Button::North);
                 compare = pad.is_pressed(Button::LeftTrigger);
-                reset = pad.is_pressed(Button::Start);
                 camera = pad.is_pressed(Button::RightTrigger);
                 look = (pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
             }
         }
-        let (left, right, hat) = vehicle_buttons(&self.keys, self.pads.as_ref());
-        self.game.vehicle_buttons(left, right, hat);
-        if !self.game.stats.agent_control && reset && !self.reset_held {
-            self.game.sim.reset();
-        }
-        if !self.game.stats.agent_control && skidpad && !self.skidpad_held {
-            controls::skidpad(&mut self.game.sim);
-        }
-        if !self.game.stats.agent_control {
+        self.menu.route(
+            &mut self.game,
+            buttons(&self.keys, self.pads.as_ref()),
+            true,
+        );
+        if !self.game.stats.agent_control && !self.game.paused() {
+            if skidpad && !self.skidpad_held {
+                controls::skidpad(&mut self.game.sim);
+            }
             if travel && !self.travel_held {
                 self.game.sim.next_destination();
             }
@@ -90,13 +101,11 @@ impl Desktop {
             if keyboard != (0., 0.) {
                 look = keyboard;
             }
-            self.game.camera.stick(look.0, look.1);
         }
         self.camera_held = camera;
         self.travel_held = travel;
         self.compare_held = compare;
         self.skidpad_held = skidpad;
-        self.reset_held = reset;
         let down = |a, b| self.keys.contains(&a) || self.keys.contains(&b);
         if down(K::KeyW, K::ArrowUp) {
             input.gas = 1.;
@@ -111,7 +120,32 @@ impl Desktop {
         if direction != 0 {
             input.steer = direction as f32;
         }
-        self.game.set_input(input);
+        self.gate.apply(&mut self.game, input, look);
+    }
+
+    fn key(&mut self, key: K, pressed: bool) {
+        if !pressed {
+            self.keys.remove(&key);
+        } else if self.keys.insert(key) && !self.game.stats.agent_control {
+            if key == K::Escape {
+                let action = if self.game.paused() {
+                    MenuButton::Back
+                } else {
+                    MenuButton::Start
+                };
+                self.game.menu_button(action);
+            } else if !self.game.paused() {
+                match key {
+                    K::KeyC => self.game.camera.cycle(),
+                    K::KeyV => controls::compare_steering(&mut self.game.sim),
+                    K::KeyR => self.game.sim.reset(),
+                    K::KeyT => controls::skidpad(&mut self.game.sim),
+                    K::KeyY => self.game.sim.next_destination(),
+                    _ => {}
+                }
+            }
+        }
+        self.controls();
     }
 }
 impl ApplicationHandler for Desktop {
@@ -141,6 +175,8 @@ impl ApplicationHandler for Desktop {
             WindowEvent::Focused(active) => {
                 if self.active && !active {
                     self.keys.clear();
+                    self.cursor = None;
+                    self.gate.disarm();
                     self.game.suspend();
                 }
                 if !self.active
@@ -149,8 +185,14 @@ impl ApplicationHandler for Desktop {
                 {
                     // Ignore background taps and wait for a held pad to centre.
                     while pads.next_event().is_some() {}
-                    let (left, right, hat) = vehicle_buttons(&self.keys, Some(pads));
-                    self.game.selector.edge(left, right, hat);
+                    self.menu
+                        .route(&mut self.game, buttons(&self.keys, Some(pads)), false);
+                    if let Some((_, p)) = pads.gamepads().next() {
+                        self.skidpad_held = p.is_pressed(Button::West);
+                        self.travel_held = p.is_pressed(Button::North);
+                        self.compare_held = p.is_pressed(Button::LeftTrigger);
+                        self.camera_held = p.is_pressed(Button::RightTrigger);
+                    }
                 }
                 self.active = active;
                 if active {
@@ -169,43 +211,32 @@ impl ApplicationHandler for Desktop {
                 ..
             } if self.active => {
                 if let PhysicalKey::Code(key) = event.physical_key {
-                    if event.state == ElementState::Pressed {
-                        match key {
-                            K::Escape => events.exit(),
-                            K::ArrowLeft | K::ArrowRight if event.repeat || is_synthetic => return,
-                            K::KeyC if !self.game.stats.agent_control && !event.repeat => {
-                                self.game.camera.cycle()
-                            }
-                            K::KeyV
-                                if !self.game.stats.agent_control
-                                    && !event.repeat
-                                    && !is_synthetic =>
-                            {
-                                controls::compare_steering(&mut self.game.sim)
-                            }
-                            K::KeyR if !self.game.stats.agent_control && !event.repeat => {
-                                self.game.sim.reset()
-                            }
-                            K::KeyT if !self.game.stats.agent_control && !event.repeat => {
-                                controls::skidpad(&mut self.game.sim)
-                            }
-                            K::KeyY
-                                if !self.game.stats.agent_control
-                                    && !event.repeat
-                                    && !is_synthetic =>
-                            {
-                                self.game.sim.next_destination()
-                            }
-                            _ => {
-                                self.keys.insert(key);
-                            }
-                        }
-                    } else {
-                        self.keys.remove(&key);
+                    let pressed = event.state == ElementState::Pressed;
+                    if !pressed || (!event.repeat && !is_synthetic) {
+                        self.key(key, pressed);
                     }
-                    if self.active {
-                        self.controls();
-                    }
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = Some((position.x, position.y))
+            }
+            WindowEvent::CursorLeft { .. } => self.cursor = None,
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } if self.active && self.game.paused() && !self.game.stats.agent_control => {
+                let size = win.inner_size();
+                if let Some((x, y)) = self.cursor
+                    && size.width > 0
+                    && size.height > 0
+                    && let Some((row, delta)) = presentation::pause_hit(
+                        x as f32 / size.width as f32,
+                        y as f32 / size.height as f32,
+                    )
+                {
+                    self.game.menu_tap(row, delta);
+                    self.controls();
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -252,6 +283,32 @@ pub fn run() {
 mod tests {
     use super::*;
     use simulation::Base;
+
+    #[test]
+    fn pause_routes_arrows_and_preserves_position_until_a_fresh_drive_press() {
+        let mut app = Desktop::default();
+        app.game.sim.next_destination();
+        let position = (app.game.sim.car.x, app.game.sim.car.z);
+        app.key(K::KeyW, true);
+        app.key(K::Escape, true);
+        app.key(K::Escape, true);
+        app.key(K::Escape, false);
+        assert!(app.game.paused());
+        assert_eq!(app.game.input, Input::default());
+        for key in [K::KeyY, K::KeyR, K::KeyT, K::ArrowDown] {
+            app.key(key, true);
+            app.key(key, false);
+        }
+        app.key(K::ArrowRight, true);
+        app.key(K::Escape, true);
+        assert!(!app.game.paused());
+        assert_eq!((app.game.sim.car.x, app.game.sim.car.z), position);
+        assert_eq!(app.game.sim.setup().base, Base::B600);
+        assert_eq!(app.game.input, Input::default());
+        app.key(K::KeyW, false);
+        app.key(K::KeyW, true);
+        assert_eq!(app.game.input.gas, 1.);
+    }
 
     #[test]
     fn arrows_cycle_without_steering_and_wasd_still_drives() {

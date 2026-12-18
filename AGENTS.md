@@ -3,9 +3,11 @@
 The public project is japan_horizon.
 Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant sections of ARCHITECTURE.md for constraints. Update all affected contracts when changing a rule.
 
-## Work together
+## Language
 
-- Write project documentation, commit messages, pull requests and GitHub discussions in English. Use the user's preferred language in chat.
+Use English for all project work. This includes documentation, agent instructions and handoffs, code comments, UI text, tool output, tests, commit messages, pull requests, reviews and release notes. Keep API identifiers, file paths, proper names and intentional in-world lettering intact. Reply to the maintainer in their preferred language.
+
+## Work together
 
 - For work spanning several systems, the lead coordinates and delegates implementation to subagents. Start with the user goal, observable acceptance criteria and a small shared interface. Assign each file a single writer. Typical boundaries are physics and tests, presentation, platform adapters, and development tools. Do not delegate a second edit to an occupied file.
 - Send interface changes directly to affected owners. Authors should test their part and report assumptions, edge cases and remaining risks. Keep new behaviour covered by focused regressions. The lead handles integration, collects the actual diff including new files, reviews every change and reruns checks on the combined tree. Check signs, units, timing, lifecycle, failure paths, content provenance and feature isolation. Resolve findings before handoff.
@@ -18,9 +20,7 @@ Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant section
 
 ## Design
 
-- Before visual work, read [Art Direction](ART_DIRECTION.md). Keep current visual rules there, experiments in [Research](docs/art/RESEARCH.md) and the reasons for changes in [Decisions](docs/art/DECISIONS.md).
-
-- For visual work, read [the design agent brief](art/AGENTS.md) and [the artist guide](ART_GUIDE.md) first. Designers and their agents can change rendering code, shaders, generators, asset formats and tooling. Treat the memory estimates as starting points for experiments. Compare the same view and drive before and after.
+- For visual work, read [the art direction](ART_DIRECTION.md), [the design agent brief](art/AGENTS.md) and [the artist guide](ART_GUIDE.md) first. Designers and their agents can change rendering code, shaders, generators, asset formats and tooling. Treat the memory estimates as starting points for experiments. Compare the same view and drive before and after.
 
 - model contains platform-independent values. simulation owns vehicle dynamics and the connected test track. Keep wgpu, window events, OS handles and wall clock out of simulation.
 - Client adapters normalize input and own platform lifetimes. Drop Android surfaces before the native window is released. Reset continuous inputs on lost focus.
@@ -31,7 +31,7 @@ Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant section
 ## Shared devices and agent control
 
 - Read docs/DEBUG.md before operating the game. Prefer headless tests first. Use the opt-in debug build for live automated tests on Mac or AYN Thor. Never assume a running game is free for input.
-- Use agent_claim before changing the session or injecting any input. A debug startup claim lasts 15 seconds. Refresh it explicitly before the deadline while working. Use agent_status for observation. Verify the visible “УПРАВЛЯЕТ ИИ-АГЕНТ” badge. Keep the claim active while testing. Pause testing if ownership expires or the user takes over. Never drive by keyboard, touch or ADB around this guard.
+- Use agent_claim before changing the session or injecting any input. A debug startup claim lasts 15 seconds. Refresh it explicitly before the deadline while working. Use agent_status for observation. Verify the visible “AI AGENT IN CONTROL” badge. Keep the claim active while testing. Pause testing if ownership expires or the user takes over. Never drive by keyboard, touch or ADB around this guard.
 - Always call agent_release in a cleanup path, restore normal play, verify the badge has gone and remove only ADB forwards you created. The timeout is a fallback for disconnects. Tell the user which device is ready to play.
 - Keep test tokens, recordings, local tools and debug builds private. Ship without debug-api, its listening socket or the Android network permission.
 

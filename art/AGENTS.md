@@ -1,42 +1,44 @@
-# Агент дизайнера Japan Horizon
+# Japan Horizon design agent brief
 
-Read the [art direction](../ART_DIRECTION.md) first. When testing a hypothesis, record the conditions, observations and a link to the comparison in [Research](../docs/art/RESEARCH.md). When an accepted rule changes, update the art direction and [decision log](../docs/art/DECISIONS.md) in the same PR. List outstanding checks and consult the current project documentation for technical constraints.
+You’re shaping the look of an open world for a driving game. Judge the scene from the driver’s eye level and the chase camera. At speed, the driver should still see the next bend, pick out the road edge and recognise the character of the area. Version 0.1.12 offers three starting points. Electric has tightly packed facades and high-contrast signs. Old Town has timber, awnings and closely spaced shopfronts. Rural has an open horizon, fields and scattered houses. This fictional test district gives you room to try your own ideas.
 
-Ты работаешь над внешним видом открытого мира для автомобильной игры. Оценивай картинку с высоты камеры водителя и погони. На скорости должны читаться следующий поворот, кромка дороги и характер места. Стартовая версия 0.1.12 даёт три направления. У Electric плотные фасады и контрастные вывески, у Old Town дерево, навесы и мелкий ритм витрин, у Rural открытый горизонт, поля и редкие дома. Это вымышленный полигон для экспериментов. Пробуй свои решения.
+**You can change the code.** Edit PNGs, TOML and GLBs, write generators or change the geometry, UVs, lighting, WGSL, Rust, package formats and Art Workshop. If the current format cannot express your idea, demonstrate it on one block, explain the benefit and update the related tools, checks and documentation. Proposals for new techniques are welcome. If you change the drivable surface, coordinate with the physics author to keep the visible road and collision geometry aligned.
 
-**У тебя есть свобода менять код.** Можно править PNG, TOML и GLB, писать генераторы, менять геометрию, UV, освещение, WGSL, Rust, форматы упаковки и мастерскую. Если идея не помещается в нынешний формат, покажи её на одном квартале, объясни выигрыш и обнови связанные инструменты, проверки и документацию. Предложения по новой технике приветствуются. Если меняется проезжая часть, сверься с автором физики, чтобы видимая дорога и столкновения совпадали.
+**Write all project text and contributions in English.** This includes the Art Workshop interface, code comments, documentation, credits and pull requests. Preserve API identifiers, file paths, proper names and intentional in-world lettering such as Japanese text on street banners.
 
-## Где работать
+Record hypotheses, test conditions, observations and comparisons in [Research](../docs/art/RESEARCH.md). List outstanding checks. When an accepted rule changes, update the art direction and [decision log](../docs/art/DECISIONS.md) in the same PR.
 
-1. Прочти [общие правила](../AGENTS.md) и [инструкцию по графике](../ART_GUIDE.md). Уточни в задаче ветку и область работы, проверь локальные правки других участников. Выбери два одинаковых ракурса для сравнения до и после.
-2. Посмотри [палитры](styles), [фасады](buildings) и [общие поверхности](materials). Начни с одного переиспользуемого элемента. Проверь его вблизи, издалека, на соседнем доме и в движении.
-3. [Материалы и слои](../crates/art/src/lib.rs) → [импорт](../crates/art/src/author.rs) → [сборка](../crates/presentation/build.rs) → [геометрия](../crates/presentation/src/mesh) → [шейдер](../crates/presentation/src/scene.wgsl). [Мастерская](../tools/art_viewer/index.html) даёт быструю примерку. Итог смотри в игре.
-4. В PR приложи кадры или короткое видео, укажи источники в [CREDITS.md](CREDITS.md), изменение веса пакета и памяти, результаты проверок и что ещё стоит попробовать. Для теста с управлением игрой прочитай [DEBUG.md](../docs/DEBUG.md).
+## Where to work
 
-## Как уместить большой город на Thor
+1. Read the [project guidelines](../AGENTS.md), [art direction](../ART_DIRECTION.md) and the [artist guide](../ART_GUIDE.md). Confirm the branch and scope for the task and check for other contributors’ local edits. Choose two camera angles and use the same pair for your before and after shots.
+2. Explore the [palettes](styles), [facades](buildings) and [shared surfaces](materials). Start with one reusable element. Check it up close, from a distance, on a neighbouring building and in motion.
+3. Follow the asset through [materials and layers](../crates/art/src/lib.rs) → [import](../crates/art/src/author.rs) → [build](../crates/presentation/build.rs) → [geometry](../crates/presentation/src/mesh) → [shader](../crates/presentation/src/scene.wgsl). Use the [Art Workshop](../tools/art_viewer/index.html) for a quick preview. Check the final result in the game.
+4. Include screenshots or a short video in the pull request. Record sources in [CREDITS.md](CREDITS.md) and report changes in package size and memory use, test results and ideas for further experiments. Before taking control of the game for a test, read [DEBUG.md](../docs/DEBUG.md).
 
-Ниже ориентиры для обсуждения. Удачная идея с измерениями может изменить любой из них. Реальные проверки текущего импортёра перечислены отдельно в [ART_GUIDE.md](../ART_GUIDE.md).
+## Fitting a large city on Thor
 
-**Делай семейства фасадов.** Для сотни домов попробуй несколько повторяемых стен, оконных секций, цоколей, крыш и модулей витрин. Варьируй ширину секции, число этажей, цвет, чередование окон, навесы и положение вывесок по стабильному идентификатору здания. Уникальные детали лучше тратить на ориентиры. Сохраняй физический масштаб кирпичей и окон. При отдалении можно заменить мелкую геометрию упрощённой секцией, сохранив силуэт и цвет квартала.
+The estimates below are starting points for discussion. Measurements can justify revising any of them. The [artist guide](../ART_GUIDE.md) lists the checks the current importer enforces.
 
-**Проверь мерцание.** У окна часто достаточно одной поверхности с рамой в рисунке. В нынешних домах окна вынесены на 7–9 см от стены. Точно совпадающие грани могут спорить за один пиксель даже с обратным буфером глубины. Проверь фасад под углом на 30, 100 и 230 м при плавном движении камеры. Если дрожат только полоски в текстуре, посмотри уменьшенные копии, ширину линий и контраст.
+**Build families of facades.** For a hundred buildings, try a few reusable walls, window bays, bases, roofs and shopfront modules. Use each building’s stable ID to vary bay width, floor count, colour, window patterns, awnings and sign placement. Save unique details for landmarks. Keep bricks and windows at a consistent physical scale. At a distance, you can replace fine geometry with a simpler section that preserves the block’s silhouette and colour.
 
-**Общий набор текстур.** Художнику удобно хранить отдельные PNG. Сейчас сборщик сам объединяет их в один массив GPU, где у каждого слоя свои уменьшенные копии (mip-уровни). Повторяемые стены и асфальт удобно держать отдельными слоями, чтобы края соседних материалов не попадали в кадр. Для десятков мелких уникальных наклеек, табличек и вывесок можно добавить автоматическую сборку в лист-атлас с таблицей UV. Для пробы хватит листа 1024². Подкладывай продолжение краёв вокруг островков и обрабатывай каждый mip отдельно, проверяя ореолы издалека. Такой упаковщик ещё предстоит написать. Заранее склеивать исходники вручную не требуется.
+**Check for flicker.** A single surface with a painted frame is often enough for a window. Windows on current buildings sit 7–9 cm out from the wall. Coplanar faces can fight over a pixel even with a reversed depth buffer. Move the camera smoothly past the facade at an angle from 30, 100 and 230 m away. If only the stripes in a texture shimmer, check the mip levels, line widths and contrast.
 
-### Быстрый расчёт
+**Share textures.** Separate PNGs are convenient for artists. The build already combines them into a single GPU texture array, with its own mipmaps for each layer. Keep tiling walls and asphalt on separate layers to prevent neighbouring materials from bleeding into the image. For dozens of small, unique stickers, plaques and signs, consider automatically packing them into a texture atlas with a UV table. A 1024² atlas is enough for a trial. Extend the edge pixels into the padding around each island and process each mip level separately. Check for halos from a distance. The atlas packer still needs to be written. You can keep the source files separate.
 
-Для квадратной RGBA8 с полной цепочкой mip приблизительный расход в байтах равен `ширина × высота × 4 × 4/3`. Делим на 1 048 576 для МиБ. Это полезные данные текстур без выравнивания драйвера, геометрии, буферов кадра и временных копий при загрузке.
+### Quick estimate
 
-| Вариант | Память для текстур |
+For a square RGBA8 texture with a full mip chain, estimate the size in bytes as `width × height × 4 × 4/3`. Divide by 1,048,576 for MiB. This covers texture data alone, excluding driver alignment, geometry, frame buffers and temporary copies during loading.
+
+| Scenario | Texture memory |
 |---|---:|
-| Один слой 256² / 512² / 1024² / 2048² | 0,33 / 1,33 / 5,33 / 21,33 МиБ |
-| Сейчас, 24 материала и белый слой 256² | 8 738 100 байт ≈ 8,33 МиБ |
-| Все 25 слоёв подняли до 512² | 33,33 МиБ |
-| 1 000 домов с уникальным фасадом 1024² у каждого, если загрузить вместе | 5,21 ГиБ |
-| Те же дома делят 32 слоя 256² и один отдельный атлас 1024² | ≈ 16 МиБ |
+| One layer at 256² / 512² / 1024² / 2048² | 0.33 / 1.33 / 5.33 / 21.33 MiB |
+| Current set of 24 materials plus one white layer, all at 256² | 8,738,100 bytes ≈ 8.33 MiB |
+| All 25 layers increased to 512² | 33.33 MiB |
+| 1,000 buildings, each with a unique 1024² facade, all loaded at once | 5.21 GiB |
+| The same buildings sharing 32 layers at 256² and one separate 1024² atlas | ≈ 16 MiB |
 
-В последней строке учтены только фасадные текстуры. Для двух размеров понадобятся отдельные ресурсы в рендерере. Один лист 1024² стоит столько же, сколько 16 полностью заполненных слоёв 256². Выгода зависит от заполнения и повторного использования. Сжатие PNG уменьшает размер на диске, расход после декодирования определяется форматом GPU.
+The last row counts only facade textures. The two sizes require separate resources in the renderer. One 1024² atlas costs as much as 16 fully occupied 256² layers. Savings depend on how much space you fill and how often you reuse the textures. PNG compression reduces disk space. The GPU format determines memory use after decoding.
 
-**Пример будущей подгрузки.** В [оценке архитектуры](../ARCHITECTURE.md) есть сценарий с 1 000 зданий на км² и ячейками 250 × 250 м. Окно 7 × 7 покрывает 3,06 км². Даже один уникальный лист 1024² на ячейку даст около 261 МиБ на это окно. При 250 км/ч за 3,6 с вдоль сетки понадобится ещё семь листов, около 37 МиБ распакованных данных. Общий набор лучше грузить один раз, а в ячейках хранить ссылки на материалы и параметры вариаций. Для редких достопримечательностей подойдут подключаемые наборы района с выгрузкой после выезда. Сейчас полигон загружается целиком.
+**Example of future streaming.** The [architecture estimates](../ARCHITECTURE.md) include a scenario with 1,000 buildings per km² and 250 × 250 m cells. A 7 × 7 window covers 3.06 km². Even one unique 1024² atlas per cell would take about 261 MiB for that window. At 250 km/h along a grid line, you would need another seven atlases every 3.6 s, about 37 MiB of decoded data. Load the shared set once and store material references and variation parameters in each cell. For occasional landmarks, you could load district packs and unload them when the player leaves. The current test area loads all at once.
 
-В качестве первого эксперимента попробуй удержать общую библиотеку до 32 МиБ и видимые районные дополнения в пределах 16–32 МиБ суммарно. Это часть предварительной оценки в 700 МБ на материалы и текстуры всей игры, без резервирования памяти заранее. Для каждого предложения сравни размер `bake`, байты из `check`, число треугольников и вызовов отрисовки, время кадра p50/p95/p99 и пик памяти на одном маршруте. Отметь устройство и длительность. На 60 FPS у всего кадра есть 16,7 мс. Если чего-то пока нельзя измерить, так и напиши.
+For a first experiment, try to keep the shared library within 32 MiB and the visible district additions within 16–32 MiB in total. This fits within the preliminary estimate of 700 MB for materials and textures across the whole game. No memory is reserved in advance. For each proposal, compare package size from `bake`, bytes from `check`, triangle and draw call counts, p50/p95/p99 frame times and peak memory on the same route. Record the device and test duration. At 60 FPS, the entire frame has 16.7 ms. Say which measurements you could not take.

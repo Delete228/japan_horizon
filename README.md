@@ -1,94 +1,101 @@
 # Japan Horizon
 
-**[Скачать игру](https://github.com/Delete228/japan_horizon/releases/latest)** · [Все версии](https://github.com/Delete228/japan_horizon/releases) · [Сборки и проверки](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
+**[Download the game](https://github.com/Delete228/japan_horizon/releases/latest)** · [All releases](https://github.com/Delete228/japan_horizon/releases) · [Builds and checks](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
 
-Japan Horizon — автомобильная песочница на Rust и wgpu. Выбирайте одну из четырёх машин и выезжайте с учебной восьмёрки в японский квартал. На окраине асфальт сменяется гравием, а дорога вдоль рисовых полей ведёт к горному серпантину. Игра работает офлайн. Пока район вымышленный. В планах реальные дороги Японии в масштабе 1:1 и гонки на любимых маршрутах.
+Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of four cars and head from the figure-eight practice track into a Japanese neighbourhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favourite routes.
 
-| Платформа | Файл в релизе | Как запустить |
+| Platform | Release file | How to play |
 | --- | --- | --- |
-| Android 8+, Vulkan 1.1 | `universal.apk` | Установите APK. Он включает четыре архитектуры. На AYN Thor второй экран работает как навигатор |
-| macOS, Apple Silicon | `macos-arm64.zip` | Распакуйте и откройте Japan Horizon.app. У приложения локальная подпись без нотариального заверения Apple |
-| Windows x64 | `windows-x64.zip` | Распакуйте и запустите `japan-horizon.exe`. У файла нет подписи издателя |
-| Linux x64 | `linux-x64.tar.gz` | Распакуйте и запустите `./japan-horizon`. Сборка рассчитана на Ubuntu 24.04 с Vulkan |
+| Android 8+, Vulkan 1.1 | `universal.apk` | Install the APK. It supports four architectures. On AYN Thor, the second screen shows the navigation map |
+| macOS, Apple Silicon | `macos-arm64.zip` | Unzip and open Japan Horizon.app. The app is signed locally without Apple notarisation |
+| Windows x64 | `windows-x64.zip` | Unzip and run `japan-horizon.exe`. The executable has no publisher signature |
+| Linux x64 | `linux-x64.tar.gz` | Extract the archive and run `./japan-horizon`. This build targets Ubuntu 24.04 with Vulkan |
 
-![Торговый квартал Electric в Japan Horizon 0.1.12](docs/electric.png)
+![The Electric shopping district in Japan Horizon 0.1.12](docs/electric.png)
 
-**Графика 0.1.12** · [Мастерская и инструкция для дизайнера](ART_GUIDE.md) · [Исходники](art/) · [Агент дизайнера и бюджет текстур](art/AGENTS.md)
+**Graphics in 0.1.12** · [Art Workshop and artist guide](ART_GUIDE.md) · [Source assets](art/) · [Design agent brief and texture budget](art/AGENTS.md)
 
 [Art direction](ART_DIRECTION.md) · [Research](docs/art/RESEARCH.md) · [Decision log](docs/art/DECISIONS.md)
 
-В игре теперь общие материалы, фасады трёх районов и сменные кузова. Выше показан кадр из рендерера без интерфейса. [Старый квартал](docs/old-town.png) · [Старт на Thor в 0.1](docs/figure-eight.png)
+The game now has shared materials, facades for three districts and interchangeable car bodies. The image above shows a frame from the game renderer with the interface hidden. [Old Town](docs/old-town.png) · [Starting out on Thor in 0.1](docs/figure-eight.png)
 
-**0.1 · Первый круг.** Учебная восьмёрка длиной 1,22 км с двумя разными поворотами, мостом высотой 7,5 м и широкой площадкой для заноса. Трасса вымышленная. Дорога, окрестности и лёгкое купе собраны в коде. Каждый круг проходит сначала над пересечением, затем под ним. [Вид трассы сверху](docs/circuit.png) · [Диагностика колёс под мостом](docs/bridge-debug.png)
+**0.1 · First lap.** The 1.22 km figure-eight practice track has two distinct bends, a 7.5 m high bridge and a wide skidpad for drifting. The track is fictional. Code generates the road, the scenery and the lightweight coupe. Each lap takes you over the crossing first, then under it. [Track from above in 0.1.13](docs/circuit.png) · [Wheel diagnostics under the bridge in 0.1.13](docs/bridge-debug.png)
 
-[Концепция](CONCEPT.md) · [Архитектура](ARCHITECTURE.md) · [План версий](PLAN.md) · [Правила работы](AGENTS.md) · [MCP и автоматические испытания](docs/DEBUG.md)
+[Concept](CONCEPT.md) · [Architecture](ARCHITECTURE.md) · [Roadmap](PLAN.md) · [Contribution guidelines](AGENTS.md) · [MCP and automated tests](docs/DEBUG.md)
 
-## Как ехать
+## How to drive
 
-**В 0.1.12** с площадки X можно выехать направо по зелёным стрелкам. К западу от восьмёрки проложено ещё 10,23 км дорог. Вымышленный район объединяет торговые улицы, старый город, рисовые поля, гравийную петлю и горный перевал. Прямая с размеченной милей и местом для торможения остаётся ровной.
+**Pause and settings in 0.1.13.** Press Start or Esc, or tap the top left corner on Android. On AYN Thor, the top screen freezes with a pause icon and the menu replaces the map on the bottom screen. On a single screen, the **PAUSED** menu opens over the game.
 
-В городе можно срезать через дворы и проезды между домами. Столбики при лёгком касании отклоняются, при сильном наезде падают. У стен есть коллизии. По краям района и вдоль загородных дорог остаются ограждения.
+Use ↑ / ↓ on the D-pad to select a row and ← / → to change the value. Press A or Enter to confirm, or tap a row. Press Start or choose **RESUME** to keep driving. B or Esc cancels the **CONFIRM RESET** prompt if it’s open. Otherwise it closes the menu. If you were holding a pedal or the handbrake, release it before pressing it again.
 
-**Шесть точек старта.** Кнопка Y по кругу переносит на милю, в Electric, в старый город, на гравий, к рисовым полям и на серпантин. На Thor перевал подписан «ГОРЫ». Горная ветка длиной 2,15 км соединена с загородной дорогой с двух концов. Снова попасть на восьмёрку можно через стартовую арку мили или кнопкой X либо Start.
+Compare settings from the same camera angle while paused. **ANTI-ALIASING** (off or MSAA 4×) smooths jagged edges on buildings and road markings. **ANISOTROPY** (off, 2× or 4×) controls texture detail at an angle. Both are off on first launch. Use **SOUND** to mute the engine and tyres. The game saves your changes on the device and marks unavailable modes in the menu.
 
-**Сравнение руля.** LB переключает отклик на ходу. STEER A соответствует обычной настройке, STEER B смягчает короткие движения стика. Для сравнения пройдите один и тот же поворот в обоих режимах на одной скорости.
+**Exploring the district.** Press X to reach the skidpad, then follow the green arrows to the right. Another 10.23 km of roads lie west of the figure eight. This fictional district connects shopping streets, Old Town, rice fields, a gravel loop and a mountain pass. The straight with the marked mile and braking zone stays level.
 
-Крестовина ← / → переключает машины. На восьмёрке новая машина появляется на осевой линии, в районе остаётся на месте с прежним направлением. Смена машины сбрасывает скорость, счётчик кругов, тюнинг и режим руля. Start, X и Y сохраняют выбранную машину и режим руля. Все профили используют одну [модель движения](docs/HANDLING.md).
+In town you can take shortcuts through courtyards and gaps between buildings. Bollards bend on light contact and fall over if you hit them hard. You can collide with walls. Barriers line the edges of the district and the country roads.
 
-| Машина | Характер | 0–100 км/ч | 100–0 км/ч |
+**Six starting points.** Press Y to cycle through the mile, Electric, Old Town, the gravel loop, the rice fields and the mountain switchbacks. On Thor the pass is labelled MOUNTAINS. The 2.15 km mountain road joins the country road at both ends. To return to the figure eight, drive through the starting arch at the mile, press X or choose **RETURN TO START** in the pause menu.
+
+**Compare steering modes.** Press LB while driving to switch steering response. STEER A is the standard setting. STEER B smooths out short stick movements. Take the same corner at the same speed in both modes to compare them.
+
+Use ← / → on the D-pad to switch cars. On the figure eight, the new car appears on the centre line. In the district, it keeps your position and heading. Switching cars resets speed, lap count, tuning and steering mode. Returning to the start or pressing X or Y keeps your car and steering mode. All profiles share the same [handling model](docs/HANDLING.md).
+
+| Car | Characteristics | 0–100 km/h | 100–0 km/h |
 | --- | --- | ---: | ---: |
-| B600 AWD | Лёгкое купе, полный привод со смещением тяги назад | 3,21 с | 32,6 м |
-| Supercar | Низкий красный кузов, цепкие шины и быстрая коробка | 2,04 с | 21,7 м |
-| SUV | Тяжёлый полноприводный автомобиль с мягкой подвеской | 5,82 с | 38,6 м |
-| Drift RWD | Задний привод, старт с пробуксовкой и большой угол контрруления | 4,32 с | 32,6 м |
+| B600 AWD | Lightweight coupe with rear-biased all-wheel drive | 3.21 s | 32.6 m |
+| Supercar | Low red body, grippy tyres and a quick-shifting gearbox | 2.04 s | 21.7 m |
+| SUV | Heavy vehicle with all-wheel drive and soft suspension | 5.82 s | 38.6 m |
+| Drift RWD | Rear-wheel drive, wheelspin off the line and a wide countersteering range | 4.32 s | 32.6 m |
 
-Замеры получены в симуляции на ровном асфальте при полном ходе педали. [Короткие заезды для сравнения версий](docs/HANDLING.md#как-сравнивать-версии) помогают отдельно оценить физику и ощущение скорости.
+We measured acceleration at full throttle and stopping distance under full braking on level asphalt in the simulation. [Short drives for comparing versions](docs/HANDLING.md#how-to-compare-versions) help you assess the physics and the sense of speed separately.
 
-На скорости B600 быстрее реагирует на руль. На первой дуге попробуйте держать 85–90 км/ч с небольшим газом, на второй начните с 75–80 км/ч. Если заднюю ось понесло, отклоните стик в сторону заноса.
+At speed, the B600 responds more quickly to steering. Try holding 85–90 km/h with light throttle through the first bend. Start at 75–80 km/h on the second. If the rear steps out, move the stick in the direction of the slide.
 
-При контакте с ограждением кузов теряет скорость от трения. Если на внешней дуге машину прижало к борту, отпустите газ, направьте колёса от ограждения и плавно затормозите.
+Friction slows the car when the body rubs against a barrier. If you get pinned against the outside of a bend, lift off the throttle, steer away from the barrier and brake gently.
 
-Для сравнения на площадке X разгонитесь до 60 км/ч, отклоните левый стик чуть меньше чем наполовину и дожмите RT. Когда заднюю ось понесёт, верните стик в центр. Попробуйте оставить примерно половину газа для удержания скольжения, затем отпустить RT и подрулить в сторону заноса.
+To try a slide on the skidpad (X), accelerate to 60 km/h, move the left stick just under halfway and squeeze RT all the way. Centre the stick when the rear steps out. Try holding about half throttle to sustain the slide, then release RT and steer into the slide.
 
-На восьмёрке после моста держите правую дугу. Пройдите под мостом и поверните налево. При сбросе газа включается торможение двигателем, на уклоне машина может продолжить движение. Для более резкого входа в занос коротко нажмите A и отпустите. Долгое удержание ручника может развернуть машину.
+On the figure eight, follow the right-hand bend after the bridge. Pass underneath the bridge and turn left. Lifting off the throttle engages engine braking, though the car may keep rolling on a slope. Tap A to start a slide more abruptly. Holding the handbrake too long can spin the car.
 
-| Действие | Клавиатура | Геймпад | Сенсорный экран |
+| Action | Keyboard | Gamepad | Touchscreen |
 | --- | --- | --- | --- |
-| Руль | A / D | Левый стик | Левая половина |
-| Смена машины | ← / → | Крестовина ← / → | — |
-| Газ | W или ↑ | RT | Правая треть внизу |
-| Тормоз, удержание для заднего хода | S или ↓ | LT | Правая треть вверху |
-| Ручник | Пробел | A | Вертикальная полоса 50–65% ширины экрана |
-| Смена камеры | C | RB / R1 | Сверху по центру |
-| Осмотреться | I / J / K / L | Правый стик | — |
-| На старт | R | Start | Левый верхний угол |
-| На площадку для дрифта | T | X | Правый верхний угол |
-| Следующая дорога | Y | Y | Вверху, 62–82% ширины |
-| Сравнение руля A/B | V | LB / L1 | Вверху, 18–38% ширины |
+| Steer | A / D | Left stick | Left half |
+| Switch cars | ← / → | D-pad ← / → | — |
+| Throttle | W or ↑ | RT | Lower part of the right third |
+| Brake, hold to reverse | S or ↓ | LT | Upper part of the right third |
+| Handbrake | Space | A | Vertical strip from 50% to 65% of screen width |
+| Switch cameras | C | RB / R1 | Top centre |
+| Look around | I / J / K / L | Right stick | — |
+| Pause | Esc | Start | Top left corner |
+| Return to start | R while driving | Confirm twice in the menu | Confirm twice in the menu |
+| Go to skidpad | T | X | Top right corner |
+| Next road | Y | Y | Top, 62–82% of screen width |
+| Compare steering A/B | V | LB / L1 | Top, 18–38% of screen width |
 
-Для быстрого заднего хода удерживайте LT после остановки. При сильном нажатии коробка включает R через 0,125 с. Чтобы остаться на месте, используйте ручник.
+To reverse quickly, keep holding LT after stopping. A firm press shifts the gearbox into R after 0.125 s. To stay put, use the handbrake.
 
-Esc закрывает окно. Перемещения сбрасывают прогресс круга. Коробка автоматическая, ABS включена. Антипробуксовка и стабилизация по умолчанию выключены. В зависимости от профиля при старте может действовать ограничение тяги. Диапазоны геймпада — руль 6–88% с линейной нормализацией до применения кривой руля машины, газ 15–90%, тормоз 4–86%.
+On desktop, close the window to quit. Fast travel resets lap progress. The gearbox is automatic and ABS is on. Traction control and stability control are off by default. Some profiles limit drive force at launch. The gamepad input ranges are 6–88% for steering, 15–90% for throttle and 4–86% for braking. The game normalises steering input linearly before applying the car’s steering curve.
 
-Камеры переключаются по кругу — близко сзади, далеко сзади, капот, бампер. Отклоните правый стик вниз для взгляда назад, отпустите для плавного возврата. На Android игра перехватывает B и «Назад» с геймпада. Системный жест «Назад» остаётся доступен.
+The cameras cycle through near chase, far chase, hood and bumper views. Pull the right stick down to look behind you and release it for a smooth return. On Android, the game handles B and Back on the gamepad. The system Back gesture remains available.
 
-Высота звука двигателя меняется с оборотами, тембр зависит от газа. Боковое скольжение, пробуксовка и блокировка колеса звучат по-разному. На паузе и в фоне игра замолкает. Если устройство вывода недоступно, игра продолжает работать и пробует открыть его при следующем возврате в окно.
+Engine pitch follows RPM and the tone changes with the throttle. Sideways slides, wheelspin and wheel lock each sound different. The game goes quiet when paused or in the background. If the audio output device is unavailable, the game keeps running and tries to reopen it the next time the window regains focus.
 
-Справа внизу под спидометром расположены зелёная полоска газа и красная полоска тормоза. На Thor нижний экран показывает навигатор с контурами зданий и границами района, обороты, скорость, углы скольжения и руля, время ввода, FPS и физику. Машина остаётся в центре, нос направлен вверх. С ростом скорости видно больше окрестностей. На одном экране карта остаётся слева внизу, показатели производительности справа вверху. **IN** — время от изменения ввода до шага модели.
+The green throttle bar and red brake bar sit below the speedometer at the bottom right. On Thor, the bottom screen shows a map with building outlines and district boundaries, RPM, speed, slip and steering angles, input latency, FPS and physics metrics. The car stays in the centre facing up. The map zooms out as you pick up speed. On a single screen, the map stays at the bottom left and the performance metrics at the top right. **IN** measures the time from an input change to the simulation step that processes it.
 
-Под FPS раз в секунду обновляются два показателя. **PHYS** — фактическое число шагов физики в секунду, цель 120 Гц. **MS/STEP** — среднее время вычисления одного шага в миллисекундах. При 60 FPS на кадр обычно приходится два шага. На паузе после полного интервала без шагов появится `0 HZ` и прочерк.
+Two readings below FPS update once a second. **PHYS** shows the actual number of physics steps per second, with a target of 120 Hz. **MS/STEP** shows the average time to compute one step in milliseconds. At 60 FPS, most frames have two steps. After a full interval on pause with no steps, the display shows `0 HZ` and a dash.
 
-**Жёлтая плашка «УПРАВЛЯЕТ ИИ-АГЕНТ»** появляется при захвате управления в отладочной сборке. Пока она видна, локальные команды вождения заблокированы. После возврата управления или 15 секунд без управляющих команд плашка исчезает. В обычной сборке нет сервера отладки.
+The yellow **AI AGENT IN CONTROL** badge appears when an agent takes control in a debug build. The game blocks local driving input while the badge is visible. The badge disappears when the agent releases control or after 15 seconds without control commands. Standard builds have no debug server.
 
-## Сборка
+## Building
 
-Работаем в отдельных ветках через pull request. GitHub Actions автоматически проверяет форматирование, логику симуляции и сценарии вождения без окна. Полная сборка для четырёх платформ запускается вручную через **Actions → Build and release → Run workflow**. Для выпуска выберите `main` и отметьте публикацию в [Releases](https://github.com/Delete228/japan_horizon/releases). [Как устроен выпуск](docs/RELEASE.md).
+Work on a separate branch and open a pull request. GitHub Actions automatically checks formatting, simulation logic and headless driving scenarios. To build for all four platforms, manually select **Actions → Build and release → Run workflow**. To publish a release, choose `main` and enable publishing to [Releases](https://github.com/Delete228/japan_horizon/releases). See the [release guide](docs/RELEASE.md).
 
-Команды выполняются из корня репозитория. Нужны Rust 1.99 или новее и Cargo. Для скриптов на macOS и Linux нужен Python 3. Зависимости зафиксированы в Cargo.lock. Скрипты кладут готовые файлы в `dist/`.
+Run the commands from the repository root. You need Rust 1.99 or later and Cargo. The macOS and Linux scripts also need Python 3. `Cargo.lock` pins dependencies. The scripts place the finished files in `dist/`.
 
 ### macOS · Apple Silicon
 
-Установите Xcode Command Line Tools. Для запуска во время разработки достаточно `cargo run --locked --bin japan-horizon`. Для сборки ARM64 с локальной подписью выполните
+Install Xcode Command Line Tools. For development, run `cargo run --locked --bin japan-horizon`. Use the following commands to build and open a locally signed ARM64 app.
 
 ```sh
 rustup target add aarch64-apple-darwin
@@ -96,23 +103,23 @@ rustup target add aarch64-apple-darwin
 open "dist/Japan Horizon.app"
 ```
 
-### Android · универсальный APK
+### Android · Universal APK
 
-Для запуска нужны Android 8 или новее и Vulkan 1.1. Для сборки на macOS или Linux x86-64 нужны JDK с javac и keytool, zip и Android SDK. Задайте ANDROID_HOME, добавьте в PATH sdkmanager и adb. Если NDK лежит отдельно, задайте ANDROID_NDK_HOME.
+The game requires Android 8 or later and Vulkan 1.1. To build on macOS or Linux x86-64, install a JDK with `javac` and `keytool`, `zip` and the Android SDK. Set `ANDROID_HOME` and add `sdkmanager` and `adb` to `PATH`. If you installed the NDK separately, set `ANDROID_NDK_HOME`.
 
 ```sh
 sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "platform-tools"
 rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
 ./scripts/android.sh
-adb install -r dist/japan-horizon-0.1.12-universal.apk
+adb install -r dist/japan-horizon-0.1.13-universal.apk
 adb shell am start -W -n org.japanhorizon.engine/.DriveActivity
 ```
 
-Один APK содержит arm64-v8a, armeabi-v7a, x86 и x86_64. Скрипт проверяет подпись и выравнивание. Тестовый ключ создаётся в `.tools/android-dev.keystore` с общеизвестным паролем. Для обновления установленной сборки сохраните ключ локально. У публичного APK свой ключ и идентификатор `org.japanhorizon.game`, поэтому обе версии можно держать на одном устройстве.
+A single APK contains arm64-v8a, armeabi-v7a, x86 and x86_64. The script verifies the signature and alignment. It generates a test key with a publicly known password in `.tools/android-dev.keystore`. Keep the key locally so you can update an installed build. The public APK has its own key and application ID, `org.japanhorizon.game`, so you can keep both versions on the same device.
 
 ### Windows · x64
 
-Для сборки на Windows нужны Visual Studio Build Tools с компонентами C++ для настольных приложений, Windows SDK и Rust MSVC. В PowerShell выполните
+To build on Windows, install Visual Studio Build Tools with the Desktop development with C++ workload, the Windows SDK and the Rust MSVC toolchain. Run these commands in PowerShell.
 
 ```powershell
 rustup target add x86_64-pc-windows-msvc
@@ -120,11 +127,11 @@ rustup target add x86_64-pc-windows-msvc
 .\dist\japan-horizon.exe
 ```
 
-Скрипт также собирает отдельный архив с [jh-drive-log](tools/drive-log/README.md). Это необязательная утилита для записи пробного заезда через Data Out в Forza Horizon 6. Игра Japan Horizon работает самостоятельно.
+The script also creates a separate archive for [jh-drive-log](tools/drive-log/README.md). This optional tool records a test drive via Data Out in Forza Horizon 6. Japan Horizon runs independently.
 
 ### Linux · x64
 
-На Ubuntu 24.04 установите зависимости сборки и драйвер Vulkan для своей видеокарты. Для сборки нужен GNU tar.
+On Ubuntu 24.04, install the build dependencies and the Vulkan driver for your GPU. The build requires GNU tar.
 
 ```sh
 sudo apt-get install build-essential pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev python3
@@ -132,15 +139,15 @@ sudo apt-get install build-essential pkg-config libasound2-dev libudev-dev libxk
 ./target/x86_64-unknown-linux-gnu/release/japan-horizon
 ```
 
-## Что где находится
+## Repository layout
 
-- [apps/client](apps/client/src) обрабатывает события окна и ввода, запускает шаги модели и передаёт состояние в рендерер. На компьютере используется winit, на Android — NativeActivity.
-- [crates/model](crates/model/src) задаёт команды водителя и шаг 1/120 секунды.
-- [crates/simulation](crates/simulation/src) считает движение, реакции четырёх колёс, двигатель, коробку, перенос нагрузки, уклон, гравий под каждым колесом и столкновения с ограждениями, зданиями и столбиками. Кузов привязан к высоте дороги. Прыжки и отрыв колёс пока не моделируются.
-- [crates/presentation](crates/presentation/src) отображает ту же трассу через wgpu. Здесь находятся геометрия, камеры, приборы и шейдеры.
-- [crates/debug-api](crates/debug-api/src) и [tools/mcp](tools/mcp/src) позволяют выполнять сценарии без окна или подключаться к отладочному клиенту через локальный порт, на Android через ADB.
+- [apps/client](apps/client/src) handles window and input events, runs simulation steps and passes state to the renderer. It uses winit on desktop and NativeActivity on Android.
+- [crates/model](crates/model/src) defines driver commands and the fixed step of 1/120 s.
+- [crates/simulation](crates/simulation/src) models motion, the response of all four wheels, the engine, gearbox, load transfer, slope, gravel under each wheel and collisions with barriers, buildings and bollards. The body follows the road elevation. The simulation does not yet model jumps or wheels lifting off the road.
+- [crates/presentation](crates/presentation/src) renders the same track with wgpu. It contains the geometry, cameras, instruments and shaders.
+- [crates/debug-api](crates/debug-api/src) and [tools/mcp](tools/mcp/src) let you run headless scenarios or connect to the debug client over a local port, using ADB on Android.
 
-## Проверка изменений
+## Checking changes
 
 ```sh
 cargo fmt --all --check
@@ -153,8 +160,8 @@ python3 scripts/mcp-smoke.py
 python3 scripts/drift-check.py
 ```
 
-На устройстве нажмите по очереди каждый курок и оба вместе. Проверьте независимость полосок, нейтральное положение стика и сброс газа при сворачивании. Затем вернитесь в игру и проверьте, что кадры снова обновляются.
+On the device, press each trigger in turn and then both together. Check that the bars move independently, the stick returns to neutral and the throttle resets when you put the game in the background. Return to the game and check that frames update again.
 
-## Авторство
+## Credits
 
-© 2026 [Delete228](https://github.com/Delete228). Код и [оригинальная графика](art/CREDITS.md) распространяются под [GPL-3.0-only](LICENSE). См. [AUTHORS](AUTHORS). Сторонние зависимости сохраняют собственные лицензии. Картографические данные в репозиторий не входят.
+© 2026 [Delete228](https://github.com/Delete228). The code and [original artwork](art/CREDITS.md) are licensed under [GPL-3.0-only](LICENSE). See [AUTHORS](AUTHORS). Third-party dependencies retain their own licences. The repository contains no map data.

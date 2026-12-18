@@ -1,173 +1,173 @@
-# Япония за рулём
+# Driving through Japan
 
-[План разработки и первая игровая сборка](PLAN.md) · [Архитектура](ARCHITECTURE.md)
+[Development plan and first playable build](PLAN.md) · [Architecture](ARCHITECTURE.md)
 
-**Концепция принята.** Здесь зафиксировано, во что играем и что хотим сохранить при расширении проекта. В [архитектуре](ARCHITECTURE.md) описано, как это построить. Численные бюджеты, размеры чанков и выбор конкретных библиотек подлежат проверке. Функции будущих версий обозначены отдельно.
+**Concept approved.** This document sets out what we’ll play and what we want to preserve as the project grows. The [architecture](ARCHITECTURE.md) describes how to build it. We still need to validate the numerical budgets, chunk sizes and library choices. Features for future versions are marked separately.
 
-Открытая автомобильная песочница на настоящих дорогах Японии в масштабе 1:1. Две причины возвращаться — желание просто ехать и новые маршруты, которыми делятся люди и агенты. Первое впечатление, которое хочется получить, — пропустить финишный поворот, потому что стало интересно, куда ведёт соседняя улица.
+An open-world driving sandbox on Japan’s real roads at 1:1 scale. Two things should keep you coming back. Sometimes you just want to drive. Other times you want to try new routes shared by people and agents. On your first drive, we’d like you to miss the turn towards the finish because you’re curious where the next street goes.
 
-Игра работает офлайн в установленных районах. Нативный Android обязателен, основной сценарий — портативка с геймпадом. Компьютер нужен и для игры, и для создания мира. Проект задуман как открытый, с возможностью вносить вклад в отдельный участок дороги, архитектурный стиль, автомобиль или заезд.
+The game works offline in installed districts. Native Android support is essential, with a handheld and gamepad as the primary way to play. On a computer you can both play and build the world. The project is open by design. Contributors can work on a single stretch of road, an architectural style, a car or a race.
 
-Вспомнить прогулку от Акихабары до Асакусы, найти знакомый поворот, проехать близкий автомобильный маршрут и сохранить его как спринт. На следующий день увидеть, как приятель прошёл тот же маршрут, догнать его призрак. Или открыть подборку дня и выбрать короткое кольцо в Тибе. Машины и поездки доступны без обязательной карьеры, экономики и прокачки.
+Think back to a walk from Akihabara to Asakusa. Find a familiar corner, drive a similar route by car and save it as a sprint. The next day, see how a friend drove the same route and try to catch their ghost. Or browse the daily picks and choose a short circuit in Chiba. Cars and drives are available without a mandatory career, economy or progression system.
 
-В свободном режиме возможны дрифт, трафик и быстрый переезд. В гонке организатор выбирает спринт от старта до финиша или кольцо с числом кругов. Разные правила используют тот же мир. Дорожные работы на границе готового мира постоянны для данной версии карты, ограждения соревнования существуют только во время события.
+Free roam supports drifting, traffic and fast travel. For a race, the organiser chooses a point-to-point sprint or a circuit with a set number of laps. Different rules use the same world. Roadworks at the edge of the finished world stay in place for that map version. Race barriers exist only during the event.
 
-## 1. География 1:1 и выбор регионов
+## 1. Geography at 1:1 scale and regional installation
 
-Хонсю — горизонт проектирования. Готовые соседние участки соединяются без экранов загрузки. Сначала могут существовать отдельные доступные районы, между которыми можно быстро перемещаться. Позже открытые дороги свяжут их на настоящих расстояниях. Ехать всю дистанцию всегда можно по желанию.
+We’re designing for the whole of Honshu. Completed neighbouring areas connect without loading screens. At first, there may be separate playable districts with fast travel between them. Later, open roads will connect them at real-world distances. You can always choose to drive the full distance.
 
-Единица установки — район или связанный маршрут между районами. Игрок может скачать весь доступный мир, хранить только любимые места, удалить один регион и позже вернуть его без потери результатов. Общие окна, деревья, фонари и материалы разделяются между районами. В чанке остаются их положения, варианты и уникальные формы. Геоданные и детальные модели обрабатываем на компьютере заранее.
+The unit of installation is a district or a connecting route between districts. Players can download the entire available world, keep just their favourite places, remove a region and reinstall it later without losing results. Districts share common windows, trees, streetlights and materials. Chunks store their positions, variants and any unique shapes. We process geodata and detailed models ahead of time on a computer.
 
-Грубый ориентир при 4–32 МБ местных данных на км² — 2,5–20,1 ГБ на 23 района Токио, без общей библиотеки. Для всего Хонсю разумно предусмотреть сотни гигабайт и выборочную установку. Зависимость от плотности и неопределённость разобраны в [расчётах](ARCHITECTURE.md#budgets). Масштаб дорог сохраняется при любом качестве графики.
+At 4–32 MB of local data per km², a rough estimate for Tokyo’s 23 wards is 2.5–20.1 GB, excluding the shared library. For all of Honshu, plan for hundreds of gigabytes and selective installation. The [estimates](ARCHITECTURE.md#budgets) discuss how density affects these figures and where the uncertainty lies. Road scale stays the same at every graphics quality setting.
 
-## 2. Портативка и нативный Android
+## 2. Handheld play and native Android
 
-Основной сценарий — геймпад, длинная поездка, мгновенная реакция машины на стик и курки. Предполагаемая основная модель — AYN Thor Max с 16 ГБ. На верхнем экране оставляем дорогу, машину и спидометр. Если Android даёт доступ к нижнему, там живут карта, навигация, события, быстрое перемещение и позже музыка. Любая функция доступна и с одного экрана. Дополнительные устройства для проверки — Galaxy S23 Ultra и Galaxy Z Fold7. На компьютере сохраняем то же поведение машины.
+On long drives with a gamepad, the car should respond immediately to the stick and triggers. The expected primary device is the AYN Thor Max with 16 GB of memory. Keep the road, car and speedometer on the upper screen. If Android provides access to the lower screen, use it for the map, navigation, events, fast travel and eventually music. Every feature must also work on a single screen. Additional test devices are the Galaxy S23 Ultra and Galaxy Z Fold7. The car should behave the same on desktop.
 
-Ориентир — ровные 60 кадров/с после получаса игры, экономичный режим 30 кадров/с с той же физикой. Начальная гипотеза — 720p для трёхмерной сцены, 120 Гц для физики и до 2,5 ГБ памяти игры. При 250 км/ч чанк шириной 250 м проезжается за 3,6 секунды. Стабильность на границе районов важнее максимума кадров на пустой улице.
+Target a steady 60 fps after half an hour of play and a power-saving 30 fps mode with the same physics. Our initial assumptions are 720p for the 3D scene, 120 Hz for physics and up to 2.5 GB of game memory. At 250 km/h, crossing a chunk 250 m wide takes 3.6 seconds. Consistent performance at district boundaries matters more than peak frame rates on an empty street.
 
-## 3. Специализированный движок
+## 3. A purpose-built engine
 
-Основу пишем на Rust. Свой цикл симуляции, загрузка мира, автомобильная модель и отрисовка под задачи езды. Рабочий набор библиотек — wgpu и WGSL для графики, winit для окна, glam для математики, Rapier для контактов и динамики кузова. Для Android используем нативную интеграцию через NDK. Отдельные компоненты Bevy можно взять при конкретной пользе. Успех оцениваем на устройстве по плавности, задержке управления, расходу энергии и удобству развития кода.
+We’re writing the core in Rust, with our own simulation loop, world loading, vehicle model and rendering tailored to driving. Our working set of libraries includes wgpu and WGSL for graphics, winit for windowing, glam for maths and Rapier for contacts and rigid body dynamics. Android uses native integration through the NDK. We can adopt individual Bevy components where they offer a concrete benefit. We judge success by smoothness, input latency and energy use on the device, along with how easy the code is to extend.
 
-## 4. Игра, подготовка мира и инструменты
+## 4. The game, world preparation and tools
 
-Один и тот же участок можно проехать самому, отдать боту для проверки или открыть в редакторе. Сборщик мира превращает исходники и авторские правки в готовые пакеты. Игровой клиент отвечает за картинку, звук и ввод. Симуляция машины и правила заезда работают без дисплея и сервисов. Инструменты автора и агента используют одни правила проверки. Будущий сервер сможет запускать ту же симуляцию.
+You can drive the same section yourself, have a bot test it or open it in the editor. The world builder turns source data and author edits into ready-to-use packages. The game client handles visuals, sound and input. Vehicle simulation and race rules run without a display or services. Tools for authors and agents use the same validation rules. A future server will be able to run the same simulation.
 
-## 5. Дороги, реки, мосты и развязки
+## 5. Roads, rivers, bridges and interchanges
 
-Сохранить масштаб 1:1, последовательность поворотов, открывающиеся виды и положение ориентиров. Допускать локальные правки ради плавного полотна, видимости и работы камеры. Один профиль дороги должен определять поверхность под колёсами, край асфальта, разметку и положение бордюра. Главная проверка — проезд через перекрёсток и стык моста на скорости без подскока и рывка камеры.
+Preserve the 1:1 scale, the sequence of bends, the views that open up and the positions of landmarks. Allow local adjustments for smooth road surfaces, visibility and camera movement. One road profile should determine the surface beneath the wheels, the edge of the asphalt, road markings and kerb placement. The key test is crossing a junction and a bridge joint at speed without bouncing or jolting the camera.
 
-Каждой дороге нужны связанные описания движения, физической поверхности и внешнего вида. Так по одному съезду смогут проехать водитель, трафик и бот. Неизвестный рельеф восстанавливаем с плавным выходом на известные высоты. Положение реки, переходы между уровнями и последовательность поворотов сохраняем. Художественные поправки локальны и проверяемы.
+Each road needs linked descriptions of traffic flow, physical surface and appearance. That way the driver, traffic and a bot can all use the same exit ramp. Reconstruct unknown terrain with smooth transitions to known elevations. Preserve river locations, transitions between levels and the sequence of bends. Artistic adjustments must be local and verifiable.
 
-Для сложного узла агент получает геоданные, ракурсы, границы и список проблем. Проверяет уклоны, опоры и ограждения, проезжает все ветки, сдаёт воспроизводимую поправку. При обновлении соседнего квартала работа сохраняется.
+For a complex interchange, give an agent the geodata, viewpoints, boundaries and a list of problems. The agent checks gradients, supports and barriers, drives every branch and submits a reproducible correction. The work survives updates to the neighbouring block.
 
-### Проверенные источники и ограничения
+### Checked sources and limitations
 
-| Источник | Как использовать | Что проверить |
+| Source | How to use it | What to check |
 |---|---|---|
-| [OpenStreetMap, выгрузка Канто](https://download.geofabrik.de/asia/japan/kanto.html) | Связи улиц, направления, классы дорог, мосты и тоннели. Полосы и ограничения там, где они размечены | Направления поворотов, разрывы, частные проезды и пересечения на разных уровнях |
-| [Project PLATEAU, Тиёда, 2025](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13101-chiyoda-ku-2025) | Объёмы зданий, поверхности дорог, рельеф, мосты, местами растительность и уличное оборудование | Покрытие каждого слоя и совпадение с OSM. Год выпуска набора не гарантирует одновременную съёмку всех объектов |
-| PLATEAU для [Тайто](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13106-taito-ku-2025) и [города Тиба](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-12100-chiba-shi-2024) | Материал для сравнения с Акихабарой | Выбрать участки и проверить, что именно там есть |
-| [GSI, модели высот](https://service.gsi.go.jp/kiban/app/help/) | Базовый рельеф, в том числе за городом. Доступны сетки с шагом 1, 5 и 10 м, покрытие различается | Высота земли под мостом отличается от высоты проезда |
-| [PLATEAU VIEW](https://plateauview.mlit.go.jp/) | Визуальная разведка кварталов перед импортом | Какие формы дают узнаваемый силуэт, что придётся добавить |
+| [OpenStreetMap, Kanto extract](https://download.geofabrik.de/asia/japan/kanto.html) | Street connections, directions, road classes, bridges and tunnels. Lanes and restrictions where mapped | Permitted turns, gaps, private access roads and crossings at different levels |
+| [Project PLATEAU, Chiyoda, 2025](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13101-chiyoda-ku-2025) | Building volumes, road surfaces, terrain, bridges and, in places, vegetation and street furniture | Coverage of each layer and alignment with OSM. The dataset’s release year doesn’t guarantee that all features were surveyed at the same time |
+| PLATEAU for [Taito](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13106-taito-ku-2025) and [Chiba City](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-12100-chiba-shi-2024) | Reference material for comparison with Akihabara | Choose sections and check precisely what is available there |
+| [GSI elevation models](https://service.gsi.go.jp/kiban/app/help/) | Base terrain, including rural areas. Grids with 1, 5 and 10 m spacing are available with varying coverage | Ground elevation under a bridge differs from the height of the roadway |
+| [PLATEAU VIEW](https://plateauview.mlit.go.jp/) | Visually survey blocks before import | Which shapes give the skyline its identity and what we’ll need to add |
 
-По [карте покрытия Тиёды, стр. 1–2](https://assets.cms.plateau.reearth.io/assets/06/bd0804-692f-417a-8286-f6803353ef65/13101_indexmap_op.pdf) начать стоит с ячеек **53394631** и **53394641**. В районе Акихабары на первой странице зелёным отмечены участки с детальными уличными объектами и растительностью. На второй странице зелёным показаны детальные дороги. Линии совпадают лишь частично. Это повод проехать по обеим параллельным улицам и сравнить результат при разной полноте исходных данных. Содержимое отдельных объектов в CityGML пока не проверялось.
+The [Chiyoda coverage map, pp. 1–2](https://assets.cms.plateau.reearth.io/assets/06/bd0804-692f-417a-8286-f6803353ef65/13101_indexmap_op.pdf) suggests starting with cells **53394631** and **53394641**. Around Akihabara, green on the first page marks sections with detailed street furniture and vegetation. On the second page, green marks detailed roads. The lines overlap only in part. That gives us a reason to drive both parallel streets and compare the results with different levels of source coverage. We haven’t checked the contents of individual CityGML features yet.
 
-Уровни детализации PLATEAU описывают состав исходных данных. Степень упрощения моделей для телефона выбираем отдельно. Особенно важна [оговорка PLATEAU о нулевой высоте дорог до LOD2 включительно](https://www.mlit.go.jp/plateau/learning/plateau-development-chart/). Для моста нужен собственный продольный профиль с плавными подъездами. Если просто положить дорогу на рельеф, она может нырнуть к воде.
+PLATEAU levels of detail describe what the source data contains. We choose separately how much to simplify models for phones. Pay particular attention to [PLATEAU’s note on zero road elevation up to and including LOD2](https://www.mlit.go.jp/plateau/learning/plateau-development-chart/). A bridge needs its own longitudinal profile with smooth approaches. Simply draping the road over the terrain could send it down towards the water.
 
-При подготовке мира сохранять источник, версию и условия использования каждого слоя. Перед публикацией проверить атрибуцию и условия распространения производных баз по [рекомендациям OSM Foundation](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) и лицензию конкретной поставки PLATEAU.
+During world preparation, record the source, version and terms of use of each layer. Before publication, check attribution and the terms for distributing derivative databases against the [OSM Foundation guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) and check the licence for the specific PLATEAU release.
 
-## 6. Японские улицы в стиле low poly
+## 6. Low-poly Japanese streets
 
-Для начала сравнить по одному участку примерно 500 × 500 м, с одной машиной, камерой, палитрой и временем суток. Это три образца для эксперимента, они не обязаны сразу соединяться дорогами.
+Start by comparing one area of roughly 500 × 500 m in each location, using the same car, camera, palette and time of day. These are three experimental samples. They don’t need road connections between them at first.
 
-| Место | Что должно читаться без названия района | Главный риск |
+| Place | What should come through without the district name | Main risk |
 |---|---|---|
-| Акихабара | Многоэтажная торговля, крупные и мелкие вывески, тень путепровода, узкие тылы магазинов | Цветной шум, в котором теряется поворот |
-| Асакуса | Небольшие магазины вперемешку с жильём, навесы, тесные улицы, выход к воде | Превратить весь район в историческую декорацию |
-| Пригород в Тибе | Низкие дома, вывески над парковками, магазин подержанных вещей и необычное кафе или магазин напротив | Получить безликое шоссе с одинаковыми коробками |
+| Akihabara | Shops on multiple floors, signs large and small, the shadow of an overpass, narrow spaces behind shops | A turn gets lost in a jumble of colours |
+| Asakusa | Small shops mixed with homes, awnings, tight streets, access to the water | Turning the whole district into a historical stage set |
+| A suburb in Chiba | Low buildings, signs above car parks, a second-hand shop with an unusual café or shop opposite | A featureless highway lined with identical boxes |
 
-Конкретное место для сцены с HARD OFF / BOOKOFF / OFF HOUSE ещё предстоит установить. Пока это описание желаемой сцены. Префектура Тиба гораздо шире одноимённого города.
+We still need to identify the exact location for the HARD OFF / BOOKOFF / OFF HOUSE scene. For now this describes the scene we want. Chiba Prefecture extends well beyond the city of the same name.
 
-Сравнить две обработки одной геометрии. В первой — крупные плоскости цвета и почти плоские фасады. Во второй — те же формы, но утопленные двери, объёмные навесы, балконы, контактные тени, несколько материалов и акценты света. Сравнить статичный кадр, медленный проезд и торможение на скорости. Хороший признак — место узнаётся даже с выключенными текстами вывесок.
+Compare two treatments of the same geometry. The first uses broad areas of colour and nearly flat façades. The second keeps the same forms but adds recessed doors, projecting awnings, balconies, contact shadows, a few materials and highlights. Compare a still frame, a slow drive past and braking at speed. It’s a good sign if the place remains recognisable with the lettering on signs switched off.
 
-Использовать общие типы застройки по всей стране. Торговая улица электроники, малоэтажное жильё, придорожная торговля, офисы, квартал у станции, промзона и горная деревня могут соседствовать. Регион меняет пропорции, крышу, материалы, цвет и озеленение. Уникальные объекты вроде Tokyo Tower, Tokyo Skytree и офиса Nintendo в Киото можно сделать отдельно. Они должны работать и как дальние ориентиры.
+Use common building types across the country. An electronics shopping street, low-rise housing, roadside retail, offices, a neighbourhood around a station, an industrial zone and a mountain village can sit side by side. Vary proportions, roofs, materials, colours and planting by region. Unique buildings such as Tokyo Tower, Tokyo Skytree and Nintendo’s office in Kyoto can be made separately. They should also serve as landmarks from a distance.
 
-### Как устроен один дом
+### Anatomy of a building
 
-**Район задаёт характер, улица задаёт ритм, а каждый фасад реагирует на своё окружение.** Пример для одного углового здания с магазином электроники и небольшими арендаторами наверху.
+**The district sets the character, the street sets the rhythm and each façade responds to its surroundings.** Consider a corner building with an electronics shop and small businesses renting space upstairs.
 
-| Сторона | Что видит водитель | Откуда берётся решение |
+| Side | What the driver sees | What determines the design |
 |---|---|---|
-| Проспект | Витрина в несколько секций, утопленный вход, вертикальная вывеска, таблички арендаторов у лестницы | Ширина фасада, тип улицы, число этажей и назначение помещений |
-| Переулок | Рольставни, служебная дверь, кондиционеры, пара ящиков | Зона разгрузки и свободная ширина прохода |
-| Стена у соседа | Почти глухая плоскость | Расстояние до соседнего здания |
-| Крыша | Парапет и силуэт оборудования | Видимость с дороги или эстакады |
+| Main street | A shop window in several sections, a recessed entrance, a vertical sign and tenant plaques by the stairs | Façade width, street type, number of floors and use of the premises |
+| Alley | Roller shutters, a service door, air conditioning units and a couple of crates | Loading area and clear passage width |
+| Wall facing a neighbour | An almost blank wall | Distance to the next building |
+| Roof | A parapet and the silhouette of equipment | Visibility from the road or an elevated roadway |
 
-Сначала выбрать, **кто занимает помещения**. Если на третьем этаже музыкальный магазин, его цвет повторяется на маленькой табличке у входа и на вывеске третьего этажа. Если магазин закрыт, витрина темна, но свет над лестницей остаётся. Это придаёт деталям смысл и помогает запомнить поворот. Бренды и графику придумать свои, японские надписи собирать из проверенного словаря.
+First decide **who occupies the premises**. If there’s a music shop on the third floor, repeat its colour on the small plaque by the entrance and the third-floor sign. When the shop closes, its window goes dark but the light above the stairs stays on. Details like these make sense and help drivers remember a turn. Create original brands and graphics and use a vetted vocabulary for Japanese lettering.
 
-Для соседних кварталов менять распределение типов домов и арендаторов. У станции больше мелкой торговли. В офисном квартале длиннее секции остекления, шире входные группы. На жилой улице появляются балконы, низкие ограды, горшки у дверей и маленькие парковки. Переход постепенный, с отдельными исключениями.
+Vary the mix of buildings and tenants in neighbouring blocks. There are more small shops near the station. Office blocks have longer stretches of glazing and wider entrances. Residential streets have balconies, low fences, pots beside doors and small car parks. Make the transition gradual, with occasional exceptions.
 
-Деревья привязать к месту. Аллея получает общий вид и шаг посадки с пропусками под въезды и перекрёстки. В тесном переулке появляется зелень у входов. В парке важнее группы крон и просветы. Столбы, деревья и автоматы делят доступное место на тротуаре и оставляют проход.
+Match trees to their setting. Use a consistent tree species and spacing along an avenue, with gaps for driveways and junctions. In a tight alley, greenery clusters around entrances. In a park, groups of tree crowns and the spaces between them matter more. Poles, trees and vending machines share pavement space and leave room to walk.
 
-**Три уровня контроля.** Общие правила для города, набор параметров квартала, точечные правки. Закрепить выбор вариантов за устойчивыми идентификаторами зданий и отдельных деталей. Изменение деревьев не должно менять вывески. Авторские правки хранить отдельно и предупреждать, если при обновлении карты исчезло здание, к которому они привязаны. Агенту можно дать один ориентир, границы участка и несколько ракурсов с дороги. Приёмка после повторной сборки района покажет, сохранилась ли работа.
+**Three levels of control.** Use citywide rules, parameters for each block and individual edits. Tie variant choices to stable identifiers for buildings and individual details. Changing trees must leave signs untouched. Store author edits separately and warn if a map update removes the building they refer to. An agent can work from one landmark, the site boundaries and several views from the road. Review the work after rebuilding the district to check that it survived.
 
-### Поездка у Мансэйбаси
+### A drive by Manseibashi
 
-Вечер, ещё видно небо. Со стороны Канды выезжаешь к краснокирпичному виадуку, пересекаешь реку по Мансэйбаси и въезжаешь на Тюо-дори. Впереди торговые фасады, над дорогой проходит поезд. Сворачиваешь за угол, и у тех же зданий видны наружные лестницы, велосипеды и грузовые входы. С большой улицы ещё слышно движение. Через пару поворотов снова узнаёшь виадук.
+It’s evening and there’s still light in the sky. Coming from Kanda, you reach the red-brick viaduct, cross the river on Manseibashi Bridge and enter Chuo-dori. Shopfronts line the road ahead and a train passes overhead. Turn a corner and you see the same buildings’ outdoor staircases, bicycles and delivery entrances. You can still hear traffic from the main street. A couple of turns later, you recognise the viaduct again.
 
-Это сценарий для выбора маршрута. Точные повороты, односторонние улицы и возможность замкнуть круг предстоит проверить. Ориентир для художника — [бывшая станция Мансэйбаси и её кирпичные арки](https://visit-chiyoda.tokyo/app/en/spot/detail/355).
+This scenario will help us choose a route. We still need to check the exact turns, one-way streets and whether we can close the loop. Artists can use [the former Manseibashi Station and its brick arches](https://visit-chiyoda.tokyo/app/en/spot/detail/355) as a reference.
 
-Варианты проверки на одном участке длиной порядка 1–2 км.
+Try three tests on the same stretch of roughly 1–2 km.
 
-- **Свободная езда.** Можно остановиться, рассмотреть витрину, свернуть во двор там, где есть проезд. Район узнаётся с выключенной мини-картой.
-- **Заезд на время.** Одна машина, свой призрак, быстрый рестарт. У торможения есть понятный ориентир, выход из поворота можно улучшить на следующей попытке.
-- **Кольцо.** За два-три круга понять, где выгодно раньше отпустить газ и где можно раньше открыться на выходе. Если геометрия улиц не даёт интересного круга, лучше оставить спринт.
+- **Free roam.** Stop, look into a shop window or turn into a courtyard where there’s a way in. The district should be recognisable with the minimap off.
+- **Time trial.** One car, your own ghost and a quick restart. There’s a clear braking landmark and room to improve your corner exit on the next attempt.
+- **Circuit.** In two or three laps, work out where it pays to lift off earlier and where you can get back on the throttle sooner on exit. If the street layout doesn’t make for an interesting lap, keep it as a sprint.
 
-## 7. Удовольствие от вождения
+## 7. The pleasure of driving
 
-**Силу помощи выбираем за рулём.** На тестовой восьмёрке водитель сравнивает несколько вариантов с одним автомобилем, камерой и трассой. Любимые настройки Forza могут дать отправную точку. Переносить численные значения между разными моделями машины напрямую нельзя. Решение принимаем по тому, как удаётся войти в поворот, поймать занос и распрямить машину на выходе. До этой проверки не закрепляем уровень помощи и не расширяем игровой мир.
+**Choose the level of assistance behind the wheel.** On the test figure eight, the driver compares several options with the same car, camera and track. Favourite Forza settings can provide a starting point. Numerical values can’t transfer directly between vehicle models. Judge the result by how well you can turn in, catch a slide and straighten the car on exit. Wait until we’ve done this test before settling on the level of assistance or expanding the game world.
 
-Начали с лёгкого заднеприводного купе. Ориентир для второго варианта — полноприводная машина B600, которую водитель выбрал после сравнения нескольких настроек. На входе в поворот чувствуется перенос веса, на выходе газом можно довернуть машину, лёгкий занос можно поймать стиком. Игрок получает готовую машину с автоматической коробкой. Характеристики автомобиля и допустимые изменения задаёт разработчик. Позже можно открыть часть параметров игрокам и разрешить обмен настройками в рамках ограничений исходной машины.
+We started with a lightweight rear-wheel-drive coupé. The reference for the second variant is an all-wheel-drive B600 car that the driver chose after comparing several setups. You can feel the weight shift on entry, use the throttle to tighten your line on exit and catch a slight slide with the stick. The player gets a car ready to drive with an automatic gearbox. The developer defines the car’s specifications and the changes allowed. Later, we can expose some parameters to players and allow them to share tunes within the limits of the original car.
 
-У машины ощущаются масса, инерция, работа подвески и перенос нагрузки при торможении. Шины постепенно теряют сцепление, газ и руль позволяют удерживать скольжение. Характер привода задают передача момента и дифференциал. Удачный выход из поворота можно повторить, а ошибка оставляет шанс поймать машину. Звук шин, вибрация и камера подсказывают, что происходит с колёсами. В городе проверяем точность, на серпантине — баланс и дрифт. Трафик делает мир живым, организатор может убрать его на время заезда.
+You should feel the car’s mass, inertia, suspension movement and load transfer under braking. Tyres lose grip progressively and you can hold a slide with throttle and steering. Torque delivery and the differential give the drivetrain its character. You can repeat a good corner exit, and a mistake still leaves a chance to catch the car. Tyre noise, vibration and the camera tell you what the wheels are doing. Test precision in the city, then balance and drifting on winding mountain roads. Traffic brings the world to life. The organiser can remove it for a race.
 
-## 8. Горные дороги
+## 8. Mountain roads
 
-На Фудзи важны лес, рельеф, открывающиеся виды и масштаб горы. Другой интересный участок — [Харуна в Гумме, прототип Акины из Initial D](https://www.visit-gunma.jp/en/spots/lake-haruna/). Взять за основу реальный спуск к Икахо и проработать шпильки, уклон, отбойники и дальность обзора. Тождество каждого поворота экранной версии не предполагается.
+On Mount Fuji, the forest, terrain, unfolding views and sheer scale of the mountain matter. Another promising area is [Mount Haruna in Gunma, the inspiration for Akina in Initial D](https://www.visit-gunma.jp/en/spots/lake-haruna/). Start with the real descent towards Ikaho and work out the hairpins, gradients, guardrails and sight distances. There’s no expectation that every turn will match the screen version.
 
-Один маршрут полезно проехать в обе стороны. Вниз особенно хорошо видны ошибки торможения и реакции на разгрузку задней оси, вверх — работа двигателя и сцепление ведущих колёс. Отдельный интерес представляют подпорные стены, просветы в лесу, виды с высоты и ощущение скорости на узкой дороге.
+It’s useful to drive the same route in both directions. Downhill runs bring out braking mistakes and the car’s response as the rear axle unloads. Uphill runs reveal engine performance and grip at the driven wheels. Pay particular attention to retaining walls, gaps in the forest, views from above and the sense of speed on a narrow road.
 
-## 9. Гонки игроков и агентов
+## 9. Races by players and agents
 
-Сохранить поездку, нарисовать трассу на карте или попросить агента подобрать её по настроению. Спринт и кольцо поддерживают три способа разметки. Всего шесть сочетаний.
+Save a drive, draw a course on the map or ask an agent to choose a route to suit your mood. Sprints and circuits each support three ways of marking the course, for six combinations in all.
 
-| Способ | Спринт от A до B | Кольцо |
+| Method | Sprint from A to B | Circuit |
 |---|---|---|
-| Только ограждения | Съезды закрыты, внутри коридора можно срезать углы | Можно выбирать свою траекторию на каждом круге |
-| Обязательные арки | Между арками можно выбирать путь в пределах события | Одна последовательность арок повторяется заданное число кругов |
-| Ограждения и арки | Выезды перекрыты, ключевые повороты нужно пройти через арки | Каждую шпильку с аркой нужно проехать на каждом круге |
+| Barriers only | Exits are closed. You can cut corners within the barriers | Choose your own line on each lap |
+| Mandatory gates | Choose your route between gates within the event boundaries | Repeat the same sequence of gates for the specified number of laps |
+| Barriers and gates | Exits are blocked and you must pass through gates at key turns | Take every gated hairpin on every lap |
 
-Если на серпантине можно срезать шпильку, автор решает, оставить ли такую траекторию или поставить обязательную арку. Ограждения показывают, куда можно ехать. Арки показывают, где обязательно побывать.
+If you can cut a hairpin on a mountain road, the author decides whether to allow that line or place a mandatory gate. Barriers show where you can drive. Gates show where you must go.
 
-**Пропуск арки.** На экране появляется подсказка «Пропущена контрольная точка». Можно развернуться самому или нажать кнопку возврата. Игра поставит машину в безопасное место перед пропущенной аркой. Автоматического переноса за один лишь пропуск нет. Назначения кнопок уточним на геймпаде.
+**Missing a gate.** A “Checkpoint missed” prompt appears on screen. Turn around yourself or press the recovery button to have the game place the car in a safe spot before the missed gate. Missing a gate alone never triggers automatic relocation. We’ll finalise the button assignments on a gamepad.
 
-**Перемотка времени.** В одиночной поездке можно отмотать несколько секунд, выбрать момент до ошибки и снова принять управление с прежней скоростью. Так можно несколько раз отработать один вход в поворот. В локальной гонке вместе с игроком откатываются соперники, трафик, часы и пройденные точки. Для сравнения рекордов предлагается отделять попытки с перемоткой. В живой общей сессии один игрок не может отмотать время для остальных.
+**Rewind.** In a solo drive you can rewind a few seconds, pick a moment before a mistake and take control again at the speed you had then. This lets you practise the same corner entry several times. In a local race, opponents, traffic, the clock and checkpoint progress rewind with you. We propose keeping runs that use rewind separate when comparing records. In a live shared session, one player can’t rewind time for everyone else.
 
-**Контактные соперники.** По записи чужого заезда бот учится выбирать траекторию, скорость и место торможения. Его машина участвует в столкновениях. Если его вытолкнули, он сам выруливает, возвращается на трассу и продолжает гонку с фактического места. Визуальный призрак остаётся отдельной возможностью для сравнения времени.
+**Opponents you can collide with.** A bot learns its line, speed and braking points from a recording of someone else’s run. Its car takes part in collisions. If pushed off the road, the bot steers back onto the course on its own and continues racing from its actual position. A visual ghost remains a separate option for comparing times.
 
-**До старта** игра определяет все нужные чанки, проверяет установку и подготавливает трассу. Если есть память, весь рабочий набор остаётся загруженным, в том числе при рестарте и повторных кругах. На длинном маршруте заранее загружаются ближайшие участки с запасом и постепенно сменяются следующими. Выбор способа загрузки не меняет правила, доступные объезды или сцепление.
+**Before the start** the game identifies all required chunks, checks that they’re installed and prepares the course. If memory permits, the entire working set stays loaded through restarts and repeated laps. On a long route, the game preloads nearby sections with a margin and gradually replaces them with the sections ahead. The loading method leaves the rules, available detours and grip unchanged.
 
-Гонка распространяется небольшим пакетом данных со ссылками на мир. Агент может ежедневно предложить 30 маршрутов, проверить их ботами и выпустить от одной до десяти удачных гонок. Подборка доступна офлайн после скачивания. Первая версия бота использует кривизну, тормозной путь и общую физику. Обучаемый водитель остаётся возможностью на будущее. Качество подборки определяют также сами игроки.
+A race is distributed as a small data package with references to the world. Each day an agent can propose 30 routes, test them with bots and publish one to ten good races. Once downloaded, the selection works offline. The first bot uses curvature, braking distance and the shared physics model. A trainable driver remains an option for the future. Players also help judge the quality of the selection.
 
-## 10. Воспроизводимая генерация и три формы онлайна
+## 10. Reproducible generation and three forms of online play
 
-**Детерминизм требуется для генерации мира.** Из одинаковых входов при фиксированных инструментах получаем одинаковые игровые данные. Принятые работы агентов становятся входными материалами. От сетевой игры побитового совпадения физики разных устройств не требуем.
+**World generation must be deterministic.** With the tools held fixed, the same inputs yield the same game data. Accepted contributions from agents become source material. Network play doesn’t require bit-for-bit agreement between physics simulations on different devices.
 
-1. Каталог пользовательских гонок, подписки на подборки и скачивание событий.
-2. Таблицы времени и призраки. Призрак визуально показывает поездку и не сталкивается с автомобилями. Сравниваются результаты по совместимым правилам и версиям дорог.
-3. В дальней перспективе — совместная езда в реальном времени. Уже в первой архитектуре есть участники, команды, снимки состояния и единый владелец правил сессии. Будущий сервер подтверждает мир и результаты, клиент отвечает на локальный ввод без ожидания сети. Создание сетевой службы остаётся отдельным проектом.
+1. A catalogue of player-created races, subscriptions to collections and event downloads.
+2. Leaderboards and ghosts. A ghost shows a drive without colliding with cars. Compare results across compatible rules and road versions.
+3. In the longer term, driving together in real time. The initial architecture already includes participants, commands, state snapshots and a single owner of session rules. A future server will confirm the world and results while the client responds to local input without waiting for the network. Building the network service remains a separate project.
 
-## 11. Границы мира и быстрое перемещение
+## 11. World boundaries and fast travel
 
-Неготовый участок перекрывают дорожные работы с конусами, техникой, световыми указателями, знаками объезда и табличкой 工事中. За ограждением видно продолжение улицы. При открытии района стройку убирают. Готовый район, который игрок пока не скачал, предлагает установку. Временные барьеры гонки существуют только в её сессии. Путь навигатора и трафик учитывают каждый тип ограничения.
+Roadworks block unfinished sections with cones, machinery, illuminated arrows, diversion signs and an “Under construction” sign (工事中). The street continues in view beyond the barrier. Remove the roadworks when the district opens. If a district is ready but the player hasn’t downloaded it yet, offer to install it. Temporary race barriers exist only in the race session. Both navigation and traffic account for each type of restriction.
 
-Быстрый переезд переносит на загруженную безопасную точку. Переезд из зачётной гонки завершает попытку. При ошибке установки остаётся возможность продолжить поездку в исходном районе.
+Fast travel takes the player to a safe point that has finished loading. Travelling out of a ranked race ends the attempt. If installation fails, the player can continue driving in the original district.
 
-## 12. Открытая разработка и дополнения
+## 12. Open development and add-ons
 
-Проект ведётся открыто на GitHub. Для изменения одной развязки, здания, автомобиля или гонки достаточно небольшого примера и затронутых соседей. Исходники, инструменты, авторские модели и геоданные имеют ясное происхождение. Пакеты мира, визуальные дополнения, машины и события получают описания версий и зависимостей. Пользовательские пакеты содержат данные, исполняемый код из них не загружается. Оформление, меняющее только вид, сохраняет совместимость результатов. Изменения проезда и поведения машины проверяются отдельно.
+Development takes place openly on GitHub. To change a single interchange, building, car or race, all you need is a small example covering the change and any affected neighbours. Source code, tools, original models and geodata have clear provenance. World packages, visual add-ons, cars and events carry version and dependency information. User packages contain data only. The game never loads executable code from them. Cosmetic changes preserve result compatibility. Changes to road access and vehicle behaviour require separate checks.
 
-## 13. Риски и критерии успеха
+## 13. Risks and success criteria
 
-| Риск | Как понять, что решение работает |
+| Risk | How to tell the solution works |
 |---|---|
-| Неубедительное управление | На знакомой шпильке можно осознанно изменить траекторию газом и повторить удачный выход |
-| Ошибки на развязках | Любую настоящую ветку можно проехать, нижний проезд не засчитывает ворота наверху |
-| Одинаковые районы | Акихабара, Асакуса и пригород Тибы различимы без подписей |
-| Задержки, перегрев, рост памяти | После долгой поездки, смены района и нескольких рестартов управление остаётся отзывчивым |
-| Сложность собственного движка | Бот, редактор и игра используют одни правила, малый пример работает без всей карты |
-| Скучные или непроходимые гонки | Бот проверяет проходимость, игроки добровольно возвращаются улучшать время |
-| Привязка мира к одному водителю | Два участника в одной локальной проверке имеют независимый ввод и прогресс |
-| Дорогая ручная доработка | Новый квартал использует общие правила, а поправки сохраняются при пересборке |
+| Unconvincing handling | On a familiar hairpin you can deliberately adjust your line with the throttle and repeat a good exit |
+| Interchange errors | Every real branch is driveable and the lower road never triggers a gate above it |
+| Districts look alike | You can distinguish Akihabara, Asakusa and a suburb in Chiba without labels |
+| Latency, overheating and rising memory use | Controls stay responsive after a long drive, a change of district and several restarts |
+| Complexity of a custom engine | The bot, editor and game use the same rules, and a small example runs without the full map |
+| Dull or impossible races | A bot checks that the route is driveable and players choose to come back to improve their times |
+| World tied to one driver | Two participants in a single local test have independent input and progress |
+| Expensive manual adjustments | A new block uses shared rules and edits survive a rebuild |
