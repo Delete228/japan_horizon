@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Compare tyre and body slip through the headless MCP bridge on the skidpad."""
+import argparse
+import math
+from pathlib import Path
+import subprocess
+import sys
+
+from mcp_stdio import connect
+
+
+def coast(call):
+    # Stay on the flat lower straight even if a build rolls almost indefinitely.
+    start = 660.
+    print("Coast from 60 km/h on level ground")
+    call("vehicle_teleport", distance=start, speed=60 / 3.6)
+    for tick in range(1, 120 * 60 + 1):
+        state = call("simulation_step", ticks=1)
+        if state["contacts"]:
+            raise RuntimeError("Guardrail contact invalidated the coast test")
+        stopped = abs(state["speed"]) < 0.05
+        limit = state["distance"] >= 900 or tick == 120 * 60
+        if tick in (600, 1200) or stopped or limit:
+            label = " (still rolling at cutoff)" if limit and not stopped else ""
+            print(f"{tick / 120:5.2f}s   {state['speed'] * 3.6:5.1f} km/h   "
+                  f"{state['distance'] - start:6.1f} m{label}")
+        if stopped or limit:
+            break
+
+
+def compare(call):
+    print("17 m/s entry on the skidpad, sampled at 120 Hz")
+    start = call("vehicle_state")["skidpad_distance"] - 12
+    print("Absolute peaks, signed ends. Each > row starts at handbrake release and lasts 1 s.")
+    print("Rear spin = peak positive longitudinal slip, single wheel / load-weighted rear pair.")
+    print("Turn / phase          | slip deg peak/end | yaw deg/s peak/end | rear spin max/pair | km/h end | rail hits")
+
+    def phase(label, ticks, **axes):
+        peak_slip = peak_yaw = spin = pair_spin = 0.
+        for _ in range(ticks):
+            state = call("simulation_step", ticks=1, **axes)
+            car = state["vehicle"]
+            slip = math.degrees(math.atan2(car["side_speed"], state["speed"]))
+            yaw = math.degrees(car["yaw_rate"])
+            peak_slip = max(peak_slip, abs(slip))
+            peak_yaw = max(peak_yaw, abs(yaw))
+            rear = car["wheels"][2:]
+            load = sum(w["load"] for w in rear)
+            weighted = 0.
+            for wheel in rear:
+                ratio = max(0., wheel["longitudinal_slip"])
+                spin = max(spin, ratio)
+                weighted += ratio * wheel["load"]
+            if load > 0:
+                pair_spin = max(pair_spin, weighted / load)
+        speed = math.hypot(car["side_speed"], state["speed"]) * 3.6
+        print(f"{label:21} | {peak_slip:7.2f} {slip:+9.2f} | {peak_yaw:8.2f} {yaw:+9.2f} |"
+              f" {spin:8.1%} {pair_spin:9.1%} | {speed:8.1f} | {state['contacts']:9d}")
+
+    for side, sign in [("R", 1), ("L", -1)]:
+        at_rest = call("vehicle_teleport", distance=start, speed=0)
+        turned = call("simulation_step", ticks=120, steer=sign)
+        wheels = turned["vehicle"]["wheels"]
+        if (abs(turned["yaw"] - at_rest["yaw"]) > 0.001
+                or math.dist(turned["position"], at_rest["position"]) > 0.001):
+            raise RuntimeError("Steering rotated or moved a stationary car")
+        if "steer_rad" in wheels[0]:
+            if any(sign * w["steer_rad"] <= 0 for w in wheels[:2]) or any(
+                    w["steer_rad"] != 0 for w in wheels[2:]):
+                raise RuntimeError("Incorrect road wheel steering")
+
+        call("vehicle_teleport", distance=start, speed=17)
+        phase(side + " turn in 0.5s", 60, steer=sign * 0.4, gas=0.1)
+        phase(side + " full gas 1.5s", 180, steer=sign * 0.4, gas=1)
+        phase(side + " release 1s", 120)
+
+        call("vehicle_teleport", distance=start, speed=14)
+        call("simulation_step", ticks=60, gas=1)
+        phase(side + " turn on gas 1.5s", 180, steer=sign * 0.65, gas=1)
+
+        call("vehicle_teleport", distance=start, speed=17)
+        phase(side + " handbrake 0.55s", 66, steer=sign * 0.45, handbrake=1)
+        call("simulation_snapshot")
+        # Isolate pedal response with centred steering, then change only the stick.
+        for label, axes in [
+            ("coast", {}),
+            ("40% gas", dict(gas=0.4)),
+            ("full gas", dict(gas=1)),
+            ("40% brake", dict(brake=0.4)),
+            ("40% gas + counter", dict(gas=0.4, steer=-sign * 0.35)),
+        ]:
+            call("simulation_restore")
+            phase(side + " > " + label, 120, **axes)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    exe = "jh-mcp.exe" if sys.platform == "win32" else "jh-mcp"
+    parser.add_argument("--binary", type=Path, default=Path("target/debug") / exe)
+    with subprocess.Popen([str(parser.parse_args().binary), "--headless"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as bridge:
+        call = connect(bridge, "drift-check")
+        coast(call)
+        compare(call)

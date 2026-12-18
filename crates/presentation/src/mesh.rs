@@ -1,6 +1,6 @@
 use super::Vertex;
 use glam::Vec3;
-use simulation::Track;
+use simulation::{Car, Track};
 type Point = [f32; 3];
 const DARK: u32 = 0x182139;
 const CREAM: u32 = 0xfff2d8;
@@ -143,43 +143,62 @@ fn coupe(m: &mut Mesh) {
     let paint = 0xf3e6d0;
     m.layer = 6;
     m.slab(-1.01, 0.045, 2.08, 2.28, 4.16, 0x27283c);
-    for s in [-1., 1.] {
-        m.layer = 7;
-        for z in [-1.26, 1.26] {
-            let rim = |i: i32, x: f32, r: f32| {
-                let t = i as f32 * std::f32::consts::TAU / 12.;
-                [s * x, 0.31 + r * t.cos(), z + r * t.sin()]
-            };
-            for i in 0..12 {
-                m.quad(
-                    [
-                        rim(i, 0.8, 0.31),
-                        rim(i, 0.995, 0.31),
-                        rim(i + 1, 0.995, 0.31),
-                        rim(i + 1, 0.8, 0.31),
-                    ],
-                    black,
-                );
-                m.tri(
-                    rim(i, 0.995, 0.31),
-                    rim(i + 1, 0.995, 0.31),
-                    rim(0, 0.995, 0.),
-                    black,
-                );
-                m.tri(
-                    rim(i, 1., 0.21),
-                    rim(i + 1, 1., 0.21),
-                    rim(0, 1., 0.),
-                    if i % 2 == 0 { 0xb5b1a9 } else { 0x586277 },
-                );
+    // Separate hub-local pieces share the scene draw. The vertex layer indexes
+    // the wheel poses in FL, FR, RL, RR order.
+    let r = Car::WHEEL_RADIUS;
+    for wheel in 0..4 {
+        m.layer = 7 + wheel;
+        let side = if wheel % 2 == 0 { -1. } else { 1. };
+        let rim = |i: i32, x: f32, radius: f32| {
+            let t = i as f32 * std::f32::consts::TAU / 12.;
+            [side * x, radius * t.cos(), radius * t.sin()]
+        };
+        for i in 0..12 {
+            m.quad(
+                [
+                    rim(i, -0.115, r),
+                    rim(i, 0.115, r),
+                    rim(i + 1, 0.115, r),
+                    rim(i + 1, -0.115, r),
+                ],
+                black,
+            );
+            for x in [-0.115, 0.115] {
+                m.tri(rim(i, x, r), rim(i + 1, x, r), rim(0, x, 0.), black);
             }
+            m.tri(
+                rim(i, 0.12, 0.21),
+                rim(i + 1, 0.12, 0.21),
+                rim(0, 0.12, 0.),
+                if i % 2 == 0 { 0xb5b1a9 } else { 0x586277 },
+            );
         }
-        m.layer = 2;
+    }
+    m.layer = 2;
+    for s in [-1., 1.] {
         m.block([s * 1.04, 0.99, -0.31], [0.25, 0.11, 0.14], black);
         m.block([s * 1.08, 1.035, -0.31], [0.2, 0.11, 0.15], paint);
     }
-    m.block([0., 0.56, 0.], [1.94, 0.62, 3.95], paint);
-    m.block([0., 0.34, 0.02], [1.97, 0.17, 4.02], DARK);
+    // Leave clearance for the steering arc, including the inside front tire
+    // at full lock. Keep the original roof, bumpers and outer panel dimensions.
+    let front = -Car::wheel_offset(0)[1];
+    let rear = -Car::wheel_offset(2)[1];
+    let gap = r + 0.06;
+    for z in [front, rear] {
+        m.block([0., 0.47, z], [0.80, 0.45, gap * 2.], black);
+    }
+    for (start, end) in [
+        (-2.01, front - gap),
+        (front + gap, rear - gap),
+        (rear + gap, 2.01),
+    ] {
+        let mid = (start + end) * 0.5;
+        m.block([0., 0.34, mid], [1.97, 0.17, end - start], DARK);
+        let a = start.max(-1.975);
+        let b = end.min(1.975);
+        m.block([0., 0.47, (a + b) * 0.5], [1.94, 0.44, b - a], paint);
+    }
+    m.block([0., 0.78, 0.], [1.94, 0.18, 3.95], paint);
     m.block([0., 0.81, 0.], [1.85, 0.25, 3.82], paint);
     // Recessed grille, running lights and turn indicators visible in rearward orbit.
     m.block([0., 0.67, -1.982], [1.91, 0.21, 0.045], black);

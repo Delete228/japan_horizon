@@ -3,8 +3,13 @@ struct Frame {
     car: mat4x4<f32>,
     screen: vec4<f32>, // resolution, sRGB target, brake
     eye: vec4<f32>,    // xyz and fog density
-    rolling: vec4<f32>, // heading cos/sin, steering, wheel angle
-    grade: vec4<f32>,   // dy/dx and dy/dz
+    deck: mat4x4<f32>,
+    // Same four contiguous transforms as Frame.wheels. Use constant offsets
+    // because dynamically indexed wheel transforms disappeared on Thor.
+    front_left: mat4x4<f32>,
+    front_right: mat4x4<f32>,
+    rear_left: mat4x4<f32>,
+    rear_right: mat4x4<f32>,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 
@@ -29,20 +34,13 @@ fn vs(@location(0) point: vec3<f32>, @location(1) rgb: vec3<f32>,
             if layer == 3u { color=mix(rgb,vec3(1.0,0.92,0.58),frame.screen.w); }
         }
         // Tires and contact shadow follow the deck independently of chassis roll.
-        if layer == 6u || layer == 7u {
-            if layer == 7u {
-                let axis=vec3(sign(p.x)*0.89,0.31,sign(p.z)*1.26);
-                let local=p-axis;
-                let spin=frame.rolling.w;
-                let y=cos(spin)*local.y+sin(spin)*local.z;
-                let z=cos(spin)*local.z-sin(spin)*local.y;
-                let a=select(0.,frame.rolling.z,p.z<0.);
-                p=axis+vec3(local.x*cos(a)-z*sin(a),y,local.x*sin(a)+z*cos(a));
-            }
-            let c=frame.rolling.x;
-            let s=frame.rolling.y;
-            let xz=vec2(c*p.x-s*p.z,s*p.x+c*p.z);
-            p=frame.car[3].xyz+vec3(xz.x,p.y+dot(frame.grade.xy,xz),xz.y);
+        switch layer {
+            case 6u: { p = (frame.deck * vec4(p, 1.)).xyz; }
+            case 7u: { p = (frame.front_left * vec4(p, 1.)).xyz; }
+            case 8u: { p = (frame.front_right * vec4(p, 1.)).xyz; }
+            case 9u: { p = (frame.rear_left * vec4(p, 1.)).xyz; }
+            case 10u: { p = (frame.rear_right * vec4(p, 1.)).xyz; }
+            default: {}
         }
         if layer == 1u {
             let fog=smoothstep(18.,335.,distance(frame.eye.xyz,p))*frame.eye.w;

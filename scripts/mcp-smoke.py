@@ -1,52 +1,15 @@
 #!/usr/bin/env python3
 """Exercise MCP stdio against a fresh simulation, or a running debug client."""
 import argparse
-import base64
-import itertools
-import json
 from pathlib import Path
 import subprocess
 import sys
 
+from mcp_stdio import connect
+
 
 def check(process, live, capture):
-    ids = itertools.count(1)
-
-    def send(method, params, notification=False):
-        packet = {"jsonrpc": "2.0", "method": method, "params": params}
-        if not notification:
-            packet["id"] = next(ids)
-        print(json.dumps(packet), file=process.stdin, flush=True)
-        if notification:
-            return
-        line = process.stdout.readline()
-        if not line:
-            raise RuntimeError("Bridge exited without a response")
-        response = json.loads(line)
-        if response.get("id") != packet["id"] or "error" in response:
-            raise RuntimeError(response)
-        result = response["result"]
-        if result.get("isError"):
-            raise RuntimeError(result["content"][0]["text"])
-        return result
-
-    def call(name, **arguments):
-        result = send("tools/call", {"name": name, "arguments": arguments})
-        block = result["content"][0]
-        if block["type"] == "image":
-            return base64.b64decode(block["data"], validate=True)
-        return json.loads(block["text"])
-
-    info = send("initialize", {
-        "clientInfo": {"name": "smoke", "version": "1"},
-        "protocolVersion": "2025-06-18",
-        "capabilities": {},
-    })
-    send("notifications/initialized", {}, notification=True)
-    names = {t["name"] for t in send("tools/list", {})["tools"]}
-    print(info["serverInfo"], len(names), "tools")
-    if "vehicle_state" not in names:
-        raise RuntimeError("Missing vehicle_state")
+    call = connect(process, "smoke")
     if not live:
         for test in ("acceleration", "braking", "lane_change", "slide", "arc", "bridge", "lap"):
             result = call("benchmark", test=test)

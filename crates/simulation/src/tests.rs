@@ -197,8 +197,8 @@ fn full_throttle_mid_corner_preserves_steering_and_recovers_on_release() {
         for steer in [-1., -0.65, -0.4, -0.2, 0.2, 0.4, 0.65, 1.] {
             let mut car = Car::new(road, speed);
             let slip = |c: &Car| c.side_speed.atan2(c.speed).to_degrees().abs();
-            // Enter on 10% throttle for 0.5 s, floor it for 1.5 s and coast for 1 s.
-            for tick in 0..360 {
+            // Enter on 10% throttle for 0.5 s, floor it for 1.5 s and coast for 2 s.
+            for tick in 0..480 {
                 let input = if tick < 240 {
                     Input {
                         steer,
@@ -210,9 +210,12 @@ fn full_throttle_mid_corner_preserves_steering_and_recovers_on_release() {
                 };
                 car.integrate(input, tune, road);
                 assert!(
-                    slip(&car) < 10.,
+                    slip(&car) < 23.,
                     "speed {speed}, steer {steer}, tick {tick}"
                 );
+                if tick == 359 {
+                    assert!(slip(&car) < 6.);
+                }
                 if tick == 239 {
                     assert!(car.yaw_rate * steer > 0.);
                     assert!(car.lateral_accel.abs() > 6. * steer.abs());
@@ -221,4 +224,159 @@ fn full_throttle_mid_corner_preserves_steering_and_recovers_on_release() {
             assert!(slip(&car) < 0.4, "speed {speed}, steer {steer}");
         }
     }
+}
+
+fn run_on_plane(mut car: Car, road: Point, input: Input, ticks: usize) -> Car {
+    for _ in 0..ticks {
+        car.integrate(input, Tune::default(), road);
+    }
+    car
+}
+
+#[test]
+fn throttle_steering_and_brake_control_a_power_slide() {
+    let road = Track::default().sample(720.);
+    for direction in [-1., 1.] {
+        // Positive when the tail steps out of the turn.
+        let angle = |c: Car| -direction * c.side_speed.atan2(c.speed).to_degrees();
+        let steer = 0.4 * direction;
+        let entry = run_on_plane(
+            Car::new(road, 17.),
+            road,
+            Input {
+                steer,
+                gas: 0.1,
+                ..GAS
+            },
+            60,
+        );
+        let exit = |gas| run_on_plane(entry, road, Input { steer, gas, ..GAS }, 180);
+        let slide = exit(1.);
+        let [_, _, left, right] = slide.wheels;
+        let (loaded, inside) = if direction > 0. {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        assert!(loaded.load > inside.load);
+        assert!(loaded.longitudinal_slip > 0.08);
+        assert!(inside.longitudinal_slip > loaded.longitudinal_slip);
+        assert!((5.0..10.0).contains(&angle(slide)));
+        assert!(angle(exit(0.6)).abs() < 2.);
+        assert!((3.0..6.0).contains(&angle(exit(0.9))));
+
+        // Replay the same slide. Full gas keeps it rotating, partial gas
+        // sustains it and countersteer catches it without lifting.
+        let follow = |input| run_on_plane(slide, road, input, 120);
+        let full = follow(GAS);
+        let partial = follow(Input { gas: 0.6, ..GAS });
+        let caught = follow(Input {
+            steer: -0.35 * direction,
+            ..GAS
+        });
+        let lifted = follow(Input::default());
+        let braked = follow(BRAKE);
+        assert!(angle(full) > angle(partial) + 1.);
+        assert!((7.0..12.0).contains(&angle(partial)));
+        assert!((0.0..6.0).contains(&angle(caught)));
+        assert!(angle(lifted).abs() < 1. && angle(braked).abs() < 1.);
+        assert!(braked.speed < lifted.speed - 4.);
+        println!(
+            "Power slide {:.1}°, after 1 s full {:.1}°, partial {:.1}°, countersteer {:.1}°, lift {:.1}°, brake {:.1}°",
+            angle(slide),
+            angle(full),
+            angle(partial),
+            angle(caught),
+            angle(lifted),
+            angle(braked)
+        );
+    }
+}
+
+#[test]
+fn sudden_steering_at_full_power_slides_both_rear_tyres() {
+    let road = Track::default().sample(720.);
+    let entry = run_on_plane(Car::new(road, 14.), road, GAS, 60);
+    for steer in [-0.65, 0.65] {
+        let c = run_on_plane(entry, road, Input { steer, ..GAS }, 180);
+        let angle = -steer.signum() * c.side_speed.atan2(c.speed).to_degrees();
+        assert!((9.0..21.0).contains(&angle));
+        assert!(c.wheels[2..].iter().all(|w| w.longitudinal_slip > 0.1));
+        let exit = run_on_plane(c, road, Input::default(), 180);
+        assert!(exit.side_speed.abs() < 0.3 && exit.speed > 10.);
+    }
+}
+
+#[test]
+fn lift_off_slows_through_driven_wheels_and_stops_without_creep() {
+    let road = Track::default().sample(720.);
+    for (speed, seconds, metres) in [
+        (17., 13.0..19.0, 85.0..110.0),
+        (28., 24.0..33.0, 320.0..400.0),
+    ] {
+        let mut c = Car::new(road, speed);
+        let mut ticks = 0;
+        while c.speed > 0. && ticks < 4200 {
+            c.integrate(Input::default(), Tune::default(), road);
+            ticks += 1;
+            if ticks == 30 {
+                assert!(c.wheels[2..].iter().all(|w| w.longitudinal_force < -300.));
+            }
+        }
+        let distance = (c.x - road.x).hypot(c.z - road.z);
+        let time = ticks as f64 * STEP;
+        println!("Coast from {speed} m/s: {distance:.1} m in {time:.1} s");
+        assert!(seconds.contains(&time) && metres.contains(&distance));
+        assert_eq!(c.speed, 0.);
+        let stopped = run_on_plane(
+            c,
+            road,
+            Input {
+                steer: 1.,
+                ..Default::default()
+            },
+            360,
+        );
+        assert_eq!((stopped.x, stopped.z, stopped.yaw), (c.x, c.z, c.yaw));
+        assert!(stopped.wheels.iter().all(|w| w.omega == 0.));
+    }
+}
+
+#[test]
+fn engine_drag_opposes_reverse_without_reengaging_first() {
+    let road = Track::default().sample(720.);
+    let reverse = run_on_plane(Car::new(road, 0.), road, BRAKE, 180);
+    assert!(reverse.speed < -2.);
+    let lifted = run_on_plane(reverse, road, Input::default(), 60);
+    assert!(lifted.speed > reverse.speed && lifted.speed < 0.);
+    assert!(lifted.wheels[2..].iter().all(|w| w.longitudinal_force > 0.));
+    let stopped = run_on_plane(lifted, road, Input::default(), 1800);
+    assert_eq!(stopped.speed, 0.);
+    assert_eq!(stopped.gear, -1);
+}
+
+#[test]
+fn slope_rolls_after_brake_release() {
+    let road = Track::default().sample(180.);
+    let held = run_on_plane(Car::new(road, 0.), road, BRAKE, 30);
+    assert_eq!(held.speed, 0.);
+    let rolling = run_on_plane(held, road, Input::default(), 120);
+    assert!(rolling.speed > 0.3);
+}
+
+#[test]
+fn wheel_phase_tracks_handbrake_lock() {
+    let road = Track::default().sample(720.);
+    let mut c = Car::new(road, 17.);
+    assert_eq!(c.wheels[0].angle_rad, 0.);
+    c.integrate(Input::default(), Tune::default(), road);
+    assert!((c.wheels[0].angle_rad - 17. / Car::WHEEL_RADIUS * STEP as f32).abs() < 0.01);
+    let handbrake = Input {
+        handbrake: 1.,
+        ..Default::default()
+    };
+    let locked = run_on_plane(c, road, handbrake, 30);
+    let next = run_on_plane(locked, road, handbrake, 1);
+    assert_eq!(locked.wheels[2].angle_rad, next.wheels[2].angle_rad);
+    assert_ne!(locked.wheels[0].angle_rad, next.wheels[0].angle_rad);
 }

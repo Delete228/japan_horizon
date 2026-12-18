@@ -37,6 +37,7 @@ fn glyph(c: char) -> u16 {
         'U' => 0o55557,
         'V' => 0o55552,
         'W' => 0o55775,
+        'Y' => 0o55222,
         'Z' => 0o71247,
         '/' => 0o11244,
         '-' => 0o00700,
@@ -44,6 +45,16 @@ fn glyph(c: char) -> u16 {
         _ => 0,
     }
 }
+
+fn physics_line(stats: &Stats) -> String {
+    let hz = stats.physics_hz.clamp(0., 999.);
+    match stats.step_ms {
+        Some(ms) if ms < 1. => format!("PHYS {hz:3.0} HZ {ms:6.4} MS/STEP"),
+        Some(ms) => format!("PHYS {hz:3.0} HZ {:6.2} MS/STEP", ms.min(999.99)),
+        None => format!("PHYS {hz:3.0} HZ     -- MS/STEP"),
+    }
+}
+
 pub(super) fn label(m: &mut Mesh, text: &str, at: [f32; 3], unit: f32, dir: f32, tint: u32) {
     for (i, ch) in text.chars().enumerate() {
         let bits = glyph(ch);
@@ -82,7 +93,7 @@ pub fn draw(
     let mut bar = |x: f32, y: f32, w: f32, h: f32, t| m.panel(x * s, y * s, 0., w * s, h * s, t);
     bar(24., 24., 258., 40., ink);
     bar(24., 24., 6., 40., 0xff4c36);
-    bar(r - 337., 24., 337., 40., ink);
+    bar(r - 337., 24., 337., 64., ink);
     bar(r - 254., b - 70., 254., 70., ink);
     bar(r - 244., b - 60., 49., 49., mint);
     bar(r - 254., b - 80., 254., 7., ink);
@@ -173,6 +184,8 @@ pub fn draw(
         light,
     );
 
+    text(r - 322., 60., &physics_line(stats), unit, mint);
+
     let map = |x: f32, z: f32| [(135. + x * 0.434) * s, (b - 126. + z * 0.434) * s, 0.];
     for (i, t) in sim.track.points.iter().enumerate().step_by(4) {
         let next = sim.track.points.get(i + 4).unwrap_or(&sim.track.points[0]);
@@ -249,6 +262,29 @@ pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
                     );
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn physics_readout_fits_the_fps_panel_and_keeps_the_unit_visible() {
+        let mut stats = Stats {
+            physics_hz: 120.,
+            ..Stats::default()
+        };
+        assert_eq!(physics_line(&stats), "PHYS 120 HZ     -- MS/STEP");
+        stats.step_ms = Some(0.0012);
+        assert_eq!(physics_line(&stats), "PHYS 120 HZ 0.0012 MS/STEP");
+        stats.physics_hz = 1234.;
+        for ms in [None, Some(0.8888), Some(1.), Some(999.999)] {
+            stats.step_ms = ms;
+            let line = physics_line(&stats);
+            assert!(line.chars().all(|c| c == ' ' || glyph(c) != 0));
+            assert!((line.len() * 4 - 1) * 3 < 322);
         }
     }
 }

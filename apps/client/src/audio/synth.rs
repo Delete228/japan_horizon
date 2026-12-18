@@ -1,7 +1,7 @@
 use super::Targets;
 use std::f32::consts::TAU;
 
-// A low-cost state-variable bandpass for the squeal's moving resonances.
+// A low-cost state-variable bandpass.
 #[derive(Default)]
 struct Resonator {
     low: f32,
@@ -16,6 +16,59 @@ impl Resonator {
     }
 }
 
+#[derive(Default)]
+struct Tread {
+    seed: u32,
+    patch: f32,
+    grit: f32,
+    body: Resonator,
+    rub: Resonator,
+    hiss: Resonator,
+    gain: f32,
+}
+
+impl Tread {
+    fn new(rate: u32) -> Self {
+        Self {
+            seed: 0xba7e0,
+            // Keep the noise energy in each audio band similar across devices.
+            gain: (rate as f32 / 48000.).sqrt(),
+            ..Default::default()
+        }
+    }
+
+    fn next(&mut self, dt: f32, skid: f32, spin: f32) -> f32 {
+        // A separate random stream keeps the engine waveform independent of slip.
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 17;
+        self.seed ^= self.seed << 5;
+        let noise = self.seed as i32 as f32 / 2147483648.;
+        // Irregular asphalt patches change the pressure and colour slowly.
+        // Fine stick-slip chatter is faster and rougher on a locked tyre.
+        let texture = noise * self.gain;
+        self.patch += (texture - self.patch) * dt * 39.;
+        self.grit += (texture - self.grit) * dt * 750.;
+        let patch = (self.patch * 56.).clamp(-1., 1.);
+        let grit = (self.grit * 11.).clamp(-1., 1.);
+        let pressure = 1. + 0.20 * patch + (0.25 - spin * 0.10) * grit;
+        let excitation = texture * pressure;
+        // Broad, overlapping bands. A locked contact patch drags lower,
+        // spinning the wheel brings up the brighter edge of the rubber.
+        let band = |hz: f32| (TAU * dt * hz).min(1.15);
+        let body = self
+            .body
+            .process(excitation, band(310. + 52. * patch), 0.74);
+        let pitch = 610. + 115. * skid + 97. * spin + 97. * patch + 26. * grit;
+        let rub = self
+            .rub
+            .process(excitation, band(pitch), 0.29 - 0.14 * skid);
+        let hiss = self
+            .hiss
+            .process(excitation, band(1790. + 310. * spin), 0.94);
+        skid * (body * 0.11 + rub * (0.086 + spin * 0.019) + hiss * 0.026)
+    }
+}
+
 pub(super) struct Synth {
     dt: f32,
     targets: Targets,
@@ -25,7 +78,7 @@ pub(super) struct Synth {
     jitter: f32,
     air: f32,
     pipe: Resonator,
-    rubber: [Resonator; 2],
+    tread: Tread,
 }
 
 impl Synth {
@@ -42,7 +95,7 @@ impl Synth {
             jitter: 0.,
             air: 0.,
             pipe: Resonator::default(),
-            rubber: Default::default(),
+            tread: Tread::new(sample_rate),
         }
     }
 
@@ -51,6 +104,7 @@ impl Synth {
         let active = target.rpm != 0.;
         if !active && self.volume < 0.0001 {
             self.volume = 0.;
+            self.targets.skid = 0.;
             return 0.;
         }
         self.volume += (active as u8 as f32 - self.volume) * 140. * dt;
@@ -59,7 +113,10 @@ impl Synth {
             p.rpm += (target.rpm - p.rpm) * 48. * dt;
         }
         p.throttle += (target.throttle - p.throttle) * 30. * dt;
-        p.skid += (target.skid - p.skid) * dt * if target.skid > p.skid { 45. } else { 14. };
+        p.skid += (target.skid - p.skid) * dt * if target.skid > p.skid { 32. } else { 12. };
+        if target.skid > 0. {
+            p.spin += (target.spin - p.spin) * dt * 29.;
+        }
 
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         let noise = self.seed as i32 as f32 / 2147483648.;
@@ -84,12 +141,12 @@ impl Synth {
         let engine = (combustion + pipe * 0.31 + intake * (0.5 + 0.8 * load))
             * (0.09 + 0.14 * load + revs * 0.10);
 
-        // Narrow resonances emerge from contact noise as grip runs out.
-        let pitch = 770. + p.skid * 270. + self.jitter * 540.;
-        let freq = TAU * dt * pitch.clamp(570., 1190.);
-        let low = self.rubber[0].process(noise, freq, 0.038);
-        let high = self.rubber[1].process(noise, freq * 1.39, 0.065);
-        let tires = p.skid * (0.055 * low + 0.032 * high + noise * 0.032);
+        let tires = if p.skid > 0.0001 || target.skid > 0. {
+            self.tread.next(dt, p.skid, p.spin)
+        } else {
+            p.skid = 0.;
+            0.
+        };
         let mix = (engine + tires) * self.volume;
         mix / (1. + mix.abs())
     }

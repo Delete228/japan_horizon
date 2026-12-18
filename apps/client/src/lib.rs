@@ -3,7 +3,7 @@ mod audio;
 mod controls;
 use presentation::{FrameResult, Renderer, Stats};
 use simulation::Simulation;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[cfg(target_os = "android")]
 mod android;
@@ -11,6 +11,32 @@ mod android;
 mod desktop;
 #[cfg(not(target_os = "android"))]
 pub use desktop::run;
+
+/// Measures the live loop only. Resets and explicit MCP steps can jump sim.ticks.
+#[derive(Default)]
+struct PhysicsWindow {
+    wall_seconds: f64,
+    steps: u32,
+    compute: Duration,
+}
+
+impl PhysicsWindow {
+    fn record(&mut self, cost: Duration) {
+        self.steps += 1;
+        self.compute += cost;
+    }
+
+    fn finish_frame(&mut self, dt: f64, stats: &mut Stats) {
+        // Use real elapsed time even when the simulation caps catch-up after a stall.
+        self.wall_seconds += dt;
+        if self.wall_seconds >= 1. {
+            stats.physics_hz = (self.steps as f64 / self.wall_seconds) as f32;
+            stats.step_ms =
+                (self.steps > 0).then(|| self.compute.as_secs_f32() * 1000. / self.steps as f32);
+            *self = Self::default();
+        }
+    }
+}
 
 #[derive(Default)]
 struct Client {
@@ -26,6 +52,7 @@ struct Client {
     accumulator: f64,
     samples: u32,
     elapsed: f32,
+    physics: PhysicsWindow,
     stats: Stats,
 }
 impl Client {
@@ -47,6 +74,7 @@ impl Client {
         self.accumulator = 0.;
         self.samples = 0;
         self.elapsed = 0.;
+        self.physics = PhysicsWindow::default();
         self.stats = Stats::default();
     }
     fn set_input(&mut self, input: Input) {
@@ -67,6 +95,8 @@ impl Client {
         self.camera.update(&mut renderer.view, dt.min(0.1) as f32);
         #[cfg(feature = "debug-api")]
         let (rate, input) = {
+            self.debug
+                .physics_stats(self.stats.physics_hz, self.stats.step_ms);
             self.debug
                 .poll(&mut self.sim, self.stats.fps, self.stats.frame_ms);
             self.stats.agent_control = self.debug.agent_active();
@@ -94,12 +124,15 @@ impl Client {
         while self.accumulator >= STEP {
             #[cfg(feature = "debug-api")]
             let input = self.debug.input(self.input);
+            let tick_start = Instant::now();
             self.sim.tick(input);
+            self.physics.record(tick_start.elapsed());
             self.accumulator -= STEP;
             if let Some(t) = self.pending.take() {
                 self.stats.input_ms = Some(now.duration_since(t).as_secs_f32() * 1000.);
             }
         }
+        self.physics.finish_frame(dt, &mut self.stats);
         #[cfg(feature = "debug-api")]
         let render_start = Instant::now();
         self.audio.update(&self.sim, input, foreground && rate > 0.);
@@ -149,6 +182,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn physics_counts_steps_not_frames_and_weights_cost_per_step() {
+        let mut meter = PhysicsWindow::default();
+        let mut stats = Stats::default();
+        for _ in 0..90 {
+            meter.record(Duration::from_micros(2));
+        }
+        meter.finish_frame(0.75, &mut stats);
+        assert!(stats.step_ms.is_none());
+        for _ in 0..30 {
+            meter.record(Duration::from_micros(6));
+        }
+        meter.finish_frame(0.25, &mut stats);
+        assert_eq!(stats.physics_hz, 120.);
+        assert!((stats.step_ms.unwrap() - 0.003).abs() < 1e-7);
+        meter.record(Duration::from_micros(3));
+        meter.finish_frame(2., &mut stats);
+        assert_eq!(stats.physics_hz, 0.5);
+        meter.finish_frame(1., &mut stats);
+        assert_eq!(stats.physics_hz, 0.);
+        assert!(stats.step_ms.is_none());
+    }
+
+    #[test]
     fn suspend_releases_controls_and_preserves_motion() {
         let mut game = Client::default();
         game.set_input(Input {
@@ -163,7 +219,9 @@ mod tests {
         assert!(speed > 0.);
         game.previous = Some(Instant::now());
         game.accumulator = STEP / 2.;
+        game.physics.record(Duration::from_micros(4));
         game.suspend();
+        assert_eq!(game.physics.steps, 0);
         assert_eq!(game.sim.car.speed, speed);
         assert_eq!(game.input, Input::default());
         assert!(game.pending.is_none() && game.previous.is_none());

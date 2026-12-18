@@ -1,5 +1,5 @@
 use glam::{Mat4, Vec3};
-use simulation::Simulation;
+use simulation::{Car, Simulation};
 use std::f32::consts::PI;
 
 // Camera input stays in presentation time. Releasing the stick recentres the view
@@ -108,9 +108,13 @@ impl View {
             } else {
                 (2.65, 6.95, 0.14)
             };
-            // Dampen yaw during a slide. Keep both chase cameras under the deck.
-            let drift = c.side_speed.atan2(c.speed.abs().max(6.)).clamp(-0.55, 0.55);
-            let follow = orbit * Mat4::from_rotation_y(-drift * 0.52);
+            // The centre moves sideways even in a clean turn. Follow slip at
+            // the rear axle instead, trailing yaw by about 80 ms so the nose
+            // visibly turns into a corner. Keep the existing orbit limit.
+            let rear_side = c.side_speed + c.yaw_rate * Car::wheel_offset(2)[1];
+            let drift = rear_side.atan2(c.speed.abs().max(6.));
+            let trail = 0.08 * c.yaw_rate * (c.speed.abs() / 4.).min(1.);
+            let follow = orbit * Mat4::from_rotation_y((trail - drift * 0.52).clamp(-0.286, 0.286));
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
             let eye_offset = follow.transform_vector3(offset);
             // Use the same uphill axis as the eye so a crest doesn't move the car
@@ -126,6 +130,28 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chase_shows_the_nose_turning_into_a_clean_corner() {
+        let mut sim = Simulation::default();
+        sim.teleport(0., 10.);
+        for yaw_rate in [-0.6, 0.6] {
+            sim.car.yaw_rate = yaw_rate;
+            sim.car.side_speed = -yaw_rate * Car::wheel_offset(2)[1];
+            for camera in [0, 3] {
+                let view = View {
+                    camera,
+                    ..View::default()
+                };
+                let (vp, body, _) = view.matrices(&sim, 16. / 9.);
+                let screen = vp * body;
+                let nose = screen.project_point3(-Vec3::Z * 2.);
+                let tail = screen.project_point3(Vec3::Z * 2.);
+                assert!((nose.x - tail.x) * yaw_rate > 0.);
+                assert!(nose.x.abs() < 0.04 && tail.x.abs() < 0.04);
+            }
+        }
+    }
 
     #[test]
     fn perspective_projects_a_camera_facing_square_to_equal_pixel_sides() {

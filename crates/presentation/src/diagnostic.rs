@@ -1,7 +1,7 @@
 //! Diagnostic drawings are projected onto the HUD so they remain visible through bodywork.
 use super::mesh::Mesh;
 use glam::{Mat4, Vec2, Vec3};
-use simulation::Simulation;
+use simulation::{Car, Simulation};
 use std::collections::VecDeque;
 
 #[derive(Default)]
@@ -22,7 +22,7 @@ impl Trail {
         self.0.push_back((tick, position));
     }
 
-    pub fn draw(&self, m: &mut Mesh, sim: &Simulation, vp: Mat4, car: Mat4, w: f32, h: f32) {
+    pub fn draw(&self, m: &mut Mesh, sim: &Simulation, vp: Mat4, deck: Mat4, w: f32, h: f32) {
         let screen = |p: Vec3| {
             let q = vp * p.extend(1.);
             (q.w > 0.15 && q.z > 0.)
@@ -42,7 +42,7 @@ impl Trail {
         for (a, b) in path.clone().zip(path.skip(1)) {
             line(a, b, 0x5eeaff, 1.5);
         }
-        let local = |x, y, z| car.transform_point3(Vec3::new(x, y, z));
+        let local = |x, y, z| deck.transform_point3(Vec3::new(x, y, z));
         for s in [-1., 1.] {
             line(
                 local(s * 0.89, 0.08, -2.1),
@@ -58,8 +58,8 @@ impl Trail {
             );
         }
         for (i, wheel) in sim.car.wheels.iter().enumerate() {
-            let x = if i % 2 == 0 { -0.75 } else { 0.75 };
-            let z = if i < 2 { -1.1844 } else { 1.3356 };
+            let [x, forward] = Car::wheel_offset(i);
+            let z = -forward;
             let a = local(x, 0.12, z);
             line(a, local(x, 0.12 + wheel.load / 4100., z), 0x69ffaf, 2.);
             line(

@@ -26,6 +26,8 @@ pub struct Debug {
     draws: u32,
     triangles: u32,
     physics_ms: f32,
+    physics_hz: f32,
+    step_ms: Option<f32>,
     render_ms: f32,
     pub camera: u8,
     pub look: [f32; 2],
@@ -67,6 +69,8 @@ impl Debug {
             draws: 0,
             triangles: 0,
             physics_ms: 0.,
+            physics_hz: 0.,
+            step_ms: None,
             render_ms: 0.,
             camera: 0,
             look: [0.; 2],
@@ -124,6 +128,10 @@ impl Debug {
     }
     pub fn take_screenshot(&mut self) -> Option<Sender<Vec<u8>>> {
         self.capture.take()
+    }
+    pub fn physics_stats(&mut self, hz: f32, step_ms: Option<f32>) {
+        self.physics_hz = hz;
+        self.step_ms = step_ms;
     }
     /// Elapsed CPU-side times for the last frame, including presentation waits.
     pub fn frame_stats(&mut self, draws: u32, triangles: u32, physics_ms: f32, render_ms: f32) {
@@ -299,8 +307,14 @@ impl Debug {
         let t = &sim.tune;
         let mut v = summary(sim);
         v["vehicle"] = json!({"steering":c.steering,"gear":c.gear,"rpm":c.rpm,
-            "forward_accel":c.forward_accel,"lateral_accel":c.lateral_accel,"pitch":c.pitch,"roll":c.roll,"yaw_rate":c.yaw_rate,"side_speed":c.side_speed,
-            "wheels": c.wheels.map(|w|json!({"load":w.load,"slip":w.slip,"compression":w.compression,"longitudinal_force":w.longitudinal_force, "lateral_force":w.lateral_force, "longitudinal_slip":w.longitudinal_slip,"omega":w.omega}))});
+        "forward_accel":c.forward_accel,"lateral_accel":c.lateral_accel,"pitch":c.pitch,"roll":c.roll,"yaw_rate":c.yaw_rate,"side_speed":c.side_speed,
+        "wheels": std::array::from_fn::<_,4,_>(|i| {
+            let w = c.wheels[i];
+            json!({"load":w.load,"slip":w.slip,"compression":w.compression,
+                "longitudinal_force":w.longitudinal_force,"lateral_force":w.lateral_force,
+                "longitudinal_slip":w.longitudinal_slip,"omega":w.omega,
+                "angle_rad":w.angle_rad,"steer_rad":c.wheel_steer(i)})
+        })});
         v["tune"] = json!({"grip":t.grip,"power":t.power,"steer_gain":t.steer_gain,"abs":t.abs,"tcs":t.tcs,"stability":t.stability});
         v["launch_active"] =
             json!(c.gear == 1 && c.speed.abs() < 7. && self.peek(self.local).handbrake == 0.);
@@ -313,6 +327,7 @@ impl Debug {
             v["display"] = json!({
                 "last_camera": self.last_view.0, "last_look_rad": self.last_view.1,
                 "fps":self.fps, "frame_ms":self.frame_ms,
+                "physics_hz": self.physics_hz, "step_ms": self.step_ms,
                 "camera":self.camera, "overlay":self.overlay,
                 "draws":self.draws, "triangles":self.triangles,
                 "physics_ms":self.physics_ms, "render_ms":self.render_ms,
@@ -473,10 +488,13 @@ mod tests {
         debug.release(); // During graphics setup.
         debug.poll(&mut sim, 60., 16.67);
         debug.frame_stats(3, 3000, 0.125, 16.);
+        debug.physics_stats(120., Some(0.03125));
         let display = debug.state(&sim)["display"].clone();
         assert_eq!(display["draws"], 3);
         assert_eq!(display["triangles"], 3000);
         assert_eq!(display["physics_ms"], 0.125);
+        assert_eq!(display["physics_hz"], 120.);
+        assert_eq!(display["step_ms"], 0.03125);
         assert_eq!(display["render_ms"], 16.);
         let boot = debug.lease.unwrap();
         assert!(debug.agent_active());

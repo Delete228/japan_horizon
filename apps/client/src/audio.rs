@@ -18,39 +18,58 @@ struct Targets {
     rpm: f32,
     throttle: f32,
     skid: f32,
+    /// Locked contact (-1), sideways scrub (0) or powered wheelspin (+1).
+    spin: f32,
+}
+
+fn fade(value: f32, start: f32, end: f32) -> f32 {
+    let t = ((value - start) / (end - start)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
 }
 
 impl Targets {
     fn from_vehicle(sim: &Simulation, input: Input) -> Self {
         let car = &sim.car;
         let speed = car.speed.hypot(car.side_speed);
-        let mut skid: f32 = 0.;
+        let mut power = 0.;
+        let mut spin = 0.;
         for wheel in &car.wheels {
-            // Slip angle in radians and longitudinal slip ratio. Fade scrub out
-            // at parking speeds and ignore a spinning, unloaded wheel.
-            let lateral = (wheel.slip.abs() - 0.065) / 0.18;
-            let longitudinal = (wheel.longitudinal_slip.abs() - 0.16) / 0.58;
-            let contact = (wheel.load / 1600.).clamp(0., 1.);
-            skid = skid.max(lateral.max(longitudinal).clamp(0., 1.) * contact);
+            // Estimate tread speed relative to the ground in m/s. A locked wheel
+            // quiets as the car stops, but a stationary burnout can still roar.
+            let (sin, cos) = wheel.slip.abs().sin_cos();
+            let ratio = wheel.longitudinal_slip.abs();
+            let lateral = fade(wheel.slip.abs(), 0.085, 0.26) * fade(speed * sin, 0.9, 5.5);
+            let longitudinal =
+                fade(ratio, 0.17, 0.68) * fade(ratio * (speed * cos).max(4.), 1.5, 8.);
+            // Sum contact power, with two loaded tyres enough for full volume.
+            let weight = wheel.load / 5200.;
+            let drag = weight * longitudinal * longitudinal;
+            power += drag + weight * lateral * lateral;
+            spin += drag * wheel.longitudinal_slip.signum() * (car.gear as f32).signum();
         }
         Self {
             rpm: car.rpm.clamp(650., 8800.),
             throttle: if car.gear < 0 { input.brake } else { input.gas },
-            skid: skid * ((speed - 2.) / 6.).clamp(0., 1.),
+            skid: power.min(1.).sqrt(),
+            spin: spin / power.max(0.001),
         }
     }
 
-    // A single atomic frame on every ABI. Zero RPM means muted.
+    // A single atomic frame on every ABI. RPM (14 bits, zero means muted),
+    // throttle (8), scrub level (6), contact character (4).
     fn pack(self) -> u32 {
-        let unit = |x: f32| (x.clamp(0., 1.) * 255.).round() as u32;
-        self.rpm as u32 | (unit(self.throttle) << 16) | (unit(self.skid) << 24)
+        let throttle = (self.throttle.clamp(0., 1.) * 255.).round() as u32;
+        let skid = (self.skid * 63.).round() as u32;
+        let spin = (self.spin * 7. + 7.).round() as u32;
+        self.rpm as u32 | (throttle << 14) | (skid << 22) | (spin << 28)
     }
 
     fn unpack(value: u32) -> Self {
         Self {
-            rpm: (value & 65535) as f32,
-            throttle: ((value >> 16) & 255) as f32 / 255.,
-            skid: (value >> 24) as f32 / 255.,
+            rpm: (value & 16383) as f32,
+            throttle: ((value >> 14) & 255) as f32 / 255.,
+            skid: ((value >> 22) & 63) as f32 / 63.,
+            spin: ((value >> 28) as f32 - 7.) / 7.,
         }
     }
 }

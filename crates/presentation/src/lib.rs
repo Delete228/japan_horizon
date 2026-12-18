@@ -1,7 +1,8 @@
 //! Renderer for the figure eight. The GPU owns one immutable scene.
 use bytemuck::{Pod, Zeroable};
+use glam::{Mat4, Vec3};
 use model::Input;
-use simulation::{Simulation, Track};
+use simulation::{Car, Simulation, Track};
 mod camera;
 pub use camera::{DriverCamera, View};
 #[cfg(feature = "debug-api")]
@@ -20,11 +21,46 @@ struct Vertex {
     layer: u32,
 }
 
+// Matches Frame in scene.wgsl. Every field starts on a vec4 boundary.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Frame {
+    vp: [f32; 16],
+    car: [f32; 16],
+    screen: [f32; 4],
+    eye: [f32; 4],
+    deck: [f32; 16],
+    wheels: [[f32; 16]; 4],
+}
+
+// Contact plane in car coordinates. Tires stay on the road while the sprung
+// body pitches and rolls independently about its centre of mass.
+fn contact_plane(sim: &Simulation) -> Mat4 {
+    let c = sim.car;
+    let road = sim.track.sample(c.distance);
+    Mat4::from_translation(Vec3::new(c.x, c.y, c.z))
+        * Mat4::from_rotation_y(-road.yaw)
+        * Mat4::from_rotation_x(road.pitch)
+        * Mat4::from_rotation_y(road.yaw - c.yaw)
+}
+
+fn wheel_pose(car: &Car, deck: Mat4, i: usize) -> Mat4 {
+    let [right, forward] = Car::wheel_offset(i);
+    // Positive rotation drives the contact patch toward +Z as the car goes -Z.
+    deck * Mat4::from_translation(Vec3::new(right, Car::WHEEL_RADIUS, -forward))
+        * Mat4::from_rotation_y(-car.wheel_steer(i))
+        * Mat4::from_rotation_x(-car.wheels[i].angle_rad)
+}
+
 #[derive(Default)]
 pub struct Stats {
     pub agent_control: bool,
     pub fps: f32,
     pub frame_ms: f32,
+    /// Measured fixed steps per wall-clock second.
+    pub physics_hz: f32,
+    /// Mean elapsed time in milliseconds per fixed step, if any ran.
+    pub step_ms: Option<f32>,
     pub input_ms: Option<f32>,
 }
 
@@ -130,7 +166,7 @@ impl Renderer {
         });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Frame"),
-            size: 192,
+            size: size_of::<Frame>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -210,45 +246,30 @@ impl Renderer {
         let view = frame.texture.create_view(&Default::default());
         let (w, h) = (self.config.width as f32, self.config.height as f32);
         let (vp, car, eye) = self.view.matrices(sim, w / h);
-        let road = sim.track.sample(sim.car.distance);
-        let data = [
-            vp.x_axis.to_array(),
-            vp.y_axis.to_array(),
-            vp.z_axis.to_array(),
-            vp.w_axis.to_array(),
-            car.x_axis.to_array(),
-            car.y_axis.to_array(),
-            car.z_axis.to_array(),
-            car.w_axis.to_array(),
-            [
+        let deck = contact_plane(sim);
+        let data = Frame {
+            vp: vp.to_cols_array(),
+            car: car.to_cols_array(),
+            screen: [
                 w,
                 h,
                 self.config.format.is_srgb() as u8 as f32,
                 input.brake.max(input.handbrake),
             ],
-            eye.extend(if self.view.camera == 2 { 0. } else { 0.72 })
+            eye: eye
+                .extend(if self.view.camera == 2 { 0. } else { 0.72 })
                 .to_array(),
-            [
-                sim.car.yaw.cos(),
-                sim.car.yaw.sin(),
-                sim.car.steering,
-                sim.car.distance / 0.31,
-            ],
-            [
-                road.yaw.sin() * road.pitch.tan(),
-                -road.yaw.cos() * road.pitch.tan(),
-                0.,
-                0.,
-            ],
-        ];
+            deck: deck.to_cols_array(),
+            wheels: std::array::from_fn(|i| wheel_pose(&sim.car, deck, i).to_cols_array()),
+        };
         self.queue
-            .write_buffer(&self.uniform, 0, bytemuck::cast_slice(&data));
+            .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&data));
         hud::draw(&mut self.hud, w, h, sim, input, stats, self.view.overlay);
         #[cfg(feature = "debug-api")]
         {
             self.trail.sample(sim.ticks, car.w_axis.truncate());
             if self.view.overlay {
-                self.trail.draw(&mut self.hud, sim, vp, car, w, h);
+                self.trail.draw(&mut self.hud, sim, vp, deck, w, h);
             }
         }
         if stats.agent_control {
@@ -332,14 +353,74 @@ mod tests {
     use super::*;
 
     #[test]
+    fn steering_and_spin_keep_each_tire_on_its_own_hub_and_contact_plane() {
+        let mut sim = Simulation::default();
+        for distance in [0., 64., 176.] {
+            sim.teleport(distance, 0.);
+            sim.car.yaw += 0.3;
+            let deck = contact_plane(&sim);
+            let local = deck.inverse();
+            for steer in [-0.57, 0., 0.57] {
+                sim.car.steering = steer;
+                for i in 0..4 {
+                    let [right, forward] = Car::wheel_offset(i);
+                    let hub = Vec3::new(right, Car::WHEEL_RADIUS, -forward);
+                    let pose = local * wheel_pose(&sim.car, deck, i);
+                    let bottom = -Vec3::Y * Car::WHEEL_RADIUS;
+                    let heading = pose.transform_vector3(-Vec3::Z);
+                    assert!((pose.transform_point3(bottom).y).abs() < 0.0001);
+                    let desired = if i < 2 { steer.sin() } else { 0. };
+                    assert!((heading.x - desired).abs() < 0.0001);
+                    for sign in [-1., 1.] {
+                        sim.car.wheels[i].angle_rad = sign * std::f32::consts::FRAC_PI_2;
+                        let spun = local * wheel_pose(&sim.car, deck, i);
+                        assert!(spun.transform_point3(Vec3::ZERO).distance(hub) < 0.0001);
+                        // Forward roll moves the contact patch backward about its hub.
+                        let expected = hub - sign * heading * Car::WHEEL_RADIUS;
+                        assert!(spun.transform_point3(bottom).distance(expected) < 0.0001);
+                    }
+                    sim.car.wheels[i].angle_rad = 0.;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tires_clear_the_wells_at_full_lock_on_level_ground_and_slopes() {
+        let mut sim = Simulation::default();
+        let (scene, split) = mesh::build(&sim.track);
+        for distance in [0., 64., 176.] {
+            sim.teleport(distance, 0.);
+            let deck = contact_plane(&sim);
+            let (_, body, _) = View::default().matrices(&sim, 1.);
+            for steer in [-0.57, 0., 0.57] {
+                sim.car.steering = steer;
+                for i in 0..4 {
+                    let wheel = body.inverse() * wheel_pose(&sim.car, deck, i);
+                    let z = -Car::wheel_offset(i)[1];
+                    let mut found = false;
+                    for v in &scene.verts[split as usize..] {
+                        if v.layer == 7 + i as u32 {
+                            let p = wheel.transform_point3(v.p.into());
+                            assert!(p.y < 0.69 && p.x.abs() > 0.40 && (p.z - z).abs() < 0.37);
+                            found = true;
+                        }
+                    }
+                    assert!(found);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn world_and_car_have_separate_draw_ranges() {
         let (scene, split) = mesh::build(&Track::default());
         let (fixed, repeated) = scene.verts.split_at(split as usize);
         assert!(!fixed.is_empty() && !repeated.is_empty());
         assert_eq!(fixed.len() % 3, 0);
         assert_eq!(repeated.len() % 3, 0);
-        assert!(fixed.iter().all(|v| !matches!(v.layer, 2 | 3 | 6 | 7)));
-        assert!(repeated.iter().all(|v| matches!(v.layer, 2 | 3 | 6 | 7)));
+        assert!(fixed.iter().all(|v| !matches!(v.layer, 2 | 3 | 6..=10)));
+        assert!(repeated.iter().all(|v| matches!(v.layer, 2 | 3 | 6..=10)));
         assert!(
             scene
                 .verts
@@ -355,6 +436,8 @@ mod tests {
             agent_control: true,
             fps: 888.,
             frame_ms: 88.8,
+            physics_hz: 888.,
+            step_ms: Some(0.8888),
             input_ms: Some(88.),
         };
         for _ in 0..32 {
