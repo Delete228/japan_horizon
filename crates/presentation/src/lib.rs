@@ -75,6 +75,7 @@ pub enum FrameResult {
 pub struct Renderer {
     last_geometry: (u32, u32),
     pub view: View,
+    chase: camera::Chase,
     #[cfg(feature = "debug-api")]
     trail: diagnostic::Trail,
     #[cfg(feature = "debug-api")]
@@ -193,6 +194,7 @@ impl Renderer {
         let depth = depth_view(&device, &config);
         Ok(Self {
             view: View::default(),
+            chase: camera::Chase::default(),
             last_geometry: (0, 0),
             #[cfg(feature = "debug-api")]
             trail: diagnostic::Trail::default(),
@@ -245,7 +247,8 @@ impl Renderer {
         };
         let view = frame.texture.create_view(&Default::default());
         let (w, h) = (self.config.width as f32, self.config.height as f32);
-        let (vp, car, eye) = self.view.matrices(sim, w / h);
+        let chase = self.chase.update(sim);
+        let (vp, car, eye) = self.view.matrices_with_chase(sim, w / h, chase);
         let deck = contact_plane(sim);
         let data = Frame {
             vp: vp.to_cols_array(),

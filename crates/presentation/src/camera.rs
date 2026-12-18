@@ -1,4 +1,5 @@
 use glam::{Mat4, Vec3};
+use model::STEP;
 use simulation::{Car, Simulation};
 use std::f32::consts::PI;
 
@@ -61,8 +62,60 @@ pub struct View {
     pub target: [f32; 3],
 }
 
+fn chase_angle(c: &Car) -> f32 {
+    // The centre moves sideways even in a clean turn. Follow rear-axle slip,
+    // fading it out at walking speed where a small bump can dominate heading.
+    let speed = c.speed.abs();
+    let rear_side = c.side_speed + c.yaw_rate * Car::wheel_offset(2)[1];
+    let drift = rear_side.atan2(speed.max(6.)) * ((speed - 1.) / 5.).clamp(0., 1.);
+    let trail = 0.08 * c.yaw_rate * (speed / 4.).min(1.);
+    (trail - drift * 0.52).clamp(-0.286, 0.286)
+}
+
+/// Filter only automatic chase rotation. Using simulation time keeps paused
+/// captures still, while the stick and camera switch stay on presentation time.
+#[derive(Default)]
+pub(super) struct Chase {
+    previous: Option<(u64, Vec3)>,
+    angle: f32,
+}
+
+impl Chase {
+    pub(super) fn update(&mut self, sim: &Simulation) -> f32 {
+        let target = chase_angle(&sim.car);
+        let position = Vec3::new(sim.car.x, sim.car.y, sim.car.z);
+        let previous = self.previous.replace((sim.ticks, position));
+        if let Some((tick, origin)) = previous
+            && sim.ticks > 0
+            && let Some(ticks) = sim.ticks.checked_sub(tick)
+            && ticks as f64 * STEP <= 0.25
+            && position.distance_squared(origin) < 15. * 15.
+        {
+            let dt = ticks as f32 * STEP as f32;
+            // Small steering transients settle quickly. A rail impact can flip
+            // slip and yaw rate in one tick, so limit the resulting orbit speed.
+            let change = (target - self.angle) * (1. - (-24. * dt).exp());
+            let limit = 1.2 * dt;
+            self.angle += change.clamp(-limit, limit);
+        } else {
+            // First frame, teleport, rewind or discontinuous replay.
+            self.angle = target;
+        }
+        self.angle
+    }
+}
+
 impl View {
     pub fn matrices(&self, sim: &Simulation, aspect: f32) -> (Mat4, Mat4, Vec3) {
+        self.matrices_with_chase(sim, aspect, chase_angle(&sim.car))
+    }
+
+    pub(super) fn matrices_with_chase(
+        &self,
+        sim: &Simulation,
+        aspect: f32,
+        chase: f32,
+    ) -> (Mat4, Mat4, Vec3) {
         let c = sim.car;
         let origin = Vec3::new(c.x, c.y, c.z);
         let chassis = Mat4::from_rotation_y(-c.yaw) * Mat4::from_rotation_x(c.pitch);
@@ -108,13 +161,7 @@ impl View {
             } else {
                 (2.65, 6.95, 0.14)
             };
-            // The centre moves sideways even in a clean turn. Follow slip at
-            // the rear axle instead, trailing yaw by about 80 ms so the nose
-            // visibly turns into a corner. Keep the existing orbit limit.
-            let rear_side = c.side_speed + c.yaw_rate * Car::wheel_offset(2)[1];
-            let drift = rear_side.atan2(c.speed.abs().max(6.));
-            let trail = 0.08 * c.yaw_rate * (c.speed.abs() / 4.).min(1.);
-            let follow = orbit * Mat4::from_rotation_y((trail - drift * 0.52).clamp(-0.286, 0.286));
+            let follow = orbit * Mat4::from_rotation_y(chase);
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
             let eye_offset = follow.transform_vector3(offset);
             // Use the same uphill axis as the eye so a crest doesn't move the car
@@ -130,6 +177,67 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn impact_cannot_snap_chase_and_history_does_not_survive_a_reset() {
+        let mut sim = Simulation::default();
+        sim.teleport(0., 14.);
+        let mut chase = Chase::default();
+        sim.ticks = 40;
+        sim.car.side_speed = -10.;
+        sim.car.yaw_rate = 1.;
+        let before = chase.update(&sim);
+        sim.ticks += 2;
+        sim.car.side_speed = 10.;
+        sim.car.yaw_rate = -1.;
+        assert!(before - chase_angle(&sim.car) > 0.5);
+        let after = chase.update(&sim);
+        assert!((0.0..0.021).contains(&(before - after)));
+        assert_eq!(chase.update(&sim), after); // paused
+        sim.reset();
+        assert_eq!(chase.update(&sim), 0.);
+        sim.car.speed = 0.3;
+        sim.car.side_speed = 5.;
+        assert_eq!(chase_angle(&sim.car), 0.);
+    }
+
+    #[test]
+    fn clean_turn_settles_quickly_at_different_frame_rates() {
+        for ticks_per_frame in [1, 2, 4] {
+            let mut sim = Simulation::default();
+            sim.teleport(0., 12.);
+            let mut chase = Chase::default();
+            chase.update(&sim);
+            sim.car.yaw_rate = 0.5;
+            sim.car.side_speed = -sim.car.yaw_rate * Car::wheel_offset(2)[1];
+            let target = chase_angle(&sim.car);
+            while sim.ticks < 12 {
+                sim.ticks += ticks_per_frame;
+                let angle = chase.update(&sim);
+                assert!(angle > 0. && angle < target);
+            }
+            assert!(chase.angle > 0.9 * target); // within 100 ms
+            sim.teleport(130., 18.);
+            sim.ticks = 14; // even a jump forward must discard old camera history
+            assert_eq!(chase.update(&sim), 0.);
+        }
+    }
+
+    #[test]
+    fn automatic_chase_does_not_affect_other_camera_modes() {
+        let sim = Simulation::default();
+        for camera in [1, 2, 4, 5] {
+            let view = View {
+                camera,
+                look: [1.2, 0.05],
+                ..View::default()
+            };
+            assert_eq!(
+                view.matrices_with_chase(&sim, 1.78, 0.25),
+                view.matrices(&sim, 1.78)
+            );
+        }
+    }
 
     #[test]
     fn chase_shows_the_nose_turning_into_a_clean_corner() {

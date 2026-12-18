@@ -1,10 +1,10 @@
 [workspace]
-members = ["apps/client", "crates/model", "crates/presentation", "crates/simulation", "crates/debug-api", "tools/mcp"]
+members = ["apps/client", "crates/model", "crates/presentation", "crates/simulation", "crates/debug-api", "tools/mcp", "tools/drive-log"]
 resolver = "3"
 default-members = ["apps/client"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.99"
 publish = false

@@ -28,6 +28,35 @@ def coast(call):
             break
 
 
+def rail_push(call):
+    """Hold input for eight seconds. Measure body motion independently of camera and hit count."""
+    print("Rail push at 60 samples/s. Reversals of yaw acceleration after initial impact.")
+    for distance, speed, steer, gas in [
+        (1100, 14, 0.5, 1), (0, 23, 1, 1), (720, 11, 0.7, 0.6),
+        (660, 16, 0.5, 1), (660, 16, -0.5, 1),
+    ]:
+        call("vehicle_teleport", distance=distance, speed=speed)
+        first = None
+        last_rate = last_delta = peak = 0.
+        reversals = 0
+        for frame in range(480):
+            state = call("simulation_step", ticks=2, gas=gas, steer=steer)
+            rate = math.degrees(state["vehicle"]["yaw_rate"])
+            delta = rate - last_rate
+            if state["contacts"] and first is None:
+                first = frame
+            if first is not None:
+                peak = max(peak, abs(rate))
+                # Skip the first half-second and ignore variations under 0.5 deg/s.
+                if frame > first + 30 and delta * last_delta < 0 and min(abs(delta), abs(last_delta)) > 0.5:
+                    reversals += 1
+            last_rate, last_delta = rate, delta
+        if first is None:
+            raise RuntimeError(f"No impact in the {distance} m scenario")
+        print(f"{distance:4} m  {speed:2} m/s  steer {steer:+.1f}  contacts {state['contacts']:3d}"
+              f"  peak {peak:5.1f} deg/s  reversals {reversals:3d}")
+
+
 def compare(call):
     print("17 m/s entry on the skidpad, sampled at 120 Hz")
     start = call("vehicle_state")["skidpad_distance"] - 12
@@ -102,3 +131,4 @@ if __name__ == "__main__":
         call = connect(bridge, "drift-check")
         coast(call)
         compare(call)
+        rail_push(call)

@@ -1,8 +1,9 @@
 //! Fixed-step driving simulation. All public telemetry uses SI units except rpm and gear.
+mod collision;
 mod track;
 mod vehicle;
 
-use model::{Input, STEP};
+use model::Input;
 use std::sync::Arc;
 use track::wrap;
 pub use track::{Point, Track};
@@ -38,7 +39,9 @@ pub struct Simulation {
     pub ticks: u64,
     pub laps: u32,
     pub tune: Tune,
+    /// Distinct guardrail impacts, excluding continuous scrapes.
     pub contacts: u32,
+    touching: bool,
     progress: f32,
 }
 
@@ -52,6 +55,7 @@ impl Default for Simulation {
             laps: 0,
             tune: Tune::default(),
             contacts: 0,
+            touching: false,
             progress: 0.,
         }
     }
@@ -70,6 +74,7 @@ impl Simulation {
         self.car = Car::new(self.track.sample(distance), speed.clamp(0., 70.));
         self.ticks = 0;
         self.contacts = 0;
+        self.touching = false;
         self.laps = 0;
         self.progress = 0.;
     }
@@ -79,7 +84,8 @@ impl Simulation {
         let c = &mut self.car;
         let last = self.track.sample(c.distance);
         c.integrate(input.normalized(), self.tune, last);
-        let (point, offset) = self.track.project(c.x, c.z, last.distance);
+        let (point, impact) = collision::resolve(c, &self.track, last.distance, &mut self.touching);
+        self.contacts += u32::from(impact);
         let delta = point.distance - last.distance;
         let length = self.track.length;
         self.progress += delta - (delta / length).round() * length;
@@ -92,26 +98,6 @@ impl Simulation {
         let angle = wrap(c.yaw - point.yaw);
         c.pitch = point.pitch * angle.cos() + c.pitch_bias;
         c.roll = point.pitch * angle.sin() + c.roll_bias;
-        // Project the oriented coupe onto the rail normal. Resolve only outward
-        // velocity, preserving motion parallel to a rail during a grazing contact.
-        let (s, co) = angle.sin_cos();
-        let extent = 0.89 * co.abs() + 2.1 * s.abs();
-        let overlap = offset.abs() + extent - point.half_width;
-        if overlap > 0. {
-            let side = offset.signum();
-            c.x -= overlap * side * point.yaw.cos();
-            c.z -= overlap * side * point.yaw.sin();
-            let normal = (c.speed * s + c.side_speed * co) * side;
-            if normal > 0. {
-                if normal > 0.5 {
-                    self.contacts += 1;
-                }
-                c.speed -= 1.08 * normal * side * s;
-                c.side_speed -= 1.08 * normal * side * co;
-                c.yaw_rate -= side * normal * 0.08 * co;
-            }
-            c.yaw_rate -= angle.sin() * angle.cos() * 8. * STEP as f32;
-        }
     }
 
     /// A simple pure-pursuit driver for regression runs. Controls are ordinary player axes.

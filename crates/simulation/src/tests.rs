@@ -1,4 +1,5 @@
 use super::*;
+use model::STEP;
 
 const GAS: Input = Input {
     gas: 1.,
@@ -379,4 +380,128 @@ fn wheel_phase_tracks_handbrake_lock() {
     let next = run_on_plane(locked, road, handbrake, 1);
     assert_eq!(locked.wheels[2].angle_rad, next.wheels[2].angle_rad);
     assert_ne!(locked.wheels[0].angle_rad, next.wheels[0].angle_rad);
+}
+
+fn assert_contained(sim: &Simulation) {
+    let c = sim.car;
+    let (s, k) = c.yaw.sin_cos();
+    for along in [-2.1, 0., 2.1] {
+        for across in [-0.89, 0.89] {
+            let x = c.x + along * s + across * k;
+            let z = c.z - along * k + across * s;
+            let (p, offset) = sim.track.project(x, z, c.distance);
+            assert!(
+                offset.abs() <= p.half_width + 0.005,
+                "rail penetration {} m at {} m",
+                offset.abs() - p.half_width,
+                c.distance
+            );
+        }
+    }
+}
+
+#[test]
+fn sustained_corner_pressure_settles_without_repeated_impacts() {
+    for (distance, speed, steer, gas) in [
+        (1100., 14., 0.5, 1.),
+        (0., 23., 1., 1.),
+        (0., 23., -1., 1.),
+        (720., 11., 0.7, 0.6),
+    ] {
+        let mut sim = Simulation::default();
+        sim.teleport(distance, speed);
+        let mut reversals = 0;
+        let mut last_delta = 0.;
+        let mut peak = 0f32;
+        for _ in 0..960 {
+            let w = sim.car.yaw_rate;
+            sim.tick(Input { steer, gas, ..GAS });
+            assert_contained(&sim);
+            if sim.contacts > 0 {
+                let delta = sim.car.yaw_rate - w;
+                if delta * last_delta < 0. && delta.abs() > 2. * STEP as f32 {
+                    reversals += 1;
+                }
+                peak = peak.max(sim.car.yaw_rate.abs());
+                last_delta = delta;
+            }
+        }
+        println!(
+            "{distance}m: {} impacts, {reversals} sharp reversals, peak {:.1} deg/s",
+            sim.contacts,
+            peak.to_degrees()
+        );
+        assert_eq!(sim.contacts, 1);
+        assert!(reversals < 10 && peak < 1.5);
+        assert!(sim.car.speed > 10.);
+    }
+}
+
+#[test]
+fn tapered_rails_and_loop_seam_do_not_add_impact_energy() {
+    use vehicle::{MASS, YAW_INERTIA};
+    let energy = |c: &Car| {
+        MASS * (c.speed.powi(2) + c.side_speed.powi(2)) + YAW_INERTIA * c.yaw_rate.powi(2)
+    };
+    for (distance, speed, steer) in [
+        (1020., 14., -0.5),
+        (1070., 60., 1.),
+        (1070., 60., -1.),
+        (1160., 70., 0.5),
+    ] {
+        let mut sim = Simulation::default();
+        sim.teleport(distance, speed);
+        for _ in 0..960 {
+            let last = sim.car;
+            let mut free = last;
+            let input = Input { steer, ..GAS };
+            free.integrate(input, sim.tune, sim.track.sample(last.distance));
+            sim.tick(input);
+            assert!(energy(&sim.car) <= energy(&free) * 1.000002 + 0.001);
+            assert!((sim.car.x - last.x).hypot(sim.car.z - last.z) < 0.65);
+            assert_contained(&sim);
+        }
+        assert!(sim.contacts > 0);
+        assert_eq!(sim.laps, 0);
+    }
+}
+
+#[test]
+fn straight_rail_stops_a_square_bumper_in_either_direction() {
+    for side in [-1., 1.] {
+        for speed in [-8., 23.] {
+            let mut sim = Simulation::default();
+            let p = sim.track.sample(720.);
+            sim.car = Car::new(p, speed);
+            sim.car.yaw = wrap(p.yaw + side * std::f32::consts::FRAC_PI_2);
+            let initial = sim.car.yaw;
+            for _ in 0..240 {
+                sim.tick(Input::default());
+                assert_contained(&sim);
+            }
+            assert_eq!(sim.contacts, 1);
+            assert!(wrap(sim.car.yaw - initial).abs() < 0.001);
+            assert!(sim.car.speed.abs() < 0.01);
+        }
+    }
+}
+
+#[test]
+fn tangent_and_separating_motion_remain_free() {
+    let track = Track::default();
+    let p = track.sample(720.);
+    for side in [-1., 1.] {
+        for (speed, lateral, yaw_rate) in [(0., 0., 0.), (16., 0., 0.), (-10., -6., 2.)] {
+            let mut c = Car::new(p, speed);
+            let offset = side * (p.half_width - 0.89);
+            c.x += offset * p.yaw.cos();
+            c.z += offset * p.yaw.sin();
+            c.yaw_rate = yaw_rate;
+            c.side_speed = lateral * side;
+            let initial = (c.speed, c.side_speed, c.yaw_rate);
+            let (_, impact) = collision::resolve(&mut c, &track, p.distance, &mut false);
+            assert!(!impact);
+            assert_eq!((c.speed, c.side_speed, c.yaw_rate), initial);
+        }
+    }
 }

@@ -7,6 +7,7 @@ const RIGHT: f32 = 89.;
 const LEFT: f32 = 70.5;
 const SWEEP: f32 = TAU - 2. * A;
 const BRIDGE: f32 = 120.;
+const PAD_EXTENSION: f32 = 38.;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Point {
@@ -64,7 +65,12 @@ impl Track {
             let t = (lower - l) / LEFT;
             let yaw = -A - t;
             let taper = (PI * t / SWEEP).sin().powi(4);
-            (LEFT * (yaw.cos() - 2.), LEFT * yaw.sin(), yaw, 38. * taper)
+            (
+                LEFT * (yaw.cos() - 2.),
+                LEFT * yaw.sin(),
+                yaw,
+                PAD_EXTENSION * taper,
+            )
         } else {
             let delta = s - self.length;
             (delta * A.sin(), -delta * A.cos(), A, 0.)
@@ -92,6 +98,17 @@ impl Track {
         } else {
             0.
         }
+    }
+
+    // Derivative of half_width per metre along the centreline. The sin^4
+    // taper in sample is cos^4 when measured from the middle of the pad.
+    pub(crate) fn width_slope(&self, d: f32) -> f32 {
+        let u = (d - self.skidpad_distance()) / (SWEEP * LEFT);
+        if u.abs() >= 0.5 {
+            return 0.;
+        }
+        let (s, c) = (PI * u).sin_cos();
+        -4. * PAD_EXTENSION * PI * s * c.powi(3) / (SWEEP * LEFT)
     }
 
     // Local orthogonal projection prevents snapping to the other deck. With a 120 Hz

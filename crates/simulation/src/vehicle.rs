@@ -3,7 +3,8 @@ use model::{Input, STEP};
 use std::f32::consts::TAU;
 
 const DT: f32 = STEP as f32;
-const MASS: f32 = 1130.;
+pub(crate) const MASS: f32 = 1130.;
+pub(crate) const YAW_INERTIA: f32 = 1450.;
 const WHEELBASE: f32 = 2.52;
 const HALF_TRACK: f32 = 0.75;
 const FRONT_WEIGHT: f32 = 0.53;
@@ -269,9 +270,9 @@ impl Car {
             } else {
                 cmd.brake * 1000. + drag * 0.5
             };
-            let lock = if front { 0. } else { cmd.handbrake };
+            let handbrake = if front { 0. } else { cmd.handbrake };
             let (traction, cornering) =
-                w.forces((forward, side), drive, brake, lock, tire_tune, front);
+                w.forces((forward, side), drive, brake, handbrake, tire_tune, front);
             let f = traction * cos - cornering * sin;
             let l = traction * sin + cornering * cos;
             w.longitudinal_force = f;
@@ -301,7 +302,7 @@ impl Car {
             let limit = 0.7 * (1. - cmd.handbrake);
             moment += ((target - self.yaw_rate) * 2100. + v * 440.).clamp(-3100., 3100.) * limit;
         }
-        self.yaw_rate = (self.yaw_rate + DT * moment / 1450.).clamp(-4., 4.);
+        self.yaw_rate = (self.yaw_rate + DT * moment / YAW_INERTIA).clamp(-4., 4.);
         self.yaw = wrap(self.yaw + self.yaw_rate * DT);
         // Stop cleanly when rolling resistance can hold the car. Steeper
         // grades still roll after the driver releases the brakes.
@@ -344,7 +345,7 @@ impl Wheel {
         velocity: (f32, f32),
         drive: f32,
         brake: f32,
-        lock: f32,
+        handbrake: f32,
         tune: Tune,
         front: bool,
     ) -> (f32, f32) {
@@ -355,7 +356,13 @@ impl Wheel {
         let grip = self.load * tyre.friction * tune.grip.clamp(0.5, 1.8);
         let beyond = (self.slip.abs() - 0.16).max(0.);
         let falloff = 1. - tyre.post_peak_loss * (beyond * 3.).tanh();
-        // A locked tyre drags against its travel direction.
+        // A locked tyre drags against its travel direction. Blend according to
+        // tread speed at the start of this tick, including when a brake has just
+        // been released. Magnitudes work in reverse and exclude a spinning rim.
+        // The same 4 m/s floor as slip suppresses false lock near a standstill.
+        let deficit = (forward.abs() - self.omega.abs() * RADIUS) / scale;
+        let t = ((deficit - 0.3) / 0.7).clamp(0., 1.);
+        let lock = t * t * (3. - 2. * t);
         let lateral = |stiffness: f32| {
             -(self.slip * stiffness).tanh() * falloff * (1. - lock) - self.slip.sin() * lock
         };
@@ -383,7 +390,7 @@ impl Wheel {
             let omega = self.omega + (drive - f * RADIUS) * SUB / 1.65;
             let start = self.omega;
             self.omega =
-                omega.signum() * (omega.abs() - (brake + lock * 2600.) * SUB / 1.65).max(0.);
+                omega.signum() * (omega.abs() - (brake + handbrake * 2600.) * SUB / 1.65).max(0.);
             self.angle_rad += (start + self.omega) * 0.5 * SUB;
         }
         self.angle_rad = wrap(self.angle_rad);
@@ -399,5 +406,75 @@ impl Wheel {
         };
         let remaining = (grip * grip - force * force).max(0.).sqrt();
         (force, (grip * side_demand).clamp(-remaining, remaining))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn releasing_the_handbrake_does_not_instantly_restore_cornering() {
+        let road = crate::Track::default().sample(720.);
+        let mut car = Car::new(road, 17.);
+        let entry = Input {
+            steer: 0.45,
+            handbrake: 1.,
+            ..Input::default()
+        };
+        for _ in 0..66 {
+            car.integrate(entry, Tune::default(), road);
+        }
+        let before = car.wheels[2];
+        car.integrate(Input::default(), Tune::default(), road);
+        let after = car.wheels[2];
+        assert_eq!(before.omega, 0.);
+        assert!(after.omega > 0. && after.longitudinal_slip < -0.9);
+        assert!(
+            (after.lateral_force - before.lateral_force).abs() < 300.,
+            "Release Fy changed from {} to {} N",
+            before.lateral_force,
+            after.lateral_force
+        );
+    }
+
+    #[test]
+    fn reversing_or_creeping_does_not_make_a_wheel_drag_sideways_as_if_locked() {
+        for (speed, tread_speed) in [(0.3, 0.), (-0.3, 0.), (-8., 10.), (8., -10.)] {
+            let mut wheel = Wheel {
+                load: 3000.,
+                omega: tread_speed / RADIUS,
+                ..Wheel::default()
+            };
+            let (_, lateral) = wheel.forces((speed, 1.), 0., 0., 0., Tune::default(), true);
+            assert!(lateral < -2000.);
+        }
+    }
+
+    #[test]
+    fn service_brake_lock_reduces_cornering_in_either_direction() {
+        for speed in [-17., 17.] {
+            let brake = |abs| {
+                let tune = Tune {
+                    abs,
+                    ..Tune::default()
+                };
+                let mut wheel = Wheel {
+                    load: 3000.,
+                    omega: speed / RADIUS,
+                    ..Wheel::default()
+                };
+                for _ in 0..36 {
+                    wheel.forces((speed, 2.5), 0., 1500., 0., tune, true);
+                }
+                let (_, lateral) = wheel.forces((speed, 2.5), 0., 1500., 0., tune, true);
+                (wheel, lateral.abs())
+            };
+            let (locked, drag) = brake(false);
+            let (rolling, cornering) = brake(true);
+            assert_eq!(locked.omega, 0.);
+            assert!(rolling.omega * RADIUS / speed > 0.7);
+            assert!(drag < 0.35 * cornering);
+        }
     }
 }
