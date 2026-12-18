@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Japan Horizon · Мастерская</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--red:#ff765a;--ink:#10151c;--panel:#171d26;--line:#303945;--muted:#a6b2c2}
+body{margin:0;background:var(--ink);color:#edf1f6;font:14px/1.4 system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit;accent-color:var(--red)}
+button,select{cursor:pointer;background:#222b37;border:1px solid var(--line);border-radius:7px;padding:7px 11px}
+button:hover,select:hover{border-color:#96a8bc}
+button[aria-pressed=true]{background:#354152;border-color:#546275;color:white}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #ffc59e;outline-offset:2px}
+[hidden]{display:none!important}
+header,.row,nav{display:flex;align-items:center;gap:8px}
+header{height:66px;border-bottom:1px solid var(--line);padding:0 24px;gap:15px}
+header b{font:bold italic 18px system-ui;letter-spacing:-.7px}
+header span{border-left:1px solid #485261;padding-left:16px}
+small,output,.muted,header span{color:var(--muted)}
+small,output{font-size:12px}
+main{display:grid;grid-template-columns:250px minmax(0,1fr) 250px;height:calc(100dvh - 66px);min-height:540px}
+aside{background:var(--panel);padding:18px;overflow:auto;scrollbar-width:thin}
+h2{font-size:15px;margin:0 0 14px}
+h3{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:22px 0 9px}
+#search,select{width:100%;padding:8px;border:1px solid #354353;background:var(--ink);border-radius:6px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}
+.tile{font-size:12px;text-align:left;padding:4px 4px 6px;background:#202835}
+.tile img{display:block;border-radius:4px;object-fit:contain;width:100%;height:70px;background:#111722;margin-bottom:4px;image-rendering:auto}
+.tile[aria-pressed=true]{color:#ffb09b;background:#3a2a2b;border-color:var(--red)}
+.tile span{display:block;padding-left:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+section{display:flex;flex-direction:column;border-inline:1px solid var(--line)}
+nav,footer{padding:14px;justify-content:space-between;flex-wrap:wrap}
+footer{display:flex;align-items:center;gap:10px}
+footer button{padding:4px 12px}
+footer .row{margin-left:auto}
+#stage{position:relative;flex:1;overflow:hidden;background:radial-gradient(#334050 1px,transparent 1px) center/16px 16px,#1c2330}
+#stage.drop{outline:3px dashed var(--red);outline-offset:-10px}
+canvas{display:block;position:absolute;width:100%;height:100%;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+#stamp{position:absolute;left:16px;top:16px;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 10px;border-radius:4px;pointer-events:none;background:#0c121ad9;color:white;font:12px monospace}
+#filePath{font:12px/1.6 monospace;overflow-wrap:anywhere;color:var(--muted);display:block;margin-bottom:8px}
+hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+input[type=range]{width:100%;margin:9px 0}
+input[type=color]{background:none;border:none;padding:0;width:30px;height:30px;cursor:pointer}
+label{display:flex;align-items:center;justify-content:space-between}
+#palette{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+#palette button{width:24px;height:24px;border-radius:50%;border:1px solid #ffffff46}
+#pick{background:var(--red);color:#251518;font-weight:650;width:100%;padding:10px;margin:14px 0 8px}
+#notice{color:#ffc7a9;overflow-wrap:anywhere}
+@media(max-width:1040px){main{grid-template-columns:145px minmax(0,1fr) 215px}aside{padding:13px}nav{gap:8px}nav button{padding:6px}}
+@media(max-width:760px){
+header{height:54px;padding:0 12px;gap:9px}header b{font-size:16px}header small{display:none}
+main{display:flex;flex-direction:column;height:auto}
+section{order:-2}#stage{flex:auto;height:45dvh;min-height:285px}
+aside:last-child{order:-1;border-bottom:1px solid var(--line)}
+.gallery{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+}
+</style>
+<header>
+<svg width="48" height="36" viewBox="0 0 48 36" aria-hidden="true">
+ <circle cx="29" cy="16" r="15" fill="#ff765a"/>
+ <path d="M0 28L20 10L25 10L48 28Z" fill="#10151c"/>
+ <path d="M3 27L20 10H25L34 18L27 16L24 18L19 16Z" fill="#ffead1"/>
+ <path d="M4 29H43M12 33H37" stroke="#ff765a" stroke-width="2"/>
+</svg>
+<b>JAPAN HORIZON</b><span>Мастерская</span>
+<small style="margin-left:auto">Локальный просмотр · изменения в памяти</small>
+<input id="glb" type="file" accept=".glb" hidden>
+<button id="import" style="margin-inline-start:auto">Открыть GLB</button>
+</header>
+<main>
+<aside>
+<h2>Библиотека <small id="count"></small></h2>
+<input type="search" id="search" placeholder="Найти материал" aria-label="Поиск текстур">
+<div id="library"></div>
+</aside>
+<section>
+<nav>
+<div class="row" id="tabs"><button data-view="street">Улица</button><button data-view="texture">Текстура</button><button data-view="model">Модель</button></div>
+<div class="row"><button id="original" title="Сравнить с исходными файлами">A · Исходник</button><button id="edited">B · Макет</button></div>
+</nav>
+<div id="stage"><canvas id="screen" tabindex="0" aria-label="Просмотр. Для перемещения или вращения тяните мышью, для масштаба используйте колесо."></canvas><span id="stamp"></span></div>
+<footer>
+<small id="hint"></small>
+<div class="row"><button id="less" aria-label="Уменьшить">−</button><button id="fit" title="Сбросить ракурс и масштаб">100%</button><button id="more" aria-label="Увеличить">+</button></div>
+</footer>
+</section>
+<aside>
+<div id="streets"><h2>Район</h2><select id="district" aria-label="Район"></select></div>
+<div id="objects"><h2>Модель</h2><select id="model" aria-label="Модель"></select><p><small id="stats"></small></p></div>
+<h3>Свет</h3>
+<label for="light">Яркость <output id="exposure"></output></label>
+<input type="range" id="light" min="30" max="145" value="100">
+<hr>
+<h2 id="title">Текстура</h2>
+<span id="filePath"></span>
+<small id="dimensions"></small>
+<div id="tiling">
+<h3>Раскладка</h3>
+<label for="repeat">Повторы <output id="copies"></output></label>
+<input type="range" id="repeat" min="1" max="8" value="1">
+</div>
+<h3>Тонировка макета</h3>
+<label><input type="color" id="tint" value="#ffffff"><output id="hex"></output><button id="clearTint">Без тона</button></label>
+<div id="palette"></div>
+<input id="file" type="file" accept="image/png" hidden>
+<button id="pick">Примерить PNG</button>
+<button id="undo" style="width:100%">Вернуть оригинал</button>
+<p id="notice" role="status"></p>
+<small>Перетащите PNG или GLB на сцену. Для игры экспортируйте файл из редактора в проект и заново создайте страницу просмотра.</small>
+</aside>
+</main>
+<script>
+"use strict";
+const starter=/*JH_DATA*/null;
+const $ = id => document.getElementById(id);
+const canvas = $("screen"), c = canvas.getContext("2d");
+const {textures, styles, models} = starter || {textures:[],styles:[],models:[]};
+const byName = new Map(textures.map(t=>[t.name,t]));
+const names = {
+ ASPHALT:"Асфальт", GRAVEL:"Гравий", CONCRETE:"Бетон", GLASS:"Стекло", WOOD:"Доски",
+ ROOF:"Черепица", GRASS:"Трава", METAL:"Металл", RUBBER:"Протектор", SIDEWALK:"Тротуар",
+ BARK:"Кора", FOLIAGE:"Листва", PAINT:"Эмаль", MOUNTAINS:"Горы",
+ VENDING_ELECTRIC:"Sora Soda", VENDING_OLD:"Hana Tea"
+};
+const zones={electric:"Электроника",old_town:"Старый город",rural:"Деревня"};
+const groups={materials:"Материалы",props:"Автоматы",vegetation:"Растения",vehicles:"Автомобили",environment:"Окружение"};
+const parts={"wall.png":"Стена","window.png":"Окно","sign.png":"Вывеска"};
+let selected = byName.get("ELECTRIC_SIGN") || textures[0];
+let view="street", edited=true, zoom=1, panX=0, panY=0, yaw=-0.4, pitch=.17, drag=null;
+const style = ()=>styles[$("district").selectedIndex];
+const model = ()=>models[$("model").selectedIndex];
+function source(t){return edited && t.replacement || t.image}
+function offscreen(w,h){
+ const el=document.createElement("canvas");
+ el.width=w; el.height=h;
+ return el;
+}
+function tinted(t,tone="#ffffff"){
+ const src=source(t);
+ const dye=edited && t.tint || "#ffffff";
+ if(tone==="#ffffff" && dye==="#ffffff") return src;
+ const key=(src===t.image?"A":"B")+tone+dye;
+ if(!t.cache.has(key)){
+   // Keep the six façade colour variants small, even for 2K sources.
+   const k=tone==="#ffffff"?1:Math.min(1,512/Math.max(src.width,src.height));
+   const tile=offscreen(Math.max(1,Math.round(k*src.width)),Math.max(1,Math.round(k*src.height)));
+   const g=tile.getContext("2d");
+   g.drawImage(src,0,0,tile.width,tile.height);
+   g.globalCompositeOperation="multiply";
+   for(const color of [tone,dye]){
+     g.fillStyle=color;
+     g.fillRect(0,0,tile.width,tile.height);
+   }
+   t.cache.set(key,tile);
+ }
+ return t.cache.get(key);
+}
+function elem(tag,label,parent){
+ const e=document.createElement(tag);
+ e.textContent=label; parent.append(e);
+ return e;
+}
+function pressed(el,active){el.setAttribute("aria-pressed",String(active))}
+function materialsOfModel(){
+ const slots=new Set();
+ const p=model().points;
+ for(let i=8;i<p.length;i+=27){
+   const t=textures[p[i]-1];
+   if(t)slots.add(model().name==="vending" && t.name==="VENDING_ELECTRIC"?byName.get(style().vending):t);
+ }
+ return slots;
+}
+function selectView(mode){
+ view=mode;
+ if(view==="model"){
+   const slots=materialsOfModel();
+   if(slots.size && !slots.has(selected))selected=slots.values().next().value;
+ }
+ if(view==="street" && !["ASPHALT","SIDEWALK",...Object.values(style())].includes(selected.name)){
+   selected=byName.get(style().sign);
+ }
+ $("notice").textContent="";
+ reset();update();
+}
+function library(){
+ const query=$("search").value.toLowerCase();
+ const sections=new Map();
+ $("library").replaceChildren();
+ for(const t of textures){
+   if(![t.path,t.name,t.label,t.group].join(" ").toLowerCase().includes(query)) continue;
+   if(!sections.has(t.group)){
+     elem("h3",t.group,$("library"));
+     const grid=elem("div","",$("library"));
+     grid.className="gallery";
+     sections.set(t.group,grid);
+   }
+   const b=elem("button","",sections.get(t.group));
+   b.className="tile"; b.title=t.path;
+   const thumbnail=source(t).cloneNode();
+   thumbnail.alt="";
+   b.append(thumbnail);
+   elem("span",t.label+(t.replacement || t.tint ? " •":""),b);
+   pressed(b,t===selected);
+   b.onclick=()=>{
+     selected=t;
+     if(t.zone) $("district").value=t.zone;
+     const notOnStreet=view==="street" && !["ASPHALT","SIDEWALK",...Object.values(style())].includes(t.name);
+     if(notOnStreet || (view==="model" && !materialsOfModel().has(t)))selectView("texture");
+     else{$("notice").textContent=""; update()}
+     if(window.innerWidth<=760)canvas.scrollIntoView({block:"center"});
+   };
+ }
+ if(!sections.size) elem("p","Нет совпадений",$("library"));
+}
+function update(){
+ const t=selected, img=source(t);
+ $("title").textContent=t.label;
+ $("filePath").replaceChildren();
+ for(const part of ("art/"+t.path).split(/(?<=\/)/)){
+   elem("span",part,$("filePath"));
+   elem("wbr","",$("filePath"));
+ }
+ $("dimensions").textContent=img.width+" × "+img.height+" px · PNG";
+ $("tiling").hidden=view!=="texture";
+ $("streets").hidden=view!=="street" && !(view==="model" && model().name==="vending");
+ $("objects").hidden=view!=="model";
+ $("tint").value=t.tint || "#ffffff";
+ $("hex").textContent=$("tint").value;
+ $("undo").disabled=!t.replacement && !t.tint;
+ $("stamp").textContent=view==="street"?"Эскиз фасадов":view==="texture"?t.name:"3D · "+model().name;
+ $("hint").textContent=view==="model"?"Тяните для вращения · колесо для масштаба":"Перемещайте мышью · колесо для масштаба";
+ pressed($("original"),!edited); pressed($("edited"),edited);
+ for(const b of $("tabs").children) pressed(b,view===b.dataset.view);
+ $("palette").replaceChildren();
+ for(const color of [...style().walls,...style().accents]){
+   const btn=elem("button","",$("palette"));
+   btn.style.background=color; btn.title=color; btn.setAttribute("aria-label",color);
+   btn.onclick=()=>setTint(color);
+ }
+ library(); draw();
+}
+function rect(x,y,w,h,fill){
+ c.fillStyle=fill; c.fillRect(x,y,w,h);
+}
+function surface(slot,x,y,w,h,tone){
+ const t=byName.get(slot);
+ if(t) c.drawImage(tinted(t,tone),x,y,w,h);
+}
+function street(){
+ const s=style(), shop=s.name==="electric", rural=s.name==="rural";
+ const sky=c.createLinearGradient(0,0,0,540);
+ sky.addColorStop(0,"#80bdd0"); sky.addColorStop(.67,"#ffdeaf"); sky.addColorStop(1,"#ff9281");
+ rect(0,0,960,540,sky);
+ c.fillStyle="#fff2cb"; c.beginPath();c.arc(705,108,56,0,7);c.fill();
+ for(let i=0;i<18;i++){
+   const x=i*74-90, y=196+Math.cos(i*3.7)*42;
+   c.fillStyle=rural?"#789a94":"#9dabb0";
+   c.beginPath();c.moveTo(x-110,391);c.lineTo(x,y);c.lineTo(x+160,391);c.fill();
+ }
+ rect(0,373,960,80,rural?"#8e9b62":"#8e8378");
+ for(let i=0;i<6;i++){
+   const fw=[155,173,143,178,156,163][i], x=[-19,142,322,473,663,827][i];
+   const n=shop?[3,5,2,4,2,3][i]:rural?[1,0,1,1,0,1][i]:[2,1,1,2,1,2][i];
+   const top=344-n*59, accent=s.accents[(i+1)%s.accents.length];
+   surface(s.wall,x,top,fw,436-top,s.walls[i%s.walls.length]);
+   rect(x,top,fw,9,"#18264138");
+   rect(x-3,top-8,fw+6,8,"#404752");
+   if(!shop){
+     c.fillStyle=rural?"#334854":"#654238";
+     c.beginPath();c.moveTo(x-6,top-7);c.lineTo(x+fw/2,top-56);c.lineTo(x+fw+6,top-7);c.fill();
+   }else{
+     rect(x+14,top-27,52,19,"#79727a");rect(x+21,top-24,13,12,"#464e56");
+   }
+   for(let j=0;j<n;j++){
+     for(let k=0;k<3;k++){
+       surface(s.window,x+11+k*(fw-17)/3,top+13+j*59,(fw-32)/3,39);
+     }
+     rect(x+6,top+52+j*59,fw-12,4,"#34273670");
+   }
+   rect(x+6,366,fw-12,70,"#273a4b");
+   for(let k=0;k<3;k++)surface(s.window,x+9+k*(fw-14)/3,373,(fw-25)/3,46);
+   rect(x+fw*.4,373,fw*.2,63,"#20304588");
+   rect(x+fw*.5,374,2,62,"#f4d69d");
+   rect(x+3,365,fw-6,11,"#15223650");
+   if(i%s.sign_every===0){
+     surface(s.sign,x+4,332,fw-8,37);
+   }else{
+     rect(x,348,fw,19,accent);
+     for(let k=0;k<6;k++)rect(x+k*fw/6,348,fw/12,19,"#ffe5bc");
+   }
+   if(i===1 || i===4)surface(s.vending,x+5,379,43,61);
+ }
+ for(const x of [116,666]){
+   rect(x,191,6,241,"#495262"); rect(x-14,198,35,5,"#495262");
+   for(const d of [0,10,18]){
+     c.beginPath(); c.moveTo(x,197+d); c.quadraticCurveTo(x+275,281+d,x+550,197+d);
+     c.strokeStyle="#3b434d"; c.lineWidth=1.25;c.stroke();
+   }
+ }
+ for(let i=0;i<8;i++){
+   surface("SIDEWALK",i*120,440,120,25,"#c6b8a5");
+   surface("ASPHALT",i*120,465,120,75,"#606777");
+   rect(i*120+20,499,65,4,"#fff0cf");
+ }
+}
+
+// An orthographic software preview. It works in browsers without WebGL,
+// even when opened as a local file. The game itself uses wgpu.
+function pixels(t){
+ const src=tinted(t);
+ if(t.sampled!==src){
+   const g=offscreen(256,256).getContext("2d");
+   g.drawImage(src,0,0,256,256);
+   t.pixels=g.getImageData(0,0,256,256).data;
+   t.sampled=src;
+ }
+ return t.pixels;
+}
+function drawModel(){
+ const object=model(), p=object.points;
+ const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+ for(let i=0;i<p.length;i+=9)for(let d=0;d<3;d++){
+   min[d]=Math.min(min[d],p[i+d]); max[d]=Math.max(max[d],p[i+d]);
+ }
+ const center=max.map((x,d)=>(x+min[d])/2);
+ const size=max.map((x,d)=>x-min[d]);
+ $("stats").textContent=(p.length/27).toLocaleString("ru")+" треуг. · "+size.map(x=>x.toFixed(2)).join(" × ")+" м";
+ const w=Math.min(1280,canvas.width), h=Math.min(1280,canvas.height);
+ const dest=offscreen(w,h), g=dest.getContext("2d");
+ const fb=g.createImageData(w,h), zBuffer=new Float32Array(w*h).fill(-Infinity);
+ const scale=.84*Math.min(w,h)*zoom/Math.max(...size,1e-6);
+ const cy=Math.cos(yaw), sy=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
+ const light=+$("light").value/100;
+ const proj=i=>{
+   const x=p[i]-center[0], y=p[i+1]-center[1], z=p[i+2]-center[2];
+   const side=cy*x+sy*z, depth=cy*z-sy*x;
+   return [w/2+scale*side+panX*w/canvas.clientWidth,
+           h/2-scale*(cp*y-sp*depth)+panY*h/canvas.clientHeight,cp*depth+sp*y];
+ };
+ const materials=new Map();
+ let work=0;
+ for(let i=0;i<p.length;i+=27){
+   const [ax,ay,az]=proj(i),[bx,by,bz]=proj(i+9),[cx,cy,cz]=proj(i+18);
+   const det=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
+   if(Math.abs(det)<1e-6)continue;
+   const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx))), x1=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)));
+   const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))), y1=Math.min(h-1,Math.floor(Math.max(ay,by,cy)));
+   if(x0>x1 || y0>y1)continue;
+   work+=(x1-x0+1)*(y1-y0+1);
+   if(work>32000000){
+     $("stats").textContent+=" · Слишком много перекрытий. Уменьшите масштаб.";
+     return;
+   }
+   const m=p[i+8];
+   let texture=textures[m-1];
+   if(object.name==="vending" && texture?.name==="VENDING_ELECTRIC") texture=byName.get(style().vending);
+   if(texture && !materials.has(m))materials.set(m,pixels(texture));
+   const map=materials.get(m);
+   const nx=scale*((by-ay)*(cz-az)-(cy-ay)*(bz-az))/det;
+   const ny=scale*((cx-ax)*(bz-az)-(bx-ax)*(cz-az))/det;
+   const gain=light*(.64+.40*Math.max(0,(1-.5*nx-.6*ny)/Math.hypot(nx,ny,1)));
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+     const a=((by-cy)*(x-cx)+(cx-bx)*(y-cy))/det;
+     const b=((cy-ay)*(x-cx)+(ax-cx)*(y-cy))/det;
+     const f=1-a-b;
+     if(a<0 || b<0 || f<0)continue;
+     const z=a*az+b*bz+f*cz, index=y*w+x;
+     if(z<zBuffer[index])continue;
+     zBuffer[index]=z;
+     const u=a*p[i+3]+b*p[i+12]+f*p[i+21];
+     const v=a*p[i+4]+b*p[i+13]+f*p[i+22];
+     const offset=4*((Math.floor(u*256)&255)+256*(Math.floor(v*256)&255));
+     for(let d=0;d<3;d++){
+       fb.data[4*index+d]=gain*p[i+5+d]*(map?map[offset+d]:255);
+     }
+     fb.data[4*index+3]=255;
+   }
+ }
+ g.putImageData(fb,0,0);
+ c.drawImage(dest,0,0,canvas.width,canvas.height);
+}
+function paint(){
+ const w=canvas.width,h=canvas.height;
+ if(!w || !h || !selected)return;
+ c.clearRect(0,0,w,h);
+ const copies=+$("repeat").value;
+ $("exposure").textContent=$("light").value+"%";
+ $("copies").textContent=copies+" × "+copies;
+ $("fit").textContent=Math.round(zoom*100)+"%";
+ canvas.style.filter=view==="model"?"none":"brightness("+$("light").value+"%)";
+ if(view==="model"){drawModel();return}
+ const img=tinted(selected);
+ const frameW=view==="street"?960:img.width*copies;
+ const frameH=view==="street"?540:img.height*copies;
+ const factor=Math.min(w/frameW,h/frameH)*zoom*(view==="texture" ? .88 : 1);
+ c.save();
+ c.translate(w/2+panX*w/canvas.clientWidth,h/2+panY*h/canvas.clientHeight);
+ c.scale(factor,factor);c.translate(-frameW/2,-frameH/2);
+ c.beginPath();c.rect(0,0,frameW,frameH);c.clip();
+ if(view==="street")street();
+ else {
+   c.imageSmoothingEnabled=factor<2;
+   const pattern=c.createPattern(img,"repeat");
+   rect(0,0,frameW,frameH,pattern);
+ }
+ c.restore();
+}
+let pending=0;
+function draw(){
+ if(!pending)pending=requestAnimationFrame(()=>{pending=0;paint()});
+}
+function scaleBy(factor){zoom=Math.max(.25,Math.min(16,zoom*factor));draw()}
+function reset(){
+ yaw=-.4;pitch=.17;panX=panY=0;zoom=1;draw();
+}
+function setTint(tone){
+ selected.tint=tone.toLowerCase()==="#ffffff"?null:tone;
+ selected.cache.clear(); edited=true; update();
+}
+function compare(value){
+ edited=value;
+ for(const t of textures)t.cache.clear();
+ update();
+}
+// Local preview only. The Rust importer remains the authority for game assets.
+// All matrices use column-major glTF ordering. Walk the tree iteratively.
+function requireGLB(ok,reason="Повреждённый GLB. Проверьте экспорт.") {
+ if(!ok)throw Error(reason);
+}
+function vector(values,n){
+ requireGLB(Array.isArray(values) && values.length===n && values.every(Number.isFinite));
+ return values;
+}
+function transform(node,parent){
+ let local=node.matrix;
+ if(local!==undefined){
+   vector(local,16);
+   requireGLB(local[3]===0 && local[7]===0 && local[11]===0 && local[15]===1);
+ }else{
+   const [x,y,z,w]=vector(node.rotation??[0,0,0,1],4);
+   const [a,b,c]=vector(node.scale??[1,1,1],3);
+   requireGLB(Math.abs(Math.hypot(x,y,z,w)-1)<.001,"Неверное вращение узла.");
+   local=[
+     a*(1-2*y*y-2*z*z),a*2*(x*y+z*w),a*2*(x*z-y*w),0,
+     b*2*(x*y-z*w),b*(1-2*x*x-2*z*z),b*2*(y*z+x*w),0,
+     c*2*(x*z+y*w),c*2*(y*z-x*w),c*(1-2*x*x-2*y*y),0,
+     ...vector(node.translation??[0,0,0],3),1
+   ];
+ }
+ const matrix=parent ? local.map((_,i)=>{
+   const r=i%4, col=i-r;
+   return parent[r]*local[col]+parent[r+4]*local[col+1]+parent[r+8]*local[col+2]+parent[r+12]*local[col+3];
+ }):local;
+ requireGLB(matrix.every(Number.isFinite));
+ return matrix;
+}
+function parseGLB(buffer){
+ const bin=new DataView(buffer), len=bin.byteLength, u32=i=>bin.getUint32(i,true);
+ requireGLB(len>=32 && len<=16*1024*1024 && u32(0)===0x46546c67 && u32(4)===2 &&
+            u32(8)===len && u32(16)===0x4e4f534a,"Нужен бинарный GLB 2.0 до 16 МБ.");
+ const size=u32(12), offset=28+size;
+ requireGLB(size<=2*1024*1024 && size%4===0 && offset<=len && u32(offset-4)===0x004e4942 &&
+            offset+u32(offset-8)===len,"Нужны один блок JSON до 2 МБ и один блок BIN.");
+ const doc=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(buffer,20,size)));
+ const list=(a,limit=4096)=>{
+   requireGLB(Array.isArray(a) && a.length<=limit,"Превышен лимит элементов сцены GLB.");
+   return a;
+ };
+ const nat=(i,max)=>Number.isSafeInteger(i) && i>=0 && i<=max;
+ const at=(a,i)=>{requireGLB(nat(i,a.length-1),"Неверная ссылка в GLB.");return a[i]};
+ const blob=list(doc.buffers,1)[0];
+ requireGLB(doc.asset?.version==="2.0" && blob && blob.uri===undefined && nat(blob.byteLength,len-offset) &&
+   ["skins","animations","images","extensionsRequired"].every(k=>!list(doc[k]??[]).length),
+   "Нужна статическая модель без изображений, анимации, скелета и обязательных расширений.");
+ const views=list(doc.bufferViews);
+ for(const v of views){
+   const start=v.byteOffset??0;
+   requireGLB(v.buffer===0 && nat(start,blob.byteLength) && nat(v.byteLength,blob.byteLength-start),
+              "Данные выходят за пределы блока BIN.");
+ }
+ const accessors=list(doc.accessors).map(a=>{
+   const v=at(views,a.bufferView);
+   requireGLB(typeof a.type==="string" && a.type.length<=6 && Number.isSafeInteger(a.componentType));
+   const dim=({SCALAR:1,VEC2:2,VEC3:3,VEC4:4})[a.type];
+   const bytes=({5120:1,5121:1,5122:2,5123:2,5125:4,5126:4})[a.componentType];
+   const start=a.byteOffset??0, stride=v.byteStride??dim*bytes;
+   requireGLB(!a.sparse && Number.isInteger(dim) && Number.isInteger(bytes) &&
+     nat(a.count,96000) && a.count>0 && nat(stride,252) && stride>=dim*bytes &&
+     nat(start,v.byteLength) && start+stride*(a.count-1)+dim*bytes<=v.byteLength,
+     "Неверный диапазон вершин или индексов. Разреженные данные не поддерживаются.");
+   const base=offset+(v.byteOffset??0)+start;
+   function read(i,d=0){
+     const j=base+stride*i+d*bytes;
+     if(a.componentType===5126)return bin.getFloat32(j,true);
+     const value=bytes===4?u32(j):bytes===2?bin.getUint16(j,true):bin.getUint8(j);
+     return a.normalized?value/(bytes===2?65535:255):value;
+   }
+   return {a,dim,read};
+ });
+ const materials=list(doc.materials??[]).map(mat=>{
+   const name=mat.name??"SOLID";
+   requireGLB(typeof name==="string" && name.length<128 && (mat.alphaMode??"OPAQUE")==="OPAQUE",
+              "Для GLB нужны непрозрачные материалы.");
+   const key=name.toUpperCase().replace(/\.\d{3,}$/,"");
+   const slot=key==="BRAKE_LIGHT"?4294967295:1+textures.findIndex(t=>t.name===key);
+   requireGLB(slot || key==="SOLID","Материал «"+name+"» не найден. Назовите его SOLID или укажите имя слота текстуры.");
+   const color=vector(mat.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1],4);
+   requireGLB(color.every(v=>v>=0 && v<=1));
+   return {slot,rgb:color.slice(0,3).map(v=>v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)};
+ });
+ const scene=at(list(doc.scenes),doc.scene??0);
+ const nodes=list(doc.nodes,2048), meshes=list(doc.meshes);
+ const todo=list(scene.nodes,2048).map(id=>({id,depth:1})), visited=new Set(), out=[];
+ while(todo.length){
+   const {id,parent,depth}=todo.pop();
+   const node=at(nodes,id);
+   requireGLB(!visited.has(id) && depth<=64 && todo.length+list(node.children??[],2048).length<=2048,
+              "Сцена содержит повтор узла или более 64 уровней.");
+   visited.add(id);
+   const m=transform(node,parent);
+   for(const child of node.children??[])todo.push({id:child,parent:m,depth:depth+1});
+   if(node.mesh===undefined)continue;
+   for(const prim of list(at(meshes,node.mesh).primitives)){
+     requireGLB((prim.mode??4)===4 && !list(prim.targets??[]).length,"Экспортируйте статичные треугольники.");
+     const {slot,rgb}=prim.material===undefined?{slot:0,rgb:[1,1,1]}:at(materials,prim.material);
+     const pos=at(accessors,prim.attributes.POSITION);
+     const uv=prim.attributes.TEXCOORD_0===undefined?null:at(accessors,prim.attributes.TEXCOORD_0);
+     const ids=prim.indices===undefined?null:at(accessors,prim.indices);
+     requireGLB(pos.dim===3 && pos.a.componentType===5126 && !pos.a.normalized,"Нужны позиции VEC3 float.");
+     requireGLB(uv ? uv.dim===2 && uv.a.count===pos.a.count &&
+       (uv.a.componentType===5126 || ([5121,5123].includes(uv.a.componentType) && uv.a.normalized===true))
+       : slot===0 || slot===4294967295,"Для текстуры нужна UV-развёртка TEXCOORD_0.");
+     const count=ids?ids.a.count:pos.a.count;
+     requireGLB(!ids || (ids.dim===1 && !ids.a.normalized && [5121,5123,5125].includes(ids.a.componentType)));
+     requireGLB(count%3===0 && out.length/9+count<=96000,"Лимит модели — 32 000 треугольников.");
+     for(let i=0;i<count;i++){
+       const j=ids?ids.read(i):i;
+       requireGLB(nat(j,pos.a.count-1),"Индекс за пределами меша.");
+       const x=pos.read(j),y=pos.read(j,1),z=pos.read(j,2);
+       const xyz=[0,1,2].map(d=>m[d]*x+m[d+4]*y+m[d+8]*z+m[d+12]);
+       const u=uv?uv.read(j):0, v=uv?uv.read(j,1):0;
+       requireGLB(xyz.every(k=>Math.abs(k)<=8) && Math.abs(u)<=1024 && Math.abs(v)<=1024,
+                  "Координаты должны быть в пределах ±8 м, UV в пределах ±1024.");
+       out.push(...xyz,u,v,...rgb,slot);
+     }
+   }
+ }
+ requireGLB(out.length,"В сцене нет треугольников.");
+ return out;
+}
+const importedSlot=models.length;
+async function importModel(file){
+ if(!file)return;
+ try{
+   requireGLB(file.size<=16*1024*1024,"Файл GLB должен быть до 16 МБ.");
+   const points=parseGLB(await file.arrayBuffer());
+   const menu=$("model");
+   if(models.length===importedSlot)elem("option","",menu);
+   // One temporary model, independent of all baked previews.
+   const name=file.name.slice(0,100);
+   models[importedSlot]={name,points};
+   menu.options[importedSlot].textContent=name;
+   menu.selectedIndex=importedSlot;
+   selectView("model");
+ }catch(e){
+   $("notice").textContent=e.constructor===Error?e.message:"Не удалось прочитать GLB. Проверьте структуру файла.";
+ }
+}
+async function replace(file){
+ if(!file)return;
+ if(/\.glb$/i.test(file.name))return importModel(file);
+ const target=selected;
+ try{
+   if(file.size>20*1024*1024 || file.size<33)throw Error("Нужен PNG до 20 МБ.");
+   const bytes=new DataView(await file.slice(0,33).arrayBuffer());
+   if(bytes.getUint32(0)!==0x89504e47 || bytes.getUint32(4)!==0x0d0a1a0a ||
+      bytes.getUint8(24)!==8 || ![2,6].includes(bytes.getUint8(25)))
+     throw Error("Подходит PNG с 8-битным RGB или RGBA.");
+   if(bytes.getUint32(16)>2048 || bytes.getUint32(20)>2048)throw Error("Максимум 2048 × 2048 пикселей.");
+   const img=new Image();
+   img.src=URL.createObjectURL(file);
+   try{
+     await img.decode();
+     const g=offscreen(img.width,img.height).getContext("2d");
+     g.drawImage(img,0,0);
+     const data=g.getImageData(0,0,img.width,img.height).data;
+     for(let i=3;i<data.length;i+=4)if(data[i]!==255)throw Error("Экспортируйте PNG без прозрачности.");
+   }catch(e){URL.revokeObjectURL(img.src);throw e}
+   if(target.replacement)URL.revokeObjectURL(target.replacement.src);
+   target.replacement=img; selected=target;
+   $("notice").textContent="Загружен "+file.name+". Для сравнения нажмите A.";
+   compare(true);
+ }catch(e){$("notice").textContent=e.message}
+}
+async function openLibrary(){
+ if(!starter){
+   $("notice").textContent="Откройте target/art-viewer.html после команды jh-art view. Этот файл служит шаблоном.";
+   return;
+ }
+ for(const s of styles)elem("option",zones[s.name],$("district")).value=s.name;
+ for(const m of models)elem("option",m.name==="vending"?"Автомат":m.name,$("model"));
+ if(models[0].name==="preview")view="model";
+ await Promise.all(textures.map(async t=>{
+   const path=t.path.split("/");
+   t.zone=path.find(part=>Object.hasOwn(zones,part));
+   t.group=groups[path[0]] || zones[t.zone];
+   t.label=names[t.name] || parts[path.at(-1)] || t.name;
+   t.cache=new Map();
+   t.image=new Image(); t.image.src=t.url; await t.image.decode();
+ }));
+ $("count").textContent=textures.length;
+ $("search").oninput=library;
+ for(const b of $("tabs").children)b.onclick=()=>selectView(b.dataset.view);
+ $("district").onchange=()=>{
+   const s=style();
+   if(selected.zone){
+     const part=selected.path.includes("vending_machine")?"vending":selected.path.split("/").at(-1).split(".")[0];
+     selected=byName.get(s[part]) || selected;
+   }
+   update();
+ };
+ $("model").onchange=()=>selectView("model");
+ $("light").oninput=$("repeat").oninput=draw;
+ $("tint").oninput=()=>setTint($("tint").value);
+ $("clearTint").onclick=()=>setTint("#ffffff");
+ $("undo").onclick=()=>{
+   if(selected.replacement)URL.revokeObjectURL(selected.replacement.src);
+   selected.replacement=null; selected.tint=null;
+   $("notice").textContent=""; compare(true);
+ };
+ $("pick").onclick=()=>$("file").click();
+ $("import").onclick=()=>$("glb").click();
+ $("glb").onchange=e=>{importModel(e.target.files[0]);e.target.value=""};
+ $("file").onchange=e=>{replace(e.target.files[0]);e.target.value=""};
+ $("original").onclick=()=>compare(false); $("edited").onclick=()=>compare(true);
+ $("more").onclick=()=>scaleBy(1.25); $("less").onclick=()=>scaleBy(.8);
+ $("fit").onclick=reset;
+ const stage=$("stage");
+ stage.ondragover=e=>{e.preventDefault();stage.classList.add("drop")};
+ stage.ondragleave=()=>stage.classList.remove("drop");
+ stage.ondrop=e=>{e.preventDefault(); stage.classList.remove("drop");replace(e.dataTransfer.files[0])};
+ canvas.onwheel=e=>{e.preventDefault();scaleBy(Math.exp(-.002*e.deltaY))};
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e};
+ canvas.onpointermove=e=>{
+   if(!drag || drag.pointerId!==e.pointerId)return;
+   const dx=e.clientX-drag.clientX,dy=e.clientY-drag.clientY;
+   if(view==="model"){yaw+=dx*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.01))}
+   else{panX+=dx;panY+=dy}
+   drag=e;draw();
+ };
+ canvas.onlostpointercapture=()=>{drag=null};
+ canvas.ondblclick=reset;
+ new ResizeObserver(()=>{
+   const ratio=Math.min(devicePixelRatio || 1,2);
+   canvas.width=Math.round(canvas.clientWidth*ratio);
+   canvas.height=Math.round(canvas.clientHeight*ratio);
+   draw();
+ }).observe(stage);
+ selectView(view);
+}
+openLibrary().catch(e=>$("notice").textContent="Не удалось загрузить библиотеку. "+e.message);
+</script>
+</html>

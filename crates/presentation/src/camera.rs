@@ -3,6 +3,14 @@ use model::STEP;
 use simulation::{Base, Car, Simulation};
 use std::f32::consts::PI;
 
+// Build reversed Z directly. Computing 1 - depth after projection would
+// already have rounded distant window panes to the depth of their walls.
+pub(super) fn reversed_perspective(fov: f32, aspect: f32) -> Mat4 {
+    const NEAR: f32 = 0.16;
+    const FAR: f32 = 1600.;
+    Mat4::perspective_rh(fov, aspect, FAR, NEAR)
+}
+
 // Camera input stays in presentation time. Releasing the stick recentres the view
 // without touching steering or waiting for another physics step.
 #[derive(Default)]
@@ -215,7 +223,7 @@ impl View {
         // field of view opens another three degrees without pulsing on shifts.
         let fast = ((c.speed.hypot(c.side_speed) - 60.) / 40.).clamp(0., 1.);
         let fov = 0.96 + 0.145 * pace + 0.025 * pull + 0.052 * strength * fast;
-        let perspective = Mat4::perspective_rh(fov, aspect, 0.16, 1600.);
+        let perspective = reversed_perspective(fov, aspect);
         if self.camera == 2 {
             let eye = if sim.road_kind().is_some() {
                 Vec3::new(c.x, 500., c.z)
@@ -224,7 +232,7 @@ impl View {
             };
             let v = (286. / aspect).max(147.);
             let h = v * aspect;
-            let vp = Mat4::orthographic_rh(-h, h, -v, v, 1., 800.)
+            let vp = Mat4::orthographic_rh(-h, h, -v, v, 800., 1.)
                 * Mat4::look_to_rh(eye, -Vec3::Y, -Vec3::Z);
             return (vp, car, eye);
         }
@@ -289,6 +297,28 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reversed_depth_separates_distant_windows_and_preserves_the_clip_range() {
+        let view = Mat4::look_to_rh(
+            Vec3::new(-672., 2.6, -147.),
+            Vec3::new(-0.93, -0.12, 0.35).normalize(),
+            Vec3::Y,
+        );
+        let projection = reversed_perspective(0.96, 16. / 9.);
+        let vp = projection * view;
+        let world = view.inverse();
+        let depth = |d: f32| {
+            vp.project_point3(world.transform_point3(Vec3::new(0., 0., -d)))
+                .z
+        };
+        assert!(depth(0.15) > 1. && depth(0.17) < 1.);
+        assert!(depth(1599.) > 0. && depth(1601.) < 0.);
+        // Stress the 13 mm glass-to-frame gap from the original shop.
+        for distance in [35., 100., 230., 335.] {
+            assert!(depth(distance - 0.013) > depth(distance));
+        }
+    }
 
     #[test]
     fn chase_does_not_cross_a_storefront_when_looking_sideways() {
@@ -607,6 +637,7 @@ mod tests {
         };
         for aspect in [1., 16. / 9., 20. / 9.] {
             let (vp, _, _) = view.matrices(&sim, aspect);
+            assert!(vp.project_point3(Vec3::Y).z > vp.project_point3(Vec3::ZERO).z);
             for p in &sim.track.points {
                 for side in [-1., 1.] {
                     let edge = Vec3::new(

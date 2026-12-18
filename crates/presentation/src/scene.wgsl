@@ -12,22 +12,41 @@ struct Frame {
     rear_right: mat4x4<f32>,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var albedo: texture_2d_array<f32>;
+@group(0) @binding(2) var tiled: sampler;
+@group(0) @binding(3) var decal: sampler;
 
 struct Out {
     @builtin(position) pos: vec4<f32>,
     @location(0) color: vec3<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) @interpolate(flat) material: u32,
+    @location(3) fog: f32,
+}
+
+fn linear_color(c: vec3<f32>) -> vec3<f32> {
+    return select(pow((c+0.055)/1.055,vec3(2.4)), c/12.92, c<=vec3(0.04045));
+}
+
+fn display_color(c: vec3<f32>) -> vec3<f32> {
+    return select(1.055*pow(c,vec3(1./2.4))-0.055, c*12.92, c<=vec3(0.0031308));
 }
 
 @vertex
 fn vs(@location(0) point: vec3<f32>, @location(1) rgb: vec3<f32>,
-      @location(2) layer: u32) -> Out {
+      @location(2) layer: u32, @location(3) uv: vec2<f32>,
+      @location(4) material: u32) -> Out {
     var o: Out;
+    o.uv = uv;
+    o.material = material;
+    o.fog = 0.;
     var p=point;
     var color=rgb;
+    // Reversed Z puts the sky at the far plane and the HUD at the near plane.
     if layer == 0u {
-        o.pos=vec4(p.xy,0.999999,1.0);
+        o.pos=vec4(p.xy,0.0,1.0);
     } else if layer == 5u {
-        o.pos=vec4(p.xy/frame.screen.xy*vec2(2.0,-2.0)+vec2(-1.0,1.0),0.0,1.0);
+        o.pos=vec4(p.xy/frame.screen.xy*vec2(2.0,-2.0)+vec2(-1.0,1.0),1.0,1.0);
     } else {
         if layer == 2u || layer == 3u {
             p=(frame.car*vec4(p,1.0)).xyz;
@@ -43,16 +62,32 @@ fn vs(@location(0) point: vec3<f32>, @location(1) rgb: vec3<f32>,
             default: {}
         }
         if layer == 1u {
-            let fog=smoothstep(18.,335.,distance(frame.eye.xyz,p))*frame.eye.w;
-            color=mix(rgb,vec3(1.,0.78,0.67),fog);
+            o.fog=smoothstep(18.,335.,distance(frame.eye.xyz,p))*frame.eye.w;
         }
         if layer == 4u { p += frame.eye.xyz; }
         o.pos=frame.vp*vec4(p,1.0);
     }
-    o.color = select(color,pow(color,vec3(2.2)),frame.screen.z>0.5);
+    o.color = linear_color(color);
     return o;
 }
 
 @fragment fn fs(o:Out)->@location(0) vec4<f32> {
-    return vec4(o.color,1.0);
+    // All fragments compute derivatives before diverging on their material.
+    let dx = dpdx(o.uv);
+    let dy = dpdy(o.uv);
+    let index = i32(o.material & 0x7fffffffu);
+    var c = o.color;
+    if index != 0 {
+        if (o.material & 0x80000000u) != 0u {
+            c *= textureSampleGrad(albedo,decal,o.uv,index,dx,dy).rgb;
+        } else {
+            c *= textureSampleGrad(albedo,tiled,o.uv,index,dx,dy).rgb;
+        }
+    }
+    // The array sampler decodes sRGB. Apply tint and atmospheric haze in linear light.
+    c = mix(c,linear_color(vec3(1.,0.78,0.67)),o.fog);
+    if frame.screen.z < 0.5 {
+        c = display_color(c);
+    }
+    return vec4(c,1.0);
 }

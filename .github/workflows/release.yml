@@ -46,8 +46,8 @@ jobs:
       - name: Fast tests and Clippy without the game client or renderer
         if: github.event_name == 'pull_request'
         run: |
-          cargo test --workspace --exclude client --exclude presentation --locked
-          cargo clippy --workspace --exclude client --exclude presentation --locked --all-targets -- -D warnings
+          cargo test --workspace --exclude client --exclude presentation --features jh-art/authoring --locked
+          cargo clippy --workspace --exclude client --exclude presentation --features jh-art/authoring --locked --all-targets -- -D warnings
       - name: Full workspace tests and Clippy
         if: github.event_name == 'workflow_dispatch'
         run: |

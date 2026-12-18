@@ -1,4 +1,5 @@
 mod district;
+mod material;
 mod terrain;
 use super::Vertex;
 use glam::Vec3;
@@ -25,6 +26,8 @@ impl Mesh {
             p,
             color: color(tint),
             layer: self.layer,
+            uv: [0.; 2],
+            material: 0,
         });
     }
     pub fn tri(&mut self, a: Point, b: Point, c: Point, tint: u32) {
@@ -88,7 +91,12 @@ impl Vehicles {
     }
 }
 
+#[cfg(test)]
 pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
+    build_with_art(track, &crate::baked())
+}
+
+pub(super) fn build_with_art(track: &Track, art: &jh_art::Pack) -> (Mesh, u32, Vehicles) {
     let mut m = Mesh::default();
     // Sky gradient in clip space.
     let a = ([-1., 1., 0.], 0x6587af);
@@ -113,6 +121,7 @@ pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
         m.panel(x, 46. + (i * 17 % 28) as f32, -252., 18., 1.1, 0xffddbb);
     }
     let peak = [13., 50., -225.];
+    let start = m.verts.len();
     m.tri([-99., 0., -225.], peak, [139., 0., -225.], 0x786888);
     m.tri(peak, [139., 0., -224.], [31., 1., -224.], 0x64597e);
     for (x, y, u, v) in [
@@ -130,6 +139,7 @@ pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
             if x < 7. { 0xffede1 } else { 0xe9bcc1 },
         );
     }
+    m.tile(start, jh_art::MOUNTAINS, 96.);
     let turn = glam::Mat3::from_rotation_y(-track.points[0].yaw);
     for v in &mut m.verts {
         if v.layer == 4 {
@@ -140,17 +150,17 @@ pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
     landscape(&mut m, track);
     circuit(&mut m, track);
     delineators(&mut m, track);
-    district::build(&mut m, track);
+    district::build(&mut m, track, art);
     let split = m.verts.len() as u32;
-    let vehicles = Vehicles(Base::PLAYABLE.map(|base| {
+    let vehicles = Vehicles(std::array::from_fn(|index| {
         let start = m.verts.len() as u32;
-        vehicle(&mut m, base);
+        vehicle(&mut m, Base::PLAYABLE[index], &art.bodies[index]);
         start..m.verts.len() as u32
     }));
     (m, split, vehicles)
 }
 
-fn vehicle(m: &mut Mesh, base: Base) {
+fn vehicle(m: &mut Mesh, base: Base, body: &[jh_art::Point]) {
     let setup = base.setup();
     let black = 0x10182a;
     let (paint, plate) = match base {
@@ -172,14 +182,19 @@ fn vehicle(m: &mut Mesh, base: Base) {
             [side * x, radius * t.cos(), radius * t.sin()]
         };
         for i in 0..12 {
-            m.quad(
+            // A whole number of repeats closes the tread without a seam.
+            let a = i as f32 * 8. / 12.;
+            let b = (i + 1) as f32 * 8. / 12.;
+            m.uv_quad(
                 [
                     rim(i, -0.115, r),
                     rim(i, 0.115, r),
                     rim(i + 1, 0.115, r),
                     rim(i + 1, -0.115, r),
                 ],
-                black,
+                [[0., a], [1., a], [1., b], [0., b]],
+                jh_art::RUBBER,
+                0x22283b,
             );
             for x in [-0.115, 0.115] {
                 m.tri(rim(i, x, r), rim(i + 1, x, r), rim(0, x, 0.), black);
@@ -193,6 +208,22 @@ fn vehicle(m: &mut Mesh, base: Base) {
         }
     }
     m.layer = 2;
+    if !body.is_empty() {
+        for p in body {
+            let (layer, material) = match p.material {
+                jh_art::BRAKE_LIGHT => (3, 0),
+                id => (2, id),
+            };
+            m.verts.push(Vertex {
+                p: p.position,
+                color: p.color,
+                uv: p.uv,
+                layer,
+                material,
+            });
+        }
+        return;
+    }
     let body_start = m.verts.len();
     for s in [-1., 1.] {
         m.block([s * 1.04, 0.99, -0.31], [0.25, 0.11, 0.14], black);
@@ -215,23 +246,59 @@ fn vehicle(m: &mut Mesh, base: Base) {
         m.block([0., 0.34, mid], [1.97, 0.17, end - start], DARK);
         let a = start.max(-1.975);
         let b = end.min(1.975);
-        m.block([0., 0.47, (a + b) * 0.5], [1.94, 0.44, b - a], paint);
+        m.tiled_block(
+            [0., 0.47, (a + b) * 0.5],
+            [1.94, 0.44, b - a],
+            paint,
+            jh_art::PAINT,
+            2.,
+        );
     }
-    m.block([0., 0.78, 0.], [1.94, 0.18, 3.95], paint);
-    m.block([0., 0.81, 0.], [1.85, 0.25, 3.82], paint);
+    m.tiled_block([0., 0.78, 0.], [1.94, 0.18, 3.95], paint, jh_art::PAINT, 2.);
+    m.tiled_block([0., 0.81, 0.], [1.85, 0.25, 3.82], paint, jh_art::PAINT, 2.);
     // Recessed grille, running lights and turn indicators visible in rearward orbit.
-    m.block([0., 0.67, -1.982], [1.91, 0.21, 0.045], black);
+    m.tiled_block(
+        [0., 0.67, -1.982],
+        [1.91, 0.21, 0.045],
+        black,
+        jh_art::METAL,
+        0.36,
+    );
     for side in [-1., 1.] {
         m.block([0.66 * side, 0.67, -2.01], [0.44, 0.14, 0.02], CREAM);
         m.block([0.79 * side, 0.38, -2.016], [0.23, 0.066, 0.02], 0xffa243);
     }
     m.block([0., 0.60, 1.97], [1.91, 0.31, 0.1], black);
-    m.block([0., 0.45, 2.02], [1.96, 0.07, 0.08], paint);
+    m.tiled_block(
+        [0., 0.45, 2.02],
+        [1.96, 0.07, 0.08],
+        paint,
+        jh_art::PAINT,
+        2.,
+    );
     if base == Base::Suv {
         // Flat tailgate, wraparound glass, vertical running lights and roof rails.
-        m.block([0., 0.94, 0.40], [1.94, 0.42, 3.20], paint);
-        m.block([0., 1.40, 0.52], [1.82, 0.52, 2.88], 0x22354a);
-        m.block([0., 1.70, 0.52], [1.90, 0.10, 3.03], CREAM);
+        m.tiled_block(
+            [0., 0.94, 0.40],
+            [1.94, 0.42, 3.20],
+            paint,
+            jh_art::PAINT,
+            2.,
+        );
+        m.tiled_block(
+            [0., 1.40, 0.52],
+            [1.82, 0.52, 2.88],
+            0x22354a,
+            jh_art::GLASS,
+            1.8,
+        );
+        m.tiled_block(
+            [0., 1.70, 0.52],
+            [1.90, 0.10, 3.03],
+            CREAM,
+            jh_art::PAINT,
+            2.,
+        );
         m.panel(-0.78, 1.50, 1.97, 1.56, 0.12, 0x37576a);
         for s in [-1., 1.] {
             for z in [-0.86, 0.36, 1.89] {
@@ -263,7 +330,7 @@ fn vehicle(m: &mut Mesh, base: Base) {
 }
 
 fn cabin(m: &mut Mesh, base: Base, paint: u32, black: u32) {
-    m.quad(
+    m.tiled_quad(
         [
             [-0.9, 0.91, 1.38],
             [0.9, 0.91, 1.38],
@@ -271,15 +338,19 @@ fn cabin(m: &mut Mesh, base: Base, paint: u32, black: u32) {
             [-0.7, 1.39, 0.49],
         ],
         paint,
+        jh_art::PAINT,
+        2.,
     );
-    m.quad(
+    m.tiled_quad(
         [
             [-0.834, 0.95, 1.34],
             [0.834, 0.95, 1.34],
             [0.656, 1.36, 0.57],
             [-0.656, 1.36, 0.57],
         ],
-        0x26354b,
+        0x394760,
+        jh_art::GLASS,
+        1.65,
     );
     m.quad(
         [
@@ -290,7 +361,7 @@ fn cabin(m: &mut Mesh, base: Base, paint: u32, black: u32) {
         ],
         0x435065,
     );
-    m.quad(
+    m.tiled_quad(
         [
             [-0.9, 0.9, -1.34],
             [0.9, 0.9, -1.34],
@@ -298,10 +369,18 @@ fn cabin(m: &mut Mesh, base: Base, paint: u32, black: u32) {
             [-0.7, 1.39, -0.73],
         ],
         0x39556b,
+        jh_art::GLASS,
+        1.65,
     );
-    m.block([0., 1.39, -0.12], [1.4, 0.05, 1.24], paint);
+    m.tiled_block(
+        [0., 1.39, -0.12],
+        [1.4, 0.05, 1.24],
+        paint,
+        jh_art::PAINT,
+        2.,
+    );
     for s in [-1., 1.] {
-        m.quad(
+        m.tiled_quad(
             [
                 [s * 0.9, 0.91, 1.38],
                 [s * 0.70, 1.39, 0.49],
@@ -309,6 +388,8 @@ fn cabin(m: &mut Mesh, base: Base, paint: u32, black: u32) {
                 [s * 0.9, 0.91, -1.34],
             ],
             DARK,
+            jh_art::GLASS,
+            1.65,
         );
         if base == Base::Supercar {
             m.layer = 3;
@@ -364,15 +445,20 @@ fn circuit(m: &mut Mesh, track: &Track) {
         let t = Vec3::new(q.yaw.cos(), 0., q.yaw.sin());
         let l = r * p.half_width;
         let k = t * q.half_width;
-        let mut strip = |x: Vec3, y: Vec3, x2: Vec3, y2: Vec3, color| {
-            m.quad([a + x, a + y, b + y2, b + x2].map(|v| v.to_array()), color);
-        };
         let shade = if a.y < 1. && a.length() < 10. {
             0x373955
         } else {
             0x54566a
         };
-        strip(-l, l, -k, k, shade);
+        m.tiled_quad(
+            [a - l, a + l, b + k, b - k].map(|v| v.to_array()),
+            shade,
+            jh_art::ASPHALT,
+            5.,
+        );
+        let mut strip = |x: Vec3, y: Vec3, x2: Vec3, y2: Vec3, color| {
+            m.quad([a + x, a + y, b + y2, b + x2].map(|v| v.to_array()), color);
+        };
         if a.y > 0. {
             strip(
                 -l - u * 0.75,
@@ -546,6 +632,7 @@ fn landscape(m: &mut Mesh, track: &Track) {
             m.slab(x as f32 * 32., -0.14, z as f32 * 32., 32., 32., tint);
         }
     }
+    m.tile(start, jh_art::GRASS, 5.);
     terrain::drape(m, start, 0.042);
     // Continue the flat, fully fogged apron to the camera far plane even at
     // the edge of the mountain course and at the mile turnaround.
@@ -587,15 +674,22 @@ fn landscape(m: &mut Mesh, track: &Track) {
             let a = at(i);
             let b = at(i + 1);
             let floor = |v: Point| [v[0], -0.023 * radius, v[2]];
-            for (p, col) in [
-                (a, tint),
-                (b, tint),
-                (floor(b), 0xe2af99),
-                (a, tint),
-                (floor(b), 0xe2af99),
-                (floor(a), 0xe2af99),
+            for (p, col, u) in [
+                (a, tint, i),
+                (b, tint, i + 1),
+                (floor(b), 0xe2af99, i + 1),
+                (a, tint, i),
+                (floor(b), 0xe2af99, i + 1),
+                (floor(a), 0xe2af99, i),
             ] {
-                m.point(p, col);
+                // The last column is a whole number of repeats around the horizon.
+                m.verts.push(Vertex {
+                    p,
+                    color: color(col),
+                    layer: m.layer,
+                    uv: [u as f32 / 28., 1. - p[1] / (radius * 0.23)],
+                    material: jh_art::MOUNTAINS,
+                });
             }
         }
     }
@@ -615,11 +709,17 @@ fn landscape(m: &mut Mesh, track: &Track) {
         }
         let h = 3.5 + random() * 8.;
         if i % 25 == 0 {
-            m.block([x, h * 0.45, z], [8., h, 7.], 0xc19a7f);
+            m.tiled_block(
+                [x, h * 0.45, z],
+                [8., h, 7.],
+                0xc19a7f,
+                jh_art::RURAL_WALL,
+                2.5,
+            );
             m.block([x, h * 0.95, z], [8.7, 0.6, 7.7], 0x404358);
             let low = h * 0.95 + 0.3;
             for side in [-1., 1.] {
-                m.quad(
+                m.tiled_quad(
                     [
                         [x - 4.35, low, z + 3.85 * side],
                         [x + 4.35, low, z + 3.85 * side],
@@ -627,6 +727,8 @@ fn landscape(m: &mut Mesh, track: &Track) {
                         [x - 3., low + 1.85, z],
                     ],
                     if side < 0. { 0x464e6e } else { 0x657388 },
+                    jh_art::ROOF,
+                    2.,
                 );
                 m.tri(
                     [x + 4.35 * side, low, z - 3.85],
@@ -636,14 +738,32 @@ fn landscape(m: &mut Mesh, track: &Track) {
                 );
             }
             for n in [-1., 1.] {
-                m.block([x + n * 4., h * 0.61, z], [0.15, 1.55, 6.], 0x445671);
-                m.block([x, h * 0.61, z + n * 3.5], [6., 1.55, 0.15], 0x445671);
+                m.tiled_block(
+                    [x + n * 4., h * 0.61, z],
+                    [0.15, 1.55, 6.],
+                    0x445671,
+                    jh_art::GLASS,
+                    1.5,
+                );
+                m.tiled_block(
+                    [x, h * 0.61, z + n * 3.5],
+                    [6., 1.55, 0.15],
+                    0x445671,
+                    jh_art::GLASS,
+                    1.5,
+                );
             }
             continue;
         }
         let pink = i % 4 == 1;
         let radius = if pink { 3.4 } else { h * 0.26 };
-        m.block([x, h * 0.2, z], [0.52, h * 0.52, 0.52], 0x4f3946);
+        m.tiled_block(
+            [x, h * 0.2, z],
+            [0.52, h * 0.52, 0.52],
+            0x4f3946,
+            jh_art::BARK,
+            1.4,
+        );
         m.slab(x - 1., -0.11, z + 2., radius * 1.4, 3., 0x547752);
         let ring = |k: i32| {
             let a = k as f32 * TAU / 6.;
@@ -657,6 +777,7 @@ fn landscape(m: &mut Mesh, track: &Track) {
         } else {
             [0x79944e, 0x406b4f, 0x56874c]
         };
+        let crown = m.verts.len();
         for j in 0..6 {
             m.tri(ring(j), ring(j + 1), [x, top, z], tones[j as usize / 2]);
             m.tri(
@@ -666,6 +787,7 @@ fn landscape(m: &mut Mesh, track: &Track) {
                 if pink { 0xb96487 } else { 0x265359 },
             );
         }
+        m.tile(crown, jh_art::FOLIAGE, 3.);
     }
     group_vegetation(m, start);
 }
@@ -728,5 +850,59 @@ fn race_flags(m: &mut Mesh, track: &Track) {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn glb_body_replaces_only_the_shell_and_keeps_brakes_and_wheels_dynamic() {
+    let triangle = |material| {
+        [[0., 0.6, 1.], [0.5, 0.6, 1.], [0., 1., 1.]].map(|position| jh_art::Point {
+            position,
+            material,
+            uv: [0.25, 0.5],
+            color: [0.9, 0.4, 0.3],
+        })
+    };
+    let body = [triangle(jh_art::PAINT), triangle(jh_art::BRAKE_LIGHT)].concat();
+    let mut m = Mesh::default();
+    vehicle(&mut m, Base::B600, &body);
+    assert_eq!(
+        m.verts.iter().filter(|v| matches!(v.layer, 2 | 3)).count(),
+        body.len()
+    );
+    for (v, p) in m.verts.last_chunk::<6>().unwrap().iter().zip(&body) {
+        assert_eq!((v.p, v.color, v.uv), (p.position, p.color, p.uv));
+        let expected = if p.material == jh_art::BRAKE_LIGHT {
+            (3, 0)
+        } else {
+            (2, jh_art::PAINT)
+        };
+        assert_eq!((v.layer, v.material), expected);
+    }
+    for layer in 7..=10 {
+        assert!(
+            m.verts
+                .iter()
+                .any(|v| v.layer == layer && v.material == jh_art::RUBBER)
+        );
+    }
+}
+
+#[cfg(all(test, feature = "art-dev"))]
+#[test]
+fn editable_templates_import_with_paint_and_brake_lights_for_every_car() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../art/vehicles");
+    for (base, name) in Base::PLAYABLE.into_iter().zip(jh_art::VEHICLES) {
+        assert_eq!(base.id(), name);
+        let path = root.join(name).join("template.glb");
+        let body = jh_art::load_glb(&path, false).unwrap();
+        let mut mesh = Mesh::default();
+        vehicle(&mut mesh, base, &body);
+        assert!(
+            mesh.verts
+                .iter()
+                .any(|v| v.layer == 2 && v.material == jh_art::PAINT)
+        );
+        assert!(mesh.verts.iter().any(|v| v.layer == 3 && v.p[2] > 1.));
     }
 }

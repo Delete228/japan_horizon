@@ -30,7 +30,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>org.japanhorizon.engine</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version%%[-+]*}</string>
-  <key>CFBundleVersion</key><string>${JH_BUILD_NUMBER:-13}</string>
+  <key>CFBundleVersion</key><string>${JH_BUILD_NUMBER:-14}</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
