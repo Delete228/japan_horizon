@@ -15,27 +15,30 @@ use std::{
 const PORT: u16 = 49000;
 const MAX_ROWS: u64 = 450_000; // 15 minutes at 500 samples per second.
 const HEADER: &str = "t_ms,speed_mps,rpm,ax_mps2,az_mps2,vx_mps,vz_mps,yaw_rate_rad_s,slip_rl,slip_rr,throttle,brake,handbrake,gear,steer";
+const EXTRA_HEADER: &str = ",performance_index,drive_type,max_rpm,power_w,torque_nm,slip_fl,slip_fr,omega_fl_rad_s,omega_fr_rad_s,omega_rl_rad_s,omega_rr_rad_s,slip_angle_fl,slip_angle_fr,slip_angle_rl,slip_angle_rr";
 
 struct Config {
     bind: Ipv4Addr,
     seconds: u64,
+    dynamics: bool,
 }
 
 impl Config {
     fn parse(mut args: impl Iterator<Item = String>) -> Option<Self> {
         let mut bind = None;
         let mut seconds = None;
+        let mut dynamics = false;
         while let Some(flag) = args.next() {
-            let value = args.next()?;
             match flag.as_str() {
+                "--dynamics" if !dynamics => dynamics = true,
                 "--bind" if bind.is_none() => {
-                    let ip = value.parse::<Ipv4Addr>().ok()?;
+                    let ip = args.next()?.parse::<Ipv4Addr>().ok()?;
                     if !ip.is_private() {
                         return None;
                     }
                     bind = Some(ip);
                 }
-                "--seconds" if seconds.is_none() => seconds = Some(value.parse().ok()?),
+                "--seconds" if seconds.is_none() => seconds = Some(args.next()?.parse().ok()?),
                 _ => return None,
             }
         }
@@ -44,6 +47,7 @@ impl Config {
         (1..=limit).contains(&seconds).then_some(Self {
             bind: bind.unwrap_or(Ipv4Addr::LOCALHOST),
             seconds,
+            dynamics,
         })
     }
 
@@ -66,7 +70,7 @@ impl Config {
             return None;
         }
         // A malformed datagram must not select the source for the session.
-        let sample = Sample::parse(data)?;
+        let sample = Sample::parse(data, self.dynamics)?;
         *peer = Some(ip);
         Some(sample)
     }
@@ -78,10 +82,17 @@ struct Sample {
     pedals: [u8; 3],
     gear: u8,
     steer: i8,
+    extra: Option<Extra>,
+}
+
+struct Extra {
+    performance_index: i32,
+    drive_type: i32,
+    values: [f32; 13],
 }
 
 impl Sample {
-    fn parse(packet: &[u8]) -> Option<Self> {
+    fn parse(packet: &[u8], extended: bool) -> Option<Self> {
         if packet.len() != 324 || packet[..4] != 1_i32.to_le_bytes() {
             return None;
         }
@@ -92,7 +103,22 @@ impl Sample {
         if !dynamics.iter().all(|x| x.is_finite()) || steer == i8::MIN {
             return None;
         }
+        let extra = if extended {
+            let values = [8, 260, 264, 84, 88, 100, 104, 108, 112, 164, 168, 172, 176]
+                .map(|i| f32::from_le_bytes(packet[i..i + 4].try_into().unwrap()));
+            if !values.iter().all(|x| x.is_finite()) {
+                return None;
+            }
+            Some(Extra {
+                performance_index: i32::from_le_bytes(packet[220..224].try_into().unwrap()),
+                drive_type: i32::from_le_bytes(packet[224..228].try_into().unwrap()),
+                values,
+            })
+        } else {
+            None
+        };
         Some(Self {
+            extra,
             timestamp: u32::from_le_bytes(packet[4..8].try_into().unwrap()),
             dynamics,
             pedals: [packet[315], packet[316], packet[318]],
@@ -105,11 +131,18 @@ impl Sample {
         let [speed, rpm, ax, az, vx, vz, yaw, rl, rr] = self.dynamics;
         let [gas, brake, hand] = self.pedals;
         let t = self.timestamp.wrapping_sub(start);
-        writeln!(
+        write!(
             out,
             "{t},{speed:.3},{rpm:.1},{ax:.3},{az:.3},{vx:.3},{vz:.3},{yaw:.5},{rl:.4},{rr:.4},{gas},{brake},{hand},{},{}",
             self.gear, self.steer
-        )
+        )?;
+        if let Some(extra) = &self.extra {
+            write!(out, ",{},{}", extra.performance_index, extra.drive_type)?;
+            for value in extra.values {
+                write!(out, ",{value:.5}")?;
+            }
+        }
+        writeln!(out)
     }
 }
 
@@ -121,7 +154,7 @@ struct Recording {
 }
 
 impl Recording {
-    fn create(first: u32) -> io::Result<Self> {
+    fn create(first: u32, extended: bool) -> io::Result<Self> {
         let directory = env::current_dir()?;
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -135,7 +168,8 @@ impl Recording {
                 Err(e) => return Err(e),
             };
             let mut out = io::BufWriter::new(file);
-            writeln!(out, "{HEADER}")?;
+            let suffix = if extended { EXTRA_HEADER } else { "" };
+            writeln!(out, "{HEADER}{suffix}")?;
             println!("Идёт запись в {}", path.display());
             return Ok(Self {
                 out,
@@ -204,7 +238,7 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
             None => {
                 last_report = Instant::now();
                 deadline = last_report + Duration::from_secs(config.seconds);
-                recording.insert(Recording::create(sample.timestamp)?)
+                recording.insert(Recording::create(sample.timestamp, config.dynamics)?)
             }
         };
         sample.write(&mut log.out, log.first)?;
@@ -229,8 +263,8 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let Some(config) = Config::parse(env::args().skip(1)) else {
-        eprintln!("jh-drive-log [--seconds 1..120]");
-        eprintln!("jh-drive-log --bind <частный IPv4> [--seconds 1..900]");
+        eprintln!("jh-drive-log [--seconds 1..120] [--dynamics]");
+        eprintln!("jh-drive-log --bind <частный IPv4> [--seconds 1..900] [--dynamics]");
         return ExitCode::from(2);
     };
     let interactive = io::stdin().is_terminal();
@@ -336,7 +370,7 @@ mod tests {
         }
         packet[315..321].copy_from_slice(&[240, 10, 77, 33, 3, 129]);
         let mut csv = Vec::new();
-        Sample::parse(&packet)
+        Sample::parse(&packet, false)
             .unwrap()
             .write(&mut csv, u32::MAX - 7)
             .unwrap();
@@ -347,13 +381,51 @@ mod tests {
     }
 
     #[test]
+    fn optional_dynamics_are_appended_in_header_order() {
+        let config = config("--dynamics --seconds 15").unwrap();
+        let mut packet = [0; 324];
+        packet[0] = 1;
+        packet[220..224].copy_from_slice(&540_i32.to_le_bytes());
+        packet[224..228].copy_from_slice(&1_i32.to_le_bytes());
+        for (index, offset) in [8, 260, 264, 84, 88, 100, 104, 108, 112, 164, 168, 172, 176]
+            .into_iter()
+            .enumerate()
+        {
+            packet[offset..offset + 4].copy_from_slice(&(index as f32 + 1.).to_le_bytes());
+        }
+        let mut row = Vec::new();
+        Sample::parse(&packet, config.dynamics)
+            .unwrap()
+            .write(&mut row, 0)
+            .unwrap();
+        let csv = String::from_utf8(row).unwrap();
+        let columns: Vec<_> = csv.trim().split(',').collect();
+        assert_eq!(
+            columns.len(),
+            format!("{HEADER}{EXTRA_HEADER}").split(',').count()
+        );
+        assert_eq!(&columns[15..17], &["540", "1"]);
+        let values: Vec<_> = columns[17..]
+            .iter()
+            .map(|s| s.parse::<f32>().unwrap())
+            .collect();
+        assert_eq!(
+            values,
+            [1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12., 13.]
+        );
+        packet[176..180].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert!(Sample::parse(&packet, true).is_none());
+        assert!(Sample::parse(&packet, false).is_some());
+    }
+
+    #[test]
     fn ignores_inactive_malformed_and_nonfinite_packets() {
         let mut packet = [0u8; 325];
-        assert!(Sample::parse(&packet[..324]).is_none());
+        assert!(Sample::parse(&packet[..324], false).is_none());
         packet[0] = 1;
-        assert!(Sample::parse(&packet[..323]).is_none());
-        assert!(Sample::parse(&packet).is_none());
+        assert!(Sample::parse(&packet[..323], false).is_none());
+        assert!(Sample::parse(&packet, false).is_none());
         packet[48..52].copy_from_slice(&f32::NAN.to_le_bytes());
-        assert!(Sample::parse(&packet[..324]).is_none());
+        assert!(Sample::parse(&packet[..324], false).is_none());
     }
 }
