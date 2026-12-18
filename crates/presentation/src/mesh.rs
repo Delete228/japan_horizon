@@ -143,6 +143,7 @@ pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
     m.layer = 1;
     landscape(&mut m, track);
     circuit(&mut m, track);
+    delineators(&mut m, track);
     let split = m.verts.len() as u32;
     let vehicles = Vehicles(Base::PLAYABLE.map(|base| {
         let start = m.verts.len() as u32;
@@ -489,6 +490,36 @@ fn circuit(m: &mut Mesh, track: &Track) {
                 };
                 m.quad([at(0., 0.), at(0., 1.), at(1., 1.), at(1., 0.)], CREAM);
             }
+        }
+    }
+}
+
+// Small reflective posts give the eye a steady beat on the straights and
+// inside bends. Space by centreline metres, including across the lap seam.
+fn delineators(m: &mut Mesh, track: &Track) {
+    let count = (track.length / 10.).round() as usize;
+    for i in 0..count {
+        let distance = (i as f32 + 0.5) * track.length / count as f32;
+        let p = track.sample(distance);
+        let turn = (track.sample(distance + 0.5).yaw - p.yaw).sin();
+        let right = Vec3::new(p.yaw.cos(), 0., p.yaw.sin());
+        for side in [-1., 1.] {
+            if turn * side < 0. {
+                continue; // The outside rail already carries chevrons.
+            }
+            let base = Vec3::new(p.x, p.y, p.z) + right * side * (p.half_width + 0.125);
+            let mut band = |bottom: f32, top: f32, color| {
+                let a = base + Vec3::Y * bottom;
+                let b = base + Vec3::Y * top;
+                let half = right * 0.085;
+                m.quad(
+                    [a - half, a + half, b + half, b - half].map(|v| v.to_array()),
+                    color,
+                );
+            };
+            band(0.75, 1.14, CREAM);
+            band(1.14, 1.26, DARK);
+            band(1.26, 1.44, if side < 0. { CREAM } else { 0xffb531 });
         }
     }
 }

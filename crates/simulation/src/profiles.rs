@@ -188,3 +188,68 @@ fn drift_driver_can_sustain_or_catch_a_slide_with_the_pedals() {
         assert!(slip(&catch) < 4. && catch.car.speed > 10.);
     }
 }
+
+#[test]
+fn high_speed_acceleration_braking_and_cornering_on_level_ground() {
+    // Use an unbounded flat surface. A 200 km/h pull would leave the test straight.
+    let road = Track::default().sample(680.);
+    let limit = 200. / 3.6;
+    for (setup, seconds, metres) in [(Setup::supercar(), 5.7, 100.), (Setup::drift(), 14., 155.)] {
+        let mut car = Car::with_setup(road, 0., &setup);
+        let mut ticks = 0;
+        while ticks < 2000 && car.speed < limit {
+            car.integrate_setup(
+                Input {
+                    gas: 1.,
+                    ..Default::default()
+                },
+                Tune::default(),
+                road,
+                &setup,
+            );
+            ticks += 1;
+        }
+        let elapsed = ticks as f64 * STEP;
+        assert!(car.speed >= limit && elapsed < seconds);
+
+        let mut car = Car::with_setup(road, limit, &setup);
+        for _ in 0..1200 {
+            car.integrate_setup(
+                Input {
+                    brake: 1.,
+                    ..Default::default()
+                },
+                Tune::default(),
+                road,
+                &setup,
+            );
+            if car.speed <= 0.05 {
+                break;
+            }
+        }
+        let distance = (car.x - road.x).hypot(car.z - road.z);
+        println!(
+            "{:?} 0–200 {elapsed:.2} s, 200–0 {distance:.1} m",
+            setup.base
+        );
+        assert!(car.speed.abs() <= 0.05 && distance < metres);
+    }
+
+    let setup = Setup::supercar();
+    let mut car = Car::with_setup(road, 120. / 3.6, &setup);
+    // One second at full lock on light throttle. Check sustained lateral grip,
+    // not a single-frame spike. A 70 m turn at 200 km/h would require 44 m/s².
+    for _ in 0..120 {
+        car.integrate_setup(
+            Input {
+                steer: 1.,
+                gas: 0.15,
+                ..Default::default()
+            },
+            Tune::default(),
+            road,
+            &setup,
+        );
+    }
+    assert!((14.0..20.).contains(&car.lateral_accel));
+}

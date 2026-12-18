@@ -1,6 +1,6 @@
 use glam::{Mat4, Vec3};
 use model::STEP;
-use simulation::{Car, Simulation};
+use simulation::{Base, Car, Simulation};
 use std::f32::consts::PI;
 
 // Camera input stays in presentation time. Releasing the stick recentres the view
@@ -72,55 +72,100 @@ fn chase_angle(c: &Car) -> f32 {
     (trail - drift * 0.52).clamp(-0.286, 0.286)
 }
 
-/// Filter only automatic chase rotation. Using simulation time keeps paused
-/// captures still, while the stick and camera switch stay on presentation time.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub(super) struct ChasePose {
+    angle: f32,
+    pace: f32,
+    pull: f32,
+}
+
+impl ChasePose {
+    fn at_speed(car: &Car, speed: f32) -> Self {
+        Self {
+            angle: chase_angle(car),
+            // Reach the widest lens at 216 km/h, independently of engine RPM.
+            pace: (speed / 60.).clamp(0., 1.),
+            pull: 0.,
+        }
+    }
+}
+
+/// Follow simulation time so a pause freezes the lens and boom while the
+/// driver can still orbit the car or switch views.
 #[derive(Default)]
 pub(super) struct Chase {
-    previous: Option<(u64, Vec3)>,
-    angle: f32,
+    previous: Option<(u64, Vec3, f32)>,
+    pose: ChasePose,
 }
 
 impl Chase {
-    pub(super) fn update(&mut self, sim: &Simulation) -> f32 {
-        let target = chase_angle(&sim.car);
+    pub(super) fn update(&mut self, sim: &Simulation) -> ChasePose {
+        let speed = sim.car.speed.hypot(sim.car.side_speed);
+        let target = ChasePose::at_speed(&sim.car, speed);
         let position = Vec3::new(sim.car.x, sim.car.y, sim.car.z);
-        let previous = self.previous.replace((sim.ticks, position));
-        if let Some((tick, origin)) = previous
+        let previous = self.previous.replace((sim.ticks, position, speed));
+        if let Some((tick, origin, previous_speed)) = previous
             && sim.ticks > 0
             && let Some(ticks) = sim.ticks.checked_sub(tick)
             && ticks as f64 * STEP <= 0.25
             && position.distance_squared(origin) < 15. * 15.
         {
             let dt = ticks as f32 * STEP as f32;
-            // Small steering transients settle quickly. A rail impact can flip
-            // slip and yaw rate in one tick, so limit the resulting orbit speed.
-            let change = (target - self.angle) * (1. - (-24. * dt).exp());
+            if dt == 0. {
+                return self.pose;
+            }
+            // A rail impact can flip slip and yaw rate in a single tick.
+            let change = (target.angle - self.pose.angle) * (1. - (-24. * dt).exp());
             let limit = 1.2 * dt;
-            self.angle += change.clamp(-limit, limit);
+            self.pose.angle += change.clamp(-limit, limit);
+            self.pose.pace += (target.pace - self.pose.pace) * (1. - (-5. * dt).exp());
+            // Let the car surge ahead of the camera under acceleration. Use
+            // ground speed so shifting, wheelspin and yaw cannot shake the view.
+            let acceleration = (speed - previous_speed) / dt;
+            let pull = ((acceleration - 1.) / 10.).clamp(0., 1.);
+            let rate = if pull > self.pose.pull { 9. } else { 3.5 };
+            self.pose.pull += (pull - self.pose.pull) * (1. - (-rate * dt).exp());
         } else {
-            // First frame, teleport, rewind or discontinuous replay.
-            self.angle = target;
+            self.pose = target;
         }
-        self.angle
+        self.pose
     }
 }
 
 impl View {
     pub fn matrices(&self, sim: &Simulation, aspect: f32) -> (Mat4, Mat4, Vec3) {
-        self.matrices_with_chase(sim, aspect, chase_angle(&sim.car))
+        self.matrices_with_chase(
+            sim,
+            aspect,
+            ChasePose::at_speed(&sim.car, sim.car.speed.hypot(sim.car.side_speed)),
+        )
     }
 
     pub(super) fn matrices_with_chase(
         &self,
         sim: &Simulation,
         aspect: f32,
-        chase: f32,
+        chase: ChasePose,
     ) -> (Mat4, Mat4, Vec3) {
         let c = &sim.car;
         let origin = Vec3::new(c.x, c.y, c.z);
         let chassis = Mat4::from_rotation_y(-c.yaw) * Mat4::from_rotation_x(c.pitch);
         let car = Mat4::from_translation(origin) * chassis * Mat4::from_rotation_z(-c.roll);
-        let perspective = Mat4::perspective_rh(0.96, aspect, 0.16, 1600.);
+        // Keep the SUV, telemetry overlay and survey cameras on their fixed lens.
+        let strength = if self.overlay || matches!(self.camera, 2 | 4) {
+            0.
+        } else {
+            match sim.setup().base {
+                Base::Supercar => 1.,
+                Base::Suv => 0.,
+                _ => 0.7,
+            }
+        };
+        let pace = strength * chase.pace;
+        let pull = strength * chase.pull;
+        // Vertical FOV is 55° at rest, never more than 65° under full load.
+        let fov = 0.96 + 0.145 * pace + 0.025 * pull;
+        let perspective = Mat4::perspective_rh(fov, aspect, 0.16, 1600.);
         if self.camera == 2 {
             let eye = Vec3::new(28., 500., 0.);
             let v = (286. / aspect).max(147.);
@@ -157,11 +202,19 @@ impl View {
             )
         } else {
             let (height, distance, dip) = if self.camera == 3 {
-                (4.25, 10.7, 0.21)
+                (
+                    4.25 - 0.3 * pace,
+                    10.7 - 0.4 * pace + 0.5 * pull,
+                    0.21 - 0.035 * pace,
+                )
             } else {
-                (2.65, 6.95, 0.14)
+                (
+                    2.65 - 0.28 * pace,
+                    6.95 - 0.35 * pace + 0.4 * pull,
+                    0.14 - 0.045 * pace,
+                )
             };
-            let follow = orbit * Mat4::from_rotation_y(chase);
+            let follow = orbit * Mat4::from_rotation_y(chase.angle);
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
             let eye_offset = follow.transform_vector3(offset);
             // Use the same uphill axis as the eye so a crest doesn't move the car
@@ -179,6 +232,70 @@ mod tests {
     use super::*;
 
     #[test]
+    fn launch_pull_is_bounded_and_resets_on_teleport() {
+        for stride in [1, 2, 4] {
+            let mut sim = Simulation::with_setup(simulation::Setup::supercar()).unwrap();
+            let mut chase = Chase::default();
+            let rest = chase.update(&sim);
+            for tick in (stride..=36).step_by(stride) {
+                sim.ticks = tick as u64;
+                sim.car.speed = tick as f32 * 0.1; // 12 m/s²
+                chase.update(&sim);
+            }
+            let launch = chase.pose;
+            assert!((0.92..0.95).contains(&launch.pull));
+            assert_eq!(launch, chase.update(&sim));
+            let view = View::default();
+            let eye_at = |pose| view.matrices_with_chase(&sim, 1.78, pose).2;
+            assert!((0.30..0.41).contains(&eye_at(launch).distance(eye_at(rest))));
+            sim.ticks += 2;
+            sim.car.speed = 0.; // collision
+            let after = chase.update(&sim);
+            assert!(after.pull < launch.pull && after.pull > 0.85);
+            sim.teleport(720., 0.);
+            assert_eq!(chase.update(&sim), rest);
+        }
+    }
+
+    #[test]
+    fn speed_widens_the_lens_without_changing_fixed_views_or_vehicle_pose() {
+        let mut sim = Simulation::with_setup(simulation::Setup::supercar()).unwrap();
+        let idle = ChasePose::default();
+        let fast = ChasePose {
+            pace: 1.,
+            pull: 1.,
+            ..idle
+        };
+        for camera in [0, 1, 2, 3, 4, 5] {
+            let view = View {
+                camera,
+                ..View::default()
+            };
+            let (base, body, _) = view.matrices_with_chase(&sim, 1.78, idle);
+            let (wide, moving, _) = view.matrices_with_chase(&sim, 1.78, fast);
+            assert_eq!(body, moving);
+            if matches!(camera, 2 | 4) {
+                assert_eq!(base, wide);
+            } else {
+                // Horizontal projection scale is cot(FOV/2) / aspect.
+                let ratio = wide.row(0).truncate().length() / base.row(0).truncate().length();
+                assert!((0.80..0.84).contains(&ratio));
+            }
+            let debug = View {
+                overlay: true,
+                ..view
+            };
+            assert_eq!(debug.matrices_with_chase(&sim, 1.78, fast).0, base);
+        }
+        sim.select_vehicle(Base::Suv);
+        let view = View::default();
+        assert_eq!(
+            view.matrices_with_chase(&sim, 1.78, idle),
+            view.matrices_with_chase(&sim, 1.78, fast)
+        );
+    }
+
+    #[test]
     fn impact_cannot_snap_chase_and_history_does_not_survive_a_reset() {
         let mut sim = Simulation::default();
         sim.teleport(0., 14.);
@@ -190,12 +307,12 @@ mod tests {
         sim.ticks += 2;
         sim.car.side_speed = 10.;
         sim.car.yaw_rate = -1.;
-        assert!(before - chase_angle(&sim.car) > 0.5);
+        assert!(before.angle - chase_angle(&sim.car) > 0.5);
         let after = chase.update(&sim);
-        assert!((0.0..0.021).contains(&(before - after)));
+        assert!((0.0..0.021).contains(&(before.angle - after.angle)));
         assert_eq!(chase.update(&sim), after); // paused
         sim.reset();
-        assert_eq!(chase.update(&sim), 0.);
+        assert_eq!(chase.update(&sim).angle, 0.);
         sim.car.speed = 0.3;
         sim.car.side_speed = 5.;
         assert_eq!(chase_angle(&sim.car), 0.);
@@ -213,13 +330,13 @@ mod tests {
             let target = chase_angle(&sim.car);
             while sim.ticks < 12 {
                 sim.ticks += ticks_per_frame;
-                let angle = chase.update(&sim);
+                let angle = chase.update(&sim).angle;
                 assert!(angle > 0. && angle < target);
             }
-            assert!(chase.angle > 0.9 * target); // within 100 ms
+            assert!(chase.pose.angle > 0.9 * target); // within 100 ms
             sim.teleport(130., 18.);
             sim.ticks = 14; // even a jump forward must discard old camera history
-            assert_eq!(chase.update(&sim), 0.);
+            assert_eq!(chase.update(&sim).angle, 0.);
         }
     }
 
@@ -233,7 +350,14 @@ mod tests {
                 ..View::default()
             };
             assert_eq!(
-                view.matrices_with_chase(&sim, 1.78, 0.25),
+                view.matrices_with_chase(
+                    &sim,
+                    1.78,
+                    ChasePose {
+                        angle: 0.25,
+                        ..ChasePose::default()
+                    }
+                ),
                 view.matrices(&sim, 1.78)
             );
         }

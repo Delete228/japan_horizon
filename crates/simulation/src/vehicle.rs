@@ -158,6 +158,7 @@ pub struct Car {
     shift_time: f32,
     reverse_hold: f32,
     parking_hold: f32,
+    launch_slip: f32,
     redline: f32,
     toe: f32,
     geometry: Geometry,
@@ -206,7 +207,7 @@ impl Car {
 
     /// A light pull on the lever must not abruptly bypass launch control.
     pub fn launch_active(&self, handbrake: f32) -> bool {
-        self.gear == 1 && self.speed.abs() < 7. && handbrake < 1.
+        self.gear == 1 && (self.speed.abs() < 7. || self.launch_slip > 0.) && handbrake < 1.
     }
 
     #[cfg(test)]
@@ -280,11 +281,15 @@ impl Car {
             if self.gear != next {
                 self.gear = next;
                 self.shift_time = setup.shift_time_s;
+                self.launch_slip = 0.;
             }
         }
         let launch = setup.idle_rpm + gas * (setup.launch_rpm - setup.idle_rpm);
         let target = self.shaft_rpm(setup).max(launch);
-        self.rpm += (target - self.rpm) * DT * 18.;
+        // A high-stall launch builds RPM before transmitting torque. As
+        // wheel speed catches the engine, converter multiplication fades.
+        let stall = self.launch_slip * (1. - shaft / launch).max(0.);
+        self.rpm += (target - self.rpm) * DT * (18. - 7. * stall);
         let curve = match setup.torque_curve {
             TorqueCurve::Plateau => {
                 let deficit = (1. - self.rpm / (0.80 * self.redline)).abs();
@@ -299,7 +304,14 @@ impl Car {
         let clutch = (1. - self.shift_time / setup.shift_time_s.max(DT)).clamp(0., 1.);
         let limiter = ((self.redline - self.rpm) / 450.).clamp(0., 1.);
         let ratio = clutch * self.ratio(setup) * 0.91;
-        let drive = gas * power.clamp(0.2, 2.5) * torque.max(0.) * limiter * ratio;
+        let engagement = 1. - self.launch_slip * (1. - transition(self.rpm / launch, 0.9, 1.));
+        let drive = gas
+            * power.clamp(0.2, 2.5)
+            * torque.max(0.)
+            * limiter
+            * ratio
+            * engagement
+            * (1. + 0.18 * stall);
         // Fade drag over the first 20% of pedal travel. The clutch releases
         // progressively below 3 m/s so idle RPM cannot drive the car backwards.
         let lift = (1. - gas * 5.).max(0.);
@@ -394,16 +406,35 @@ impl Car {
         // At parking speed, give the rear brake priority over all driven
         // wheels. Restore throttle over 350 ms so repeated button taps do
         // not relaunch the car. At speed the front axle can pull through.
-        let parking = 1. - transition(self.speed.hypot(self.side_speed), 8.5, 14.);
+        let speed = self.speed.hypot(self.side_speed);
+        let parking = 1. - transition(speed, 8.5, 14.);
         self.parking_hold = (cmd.handbrake * parking).max(self.parking_hold - DT / 0.35);
         cmd.gas *= (1. - self.parking_hold).powi(2);
+        // Only arm from rest. Lifting or steering out ends the launch.
+        // Releasing the parking brake must not restart the stall phase.
+        if self.gear != 1
+            || cmd.handbrake > 0.
+            || cmd.brake > 0.
+            || tune.tcs
+            || self.parking_hold > 0.
+        {
+            self.launch_slip = 0.;
+        } else if self.launch_slip > 0. || (speed < 0.3 && setup.drive == super::Drive::Awd) {
+            let demand =
+                transition(cmd.gas, 0.7, 1.) * (1. - transition(cmd.steer.abs(), 0.05, 0.4));
+            self.launch_slip = if speed < 0.3 {
+                transition(setup.launch_rpm, 4500., 5000.) * demand
+            } else {
+                self.launch_slip.min(demand)
+            };
+        }
         self.steer(cmd, tune, setup);
         let (torque, drag) = self.axle_torques(cmd.gas, tune.power, setup);
-        // Launch control caps torque while the clutch engages, leaving TCS
-        // independent once the car has accelerated beyond walking speed.
-        let launch = self.launch_active(cmd.handbrake);
+        // Ordinary starts limit slip until walking speed. The high-stall
+        // launch intentionally spins the wheels unless the driver uses TCS.
+        let launch = self.launch_active(cmd.handbrake) && self.speed.abs() < 7.;
         let tire_tune = Tune {
-            tcs: launch || tune.tcs,
+            tcs: launch && self.launch_slip < 0.5 || tune.tcs,
             ..tune
         };
         let mut fx = 0.;
@@ -419,12 +450,18 @@ impl Car {
             Axle::new(setup, true, &self.wheels[..2]),
             Axle::new(setup, false, &self.wheels[2..]),
         ];
+        let [fl, fr, rl, rr] = &self.wheels;
+        // A limited-slip centre coupling transfers equal and opposite
+        // torque between axles to spin both pairs under load.
+        let centre = ((rl.omega + rr.omega - fl.omega - fr.omega) * 7.).clamp(-200., 200.)
+            * self.launch_slip;
         for (i, w) in self.wheels.iter_mut().enumerate() {
             let axle = &axles[i / 2];
             let front = axle.front;
             let sign = if i.is_multiple_of(2) { -1. } else { 1. };
             let [across, along] = self.geometry.hub(i);
             let share = axle_weight(front, setup);
+            let drive_transfer = if front { centre } else { -centre };
             let transfer = mass * setup.cg_height_m * self.forward_accel / (2. * setup.wheelbase_m);
             let lateral = mass * setup.cg_height_m * share * self.lateral_accel / (setup.track_m);
             let load =
@@ -445,7 +482,7 @@ impl Car {
             // Decouple the driven rear axle progressively under handbrake.
             // The front axle of an AWD car can still pull it out of the slide.
             let coupled = 0.5 * axle.fraction * (1. - handbrake);
-            let drive = torque * coupled - sign * axle.differential;
+            let drive = torque * coupled - sign * axle.differential + drive_transfer;
             let brake = service * axle.brake_bias + drag * coupled;
             // Negative camber helps the loaded outside tyre in a turn. Excess
             // static camber reduces contact on straights. Caster adds camber
@@ -955,6 +992,40 @@ mod setup_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn awd_launch_builds_engine_speed_before_all_four_wheels_spin() {
+        let s = Setup::b600();
+        let gas = Input {
+            gas: 1.,
+            ..Default::default()
+        };
+        let stall = run(s, 0., gas, 24);
+        assert!(stall.speed < 0.4 && (4300.0..5000.).contains(&stall.rpm));
+        let middle = run(s, 0., gas, 144);
+        assert!((5900.0..7000.).contains(&middle.rpm));
+        assert!((29.0..36.).contains(&(middle.speed * 3.6)));
+        for wheel in middle.wheels {
+            assert!(wheel.omega * s.wheel_radius_m > middle.speed * 2.);
+        }
+        let mut fast = run(s, 0., gas, 240);
+        assert!((8100.0..8900.).contains(&fast.rpm));
+        assert!((fast.shaft_rpm(&s) - fast.rpm).abs() < 150.);
+        let road = Track::default().sample(720.);
+        fast.integrate_setup(
+            Input {
+                handbrake: 1.,
+                ..gas
+            },
+            Tune::default(),
+            road,
+            &s,
+        );
+        assert_eq!(fast.launch_slip, 0.);
+        fast.integrate_setup(gas, Tune::default(), road, &s);
+        assert_eq!(fast.launch_slip, 0.);
+        assert_eq!(run(Setup::suv(), 0., gas, 60).launch_slip, 0.);
     }
 
     #[test]
