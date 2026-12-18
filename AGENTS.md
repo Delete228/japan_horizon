@@ -11,8 +11,8 @@ Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant section
 - Agree on the owner of each change and its shared interfaces before parallel edits. Keep unrelated changes intact. One integrator owns the workspace manifests, lockfile and final checks.
 - Keep commits reviewable. Report changed files, commands actually run, platforms actually tested and remaining risks. Preserve authorship and GPL-3.0-only for code.
 - Never commit keys, local paths, signing files, APKs, build caches, user records, or imported geodata. Establish provenance and licence before adding third-party content.
-- Work on a topic branch off the latest `origin/main` (use `codex/<topic>` for agent work). Never commit or push directly to `main`. Open a pull request, review the complete diff and wait for the tests and all four builds before merging.
-- Every push to `main` triggers a public release. Read [docs/RELEASE.md](docs/RELEASE.md) before changing packaging. Do not publish, merge, rewrite shared history or change CI without the maintainer's request.
+- Work on a topic branch off the latest `origin/main` (use `codex/<topic>` for agent work). Never commit or push directly to `main`. Open a pull request, review the complete diff and wait for `Rust and driving tests` before merging.
+- Pull requests run headless checks. Full builds and releases require a manual Actions run. Read [docs/RELEASE.md](docs/RELEASE.md) before changing packaging. Do not trigger full builds, publish, merge, rewrite shared history or change CI without the maintainer's request.
 
 ## Design
 
