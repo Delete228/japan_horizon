@@ -11,7 +11,7 @@ pub(super) fn reversed_perspective(fov: f32, aspect: f32) -> Mat4 {
     Mat4::perspective_rh(fov, aspect, FAR, NEAR)
 }
 
-// Camera input stays in presentation time. Releasing the stick recentres the view
+// Camera input stays in presentation time. Releasing the stick recenters the view
 // without touching steering or waiting for another physics step.
 #[derive(Default)]
 pub struct DriverCamera {
@@ -41,7 +41,7 @@ impl DriverCamera {
         self.target = if radius.is_finite() && radius > 0.16 {
             let strength = ((radius - 0.16) / 0.65).min(1.);
             let angle = right.atan2(forward);
-            // Blend small deflections towards straight ahead. Maintain a continuous
+            // Blend small deflections toward straight ahead. Maintain a continuous
             // direction across the +/- pi boundary when looking back.
             let yaw = angle - (1. - strength) * angle.sin();
             [yaw, forward.clamp(0., 1.) * strength * 0.11]
@@ -71,7 +71,7 @@ pub struct View {
 }
 
 fn chase_angle(c: &Car) -> f32 {
-    // The centre moves sideways even in a clean turn. Follow rear-axle slip,
+    // The center moves sideways even in a clean turn. Follow rear-axle slip,
     // fading it out at walking speed where a small bump can dominate heading.
     let speed = c.speed.abs();
     let rear_side = c.side_speed + c.yaw_rate * c.hub_offset(2)[1];
@@ -132,7 +132,7 @@ impl Chase {
             // Let the car surge ahead of the camera under acceleration. Use
             // ground speed so shifting, wheelspin and yaw cannot shake the view.
             let acceleration = (speed - previous_speed) / dt;
-            // Follow longitudinal tyre deceleration. Contact impulses never
+            // Follow longitudinal tire deceleration. Contact impulses never
             // enter forward_accel, so hitting a wall cannot kick the lens.
             let braking = if sim.car.speed > 0.5 {
                 ((-sim.car.forward_accel - 3.) / 10.).clamp(0., 1.)

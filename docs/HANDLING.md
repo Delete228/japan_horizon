@@ -2,7 +2,7 @@
 
 [Parameters and limits](../crates/simulation/src/setup.rs) · [Vehicle dynamics](../crates/simulation/src/vehicle.rs) · [Test scenarios](DEBUG.md)
 
-In 0.1.11 all four cars use the same physics as in 0.1.10. To define another car, create a `Setup` and choose the drivetrain, geometry, tyres and engine characteristics. On loading, `Simulation::with_setup` validates the physical ranges and stores the original specification. You can also build your own variant from any stock profile.
+In 0.1.11 all four cars use the same physics as in 0.1.10. To define another car, create a `Setup` and choose the drivetrain, geometry, tires and engine characteristics. On loading, `Simulation::with_setup` validates the physical ranges and stores the original specification. You can also build your own variant from any stock profile.
 
 ```rust
 use simulation::{Drive, Setup, Simulation};
@@ -31,17 +31,17 @@ fn example() -> Result<Simulation, &'static str> {
 
 | Parameters | How they work |
 | --- | --- |
-| Mass, wheelbase, track width, centre of mass height and weight distribution | These determine static loads, load transfer under acceleration and cornering, and distances from the centre of mass to the wheels. The moment of inertia about the vertical axis is set separately and also affects contact with barriers. |
+| Mass, wheelbase, track width, center of mass height and weight distribution | These determine static loads, load transfer under acceleration and cornering, and distances from the center of mass to the wheels. The moment of inertia about the vertical axis is set separately and also affects contact with barriers. |
 | Drivetrain and differentials | FWD drives the front axle and RWD drives the rear. In AWD, `front_share` is the fraction of torque sent to the front. Differential locking on each driven axle independently limits the difference in wheel speeds by applying opposing torques. |
 | Torque, power and RPM | The shape of the curve determines available torque. The power limit caps torque at high RPM. The engine specification includes idle speed, launch RPM and redline. |
 | Transmission | Five gear ratios, final drive ratio, upshift and downshift thresholds and shift duration. Checking the spacing between ratios leaves a margin to prevent an immediate shift back. |
-| Springs, dampers and anti-roll bar | Stiffness in N/m and damping in N·s/m are specified per wheel for each axle. The difference between left and right compression loads the anti-roll bar. Suspension reaction determines the current tyre load and body tilt. |
+| Springs, dampers and anti-roll bar | Stiffness in N/m and damping in N·s/m are specified per wheel for each axle. The difference between left and right compression loads the anti-roll bar. Suspension reaction determines the current tire load and body tilt. |
 | Steering and wheel alignment | Speed limits the available steering angle. Toe sets opposite angles on the left and right. Camber changes lateral force and grip. Caster changes effective front wheel camber when turning. Profile angles are in degrees. |
 | Braking | Brake bias distributes force between the axles. The handbrake acts on the rear wheels. Lifting off the throttle leaves rolling resistance, aerodynamic drag and engine braking on the driven axles as separate effects. |
 
 ### Steering and handbrake
 
-The [gamepad adapter](../apps/client/src/controls.rs) maps stick and trigger travel linearly. Steering uses 6–88% of travel from the centre in either direction, throttle (RT) uses 15–90% and brake (LT) uses 4–86%. Input is zero below the active range and reaches its maximum at the top of the range. Percentages in tests and MCP commands refer to the normalised axes.
+The [gamepad adapter](../apps/client/src/controls.rs) maps stick and trigger travel linearly. Steering uses 6–88% of travel from the center in either direction, throttle (RT) uses 15–90% and brake (LT) uses 4–86%. Input is zero below the active range and reaches its maximum at the top of the range. Percentages in tests and MCP commands refer to the normalized axes.
 
 The B600 profile converts steering input to a target angle for the front wheels. The values come from test drives and remain working approximations.
 
@@ -51,7 +51,7 @@ The B600 profile converts steering input to a target angle for the front wheels.
 | `steering_curve` | 0.70 | 0.6–1.4 | A 50% input requests 57.5% steering. Zero and both endpoints stay fixed. |
 | `steering_response` | 1.8 | 0.7–1.8 | Multiplies the rates at which steering angle builds and returns. The effect increases with speed and weakens as the handbrake is applied. |
 | `high_speed_steering` | 2.6 | 0.7–3 | Changes the available angle relative to the base angle for the current speed. Phases in smoothly from 17 to 37 m/s. Sliding and the handbrake reduce the extra angle. |
-| `countersteer_gain` | 0.87 | 0–2 | Extra angle is available while moving forwards with the stick deflected in the direction of lateral slip. A centred stick produces no automatic steering. |
+| `countersteer_gain` | 0.87 | 0–2 | Extra angle is available while moving forward with the stick deflected in the direction of lateral slip. A centered stick produces no automatic steering. |
 | `cornering_grip` | 1.21 | 0.8–1.35 | Scales lateral force on asphalt. The multiplier returns smoothly to one on gravel. |
 
 Applying the handbrake reduces drive torque and increases braking torque at the rear axle. At speed, the front axle of an all-wheel-drive car retains its share of drive torque. Once you release the handbrake, grip returns as the wheels spin up.
@@ -66,11 +66,11 @@ At low speed the handbrake takes priority over the throttle. Up to 8.5 m/s, appl
 
 ### Road surface and terrain
 
-At each step the [district map](../crates/simulation/src/district.rs) determines the fraction of gravel under each wheel. The transition at the road edge spans one metre. Asphalt takes priority where surfaces overlap. If only the right wheels reach gravel, traction and rolling resistance change on that side alone.
+At each step the [district map](../crates/simulation/src/district.rs) determines the fraction of gravel under each wheel. The transition at the road edge spans one meter. Asphalt takes priority where surfaces overlap. If only the right wheels reach gravel, traction and rolling resistance change on that side alone.
 
-The base car’s tread parameters are fixed in `GravelTyre`. On pure gravel, the `retention` multiplier determines how much of the base grip remains. Lower `bite` values cause a greater loss of tyre stiffness and traction during wheelspin. When the tyre is entirely on gravel, the `braking_grip` and `cornering_grip` multipliers return to one. Rolling resistance increases by up to 3.5% of the wheel load.
+The base car’s tread parameters are fixed in `GravelTyre`. On pure gravel, the `retention` multiplier determines how much of the base grip remains. Lower `bite` values cause a greater loss of tire stiffness and traction during wheelspin. When the tire is entirely on gravel, the `braking_grip` and `cornering_grip` multipliers return to one. Rolling resistance increases by up to 3.5% of the wheel load.
 
-The [profile tests](../crates/simulation/src/profiles.rs) compare stock setups on level ground with ABS on and both TCS and stability control off. Each acceleration and braking measurement uses full input. The last column shows the body sideslip angle two seconds into a manoeuvre on gravel. Start at 17 m/s with 40% right steering. Use 10% throttle for the first half second, then full throttle.
+The [profile tests](../crates/simulation/src/profiles.rs) compare stock setups on level ground with ABS on and both TCS and stability control off. Each acceleration and braking measurement uses full input. The last column shows the body sideslip angle two seconds into a maneuver on gravel. Start at 17 m/s with 40% right steering. Use 10% throttle for the first half second, then full throttle.
 
 | Car | `retention` | `bite` | 0–100 km/h on gravel | 100–0 on asphalt | 100–0 on gravel | Sideslip angle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -96,31 +96,31 @@ In the city, on gravel and on the winding mountain road, the [elevation profile]
 
 On the skidpad at 17 m/s, apply 40% steering and 10% throttle for half a second. Hold the steering steady and apply full throttle for a second and a half, then release everything for one second. Check that the car breaks traction, regains grip and avoids contact. A second test compares how the car straightens up after using the handbrake, with and without countersteering at the same throttle setting.
 
-For a separate full-braking test, start at the 656 m mark on the straight at 240 km/h with zero steering. Hold the brake pedal all the way down. After 414 steps at 120 Hz, the car should be travelling at about 84 km/h. It stops on step 651 after covering 177.2 m. Keeping the brake pressed will engage reverse. A separate test, `b600_can_leave_a_curved_rail_after_a_broadside_hit`, checks that steering away from the barrier after a side impact on a bend opens a gap of more than 0.5 m. At high speed and full throttle there may be too little grip to pull away from the outside of the bend.
+For a separate full-braking test, start at the 656 m mark on the straight at 240 km/h with zero steering. Hold the brake pedal all the way down. After 414 steps at 120 Hz, the car should be traveling at about 84 km/h. It stops on step 651 after covering 177.2 m. Keeping the brake pressed will engage reverse. A separate test, `b600_can_leave_a_curved_rail_after_a_broadside_hit`, checks that steering away from the barrier after a side impact on a bend opens a gap of more than 0.5 m. At high speed and full throttle there may be too little grip to pull away from the outside of the bend.
 
-The suspension remains approximate. All wheels rest on one plane. The simulation omits jumps, full suspension linkage kinematics, tyre deformation and a separate snow model. All four body styles share a wheelbase and track width. Collision bounds account for the outermost points of the wheels and a minimum rectangle for the body. When building the scene, the game uses each profile’s weight distribution to position the wheel arches.
+The suspension remains approximate. All wheels rest on one plane. The simulation omits jumps, full suspension linkage kinematics, tire deformation and a separate snow model. All four body styles share a wheelbase and track width. Collision bounds account for the outermost points of the wheels and a minimum rectangle for the body. When building the scene, the game uses each profile’s weight distribution to position the wheel arches.
 
 ## Standing starts
 
 For all-wheel-drive and rear-wheel-drive cars with TCS off, the launch effect increases smoothly as the configured launch speed rises from 4500 to 5000 RPM. In first gear below 0.3 m/s with heavy throttle, the engine first builds revs. AWD also requires nearly straight steering. The clutch engages as engine speed approaches launch RPM. In AWD, when the axles turn at different speeds, some torque transfers to the slower pair of wheels. Shifting, braking or applying the handbrake disables this mode. Lifting off reduces the effect until it switches off. Steering has the same effect on AWD cars. The SUV starts normally. On the Drift RWD, the front wheels roll freely and the rear wheels can spin even when you apply throttle gradually. Steering alone won’t disable launch mode on this car.
 
-## Comparing steering modes and manoeuvring
+## Comparing steering modes and maneuvering
 
-- In A, wheel angle approaches the target through the original filter. B slows part of the travel away from centre while preserving the return rate and full lock. The two modes converge when countersteering in an established slide. In the B600 at 17 m/s and 45% throttle, after 12 steps at full stick deflection the front wheel angle is 6.12° in A and 4.51° in B.
+- In A, wheel angle approaches the target through the original filter. B slows part of the travel away from center while preserving the return rate and full lock. The two modes converge when countersteering in an established slide. In the B600 at 17 m/s and 45% throttle, after 12 steps at full stick deflection the front wheel angle is 6.12° in A and 4.51° in B.
 - When the driver steers away from a barrier the car is pressing against, sustained rubbing against the wall further reduces longitudinal speed. This driving assist never sets the car’s heading or shifts it sideways.
 - In the city you can drive between buildings. Walls stop the car body. A bollard bends on light contact and falls if the contact point speed exceeds 1.5 m/s or penetration exceeds 25 cm. Starting a new run restores the bollards.
 - After the car stops with at least 60% brake input, reverse engages after 15 steps (125 ms). With lighter braking the delay can reach 550 ms. At 20% or less, reverse never engages. Sideways movement, appreciable rotation, throttle or handbrake input interrupts the wait.
 
 ## How to compare versions
 
-Choose one manoeuvre and keep the same camera. Repeat it twice. Say which version feels better, the previous one or the current one. If you can’t tell the difference, record that. Then suggest one adjustment and the direction it should go. You can skip any remaining items.
+Choose one maneuver and keep the same camera. Repeat it twice. Say which version feels better, the previous one or the current one. If you can’t tell the difference, record that. Then suggest one adjustment and the direction it should go. You can skip any remaining items.
 
-| Manoeuvre | How it feels | What to check in the simulation |
+| Maneuver | How it feels | What to check in the simulation |
 | --- | --- | --- |
 | B600, level mile, braking from 100 km/h | Brakes bite late / on time / too sharply | Stopping distance at 35%, 60% and 100% brake input |
 | Supercar and SUV, gravel, same corner and throttle | Holds the line / slides controllably / spins out | Sideslip angle, wheelspin and fraction of gravel under each wheel |
 | B600, full throttle from rest | Power comes in late / on time / early | RPM, speed and wheel rotation after 0.2, 1.2 and 2 s |
-| Supercar, straight under the bridge, 100 km/h | Feels slow / just right / too fast | Distance in metres from coordinates, elapsed time, field of view and frame rate |
+| Supercar, straight under the bridge, 100 km/h | Feels slow / just right / too fast | Distance in meters from coordinates, elapsed time, field of view and frame rate |
 | B600, first bend at 85 km/h | Need more steering / can hold steady / need to unwind | Change in direction of travel and body yaw rate after 0.3 s |
 | B600, skidpad (X), 60 km/h, no throttle, hold 45% steering and A for half a second, release everything | Straightens too early / on time / too late | Sideslip angle and yaw rate 0.3 and 1 s after releasing A |
 | Drift RWD, same entry, then half throttle and countersteer | Too little power / can hold the angle / spins out | Repeat at 30% and 50% throttle and compare the angle after 1 s |

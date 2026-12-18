@@ -118,7 +118,7 @@ impl Simulation {
         self.teleport(0., 0.);
     }
 
-    /// Start a fresh run. Never credit a lap for a teleport or crossing backwards.
+    /// Start a fresh run. Never credit a lap for a teleport or crossing backward.
     pub fn teleport(&mut self, distance: f32, speed: f32) {
         if !distance.is_finite() || !speed.is_finite() {
             return;

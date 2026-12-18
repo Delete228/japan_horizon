@@ -1,4 +1,4 @@
-//! Texture coordinates are baked once in metres, before terrain draping and
+//! Texture coordinates are baked once in meters, before terrain draping and
 //! plot rotation. No changes to the shared simulation or collision surfaces.
 use super::{Mesh, Point};
 use crate::CLAMP;

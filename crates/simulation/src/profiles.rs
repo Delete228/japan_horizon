@@ -445,7 +445,7 @@ fn gravity_acts_down_the_grade_regardless_of_the_direction_of_travel() {
             let mut c = Car::with_setup(road, 0., &setup);
             c.yaw += angle;
             c.integrate_setup(Input::default(), Tune::default(), hill, &setup);
-            // The car rolls towards the same world point even when facing across the slope.
+            // The car rolls toward the same world point even when facing across the slope.
             let downhill = 9.81 * hill.pitch.sin() * STEP as f32;
             assert!((c.speed + downhill * angle.cos()).abs() < 1e-5);
             assert!((c.side_speed - downhill * angle.sin()).abs() < 1e-5);

@@ -586,7 +586,7 @@ fn circuit(m: &mut Mesh, track: &Track) {
 }
 
 // Small reflective posts give the eye a steady beat on the straights and
-// inside bends. Space by centreline metres, including across the lap seam.
+// inside bends. Measure spacing along the centerline, even across the lap seam.
 fn delineators(m: &mut Mesh, track: &Track) {
     let count = (track.length / 10.).round() as usize;
     for i in 0..count {
@@ -650,7 +650,7 @@ fn landscape(m: &mut Mesh, track: &Track) {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         seed as f32 / u32::MAX as f32
     };
-    // Continuous ridgelines in the haze, progressively lower towards the
+    // Continuous ridgelines in the haze, progressively lower toward the
     // camera. Integer frequencies make the panorama meet at its seam.
     m.layer = 4;
     for (radius, base, phase, tint) in [

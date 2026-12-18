@@ -49,12 +49,12 @@ impl Track {
         x < -236. && z.abs() <= super::district::WIDTH
     }
 
-    /// Centre of the broad, paved practice area on the left turn.
+    /// Center of the broad, paved practice area on the left turn.
     pub fn skidpad_distance(&self) -> f32 {
         self.length + BRIDGE - LEFT * (A.tan() + SWEEP * 0.5)
     }
 
-    /// Horizontal arc length, in metres. x is east, -z is north, yaw increases clockwise.
+    /// Horizontal arc length, in meters. x is east, -z is north, yaw increases clockwise.
     pub fn sample(&self, distance: f32) -> Point {
         let d = distance.rem_euclid(self.length);
         let s = d - BRIDGE;
@@ -107,7 +107,7 @@ impl Track {
         }
     }
 
-    // Derivative of half_width per metre along the centreline. The sin^4
+    // Derivative of half_width per meter along the centerline. The sin^4
     // taper in sample is cos^4 when measured from the middle of the pad.
     pub(crate) fn width_slope(&self, d: f32) -> f32 {
         let u = (d - self.skidpad_distance()) / (SWEEP * LEFT);
@@ -119,8 +119,8 @@ impl Track {
     }
 
     // Local orthogonal projection prevents snapping to the other deck. With a 120 Hz
-    // timestep the initial guess is within one metre. Compensate for curvature
-    // because the skidpad extends more than half way to the centre of the arc.
+    // timestep the initial guess is within one meter. Compensate for curvature
+    // because the skidpad extends more than halfway to the center of the arc.
     pub(crate) fn project(&self, x: f32, z: f32, previous: f32) -> (Point, f32) {
         let mut p = self.sample(previous);
         for _ in 0..4 {

@@ -39,7 +39,7 @@ impl Contact {
     pub(super) fn new(c: &Car, along: f32, across: f32, f: f32, r: f32, depth: f32) -> Self {
         let tangent_arm = along * f + across * r;
         let speed = -r * c.speed + f * c.side_speed + tangent_arm * c.yaw_rate;
-        // Leave parking manoeuvres free of static friction against the rail.
+        // Leave parking maneuvers free of static friction against the rail.
         let mu = SLIDE_FRICTION * (speed / 15.).powi(2).min(1.);
         Self {
             f,
@@ -109,8 +109,8 @@ pub(super) fn resolve(
     touching: &mut bool,
 ) -> (Point, bool) {
     let (point, offset) = track.project(c.x, c.z, previous);
-    // Even at the tight inside taper only the outer five metres of
-    // the road can contain a body corner with its centre on this side.
+    // Even at the tight inside taper only the outer five meters of
+    // the road can contain a body corner with its center on this side.
     if point.half_width - offset.abs() > 5. {
         *touching = false;
         return (point, false);
@@ -145,7 +145,7 @@ pub(super) fn resolve(
             if depth < -CONTACT_MARGIN {
                 continue;
             }
-            // Gradient of |offset| - half_width. One metre of centreline
+            // Gradient of |offset| - half_width. One meter of centerline
             // spans a different distance at the inside and outside rails.
             let k = track.curvature(p.distance);
             let slope = track.width_slope(p.distance) / (1. - k * d);
@@ -167,8 +167,8 @@ pub(super) fn resolve(
 }
 
 pub(super) fn apply(c: &mut Car, active: &mut [Contact], gap: f32, touching: &mut bool) -> bool {
-    // Re-arm only after eight centimetres of clearance. Crossing a few
-    // millimetres of contact tolerance during a scrape is still one impact.
+    // Re-arm only after eight centimeters of clearance. Crossing a few
+    // millimeters of contact tolerance during a scrape is still one impact.
     if gap > 0.08 {
         *touching = false;
     }
@@ -185,7 +185,7 @@ pub(super) fn apply(c: &mut Car, active: &mut [Contact], gap: f32, touching: &mu
     // force. Under power the car then keeps accelerating along the wall.
     // Assist only an active attempt to steer away from a loaded side.
     // Fade in over 2 degrees of lock and 0.15 m/s² of contact pressure.
-    // Reduce forward speed alone, leaving yaw and wheel steering to the tyres.
+    // Reduce forward speed alone, leaving yaw and wheel steering to the tires.
     const DT: f32 = model::STEP as f32;
     if !hard && c.speed > 7. {
         let strength = active
@@ -238,7 +238,7 @@ mod tests {
     fn b600_can_leave_a_curved_rail_after_a_broadside_hit() {
         for (side, speed, gas, brake, lock, limit) in [
             // At 35 m/s the outer rail requires more lateral force
-            // than the tyres alone can supply. Scrubbing must slow us.
+            // than the tires alone can supply. Scrubbing must slow us.
             (-1., 112. / 3.6, 1., 0., 1., 2.5),
             (-1., 112. / 3.6, 1., 0., 0.5, 3.),
             (-1., 112. / 3.6, 1., 0., 0.3, 4.5),

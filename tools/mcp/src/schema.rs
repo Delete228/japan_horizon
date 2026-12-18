@@ -41,7 +41,7 @@ pub fn tools(headless: bool) -> Value {
         ),
         tool(
             "vehicle_teleport",
-            "Start a new run at track distance in metres, optional speed in m/s.",
+            "Start a new run at the given track distance in meters. Optionally set the speed in m/s.",
             json!({"distance":{"type":"number","minimum":0},"speed":num(0.,70.)}),
             &["distance"],
         ),

@@ -26,7 +26,7 @@ In `--bind` mode, the receiver listens on the specified private IPv4 address. Th
 
 ## What to drive
 
-Choose a familiar, lightweight rear-wheel-drive car, preferably with stock tyres and engine. Keep your usual control settings. On a flat, dry road with no traffic, try three manoeuvres in one recording.
+Choose a familiar, lightweight rear-wheel-drive car, preferably with stock tires and engine. Keep your usual control settings. On a flat, dry road with no traffic, try three maneuvers in one recording.
 
 - On a straight, reach 60 km/h and release all controls for about ten seconds.
 - In a long bend, hold the stick steady and gradually add throttle until the rear starts to slide. Try to catch the slide with steering and throttle.
@@ -34,11 +34,11 @@ Choose a familiar, lightweight rear-wheel-drive car, preferably with stock tyres
 
 ## What the receiver records
 
-By default the receiver listens only on `127.0.0.1:49000`. It sends nothing in either mode. It creates a CSV file in the current folder after the first matching packet. Each row includes elapsed time in milliseconds, speed and velocity components in m/s, engine RPM, accelerations in m/s², yaw rate in rad/s, normalised rear tyre slip, throttle, brake and handbrake (0…255), gear and steering (−127…127). The receiver skips coordinates and identifiers.
+By default the receiver listens only on `127.0.0.1:49000`. It sends nothing in either mode. It creates a CSV file in the current folder after the first matching packet. Each row includes elapsed time in milliseconds, speed and velocity components in m/s, engine RPM, accelerations in m/s², yaw rate in rad/s, normalized rear tire slip, throttle, brake and handbrake (0…255), gear and steering (−127…127). The receiver skips coordinates and identifiers.
 
-To compare car setups, add `--dynamics` to the command. The receiver appends the car’s performance index, drivetrain type (0 for front-wheel drive, 1 for rear-wheel drive, 2 for all-wheel drive), maximum engine RPM, current power in watts and torque in N·m, front tyre longitudinal slip, wheel speeds in rad/s and normalised slip angles to each row. Wheel order is front left, front right, rear left, rear right. Peak power during the drive may fall below the rated figure. Different cars and setups can share a performance index.
+To compare car setups, add `--dynamics` to the command. The receiver appends the car’s performance index, drivetrain type (0 for front-wheel drive, 1 for rear-wheel drive, 2 for all-wheel drive), maximum engine RPM, current power in watts and torque in N·m, front tire longitudinal slip, wheel speeds in rad/s and normalized slip angles to each row. Wheel order is front left, front right, rear left, rear right. Peak power during the drive may fall below the rated figure. Different cars and setups can share a performance index.
 
-Packet frequency depends on the game’s frame rate. Use the timestamps in the CSV for comparisons. The slip scale is specific to Forza. For Japan Horizon, it’s more useful to compare when the tyres break traction and how long they take to regain grip. The steering value in the file is a control input. You can’t derive the front wheel angle directly from it.
+Packet frequency depends on the game’s frame rate. Use the timestamps in the CSV for comparisons. The slip scale is specific to Forza. For Japan Horizon, it’s more useful to compare when the tires break traction and how long they take to regain grip. The steering value in the file is a control input. You can’t derive the front wheel angle directly from it.
 
 [Forza Support’s Data Out documentation](https://support.forza.net/hc/en-us/articles/51744149102611-Forza-Horizon-6-Data-Out-Documentation)
 
