@@ -18,8 +18,8 @@ enum Mode {
     Live(u16),
 }
 impl Mode {
-    fn headless() -> Self {
-        Self::Headless(Box::new((Debug::headless(), Simulation::default())))
+    fn headless(sim: Simulation) -> Self {
+        Self::Headless(Box::new((Debug::headless(), sim)))
     }
     fn call(&mut self, params: &Value) -> Value {
         let response = match self {
@@ -71,12 +71,19 @@ fn main() -> io::Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let mut mode = match args.as_slice() {
         [] => Mode::Live(wire::PORT),
-        [flag] if flag == "--headless" => Mode::headless(),
+        [flag] if flag == "--headless" => Mode::headless(Simulation::default()),
+        [mode, preset] if mode == "--headless" && preset == "--b600" => Mode::headless(
+            Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design"),
+        ),
         [flag, port] if flag == "--port" => Mode::Live(
             port.parse()
                 .map_err(|_| io::Error::other("Expected port number"))?,
         ),
-        _ => return Err(io::Error::other("Usage: jh-mcp [--headless | --port PORT]")),
+        _ => {
+            return Err(io::Error::other(
+                "Usage: jh-mcp [--headless [--b600] | --port PORT]",
+            ));
+        }
     };
     let mut input = io::stdin().lock();
     let mut out = io::stdout().lock();
@@ -107,7 +114,7 @@ mod tests {
 
     #[test]
     fn handshake_and_calls_use_stdio_protocol() {
-        let mut mode = Mode::headless();
+        let mut mode = Mode::headless(Simulation::default());
         let mut request = |method, params: Value| {
             mode.rpc(json!({"jsonrpc":"2.0","method":method,"id":"test","params":params}))
                 .unwrap()

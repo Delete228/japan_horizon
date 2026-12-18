@@ -1,7 +1,7 @@
 //! Diagnostic drawings are projected onto the HUD so they remain visible through bodywork.
 use super::mesh::Mesh;
 use glam::{Mat4, Vec2, Vec3};
-use simulation::{Car, Simulation};
+use simulation::Simulation;
 use std::collections::VecDeque;
 
 #[derive(Default)]
@@ -58,7 +58,7 @@ impl Trail {
             );
         }
         for (i, wheel) in sim.car.wheels.iter().enumerate() {
-            let [x, forward] = Car::wheel_offset(i);
+            let [x, forward] = sim.car.hub_offset(i);
             let z = -forward;
             let a = local(x, 0.12, z);
             line(a, local(x, 0.12 + wheel.load / 4100., z), 0x69ffaf, 2.);

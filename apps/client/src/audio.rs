@@ -48,7 +48,7 @@ impl Targets {
             spin += drag * wheel.longitudinal_slip.signum() * (car.gear as f32).signum();
         }
         Self {
-            rpm: car.rpm.clamp(650., 8800.),
+            rpm: car.rpm.clamp(650., 16383.),
             throttle: if car.gear < 0 { input.brake } else { input.gas },
             skid: power.min(1.).sqrt(),
             spin: spin / power.max(0.001),
@@ -179,6 +179,16 @@ fn build<T: SizedSample + FromSample<f32>>(
     )?;
     stream.play()?;
     Ok(stream)
+}
+
+#[test]
+fn high_revs_fit_the_audio_frame_without_changing_throttle() {
+    let mut sim = Simulation::with_setup(simulation::Setup::b600()).unwrap();
+    sim.car.rpm = sim.car.redline_rpm();
+    let targets = Targets::from_vehicle(&sim, Input::default());
+    let decoded = Targets::unpack(targets.pack());
+    assert_eq!(decoded.rpm, sim.car.rpm);
+    assert_eq!(decoded.throttle, 0.);
 }
 
 #[cfg(test)]

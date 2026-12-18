@@ -4,6 +4,10 @@
 
 `jh-mcp` работает на компьютере и принимает команды по [MCP stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports). Вариант без окна сам выполняет шаги физики. В режиме подключения к игре он передаёт запрос через локальное соединение. Сетевой поток ждёт ответа, а игровой поток обрабатывает одну команду перед очередным кадром.
 
+## Выбор профиля для проверки
+
+Клиент 0.1.4 запускается с B600. Для такого же профиля без окна доступны `jh-mcp --headless --b600`, `python3 scripts/mcp-smoke.py --b600` и `python3 scripts/drift-check.py --b600`. Без флага эти проверки по-прежнему используют заднеприводное купе. Подключение к живому клиенту использует уже загруженную машину. Поле `setup` в `vehicle_state` показывает базу, массу, долю тяги спереди, колёсную базу и красную зону. `vehicle_tune` меняет только диагностические множители и помощников. Подробности в [описании модели](HANDLING.md).
+
 ## Быстрый старт без устройства
 
 ```sh
@@ -41,7 +45,7 @@ target/debug/jh-mcp
 
 ```sh
 JH_DEBUG=1 ./scripts/android.sh
-adb install -r dist/japan-horizon-0.1.3-universal-debug.apk
+adb install -r dist/japan-horizon-0.1.4-universal-debug.apk
 adb shell am start -W -n org.japanhorizon.engine/android.app.NativeActivity
 adb forward --no-rebind tcp:37422 tcp:37421
 target/debug/jh-mcp --port 37422

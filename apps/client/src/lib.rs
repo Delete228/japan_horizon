@@ -38,7 +38,6 @@ impl PhysicsWindow {
     }
 }
 
-#[derive(Default)]
 struct Client {
     renderer: Option<Renderer>,
     sim: Simulation,
@@ -55,6 +54,27 @@ struct Client {
     physics: PhysicsWindow,
     stats: Stats,
 }
+impl Default for Client {
+    fn default() -> Self {
+        Self {
+            sim: Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design"),
+            renderer: None,
+            camera: Default::default(),
+            audio: Default::default(),
+            #[cfg(feature = "debug-api")]
+            debug: Default::default(),
+            input: Default::default(),
+            previous: None,
+            pending: None,
+            accumulator: 0.,
+            samples: 0,
+            elapsed: 0.,
+            physics: Default::default(),
+            stats: Default::default(),
+        }
+    }
+}
+
 impl Client {
     fn init(&mut self, target: impl Into<wgpu::SurfaceTarget<'static>>, w: u32, h: u32) {
         self.renderer = Some(

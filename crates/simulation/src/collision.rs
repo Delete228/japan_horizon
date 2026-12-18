@@ -1,15 +1,10 @@
 //! Inelastic contact against the actual curved and tapered road boundaries.
-use super::{
-    Car, Point, Track,
-    vehicle::{MASS, YAW_INERTIA},
-};
+use super::{Car, Point, Track};
 
 const HALF_LENGTH: f32 = 2.1;
 const HALF_WIDTH: f32 = 0.89;
 const IMPACT_SPEED: f32 = 0.5; // m/s into the rail
 const IMPACT_YAW_LIMIT: f32 = 1.05; // rad/s (about 60°/s)
-const RATIO: f32 = MASS / YAW_INERTIA;
-
 #[derive(Default, Clone, Copy)]
 struct Contact {
     // Outward unit normal in the car's forward/right frame.
@@ -29,17 +24,18 @@ impl Contact {
 fn solve(car: &mut Car, contacts: &mut [Contact]) {
     // A padded rail dissipates the extreme angular kick of a rigid
     // point impact. A car already spinning faster retains its own limit.
+    let ratio = car.mass_to_inertia();
     let limit = car.yaw_rate.abs().max(IMPACT_YAW_LIMIT);
     // Accumulate unilateral impulses so both corners of a flat bumper
     // can share the load without adding bounce or yaw. Impulse / mass is m/s.
     for _ in 0..12 {
         let mut change = 0f32;
         for p in contacts.iter_mut() {
-            let delta = (p.closing(car) / (1. + RATIO * p.arm * p.arm)).max(-p.impulse);
+            let delta = (p.closing(car) / (1. + ratio * p.arm * p.arm)).max(-p.impulse);
             p.impulse += delta;
             car.speed -= delta * p.f;
             car.side_speed -= delta * p.r;
-            car.yaw_rate -= delta * RATIO * p.arm;
+            car.yaw_rate -= delta * ratio * p.arm;
             change = change.max(delta.abs());
         }
         if change < 0.00001 {
@@ -78,8 +74,15 @@ pub(super) fn resolve(
     let mut gap = f32::INFINITY;
 
     // Include the middle of each sill for convex inner guardrails.
-    for along in [-HALF_LENGTH, 0., HALF_LENGTH] {
-        for across in [-HALF_WIDTH, HALF_WIDTH] {
+    // The stock body is the minimum envelope. Include wheels on
+    // extended wheelbases and keep the weight-biased centre of mass.
+    let [half_track, nose] = c.hub_offset(1);
+    let tail = c.hub_offset(2)[1];
+    let half_width = HALF_WIDTH.max(half_track + 0.14);
+    let front = HALF_LENGTH.max(nose + c.radius_m());
+    let rear = (-HALF_LENGTH).min(tail - c.radius_m());
+    for along in [rear, 0., front] {
+        for across in [-half_width, half_width] {
             let x = c.x + along * sin + across * cos;
             let z = c.z - along * cos + across * sin;
             let (p, d) = track.project(x, z, point.distance);

@@ -66,7 +66,7 @@ fn chase_angle(c: &Car) -> f32 {
     // The centre moves sideways even in a clean turn. Follow rear-axle slip,
     // fading it out at walking speed where a small bump can dominate heading.
     let speed = c.speed.abs();
-    let rear_side = c.side_speed + c.yaw_rate * Car::wheel_offset(2)[1];
+    let rear_side = c.side_speed + c.yaw_rate * c.hub_offset(2)[1];
     let drift = rear_side.atan2(speed.max(6.)) * ((speed - 1.) / 5.).clamp(0., 1.);
     let trail = 0.08 * c.yaw_rate * (speed / 4.).min(1.);
     (trail - drift * 0.52).clamp(-0.286, 0.286)
@@ -116,7 +116,7 @@ impl View {
         aspect: f32,
         chase: f32,
     ) -> (Mat4, Mat4, Vec3) {
-        let c = sim.car;
+        let c = &sim.car;
         let origin = Vec3::new(c.x, c.y, c.z);
         let chassis = Mat4::from_rotation_y(-c.yaw) * Mat4::from_rotation_x(c.pitch);
         let car = Mat4::from_translation(origin) * chassis * Mat4::from_rotation_z(-c.roll);
@@ -209,7 +209,7 @@ mod tests {
             let mut chase = Chase::default();
             chase.update(&sim);
             sim.car.yaw_rate = 0.5;
-            sim.car.side_speed = -sim.car.yaw_rate * Car::wheel_offset(2)[1];
+            sim.car.side_speed = -sim.car.yaw_rate * sim.car.hub_offset(2)[1];
             let target = chase_angle(&sim.car);
             while sim.ticks < 12 {
                 sim.ticks += ticks_per_frame;
@@ -241,11 +241,15 @@ mod tests {
 
     #[test]
     fn chase_shows_the_nose_turning_into_a_clean_corner() {
-        let mut sim = Simulation::default();
+        let mut setup = simulation::Setup::b600();
+        setup.wheelbase_m += 0.02;
+        let mut sim = Simulation::with_setup(setup).unwrap();
         sim.teleport(0., 10.);
         for yaw_rate in [-0.6, 0.6] {
             sim.car.yaw_rate = yaw_rate;
-            sim.car.side_speed = -yaw_rate * Car::wheel_offset(2)[1];
+            sim.car.side_speed = -yaw_rate * sim.car.hub_offset(2)[1];
+            // Pure rotation about the rear axle leaves only the normal turn lag.
+            assert!((chase_angle(&sim.car) - yaw_rate * 0.08).abs() < 1e-6);
             for camera in [0, 3] {
                 let view = View {
                     camera,

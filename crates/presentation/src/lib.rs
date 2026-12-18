@@ -36,7 +36,7 @@ struct Frame {
 // Contact plane in car coordinates. Tires stay on the road while the sprung
 // body pitches and rolls independently about its centre of mass.
 fn contact_plane(sim: &Simulation) -> Mat4 {
-    let c = sim.car;
+    let c = &sim.car;
     let road = sim.track.sample(c.distance);
     Mat4::from_translation(Vec3::new(c.x, c.y, c.z))
         * Mat4::from_rotation_y(-road.yaw)
@@ -45,11 +45,15 @@ fn contact_plane(sim: &Simulation) -> Mat4 {
 }
 
 fn wheel_pose(car: &Car, deck: Mat4, i: usize) -> Mat4 {
-    let [right, forward] = Car::wheel_offset(i);
+    let [right, forward] = car.hub_offset(i);
+    // Scale the circular section of the hub-local mesh, preserving tire width.
+    let radius = car.radius_m();
+    let scale = radius / Car::WHEEL_RADIUS;
     // Positive rotation drives the contact patch toward +Z as the car goes -Z.
-    deck * Mat4::from_translation(Vec3::new(right, Car::WHEEL_RADIUS, -forward))
+    deck * Mat4::from_translation(Vec3::new(right, radius, -forward))
         * Mat4::from_rotation_y(-car.wheel_steer(i))
         * Mat4::from_rotation_x(-car.wheels[i].angle_rad)
+        * Mat4::from_scale(Vec3::new(1., scale, scale))
 }
 
 #[derive(Default)]
@@ -354,10 +358,20 @@ fn depth_view(d: &wgpu::Device, c: &wgpu::SurfaceConfiguration) -> wgpu::Texture
 #[cfg(test)]
 mod tests {
     use super::*;
+    use simulation::Setup;
 
     #[test]
     fn steering_and_spin_keep_each_tire_on_its_own_hub_and_contact_plane() {
-        let mut sim = Simulation::default();
+        check_tire_pose(Simulation::default());
+        let mut setup = Setup::b600();
+        setup.track_m -= 0.02;
+        setup.wheelbase_m += 0.02;
+        setup.wheel_radius_m -= 0.01;
+        setup.toe_deg = 0.3;
+        check_tire_pose(Simulation::with_setup(setup).unwrap());
+    }
+
+    fn check_tire_pose(mut sim: Simulation) {
         for distance in [0., 64., 176.] {
             sim.teleport(distance, 0.);
             sim.car.yaw += 0.3;
@@ -366,20 +380,20 @@ mod tests {
             for steer in [-0.57, 0., 0.57] {
                 sim.car.steering = steer;
                 for i in 0..4 {
-                    let [right, forward] = Car::wheel_offset(i);
-                    let hub = Vec3::new(right, Car::WHEEL_RADIUS, -forward);
+                    let [right, forward] = sim.car.hub_offset(i);
+                    let hub = Vec3::new(right, sim.car.radius_m(), -forward);
                     let pose = local * wheel_pose(&sim.car, deck, i);
                     let bottom = -Vec3::Y * Car::WHEEL_RADIUS;
-                    let heading = pose.transform_vector3(-Vec3::Z);
+                    let heading = pose.transform_vector3(-Vec3::Z).normalize();
                     assert!((pose.transform_point3(bottom).y).abs() < 0.0001);
-                    let desired = if i < 2 { steer.sin() } else { 0. };
+                    let desired = sim.car.wheel_steer(i).sin();
                     assert!((heading.x - desired).abs() < 0.0001);
                     for sign in [-1., 1.] {
                         sim.car.wheels[i].angle_rad = sign * std::f32::consts::FRAC_PI_2;
                         let spun = local * wheel_pose(&sim.car, deck, i);
                         assert!(spun.transform_point3(Vec3::ZERO).distance(hub) < 0.0001);
                         // Forward roll moves the contact patch backward about its hub.
-                        let expected = hub - sign * heading * Car::WHEEL_RADIUS;
+                        let expected = hub - sign * heading * sim.car.radius_m();
                         assert!(spun.transform_point3(bottom).distance(expected) < 0.0001);
                     }
                     sim.car.wheels[i].angle_rad = 0.;
@@ -390,7 +404,11 @@ mod tests {
 
     #[test]
     fn tires_clear_the_wells_at_full_lock_on_level_ground_and_slopes() {
-        let mut sim = Simulation::default();
+        check_clearance(Simulation::default());
+        check_clearance(Simulation::with_setup(Setup::b600()).unwrap());
+    }
+
+    fn check_clearance(mut sim: Simulation) {
         let (scene, split) = mesh::build(&sim.track);
         for distance in [0., 64., 176.] {
             sim.teleport(distance, 0.);
@@ -400,6 +418,7 @@ mod tests {
                 sim.car.steering = steer;
                 for i in 0..4 {
                     let wheel = body.inverse() * wheel_pose(&sim.car, deck, i);
+                    // Wheel wells are baked into the body at the stock offsets.
                     let z = -Car::wheel_offset(i)[1];
                     let mut found = false;
                     for v in &scene.verts[split as usize..] {

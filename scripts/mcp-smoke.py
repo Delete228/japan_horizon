@@ -51,12 +51,17 @@ def main():
     parser.add_argument("--live", action="store_true", help="takes control and replaces the snapshot")
     parser.add_argument("--port", type=int, default=37421)
     parser.add_argument("--capture", type=Path, help="save the live overhead view to a new PNG file")
+    parser.add_argument("--b600", action="store_true", help="use the AWD coupe in headless mode")
     exe = "jh-mcp.exe" if sys.platform == "win32" else "jh-mcp"
     parser.add_argument("--binary", type=Path, default=Path("target/debug") / exe)
     args = parser.parse_args()
     if args.capture and not args.live:
         parser.error("--capture requires --live")
     mode = ["--port", str(args.port)] if args.live else ["--headless"]
+    if args.b600:
+        if args.live:
+            parser.error("--b600 only selects the car for a headless process")
+        mode.append("--b600")
     with subprocess.Popen([str(args.binary), *mode], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as process:
         check(process, args.live, args.capture)

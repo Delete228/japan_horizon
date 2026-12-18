@@ -306,6 +306,12 @@ impl Debug {
         let c = &sim.car;
         let t = &sim.tune;
         let mut v = summary(sim);
+        let setup = sim.setup();
+        v["setup"] = json!({
+            "base": if setup.is_b600() { "b600" } else { "stock" },
+            "mass_kg":setup.mass_kg, "front_fraction":setup.front_fraction(),
+            "wheelbase_m":setup.wheelbase_m, "redline_rpm":setup.redline_rpm
+        });
         v["vehicle"] = json!({"steering":c.steering,"gear":c.gear,"rpm":c.rpm,
         "forward_accel":c.forward_accel,"lateral_accel":c.lateral_accel,"pitch":c.pitch,"roll":c.roll,"yaw_rate":c.yaw_rate,"side_speed":c.side_speed,
         "wheels": std::array::from_fn::<_,4,_>(|i| {

@@ -124,9 +124,14 @@ def compare(call):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--b600", action="store_true", help="use the AWD coupe in headless mode")
     exe = "jh-mcp.exe" if sys.platform == "win32" else "jh-mcp"
     parser.add_argument("--binary", type=Path, default=Path("target/debug") / exe)
-    with subprocess.Popen([str(parser.parse_args().binary), "--headless"],
+    args = parser.parse_args()
+    command = [str(args.binary), "--headless"]
+    if args.b600:
+        command.append("--b600")
+    with subprocess.Popen(command,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as bridge:
         call = connect(bridge, "drift-check")
         coast(call)

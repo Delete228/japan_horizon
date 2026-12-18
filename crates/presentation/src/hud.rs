@@ -55,6 +55,10 @@ fn physics_line(stats: &Stats) -> String {
     }
 }
 
+fn rev_fraction(car: &simulation::Car) -> f32 {
+    (car.rpm / car.redline_rpm()).clamp(0., 1.)
+}
+
 pub(super) fn label(m: &mut Mesh, text: &str, at: [f32; 3], unit: f32, dir: f32, tint: u32) {
     for (i, ch) in text.chars().enumerate() {
         let bits = glyph(ch);
@@ -81,7 +85,7 @@ pub fn draw(
     stats: &Stats,
     overlay: bool,
 ) {
-    let p = sim.car;
+    let p = &sim.car;
     m.layer = 5;
     m.verts.clear();
     let s = (w / 1280.).min(h / 720.);
@@ -97,12 +101,13 @@ pub fn draw(
     bar(r - 254., b - 70., 254., 70., ink);
     bar(r - 244., b - 60., 49., 49., mint);
     bar(r - 254., b - 80., 254., 7., ink);
+    let revs = rev_fraction(p);
     bar(
         r - 254.,
         b - 80.,
-        254. * (p.rpm / 8000.).clamp(0., 1.),
+        254. * revs,
         7.,
-        if p.rpm > 6900. { 0xff493c } else { mint },
+        if revs >= 0.90 { 0xff493c } else { mint },
     );
     bar(24., b - 176., 244., 100., ink);
     bar(24., 64., 110., 36., ink);
@@ -269,6 +274,17 @@ pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rev_bar_tracks_each_engine_limit() {
+        for setup in [simulation::Setup::stock(), simulation::Setup::b600()] {
+            let mut sim = Simulation::with_setup(setup).unwrap();
+            sim.car.rpm = setup.redline_rpm * 0.5;
+            assert_eq!(rev_fraction(&sim.car), 0.5);
+            sim.car.rpm = setup.redline_rpm + 100.;
+            assert_eq!(rev_fraction(&sim.car), 1.);
+        }
+    }
 
     #[test]
     fn physics_readout_fits_the_fps_panel_and_keeps_the_unit_visible() {

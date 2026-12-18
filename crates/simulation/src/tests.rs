@@ -505,3 +505,112 @@ fn tangent_and_separating_motion_remain_free() {
         }
     }
 }
+
+#[test]
+fn tuning_is_atomic_and_cannot_rebase_its_parts_budget() {
+    let mut sim = Simulation::default();
+    let first = Setup {
+        front_grip: 1.2,
+        rear_grip: 1.2,
+        drive: Drive::Awd,
+        ..Setup::stock()
+    };
+    sim.apply_tune(first).unwrap();
+    sim.teleport(720., 15.);
+    sim.tick(GAS);
+    let before = sim.car;
+    for rejected in [
+        Setup {
+            peak_power_kw: 250.,
+            ..first
+        },
+        Setup {
+            wheelbase_m: 2.42,
+            ..first
+        },
+        Setup {
+            rear_damping: f32::NAN,
+            ..first
+        },
+    ] {
+        assert!(sim.apply_tune(rejected).is_err());
+        assert_eq!(*sim.setup(), first);
+        assert_eq!(sim.ticks, 1);
+        assert_eq!(sim.car.speed, before.speed);
+        assert_eq!(sim.car.x, before.x);
+    }
+    sim.tune.grip = 1.4;
+    let second = Setup {
+        drive: Drive::Fwd,
+        ..Setup::stock()
+    };
+    sim.apply_tune(second).unwrap();
+    assert_eq!(sim.ticks, 0);
+    assert_eq!(sim.tune.grip, 1.);
+    assert_eq!(sim.car.speed, 0.);
+    sim.reset();
+    assert_eq!(*sim.setup(), second);
+}
+
+#[test]
+fn b600_recovers_from_a_power_slide_and_steers_out_of_handbrake_slip() {
+    let slip = |s: &Simulation| s.car.side_speed.atan2(s.car.speed).to_degrees().abs();
+    for sign in [-1., 1.] {
+        let mut sim = Simulation::with_setup(Setup::b600()).unwrap();
+        let mark = sim.track.skidpad_distance() - 12.;
+        sim.teleport(mark, 17.);
+        for i in 0..240 {
+            sim.tick(Input {
+                steer: sign * 0.4,
+                gas: if i < 60 { 0.1 } else { 1. },
+                ..GAS
+            });
+        }
+        assert!((10.0..22.).contains(&slip(&sim)));
+        for _ in 0..120 {
+            sim.tick(Input::default());
+        }
+        assert!(slip(&sim) < 6. && sim.contacts == 0);
+
+        sim.teleport(mark, 17.);
+        for _ in 0..66 {
+            sim.tick(Input {
+                steer: sign * 0.45,
+                handbrake: 1.,
+                ..Input::default()
+            });
+        }
+        let mut counter = sim.clone();
+        for _ in 0..120 {
+            sim.tick(Input { gas: 0.4, ..GAS });
+            counter.tick(Input {
+                gas: 0.4,
+                steer: -sign * 0.35,
+                ..GAS
+            });
+        }
+        assert!(slip(&counter) + 5. < slip(&sim));
+        assert_eq!((sim.contacts, counter.contacts), (0, 0));
+    }
+}
+
+#[test]
+fn b600_uses_its_own_gearing_and_restarts_cleanly() {
+    let mut sim = Simulation::with_setup(Setup::b600()).unwrap();
+    sim.teleport(660., 0.);
+    while sim.car.speed < 100. / 3.6 && sim.ticks < 600 {
+        sim.tick(GAS);
+    }
+    let time = sim.ticks as f64 * STEP;
+    assert!((3.05..3.4).contains(&time));
+    assert_eq!(sim.contacts, 0);
+    sim.reset();
+    assert_eq!(sim.car.rpm, sim.setup().idle_rpm);
+    assert_eq!(sim.car.gear, 1);
+    assert_eq!(sim.car.redline_rpm(), 9000.);
+    sim.teleport(660., 32.5 / 3.6);
+    for _ in 0..240 {
+        sim.tick(Input::default());
+    }
+    assert!((28.0..30.0).contains(&(sim.car.speed * 3.6)));
+}

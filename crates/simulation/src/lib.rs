@@ -1,14 +1,17 @@
 //! Fixed-step driving simulation. All public telemetry uses SI units except rpm and gear.
 mod collision;
+mod setup;
 mod track;
 mod vehicle;
 
 use model::Input;
+pub use setup::{Base, Drive, Setup, TorqueCurve};
 use std::sync::Arc;
 use track::wrap;
 pub use track::{Point, Track};
 pub use vehicle::{Car, Wheel};
 
+/// Diagnostic multipliers and assists, separate from the validated parts setup.
 #[derive(Clone, Copy, Debug)]
 pub struct Tune {
     pub grip: f32,
@@ -39,6 +42,8 @@ pub struct Simulation {
     pub ticks: u64,
     pub laps: u32,
     pub tune: Tune,
+    original: Setup,
+    setup: Setup,
     /// Distinct guardrail impacts, excluding continuous scrapes.
     pub contacts: u32,
     touching: bool,
@@ -47,9 +52,19 @@ pub struct Simulation {
 
 impl Default for Simulation {
     fn default() -> Self {
+        Self::with_setup(Setup::stock()).expect("valid stock design")
+    }
+}
+
+impl Simulation {
+    /// Load an engine-authored car. Only this path establishes the parts budget baseline.
+    pub fn with_setup(setup: Setup) -> Result<Self, &'static str> {
+        setup.validate()?;
         let track = Arc::new(Track::default());
-        Self {
-            car: Car::new(track.sample(0.), 0.),
+        Ok(Self {
+            car: Car::with_setup(track.sample(0.), 0., &setup),
+            original: setup,
+            setup,
             track,
             ticks: 0,
             laps: 0,
@@ -57,11 +72,23 @@ impl Default for Simulation {
             contacts: 0,
             touching: false,
             progress: 0.,
-        }
+        })
     }
-}
 
-impl Simulation {
+    pub fn setup(&self) -> &Setup {
+        &self.setup
+    }
+
+    /// Compare every change to the original chassis, never to the last upgrade.
+    /// Installation starts a new run so wheel and suspension state cannot leak.
+    pub fn apply_tune(&mut self, candidate: Setup) -> Result<(), &'static str> {
+        candidate.validate_tune(&self.original)?;
+        self.setup = candidate;
+        self.tune = Tune::default();
+        self.reset();
+        Ok(())
+    }
+
     pub fn reset(&mut self) {
         self.teleport(0., 0.);
     }
@@ -71,7 +98,11 @@ impl Simulation {
         if !distance.is_finite() || !speed.is_finite() {
             return;
         }
-        self.car = Car::new(self.track.sample(distance), speed.clamp(0., 70.));
+        self.car = Car::with_setup(
+            self.track.sample(distance),
+            speed.clamp(0., 70.),
+            &self.setup,
+        );
         self.ticks = 0;
         self.contacts = 0;
         self.touching = false;
@@ -83,7 +114,7 @@ impl Simulation {
         self.ticks += 1;
         let c = &mut self.car;
         let last = self.track.sample(c.distance);
-        c.integrate(input.normalized(), self.tune, last);
+        c.integrate_setup(input.normalized(), self.tune, last, &self.setup);
         let (point, impact) = collision::resolve(c, &self.track, last.distance, &mut self.touching);
         self.contacts += u32::from(impact);
         let delta = point.distance - last.distance;
@@ -107,9 +138,9 @@ impl Simulation {
         let dx = aim.x - c.x;
         let dz = aim.z - c.z;
         let err = wrap(dx.atan2(-dz) - c.yaw);
-        let desired = (5.04 * err.sin() / dx.hypot(dz).max(1.)).atan();
+        let desired = (2. * self.setup.wheelbase_m * err.sin() / dx.hypot(dz).max(1.)).atan();
         // Compensate for mild understeer relative to the geometric steering angle.
-        let stick = desired * 1.28 / c.steer_limit(self.tune);
+        let stick = desired * 1.28 / c.steer_limit(self.tune, &self.setup);
         let delta = target_mps.clamp(0., 23.) - c.speed;
         Input {
             steer: stick.clamp(-1., 1.),
