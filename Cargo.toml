@@ -1,16 +1,19 @@
 [workspace]
-members = ["apps/client", "crates/model", "crates/presentation"]
+members = ["apps/client", "crates/model", "crates/presentation", "crates/simulation", "crates/debug-api", "tools/mcp"]
 resolver = "3"
 default-members = ["apps/client"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
 license = "GPL-3.0-only"
 
 [workspace.dependencies]
+simulation = { path = "crates/simulation" }
+debug-api = { path = "crates/debug-api" }
+serde_json = "1"
 model = { path = "crates/model" }
 presentation = { path = "crates/presentation" }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }

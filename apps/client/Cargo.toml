@@ -11,6 +11,8 @@ name = "jh_client"
 
 [dependencies]
 model.workspace = true
+simulation.workspace = true
+debug-api = { workspace = true, optional = true }
 presentation.workspace = true
 wgpu.workspace = true
 pollster = "0.4"
@@ -26,3 +28,6 @@ ndk = { version = "0.9", features = ["rwh_06"] }
 [[bin]]
 name = "japan-horizon"
 path = "src/main.rs"
+
+[features]
+debug-api = ["dep:debug-api", "presentation/debug-api"]

@@ -8,6 +8,11 @@ license.workspace = true
 
 [dependencies]
 model.workspace = true
+simulation.workspace = true
 wgpu.workspace = true
 glam = "0.30"
 bytemuck = { version = "1", features = ["derive"] }
+png = { version = "0.18", optional = true }
+
+[features]
+debug-api = ["dep:png"]

@@ -1,5 +1,6 @@
 use super::Vertex;
-use model::BLOCK;
+use glam::Vec3;
+use simulation::Track;
 type Point = [f32; 3];
 const DARK: u32 = 0x182139;
 const CREAM: u32 = 0xfff2d8;
@@ -23,7 +24,7 @@ impl Mesh {
             layer: self.layer,
         });
     }
-    fn tri(&mut self, a: Point, b: Point, c: Point, tint: u32) {
+    pub fn tri(&mut self, a: Point, b: Point, c: Point, tint: u32) {
         for p in [a, b, c] {
             self.point(p, tint);
         }
@@ -54,6 +55,7 @@ impl Mesh {
         let [x, y, z] = center;
         let [w, h, d] = size;
         self.panel(x - w / 2., y - h / 2., z + d / 2., w, h, tint);
+        self.panel(x - w / 2., y - h / 2., z - d / 2., w, h, shade(tint));
         self.slab(x - w / 2., y + h / 2., z + d / 2., w, d, tint);
         for a in [x - w / 2., x + w / 2.] {
             self.quad(
@@ -69,7 +71,7 @@ impl Mesh {
     }
 }
 
-pub(super) fn build() -> (Mesh, u32) {
+pub(super) fn build(track: &Track) -> (Mesh, u32) {
     let mut m = Mesh::default();
     // Sky gradient in clip space.
     let a = ([-1., 1., 0.], 0x6587af);
@@ -121,89 +123,17 @@ pub(super) fn build() -> (Mesh, u32) {
             0x716082,
         );
     }
-    coupe(&mut m);
-    let split = m.verts.len() as u32;
-    m.layer = 1;
-    // Tile from +12 to -84, drawn in three consecutive instances.
-    m.slab(-80., -0.2, 12., 160., BLOCK, 0x514763);
-    m.slab(-5., 0., 12., 10., BLOCK, 0x41445b);
-    for side in [-1., 1.] {
-        m.slab(side * 4.35 - 0.06, 0.008, 12., 0.12, BLOCK, CREAM);
-        m.slab(side * 1.68 - 0.045, 0.008, 12., 0.09, BLOCK, 0xe1ac72);
-        for i in 0..16 {
-            let z = 12. - i as f32 * 6.;
-            m.slab(side * 1.68 - 0.055, 0.012, z, 0.11, 3., CREAM);
-            m.block([side * 4.91, 0.33, z - 3.], [0.35, 0.66, 6.], 0x9293a4);
-            m.block([side * 4.91, 0.98, z - 3.], [0.13, 0.11, 6.], 0xd6bead);
-            m.block([side * 4.91, 0.81, z], [0.14, 0.32, 0.15], 0xa9a6b3);
-            m.block([side * 4.78, 0.77, z], [0.14, 0.15, 0.09], 0xffb24b);
-        }
-        for i in 0..4 {
-            let z = -3. - i as f32 * 24. + side * 3.;
-            m.block([side * 5.15, 3.4, z], [0.11, 6.8, 0.11], DARK);
-            m.block([side * 4.35, 6.8, z], [1.7, 0.115, 0.22], DARK);
-            m.block([side * 3.89, 6.73, z], [0.8, 0.07, 0.24], 0xffda83);
-        }
-        for i in 0..12 {
-            let z = 10. - i as f32 * 8.;
-            let seed = (i * 7 + if side > 0. { 3 } else { 5 }) % 13;
-            let floors = 3 + seed % 6;
-            let x = side * (11.5 + (seed % 4) as f32);
-            let h = floors as f32 * 2.7;
-            let base = [0xb2949b, 0xa6a2b0, 0x766c89, 0xd5b398][seed as usize % 4];
-            m.block([x, h / 2. - 3., z - 3.8], [6.4, h + 6., 7.6], base);
-            m.block([x, h + 0.4, z - 4.], [3., 1., 3.], 0x8a8097);
-            for j in 0..floors {
-                let y = 1. + j as f32 * 2.7;
-                for k in 0..4 {
-                    let window = if (j * 3 + k + seed) % 7 == 0 {
-                        0xffce87
-                    } else {
-                        0x484660
-                    };
-                    m.panel(x - 2.95 + k as f32 * 1.54, y, z + 0.01, 1.24, 1.36, window);
-                    let a = x - side * 3.21;
-                    let q = z - 0.38 - k as f32 * 1.8;
-                    m.quad(
-                        [
-                            [a, y, q],
-                            [a, y + 1.37, q],
-                            [a, y + 1.37, q - 1.35],
-                            [a, y, q - 1.35],
-                        ],
-                        window,
-                    );
-                }
-                m.block([x, y - 0.29, z - 3.8], [6.7, 0.18, 7.8], 0x95869a);
-            }
-            if seed % 2 == 0 {
-                let sx = x - side * 2.7;
-                let sign = [0xec5948, 0x198b91, 0x394670][(seed % 3) as usize];
-                m.block([sx, 5.7, z + 0.4], [1.35, 7.8, 0.45], sign);
-                // A vertical sign with the Japanese characters for Japan.
-                for j in 0..2 {
-                    let y = 6.5 + j as f32 * 1.32;
-                    m.panel(sx - 0.45, y, z + 0.65, 0.90, 0.11, CREAM);
-                }
-                for k in [-1., 1.] {
-                    m.panel(sx + k * 0.4 - 0.05, 6.5, z + 0.65, 0.1, 1.35, CREAM);
-                    m.quad(
-                        [
-                            [sx, 5.93, z + 0.65],
-                            [sx, 5.69, z + 0.65],
-                            [sx + k * 0.51, 5.04, z + 0.65],
-                            [sx + k * 0.51, 5.27, z + 0.65],
-                        ],
-                        CREAM,
-                    );
-                }
-                for (y, w) in [(7.15, 0.85), (5.91, 1.09), (5.07, 0.67)] {
-                    m.panel(sx - w / 2., y, z + 0.66, w, 0.11, CREAM);
-                }
-                m.panel(sx - 0.06, 4.72, z + 0.66, 0.12, 1.53, CREAM);
-            }
+    let turn = glam::Mat3::from_rotation_y(-track.points[0].yaw);
+    for v in &mut m.verts {
+        if v.layer == 4 {
+            v.p = (turn * Vec3::from(v.p) * 4.).to_array();
         }
     }
+    m.layer = 1;
+    landscape(&mut m, track);
+    circuit(&mut m, track);
+    let split = m.verts.len() as u32;
+    coupe(&mut m);
     (m, split)
 }
 
@@ -211,11 +141,40 @@ fn coupe(m: &mut Mesh) {
     m.layer = 2;
     let black = 0x10182a;
     let paint = 0xf3e6d0;
-    m.slab(-1.07, 0.018, 2.07, 2.32, 4.21, 0x27283c);
+    m.layer = 6;
+    m.slab(-1.01, 0.045, 2.08, 2.28, 4.16, 0x27283c);
     for s in [-1., 1.] {
-        for z in [-1.3, 1.32] {
-            m.block([s * 0.823, 0.31, z], [0.25, 0.62, 0.65], black);
+        m.layer = 7;
+        for z in [-1.26, 1.26] {
+            let rim = |i: i32, x: f32, r: f32| {
+                let t = i as f32 * std::f32::consts::TAU / 12.;
+                [s * x, 0.31 + r * t.cos(), z + r * t.sin()]
+            };
+            for i in 0..12 {
+                m.quad(
+                    [
+                        rim(i, 0.8, 0.31),
+                        rim(i, 0.995, 0.31),
+                        rim(i + 1, 0.995, 0.31),
+                        rim(i + 1, 0.8, 0.31),
+                    ],
+                    black,
+                );
+                m.tri(
+                    rim(i, 0.995, 0.31),
+                    rim(i + 1, 0.995, 0.31),
+                    rim(0, 0.995, 0.),
+                    black,
+                );
+                m.tri(
+                    rim(i, 1., 0.21),
+                    rim(i + 1, 1., 0.21),
+                    rim(0, 1., 0.),
+                    if i % 2 == 0 { 0xb5b1a9 } else { 0x586277 },
+                );
+            }
         }
+        m.layer = 2;
         m.block([s * 1.04, 0.99, -0.31], [0.25, 0.11, 0.14], black);
         m.block([s * 1.08, 1.035, -0.31], [0.2, 0.11, 0.15], paint);
     }
@@ -251,6 +210,15 @@ fn coupe(m: &mut Mesh) {
         ],
         0x435065,
     );
+    m.quad(
+        [
+            [-0.9, 0.9, -1.34],
+            [0.9, 0.9, -1.34],
+            [0.7, 1.39, -0.73],
+            [-0.7, 1.39, -0.73],
+        ],
+        0x39556b,
+    );
     m.block([0., 1.39, -0.12], [1.4, 0.05, 1.24], paint);
     for s in [-1., 1.] {
         m.quad(
@@ -282,4 +250,277 @@ fn coupe(m: &mut Mesh) {
     super::hud::label(m, "13-86", [-0.164, 0.588, 2.078], 0.017, -1., DARK);
     m.block([0.60, 0.24, 2.011], [0.19, 0.102, 0.12], 0x89889a);
     m.panel(0.52, 0.205, 2.08, 0.16, 0.07, black);
+}
+
+// Preserve the sampled driving surface, including the second deck at the crossover.
+fn circuit(m: &mut Mesh, track: &Track) {
+    let points = &track.points;
+    for (i, p) in points.iter().enumerate() {
+        let q = points[(i + 1) % points.len()];
+        let u = Vec3::Y;
+        let a = Vec3::new(p.x, p.y, p.z);
+        let b = Vec3::new(q.x, q.y, q.z);
+        let r = Vec3::new(p.yaw.cos(), 0., p.yaw.sin());
+        let t = Vec3::new(q.yaw.cos(), 0., q.yaw.sin());
+        let l = r * p.half_width;
+        let k = t * q.half_width;
+        let mut strip = |x: Vec3, y: Vec3, x2: Vec3, y2: Vec3, color| {
+            m.quad([a + x, a + y, b + y2, b + x2].map(|v| v.to_array()), color);
+        };
+        let shade = if a.y < 1. && a.length() < 10. {
+            0x373955
+        } else {
+            0x54566a
+        };
+        strip(-l, l, -k, k, shade);
+        if a.y > 0. {
+            strip(
+                -l - u * 0.75,
+                l - u * 0.75,
+                -k - u * 0.75,
+                k - u * 0.75,
+                0x373049,
+            );
+        }
+        if i % 6 < 2 {
+            strip(
+                u * 0.02 - r * 0.065,
+                u * 0.02 + r * 0.065,
+                u * 0.02 - t * 0.065,
+                u * 0.02 + t * 0.065,
+                0xffdda1,
+            );
+        }
+        for s in [-1., 1.] {
+            let edge = |side: Vec3, right: Vec3, x: f32, y: f32| side * s - right * (x * s) + u * y;
+            let mut border = |x: f32, y: f32, x2: f32, y2: f32, tint| {
+                strip(
+                    edge(l, r, x, y),
+                    edge(l, r, x2, y2),
+                    edge(k, t, x, y),
+                    edge(k, t, x2, y2),
+                    tint,
+                )
+            };
+            border(0., 0., 1.16, 0.015, 0x3d4554);
+            border(1.16, 0.015, 1.32, 0.015, CREAM);
+            border(
+                0.25,
+                0.02,
+                0.98,
+                0.02,
+                if i % 4 < 2 { 0xe65546 } else { 0xefe4cb },
+            );
+            border(0., -0.75, 0., 0.77, 0x88869b);
+            border(0., 0.77, -0.25, 0.77, 0xffdfba);
+            border(-0.25, 0.77, -0.25, -0.75, 0x82657a);
+            border(
+                0.01,
+                0.17,
+                0.01,
+                0.37,
+                if i % 10 < 5 { 0xef5d36 } else { CREAM },
+            );
+        }
+        for s in [-1., 1.] {
+            let edge = a + l * s;
+            let outer = (q.yaw - p.yaw).sin() * s < 0.;
+            if i % 7 == 0 && outer && (q.yaw - p.yaw).abs() > 0.001 {
+                // Arrow on the outside of a bend points back to its apex.
+                let along = r.cross(u);
+                let at = |x: f32, y: f32, d: f32| {
+                    (edge + (r * s + along * 0.36) * x + u * y + along * d + r * s * 0.87)
+                        .to_array()
+                };
+                m.quad(
+                    [
+                        at(-1., 0.75, 0.),
+                        at(1., 0.75, 0.),
+                        at(1., 2.04, 0.),
+                        at(-1., 2.04, 0.),
+                    ],
+                    DARK,
+                );
+                for x in [-0.44, 0.44] {
+                    for y in [0.51, -0.51] {
+                        m.quad(
+                            [
+                                at(x - 0.32, 1.4, 0.03),
+                                at(x + 0.08, 1.4, 0.03),
+                                at(x + 0.35, 1.4 + y, 0.03),
+                                at(x - 0.05, 1.4 + y, 0.03),
+                            ],
+                            0xffbd38,
+                        );
+                    }
+                }
+            }
+            if i % 15 == 0 && p.y > 1. && (p.distance - 120.).abs() > 18. {
+                m.block(
+                    (edge - r * s + u * (p.y * -0.5 - 0.36)).to_array(),
+                    [1.28, p.y - 0.55, 1.28],
+                    0xae95a0,
+                );
+            }
+        }
+        if i % 22 == 6 {
+            for s in [-1., 1.] {
+                let v = (b - a).normalize();
+                let arrow = |x: f32, z: f32| (a + u * 0.027 + v * z + r * (s * x)).to_array();
+                m.quad(
+                    [
+                        arrow(0., 0.42),
+                        arrow(1.1, -0.72),
+                        arrow(1.1, -0.21),
+                        arrow(0., 0.99),
+                    ],
+                    0xf6deb8,
+                );
+            }
+        }
+        if i == 0 {
+            for j in -16..16 {
+                let row = (j & 1) as f32;
+                let at = |x: f32, y: f32| {
+                    (a + u * 0.036 + r * ((j as f32 + x) * 0.5) + (b - a) * ((row + y) * 0.36))
+                        .to_array()
+                };
+                m.quad([at(0., 0.), at(0., 1.), at(1., 1.), at(1., 0.)], CREAM);
+            }
+        }
+    }
+}
+
+fn landscape(m: &mut Mesh, track: &Track) {
+    use std::f32::consts::TAU;
+    // Fog is evaluated per vertex, so use a grid even on a level infield.
+    for x in -24..24 {
+        for z in -20..20 {
+            m.slab(x as f32 * 22., -0.14, z as f32 * 22., 22., 22., 0x8ea659);
+        }
+    }
+    race_flags(m, track);
+    let mut seed = 317u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed as f32 / u32::MAX as f32
+    };
+    // Ring of distant foothills around the field.
+    m.layer = 4;
+    for i in 0..72 {
+        let angle = TAU * i as f32 / 72.;
+        let at = |v: f32, h: f32, r: f32| [(angle + v).cos() * r, h, (angle + v).sin() * r];
+        let peak = at(0., 11. + random() * 44., 512.);
+        m.tri(at(-0.3, -29., 540.), peak, at(0.01, -36., 430.), 0x8a819a);
+        m.tri(at(0.22, -29., 540.), peak, at(0.01, -36., 430.), 0xab8c9d);
+    }
+    m.layer = 1;
+    for i in 0..1100 {
+        let x = random() * 650. - 290.;
+        let z = random() * 410. - 205.;
+        if track
+            .points
+            .iter()
+            .any(|p| (p.x - x).powi(2) + (p.z - z).powi(2) < (p.half_width + 5.).powi(2))
+        {
+            continue;
+        }
+        let h = 3.5 + random() * 8.;
+        if i % 25 == 0 {
+            m.block([x, h * 0.45, z], [8., h, 7.], 0xc19a7f);
+            m.block([x, h * 0.95, z], [8.7, 0.6, 7.7], 0x404358);
+            let low = h * 0.95 + 0.3;
+            for side in [-1., 1.] {
+                m.quad(
+                    [
+                        [x - 4.35, low, z + 3.85 * side],
+                        [x + 4.35, low, z + 3.85 * side],
+                        [x + 3., low + 1.85, z],
+                        [x - 3., low + 1.85, z],
+                    ],
+                    if side < 0. { 0x464e6e } else { 0x657388 },
+                );
+                m.tri(
+                    [x + 4.35 * side, low, z - 3.85],
+                    [x + 4.35 * side, low, z + 3.85],
+                    [x + 3. * side, low + 1.85, z],
+                    0x303b50,
+                );
+            }
+            for n in [-1., 1.] {
+                m.block([x + n * 4., h * 0.61, z], [0.15, 1.55, 6.], 0x445671);
+                m.block([x, h * 0.61, z + n * 3.5], [6., 1.55, 0.15], 0x445671);
+            }
+            continue;
+        }
+        let pink = i % 4 == 1;
+        let radius = if pink { 3.4 } else { h * 0.26 };
+        m.block([x, h * 0.2, z], [0.52, h * 0.52, 0.52], 0x4f3946);
+        m.slab(x - 1., -0.11, z + 2., radius * 1.4, 3., 0x547752);
+        let ring = |k: i32| {
+            let a = k as f32 * TAU / 6.;
+            [x + a.cos() * radius, h * 0.47, z + a.sin() * radius]
+        };
+        let top = if pink { h * 0.47 + 2.3 } else { h };
+        let tones = if pink {
+            [0xffbac2, 0xe2879e, 0xf5a1b6]
+        } else if i % 2 == 0 {
+            [0x467f63, 0x275760, 0x3a6559]
+        } else {
+            [0x79944e, 0x406b4f, 0x56874c]
+        };
+        for j in 0..6 {
+            m.tri(ring(j), ring(j + 1), [x, top, z], tones[j as usize / 2]);
+            m.tri(
+                ring(j),
+                ring(j + 1),
+                [x, h * 0.28, z],
+                if pink { 0xb96487 } else { 0x265359 },
+            );
+        }
+    }
+}
+
+// Pairs of red and teal nobori (日本) mark the start/finish straight.
+fn race_flags(m: &mut Mesh, track: &Track) {
+    const PRINT: [u8; 15] = [127, 65, 65, 127, 65, 65, 127, 0, 8, 127, 28, 42, 73, 28, 8];
+    for d in [6., 18., 32., 46., 60., 204., 218., 232.] {
+        let p = track.sample(d);
+        let right = Vec3::new(p.yaw.cos(), 0., p.yaw.sin());
+        for side in [-1., 1.] {
+            let pole = Vec3::new(p.x, p.y, p.z) + right * side * (p.half_width + 0.18);
+            m.block((pole + Vec3::Y * 2.67).to_array(), [0.09, 5.42, 0.09], DARK);
+            let at = |x: f32, y: f32| pole + right * (x + side * 0.74) + Vec3::Y * y;
+            let mut rect = |x: f32, y: f32, w: f32, h: f32, depth: f32, color: u32| {
+                let a = at(x, y) + right.cross(Vec3::Y) * depth;
+                let b = a + right * w;
+                m.quad(
+                    [a, b, b + Vec3::Y * h, a + Vec3::Y * h].map(|v| v.to_array()),
+                    color,
+                );
+            };
+            rect(
+                -0.74,
+                1.55,
+                1.48,
+                3.64,
+                0.,
+                if side < 0. { 0xee4937 } else { 0x058b92 },
+            );
+            for (i, row) in PRINT.iter().enumerate() {
+                for x in 0..7 {
+                    if row & (64 >> x) != 0 {
+                        rect(
+                            (x as f32 - 3.5) * 0.145,
+                            4.32 - i as f32 * 0.145,
+                            0.145,
+                            0.145,
+                            0.015,
+                            CREAM,
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

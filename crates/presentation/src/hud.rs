@@ -1,5 +1,6 @@
 use super::{Stats, mesh::Mesh};
-use model::{Input, Probe};
+use model::Input;
+use simulation::Simulation;
 
 // 3x5 pixel lettering shared by the telemetry overlay and the number plate.
 fn glyph(c: char) -> u16 {
@@ -60,7 +61,16 @@ pub(super) fn label(m: &mut Mesh, text: &str, at: [f32; 3], unit: f32, dir: f32,
         }
     }
 }
-pub fn draw(m: &mut Mesh, w: f32, h: f32, p: Probe, input: Input, stats: &Stats) {
+pub fn draw(
+    m: &mut Mesh,
+    w: f32,
+    h: f32,
+    sim: &Simulation,
+    input: Input,
+    stats: &Stats,
+    overlay: bool,
+) {
+    let p = sim.car;
     m.layer = 5;
     m.verts.clear();
     let s = (w / 1280.).min(h / 720.);
@@ -73,7 +83,21 @@ pub fn draw(m: &mut Mesh, w: f32, h: f32, p: Probe, input: Input, stats: &Stats)
     bar(24., 24., 235., 40., ink);
     bar(24., 24., 6., 40., 0xff4c36);
     bar(r - 337., 24., 337., 40., ink);
-    bar(r - 196., b - 70., 196., 70., ink);
+    bar(r - 254., b - 70., 254., 70., ink);
+    bar(r - 244., b - 60., 49., 49., mint);
+    bar(r - 254., b - 80., 254., 7., ink);
+    bar(
+        r - 254.,
+        b - 80.,
+        254. * (p.rpm / 8000.).clamp(0., 1.),
+        7.,
+        if p.rpm > 6900. { 0xff493c } else { mint },
+    );
+    bar(24., b - 176., 244., 100., ink);
+    bar(24., 64., 110., 36., ink);
+    if overlay {
+        bar(24., 105., 315., 144., ink);
+    }
     bar(24., b - 70., 244., 70., ink);
     for (i, value, color) in [(0., input.brake, 0xff533e), (1., input.gas, mint)] {
         let x = 39. + i * 112.;
@@ -85,13 +109,50 @@ pub fn draw(m: &mut Mesh, w: f32, h: f32, p: Probe, input: Input, stats: &Stats)
         label(m, t, [x * s, y * s, 0.], scale * s, 1., tint)
     };
     text(44., 36., "JAPAN HORIZON", unit, light);
-    text(211., 36., "0.0", unit, mint);
+    text(211., 36., "0.1", unit, mint);
+    text(
+        r - 234.,
+        b - 52.,
+        &if p.gear < 0 {
+            "R".to_string()
+        } else {
+            p.gear.to_string()
+        },
+        7.,
+        ink,
+    );
+    let lap = format!("LAP {:02}", sim.laps + 1);
+    text(45., 73., &lap, unit, mint);
+    if overlay {
+        text(
+            42.,
+            116.,
+            &format!("STEER {:5.2}   M {:04.0}", p.steering, p.distance),
+            unit,
+            light,
+        );
+        text(42., 138., "TIRE   LOAD N  SLIP DEG", unit, mint);
+        for (i, t) in p.wheels.iter().enumerate() {
+            text(
+                42.,
+                160. + 20. * i as f32,
+                &format!(
+                    "{}     {:6.0}  {:8.2}",
+                    ["FL", "FR", "RL", "RR"][i],
+                    t.load,
+                    t.slip.to_degrees()
+                ),
+                unit,
+                light,
+            );
+        }
+    }
     text(39., b - 54., "LT BRAKE", unit, light);
     text(151., b - 54., "RT GAS", unit, light);
     text(
         r - 180.,
         b - 55.,
-        &format!("{:03}", (p.speed * 3.6).round() as u32),
+        &format!("{:03}", (p.speed.abs() * 3.6).round() as u32),
         8.,
         light,
     );
@@ -111,4 +172,83 @@ pub fn draw(m: &mut Mesh, w: f32, h: f32, p: Probe, input: Input, stats: &Stats)
         unit,
         light,
     );
+
+    let map = |x: f32, z: f32| [(135. + x * 0.434) * s, (b - 126. + z * 0.434) * s, 0.];
+    for (i, t) in sim.track.points.iter().enumerate().step_by(4) {
+        let next = sim.track.points.get(i + 4).unwrap_or(&sim.track.points[0]);
+        let east = t.yaw.cos() * 4.8;
+        let south = t.yaw.sin() * 4.8;
+        m.quad(
+            [
+                map(t.x - east, t.z - south),
+                map(t.x + east, t.z + south),
+                map(next.x + east, next.z + south),
+                map(next.x - east, next.z - south),
+            ],
+            if t.y < 4. { 0xabb8d1 } else { mint },
+        );
+    }
+    let tip = |yaw: f32, d: f32| map(p.x + d * (p.yaw + yaw).sin(), p.z - d * (p.yaw + yaw).cos());
+    for (d, tint) in [(33., ink), (24., 0xff553e)] {
+        m.tri(tip(0., d), tip(2.5, d * 0.85), tip(-2.5, d * 0.85), tint);
+    }
+}
+
+// Keep the takeover warning legible and independent from camera/diagnostic modes.
+pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
+    const NOTICE: &str = "УПРАВЛЯЕТ ИИ-АГЕНТ";
+    let scale = (w / 1280.).min(h / 720.);
+    let unit = 4.5 * scale;
+    let ink = 0x10172b;
+    let width = unit * (NOTICE.chars().count() * 6 - 1) as f32;
+    let left = (w - width) * 0.5;
+    let top = 32. * scale;
+    m.panel(
+        left - 5. * unit,
+        top - 3. * unit,
+        0.,
+        width + 10. * unit,
+        13. * unit,
+        ink,
+    );
+    m.panel(
+        left - 4. * unit,
+        top - 2. * unit,
+        0.,
+        width + 8. * unit,
+        11. * unit,
+        0xffc31a,
+    );
+    for (i, ch) in NOTICE.chars().enumerate() {
+        let rows: [u8; 7] = match ch {
+            'У' => [17, 17, 17, 15, 1, 2, 28],
+            'П' => [31, 17, 17, 17, 17, 17, 17],
+            'Р' => [30, 17, 17, 30, 16, 16, 16],
+            'А' => [14, 17, 17, 31, 17, 17, 17],
+            'В' => [30, 17, 17, 30, 17, 17, 30],
+            'Л' => [15, 9, 9, 9, 9, 9, 17],
+            'Я' => [15, 17, 17, 15, 5, 9, 17],
+            'Е' => [31, 16, 16, 30, 16, 16, 31],
+            'Т' => [31, 4, 4, 4, 4, 4, 4],
+            'И' => [17, 17, 19, 21, 25, 17, 17],
+            'Г' => [31, 16, 16, 16, 16, 16, 16],
+            'Н' => [17, 17, 17, 31, 17, 17, 17],
+            '-' => [0, 0, 0, 31, 0, 0, 0],
+            _ => [0; 7],
+        };
+        for (y, row) in rows.iter().enumerate() {
+            for x in 0..5 {
+                if row & (16 >> x) != 0 {
+                    m.panel(
+                        left + (i * 6 + x) as f32 * unit,
+                        top + y as f32 * unit,
+                        0.,
+                        unit,
+                        unit,
+                        ink,
+                    );
+                }
+            }
+        }
+    }
 }

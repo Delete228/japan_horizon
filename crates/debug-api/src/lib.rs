@@ -1,0 +1,507 @@
+//! Debug-only controls shared by the rendered client and the MCP test bench.
+mod scenario;
+pub mod wire;
+use model::Input;
+use serde_json::{Value, json};
+use simulation::Simulation;
+use std::{
+    sync::mpsc::{self, Sender},
+    time::{Duration, Instant},
+};
+use wire::{Reply, Server};
+
+type Result<T> = std::result::Result<T, &'static str>;
+
+pub struct Debug {
+    server: Option<Server>,
+    lease: Option<Instant>,
+    first_frame: bool,
+    paused: bool,
+    scale: f64,
+    controls: Option<(Input, u32)>,
+    snapshot: Option<Simulation>,
+    local: Input,
+    fps: f32,
+    frame_ms: f32,
+    draws: u32,
+    triangles: u32,
+    physics_ms: f32,
+    render_ms: f32,
+    pub camera: u8,
+    pub overlay: bool,
+    pub eye: [f32; 3],
+    pub target: [f32; 3],
+    capture: Option<Sender<Vec<u8>>>,
+}
+
+impl Default for Debug {
+    fn default() -> Self {
+        let server = Server::start()
+            .map_err(|e| eprintln!("Debug API disabled: {e}"))
+            .ok();
+        Self {
+            first_frame: server.is_some(),
+            server,
+            paused: false,
+            ..Self::headless()
+        }
+    }
+}
+
+impl Debug {
+    pub fn headless() -> Self {
+        Self {
+            server: None,
+            lease: None,
+            first_frame: false,
+            paused: true,
+            scale: 1.,
+            controls: None,
+            snapshot: None,
+            local: Input::default(),
+            fps: 0.,
+            frame_ms: 0.,
+            draws: 0,
+            triangles: 0,
+            physics_ms: 0.,
+            render_ms: 0.,
+            camera: 0,
+            overlay: false,
+            eye: [0., 50., 30.],
+            target: [0.; 3],
+            capture: None,
+        }
+    }
+    pub fn agent_active(&self) -> bool {
+        self.lease.is_some_and(|until| until > Instant::now())
+    }
+    fn acquire(&mut self) {
+        self.lease = Some(Instant::now() + Duration::from_secs(15));
+    }
+    pub fn release(&mut self) {
+        self.lease = None;
+        self.paused = false;
+        self.scale = 1.;
+        self.camera = 0;
+        self.overlay = false;
+        self.controls = None;
+        self.local = Input::default();
+        self.capture = None;
+    }
+    pub fn speed(&self) -> f64 {
+        if self.paused { 0. } else { self.scale }
+    }
+    pub fn peek(&self, local: Input) -> Input {
+        if self.agent_active() {
+            self.controls
+                .map_or_else(Input::default, |(input, _)| input)
+        } else {
+            local
+        }
+    }
+    pub fn input(&mut self, local: Input) -> Input {
+        self.local = local;
+        if !self.agent_active() {
+            return local;
+        }
+        if let Some((input, remaining)) = self.controls {
+            self.controls = (remaining > 1).then_some((input, remaining - 1));
+            input
+        } else {
+            Input::default()
+        }
+    }
+    pub fn take_screenshot(&mut self) -> Option<Sender<Vec<u8>>> {
+        self.capture.take()
+    }
+    /// Elapsed CPU-side times for the last frame, including presentation waits.
+    pub fn frame_stats(&mut self, draws: u32, triangles: u32, physics_ms: f32, render_ms: f32) {
+        self.draws = draws;
+        self.triangles = triangles;
+        self.physics_ms = physics_ms;
+        self.render_ms = render_ms;
+    }
+    pub fn poll(&mut self, sim: &mut Simulation, fps: f32, frame_ms: f32) {
+        if std::mem::take(&mut self.first_frame) {
+            self.acquire();
+        }
+        // Called every rendered frame, including while physics is paused.
+        if self.lease.is_some() && !self.agent_active() {
+            self.release();
+        }
+        let Some(server) = &self.server else { return };
+        let Ok(request) = server.requests.try_recv() else {
+            return;
+        };
+        if Instant::now() >= request.deadline {
+            return;
+        }
+        self.fps = fps;
+        self.frame_ms = frame_ms;
+        let params = &request.body["params"];
+        let reply = if params["name"] == "screenshot" {
+            let (tx, rx) = mpsc::channel();
+            self.capture = Some(tx);
+            Reply::Pending(rx)
+        } else {
+            Reply::Json(self.command(sim, params))
+        };
+        let _ = request.reply.send(reply);
+    }
+    pub fn command(&mut self, sim: &mut Simulation, params: &Value) -> Value {
+        let name = params["name"].as_str().unwrap_or_default();
+        let args = params
+            .get("arguments")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        match self.execute(sim, name, &args) {
+            Ok(mut v) => {
+                if self.server.is_some() {
+                    if !matches!(name, "vehicle_state" | "agent_status" | "agent_release") {
+                        self.acquire();
+                    }
+                    v["agent_active"] = json!(self.agent_active());
+                    v["lease_ms"] = json!(self.lease.map_or(0, |i| {
+                        i.saturating_duration_since(Instant::now()).as_millis()
+                    }));
+                    v["input"] = axes(self.peek(self.local));
+                }
+                v
+            }
+            Err(e) => json!({"error":e}),
+        }
+    }
+    fn execute(&mut self, sim: &mut Simulation, name: &str, args: &Value) -> Result<Value> {
+        if !args.is_object() {
+            return Err("Expected an object");
+        }
+        let realtime = self.server.is_some();
+        match name {
+            "vehicle_state" => {}
+            "agent_claim" | "agent_status" if realtime => {}
+            "agent_release" if realtime => self.release(),
+            "simulation_snapshot" => self.snapshot = Some(sim.clone()),
+            "simulation_restore" => {
+                *sim = self.snapshot.clone().ok_or("No snapshot yet")?;
+                self.controls = None;
+                self.paused = true;
+            }
+            "vehicle_reset" => {
+                self.controls = None;
+                sim.reset();
+            }
+            "vehicle_teleport" => {
+                let distance = number(args, "distance", 0., sim.track.length)?;
+                let speed = optional(args, "speed", 0., 70., 0.)?;
+                self.controls = None;
+                sim.teleport(distance, speed);
+            }
+            "vehicle_tune" => {
+                let t = &mut sim.tune;
+                let grip = optional(args, "grip", 0.5, 1.5, t.grip)?;
+                let power = optional(args, "power", 0.5, 1.5, t.power)?;
+                let steer = optional(args, "steer_gain", 0.5, 1.5, t.steer_gain)?;
+                let abs = flag(args, "abs", t.abs)?;
+                let stability = flag(args, "stability", t.stability)?;
+                let tcs = flag(args, "tcs", t.tcs)?;
+                (t.grip, t.power, t.steer_gain, t.abs, t.stability, t.tcs) =
+                    (grip, power, steer, abs, stability, tcs);
+            }
+            "simulation_pause" => self.paused = true,
+            "simulation_step" | "simulation_sequence" => {
+                let segments = if name == "simulation_step" {
+                    std::slice::from_ref(args)
+                } else {
+                    args["segments"]
+                        .as_array()
+                        .ok_or("Missing segments")?
+                        .as_slice()
+                };
+                let max = if realtime { 2400 } else { 43200 };
+                if !(1..=64).contains(&segments.len()) {
+                    return Err("Expected 1-64 segments");
+                }
+                let mut commands = Vec::new();
+                let mut total = 0;
+                for part in segments {
+                    let ticks = ticks(part, max)?;
+                    total += ticks;
+                    if total > max {
+                        return Err("Exceeds total tick budget");
+                    }
+                    let target = part
+                        .get("autopilot_mps")
+                        .map(|_| number(part, "autopilot_mps", 1., 23.))
+                        .transpose()?;
+                    commands.push((controls(part)?, ticks, target));
+                }
+                // Validate the entire sequence before touching live state.
+                self.controls = None;
+                self.paused = true;
+                let mut trace = Vec::new();
+                for (input, ticks, target) in commands {
+                    for _ in 0..ticks {
+                        sim.tick(target.map_or(input, |speed| sim.autopilot(speed)));
+                    }
+                    trace.push(summary(sim));
+                }
+                let mut state = self.state(sim);
+                state["segments"] = json!(trace);
+                return Ok(state);
+            }
+            "simulation_resume" if realtime => self.paused = false,
+            "simulation_speed" if realtime => self.scale = number(args, "factor", 0.1, 4.)? as f64,
+            "vehicle_control" if realtime => {
+                self.controls = Some((controls(args)?, ticks(args, 2400)?));
+                self.paused = false;
+            }
+            "vehicle_release" if realtime => self.controls = None,
+            "camera_set" if realtime => {
+                let camera = args["mode"]
+                    .as_u64()
+                    .filter(|&v| v <= 4)
+                    .ok_or("Expected camera mode 0-4")?;
+                let overlay = flag(args, "overlay", self.overlay)?;
+                if camera == 4 {
+                    let eye = point(&args["eye"])?;
+                    let target = point(&args["target"])?;
+                    if (eye[0] - target[0]).hypot(eye[2] - target[2]) < 0.01 {
+                        return Err("Camera must have a horizontal direction");
+                    }
+                    self.eye = eye;
+                    self.target = target;
+                }
+                self.camera = camera as u8;
+                self.overlay = overlay;
+            }
+            "benchmark" if !realtime => return scenario::bench(sim, args),
+            _ => return Err("Unknown tool or unsupported in this mode"),
+        }
+        Ok(self.state(sim))
+    }
+
+    fn state(&self, sim: &Simulation) -> Value {
+        let c = &sim.car;
+        let t = &sim.tune;
+        let mut v = summary(sim);
+        v["vehicle"] = json!({"steering":c.steering,"gear":c.gear,"rpm":c.rpm,
+            "forward_accel":c.forward_accel,"lateral_accel":c.lateral_accel,"pitch":c.pitch,"roll":c.roll,"yaw_rate":c.yaw_rate,"side_speed":c.side_speed,
+            "wheels": c.wheels.map(|w|json!({"load":w.load,"slip":w.slip,"compression":w.compression,"longitudinal_force":w.longitudinal_force, "lateral_force":w.lateral_force, "longitudinal_slip":w.longitudinal_slip,"omega":w.omega}))});
+        v["tune"] = json!({"grip":t.grip,"power":t.power,"steer_gain":t.steer_gain,"abs":t.abs,"tcs":t.tcs,"stability":t.stability});
+        v["launch_active"] =
+            json!(c.gear == 1 && c.speed.abs() < 7. && self.peek(self.local).handbrake == 0.);
+        v["skidpad_distance"] = json!(sim.track.skidpad_distance());
+        v["track_length"] = json!(sim.track.length);
+        v["paused"] = json!(self.paused);
+        if self.server.is_some() {
+            v["local_input"] = axes(self.local);
+            v["display"] = json!({
+                "fps":self.fps, "frame_ms":self.frame_ms,
+                "camera":self.camera, "overlay":self.overlay,
+                "draws":self.draws, "triangles":self.triangles,
+                "physics_ms":self.physics_ms, "render_ms":self.render_ms,
+            });
+            v["override_ticks"] = json!(self.controls.map_or(0, |(_, n)| n));
+            v["time_scale"] = json!(self.scale);
+        }
+        v
+    }
+}
+
+fn axes(i: Input) -> Value {
+    json!({"steer":i.steer,"gas":i.gas,"brake":i.brake,"handbrake":i.handbrake})
+}
+
+fn summary(s: &Simulation) -> Value {
+    let c = &s.car;
+    json!({"ticks":s.ticks,"contacts":s.contacts,"laps":s.laps,"position":[c.x,c.y,c.z],"yaw":c.yaw,"speed":c.speed,"distance":c.distance})
+}
+
+fn flag(args: &Value, key: &str, default: bool) -> Result<bool> {
+    args.get(key)
+        .map_or(Ok(default), |v| v.as_bool().ok_or("Expected a boolean"))
+}
+fn point(v: &Value) -> Result<[f32; 3]> {
+    let mut p = [0.; 3];
+    if v.as_array().map(Vec::len) != Some(3) {
+        return Err("Expected [x,y,z]");
+    }
+    for i in 0..3 {
+        p[i] = v[i]
+            .as_f64()
+            .filter(|x| x.abs() <= 5000.)
+            .ok_or("Invalid camera coordinate")? as f32;
+    }
+    Ok(p)
+}
+fn number(args: &Value, key: &str, min: f32, max: f32) -> Result<f32> {
+    args[key]
+        .as_f64()
+        .map(|n| n as f32)
+        .filter(|n| (min..=max).contains(n))
+        .ok_or("Missing or out-of-range number")
+}
+fn optional(args: &Value, key: &str, min: f32, max: f32, default: f32) -> Result<f32> {
+    if args.get(key).is_none() {
+        Ok(default)
+    } else {
+        number(args, key, min, max)
+    }
+}
+fn ticks(args: &Value, max: u32) -> Result<u32> {
+    args["ticks"]
+        .as_u64()
+        .filter(|&n| n > 0 && n <= max as u64)
+        .map(|n| n as u32)
+        .ok_or("Missing or invalid ticks")
+}
+fn controls(args: &Value) -> Result<Input> {
+    Ok(Input {
+        gas: optional(args, "gas", 0., 1., 0.)?,
+        steer: optional(args, "steer", -1., 1., 0.)?,
+        brake: optional(args, "brake", 0., 1., 0.)?,
+        handbrake: optional(args, "handbrake", 0., 1., 0.)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_segment_or_tune_never_partially_applied() {
+        let mut debugger = Debug::headless();
+        let mut sim = Simulation::default();
+        let initial = debugger.state(&sim);
+        for bad in [
+            json!({"segments":[{"ticks":120,"gas":1.},{"ticks":2,"brake":1.1}]}),
+            json!({"segments":[{"ticks":43200},{"ticks":1}]}),
+            json!({"segments":[{"ticks":-1}]}),
+        ] {
+            assert!(
+                debugger
+                    .execute(&mut sim, "simulation_sequence", &bad)
+                    .is_err()
+            );
+        }
+        assert!(
+            debugger
+                .execute(&mut sim, "vehicle_tune", &json!({"grip":0.7,"tcs":2}))
+                .is_err()
+        );
+        assert_eq!(debugger.state(&sim), initial);
+    }
+
+    #[test]
+    fn snapshot_replays_commands_and_car_setup() {
+        let mut debug = Debug::headless();
+        let mut sim = Simulation::default();
+        let mut call = |name, args: Value| debug.execute(&mut sim, name, &args).unwrap();
+        call("vehicle_teleport", json!({"distance":110.,"speed":12.}));
+        call("vehicle_tune", json!({"power":0.9,"abs":false}));
+        call("simulation_snapshot", json!({}));
+        let inputs =
+            json!({"segments":[{"ticks":120,"gas":0.7},{"ticks":13,"steer":-0.2,"brake":1.}]});
+        let first = call("simulation_sequence", inputs.clone());
+        assert_eq!(first["ticks"], 133);
+        assert_eq!(first["segments"][0]["ticks"], 120);
+        call("vehicle_tune", json!({"abs":true}));
+        call("simulation_restore", json!({}));
+        assert_eq!(first, call("simulation_sequence", inputs));
+    }
+
+    #[test]
+    fn lease_renewal_expiry_and_explicit_release() {
+        let mut debug = Debug {
+            server: Some(Server::disconnected()),
+            first_frame: true,
+            ..Debug::headless()
+        };
+        let mut sim = Simulation::default();
+        debug.release(); // During graphics setup.
+        debug.poll(&mut sim, 60., 16.67);
+        debug.frame_stats(3, 3000, 0.125, 16.);
+        let display = debug.state(&sim)["display"].clone();
+        assert_eq!(display["draws"], 3);
+        assert_eq!(display["triangles"], 3000);
+        assert_eq!(display["physics_ms"], 0.125);
+        assert_eq!(display["render_ms"], 16.);
+        let boot = debug.lease.unwrap();
+        assert!(debug.agent_active());
+        for name in ["vehicle_state", "agent_status", "invalid"] {
+            debug.command(&mut sim, &json!({"name":name}));
+            assert_eq!(debug.lease, Some(boot));
+        }
+        debug.command(&mut sim, &json!({"name":"simulation_pause"}));
+        assert_eq!(debug.speed(), 0.);
+        debug.command(
+            &mut sim,
+            &json!({"name":"camera_set","arguments":{"mode":2,"overlay":true}}),
+        );
+        assert!(debug.overlay);
+        let driver = Input {
+            brake: 0.75,
+            ..Input::default()
+        };
+        debug.controls = Some((
+            Input {
+                gas: 1.,
+                ..Default::default()
+            },
+            30,
+        ));
+        debug.scale = 0.25;
+        assert_eq!(debug.peek(driver).gas, 1.);
+        debug.lease = Some(Instant::now());
+        debug.poll(&mut sim, 60., 16.67);
+        assert!(!debug.agent_active());
+        assert!(!debug.overlay && debug.camera == 0);
+        assert!(debug.controls.is_none());
+        assert_eq!(debug.peek(driver), driver);
+        assert_eq!(debug.speed(), 1.);
+        debug.command(&mut sim, &json!({"name":"agent_claim"}));
+        assert!(debug.agent_active());
+        debug.command(&mut sim, &json!({"name":"agent_release"}));
+        assert!(!debug.agent_active());
+        debug.command(
+            &mut sim,
+            &json!({"name":"vehicle_control","arguments":{"ticks":2,"gas":1.}}),
+        );
+        assert!(debug.agent_active());
+        debug.release();
+        debug.poll(&mut sim, 60., 16.67);
+        assert!(!debug.agent_active());
+        assert!(debug.controls.is_none());
+    }
+
+    #[test]
+    fn bounded_override_returns_to_driver() {
+        let mut debug = Debug::headless();
+        let driver = Input {
+            brake: 0.8,
+            ..Default::default()
+        };
+        debug.acquire();
+        let gas = Input { gas: 1., ..driver };
+        debug.controls = Some((gas, 2));
+        assert_eq!(debug.peek(driver), gas);
+        assert_eq!(debug.input(driver), gas);
+        assert_eq!(debug.input(driver), gas);
+        assert_eq!(debug.input(driver), Input::default());
+        debug.controls = Some((gas, 10));
+        debug.release();
+        assert_eq!(debug.input(driver), driver);
+    }
+
+    #[test]
+    fn benchmark_leaves_session_untouched() {
+        let mut sim = Simulation::default();
+        let mut debug = Debug::headless();
+        let result = debug
+            .execute(&mut sim, "benchmark", &json!({"test":"braking"}))
+            .unwrap();
+        assert_eq!(result["completed"], true);
+        assert!(result["path_m"].as_f64().unwrap() > 0.);
+        assert_eq!(sim.ticks, 0);
+    }
+}

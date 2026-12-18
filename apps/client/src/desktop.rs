@@ -1,5 +1,5 @@
 use super::*;
-use gilrs::{Axis, Button, Gilrs};
+use gilrs::{Axis, Button, Gilrs, GilrsBuilder};
 use std::{collections::HashSet, sync::Arc};
 use winit::{
     application::ApplicationHandler,
@@ -17,25 +17,45 @@ struct Desktop {
     keys: HashSet<K>,
     pads: Option<Gilrs>,
     active: bool,
+    reset_held: bool,
+    skidpad_held: bool,
 }
 impl Desktop {
     fn controls(&mut self) {
         let mut input = Input::default();
+        let mut reset = false;
+        let mut skidpad = false;
         if let Some(pads) = &mut self.pads {
             while pads.next_event().is_some() {}
             if let Some((_, pad)) = pads.gamepads().next() {
-                input.steer = pad.value(Axis::LeftStickX);
                 let value = |b| pad.button_data(b).map_or(0., |d| d.value());
-                input.gas = value(Button::RightTrigger2);
-                input.brake = value(Button::LeftTrigger2);
+                input = controls::gamepad(
+                    pad.value(Axis::LeftStickX),
+                    value(Button::RightTrigger2),
+                    value(Button::LeftTrigger2),
+                    value(Button::South),
+                );
+                skidpad = pad.is_pressed(Button::West);
+                reset = pad.is_pressed(Button::Start);
             }
         }
+        if !self.game.stats.agent_control && reset && !self.reset_held {
+            self.game.sim.reset();
+        }
+        if !self.game.stats.agent_control && skidpad && !self.skidpad_held {
+            controls::skidpad(&mut self.game.sim);
+        }
+        self.skidpad_held = skidpad;
+        self.reset_held = reset;
         let down = |a, b| self.keys.contains(&a) || self.keys.contains(&b);
         if down(K::KeyW, K::ArrowUp) {
             input.gas = 1.;
         }
-        if down(K::KeyS, K::ArrowDown) || self.keys.contains(&K::Space) {
+        if down(K::KeyS, K::ArrowDown) {
             input.brake = 1.;
+        }
+        if self.keys.contains(&K::Space) {
+            input.handbrake = 1.;
         }
         let direction = down(K::KeyD, K::ArrowRight) as i8 - down(K::KeyA, K::ArrowLeft) as i8;
         if direction != 0 {
@@ -51,7 +71,7 @@ impl ApplicationHandler for Desktop {
                 events
                     .create_window(
                         Window::default_attributes()
-                            .with_title("Japan Horizon   /   0.0")
+                            .with_title("Japan Horizon   /   0.1")
                             .with_inner_size(LogicalSize::new(1120., 630.)),
                     )
                     .expect("Desktop window"),
@@ -69,7 +89,9 @@ impl ApplicationHandler for Desktop {
             WindowEvent::Focused(active) => {
                 self.active = active;
                 self.keys.clear();
-                self.game.suspend();
+                if !active {
+                    self.game.suspend();
+                }
                 if active {
                     win.request_redraw();
                 }
@@ -85,7 +107,12 @@ impl ApplicationHandler for Desktop {
                     if event.state == ElementState::Pressed {
                         match key {
                             K::Escape => events.exit(),
-                            K::KeyR => self.game.probe = Probe::default(),
+                            K::KeyR if !self.game.stats.agent_control && !event.repeat => {
+                                self.game.sim.reset()
+                            }
+                            K::KeyT if !self.game.stats.agent_control && !event.repeat => {
+                                controls::skidpad(&mut self.game.sim)
+                            }
                             _ => {
                                 self.keys.insert(key);
                             }
@@ -109,8 +136,16 @@ impl ApplicationHandler for Desktop {
                 if self.active {
                     self.controls();
                 }
+                #[cfg(feature = "debug-api")]
+                let start = Instant::now();
                 self.game.frame();
-                if self.active {
+                #[cfg(feature = "debug-api")]
+                if !self.active {
+                    // Keep the MCP endpoint responsive without spinning in the background.
+                    let period = std::time::Duration::from_millis(16);
+                    std::thread::sleep(period.saturating_sub(start.elapsed()));
+                }
+                if self.active || cfg!(feature = "debug-api") {
                     win.request_redraw();
                 }
             }
@@ -120,7 +155,7 @@ impl ApplicationHandler for Desktop {
 }
 pub fn run() {
     let mut app = Desktop {
-        pads: Gilrs::new().ok(),
+        pads: GilrsBuilder::new().with_default_filters(false).build().ok(),
         ..Default::default()
     };
     EventLoop::new()

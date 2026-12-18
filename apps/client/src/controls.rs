@@ -1,0 +1,165 @@
+//! Map device axes once, before combining them with digital and touch controls.
+//! Bots and telemetry clients already supply normalized model commands.
+use model::Input;
+use simulation::Simulation;
+
+pub fn gamepad(x: f32, gas: f32, brake: f32, handbrake: f32) -> Input {
+    fn axis(v: f32, start: f32, end: f32) -> f32 {
+        ((v - start) / (end - start)).clamp(0., 1.)
+    }
+    Input {
+        steer: x.signum() * axis(x.abs(), 0.10, 0.90),
+        gas: axis(gas, 0.15, 0.90),
+        brake: axis(brake, 0.15, 0.95),
+        handbrake,
+    }
+    .normalized()
+}
+
+pub fn skidpad(sim: &mut Simulation) {
+    sim.teleport(sim.track.skidpad_distance(), 0.);
+}
+
+#[cfg(any(target_os = "android", test))]
+pub mod mobile {
+    use super::*;
+
+    // Android can deliver an axis AND digital L2/R2 for the same trigger.
+    // Once an axis is observed, ignore both digital edges for this device.
+    #[derive(Default)]
+    pub struct Trigger {
+        seen_axis: bool,
+        raw: f32,
+        pub down: bool,
+    }
+
+    impl Trigger {
+        pub fn motion(&mut self, value: f32) {
+            self.seen_axis |= value > 0.;
+            self.raw = value;
+        }
+        fn read(&self) -> f32 {
+            if self.seen_axis {
+                self.raw
+            } else {
+                self.down as u8 as f32
+            }
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Controls {
+        pub x: f32,
+        pub gas: Trigger,
+        pub brake: Trigger,
+        pub handbrake: bool,
+        pub left: bool,
+        pub right: bool,
+        pub up: bool,
+        pub down: bool,
+        pub touch: Input,
+    }
+
+    #[derive(PartialEq, Debug)]
+    pub enum Zone {
+        Reset,
+        Skidpad,
+        Steer(f32),
+        Handbrake,
+        Gas,
+        Brake,
+    }
+
+    pub fn zone(x: f32, y: f32) -> Zone {
+        if y < 0.16 && x < 0.18 {
+            Zone::Reset
+        } else if y < 0.16 && x > 0.82 {
+            Zone::Skidpad
+        } else if x < 0.5 {
+            Zone::Steer(((x - 0.25) * 4.).clamp(-1., 1.))
+        } else if x < 0.65 {
+            Zone::Handbrake
+        } else if y < 0.5 {
+            Zone::Brake
+        } else {
+            Zone::Gas
+        }
+    }
+
+    impl Controls {
+        pub fn input(&self) -> Input {
+            let mut input = gamepad(
+                self.x,
+                self.gas.read(),
+                self.brake.read(),
+                self.handbrake as u8 as f32,
+            );
+            let dpad = self.right as i8 - self.left as i8;
+            if dpad != 0 {
+                input.steer = dpad as f32;
+            }
+            if self.touch.steer.abs() > input.steer.abs() {
+                input.steer = self.touch.steer;
+            }
+            input.gas = input.gas.max(self.touch.gas).max(self.up as u8 as f32);
+            input.brake = input
+                .brake
+                .max(self.touch.brake)
+                .max(self.down as u8 as f32);
+            input.handbrake = input.handbrake.max(self.touch.handbrake);
+            input
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{mobile::*, *};
+
+    #[test]
+    fn linear_dead_zones_are_independent() {
+        assert_eq!(gamepad(-0.1, 0.15, 0.15, 0.), Input::default());
+        let p = gamepad(-0.5, 0.525, 0.55, 1.);
+        for v in [-p.steer, p.gas, p.brake] {
+            assert!((v - 0.5).abs() < 1e-5);
+        }
+        assert_eq!(
+            gamepad(0.9, 0.9, 0.95, 1.),
+            Input {
+                gas: 1.,
+                brake: 1.,
+                steer: 1.,
+                handbrake: 1.
+            }
+        );
+    }
+
+    #[test]
+    fn digital_mirrors_and_touch_do_not_cancel_analog_controls() {
+        let mut state = Controls::default();
+        state.gas.down = true;
+        assert_eq!(state.input().gas, 1.);
+        state.gas.motion(0.45);
+        state.handbrake = true;
+        state.touch.brake = 1.;
+        let held = state.input();
+        assert!((held.gas - 0.4).abs() < 1e-5 && held.brake == 1. && held.handbrake == 1.);
+        state.gas.down = false;
+        assert_eq!(state.input(), held);
+        state.gas.down = true;
+        state.gas.motion(0.);
+        state.handbrake = false;
+        state.touch = Input::default();
+        assert_eq!(state.input(), Input::default());
+    }
+
+    #[test]
+    fn corner_taps_are_separate_from_pedals() {
+        assert_eq!(zone(0.1, 0.06), Zone::Reset);
+        assert_eq!(zone(0.85, 0.06), Zone::Skidpad);
+        assert_eq!(zone(0.85, 0.25), Zone::Brake);
+        assert_eq!(zone(0.85, 0.75), Zone::Gas);
+        assert_eq!(zone(0.57, 0.75), Zone::Handbrake);
+        assert_eq!(zone(0.25, 0.75), Zone::Steer(0.));
+    }
+}

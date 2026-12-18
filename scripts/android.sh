@@ -22,6 +22,20 @@ export CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-
 mkdir -p target dist
 work=$(mktemp -d "$root/target/apk.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+manifest=android/AndroidManifest.xml
+suffix=""
+if [[ ${JH_DEBUG:-0} == 1 ]]; then
+  if [[ ! ${JH_DEBUG_TOKEN:-} =~ ^[0-9a-fA-F]{32,128}$ ]]; then
+    echo 'Set JH_DEBUG_TOKEN to a random hex string (32–128 digits).' >&2
+    exit 2
+  fi
+  suffix=-debug
+  set -- --features debug-api "$@"
+  sed '/<uses-sdk/i\
+    <uses-permission android:name="android.permission.INTERNET"/>
+' "$manifest" > "$work/AndroidManifest.xml"
+  manifest=$work/AndroidManifest.xml
+fi
 build_abi() {
   local triple=$1 abi=$2
   cargo rustc --locked --release -p client --lib --crate-type cdylib --target "$triple" "${@:3}"
@@ -34,7 +48,7 @@ build_abi armv7-linux-androideabi armeabi-v7a "$@"
 build_abi x86_64-linux-android x86_64 "$@"
 build_abi i686-linux-android x86 "$@"
 "$bt/aapt2" compile --dir android/res -o "$work/res.zip"
-"$bt/aapt2" link --manifest android/AndroidManifest.xml -I "$sdk/platforms/android-36/android.jar" \
+"$bt/aapt2" link --manifest "$manifest" -I "$sdk/platforms/android-36/android.jar" \
     -o "$work/base.apk" "$work/res.zip"
 (cd "$work" && zip -q -0 base.apk lib/*/libjh_client.so)
 "$bt/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
@@ -44,7 +58,7 @@ if [[ ! -f "$key" ]]; then
   keytool -genkeypair -keystore "$key" -alias debug -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Japan Horizon Local Development"
 fi
-out="$root/dist/japan-horizon-0.0.0-universal.apk"
+out="$root/dist/japan-horizon-0.1.0-universal${suffix}.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" "$work/aligned.apk"
 "$bt/apksigner" verify --verbose "$out"
 "$bt/zipalign" -c -P 16 4 "$out"

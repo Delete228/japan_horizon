@@ -3,6 +3,7 @@ use android_activity::{
     AndroidApp, InputStatus, MainEvent, PollEvent, WindowManagerFlags,
     input::{Axis, InputEvent, KeyAction, Keycode, MotionAction, Source},
 };
+use controls::mobile::{Controls, Zone, zone};
 use ndk::native_window::NativeWindow;
 use std::time::Duration;
 use wgpu::rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
@@ -19,48 +20,69 @@ impl HasWindowHandle for Window {
     }
 }
 
-fn input(game: &mut Client, event: &InputEvent<'_>, w: f32, h: f32) -> InputStatus {
-    let mut state = game.input;
+fn input(
+    game: &mut Client,
+    state: &mut Controls,
+    event: &InputEvent<'_>,
+    w: f32,
+    h: f32,
+) -> InputStatus {
+    let local = !game.stats.agent_control;
     match event {
         InputEvent::MotionEvent(m) if matches!(m.source(), Source::Joystick | Source::Gamepad) => {
             let Some(p) = m.pointers().next() else {
                 return InputStatus::Unhandled;
             };
-            state.steer = p.axis_value(Axis::X);
-            state.gas = p.axis_value(Axis::Rtrigger).max(p.axis_value(Axis::Gas));
-            state.brake = p.axis_value(Axis::Ltrigger).max(p.axis_value(Axis::Brake));
+            state.x = p.axis_value(Axis::X);
+            state
+                .gas
+                .motion(p.axis_value(Axis::Rtrigger).max(p.axis_value(Axis::Gas)));
+            state
+                .brake
+                .motion(p.axis_value(Axis::Ltrigger).max(p.axis_value(Axis::Brake)));
         }
         InputEvent::MotionEvent(m) if m.source() == Source::Touchscreen => {
-            state = Input::default();
+            state.touch = Input::default();
             if !matches!(m.action(), MotionAction::Cancel | MotionAction::Up) {
                 for p in m.pointers() {
-                    if m.action() == MotionAction::PointerUp
-                        && p.pointer_index() == m.pointer_index()
-                    {
+                    let action_pointer = p.pointer_index() == m.pointer_index();
+                    if m.action() == MotionAction::PointerUp && action_pointer {
                         continue;
                     }
-                    let (x, y) = (p.x() / w, p.y() / h);
-                    if x < 0.5 {
-                        state.steer = ((x - 0.25) * 4.).clamp(-1., 1.);
-                    } else if y < 0.5 {
-                        state.brake = 1.;
-                    } else {
-                        state.gas = 1.;
+                    let tap = local
+                        && action_pointer
+                        && matches!(m.action(), MotionAction::Down | MotionAction::PointerDown);
+                    match zone(p.x() / w, p.y() / h) {
+                        Zone::Reset if tap => game.sim.reset(),
+                        Zone::Skidpad if tap => controls::skidpad(&mut game.sim),
+                        Zone::Steer(v) => state.touch.steer = v,
+                        Zone::Gas => state.touch.gas = 1.,
+                        Zone::Brake => state.touch.brake = 1.,
+                        Zone::Handbrake => state.touch.handbrake = 1.,
+                        _ => {}
                     }
                 }
             }
         }
         InputEvent::KeyEvent(k) => {
             let pressed = k.action() == KeyAction::Down;
-            let v = pressed as u8 as f32;
+            let tap = local && pressed && k.repeat_count() == 0;
             match k.key_code() {
-                Keycode::DpadLeft => state.steer = -v,
-                Keycode::DpadRight => state.steer = v,
-                Keycode::DpadUp | Keycode::ButtonA | Keycode::ButtonR2 => state.gas = v,
-                Keycode::DpadDown | Keycode::ButtonB | Keycode::ButtonL2 => state.brake = v,
+                Keycode::DpadLeft => state.left = pressed,
+                Keycode::DpadRight => state.right = pressed,
+                Keycode::DpadUp => state.up = pressed,
+                Keycode::DpadDown => state.down = pressed,
+                Keycode::ButtonR2 => state.gas.down = pressed,
+                Keycode::ButtonL2 => state.brake.down = pressed,
+                Keycode::ButtonA => state.handbrake = pressed,
                 Keycode::ButtonStart => {
-                    if pressed {
-                        game.probe = Probe::default();
+                    if tap {
+                        game.sim.reset();
+                    }
+                }
+                Keycode::ButtonX => {
+                    if tap {
+                        controls::skidpad(&mut game.sim);
                     }
                 }
                 _ => return InputStatus::Unhandled,
@@ -68,7 +90,7 @@ fn input(game: &mut Client, event: &InputEvent<'_>, w: f32, h: f32) -> InputStat
         }
         _ => return InputStatus::Unhandled,
     }
-    game.set_input(state);
+    game.set_input(state.input());
     InputStatus::Handled
 }
 
@@ -76,6 +98,7 @@ fn input(game: &mut Client, event: &InputEvent<'_>, w: f32, h: f32) -> InputStat
 fn android_main(app: AndroidApp) {
     app.set_window_flags(WindowManagerFlags::FULLSCREEN, WindowManagerFlags::empty());
     let mut game = Client::default();
+    let mut state = Controls::default();
     let (mut resumed, mut focused, mut alive, mut has_window) = (false, false, true, false);
     let (mut w, mut h) = (1, 1);
     while alive {
@@ -89,6 +112,7 @@ fn android_main(app: AndroidApp) {
                 MainEvent::TerminateWindow { .. } | MainEvent::Destroy => {
                     game.renderer = None;
                     game.suspend();
+                    state = Controls::default();
                     has_window = false;
                     if matches!(event, MainEvent::Destroy) {
                         alive = false;
@@ -99,16 +123,18 @@ fn android_main(app: AndroidApp) {
                 MainEvent::LostFocus => {
                     focused = false;
                     game.suspend();
+                    state = Controls::default();
                 }
                 MainEvent::Pause => {
                     resumed = false;
                     game.suspend();
+                    state = Controls::default();
                 }
                 MainEvent::InputAvailable => {
                     if let Ok(mut events) = app.input_events_iter() {
                         while events.next(|e| {
-                            if focused && resumed {
-                                input(&mut game, e, w as f32, h as f32)
+                            if focused && resumed && has_window && w > 1 && h > 1 {
+                                input(&mut game, &mut state, e, w as f32, h as f32)
                             } else {
                                 InputStatus::Unhandled
                             }
@@ -135,6 +161,7 @@ fn android_main(app: AndroidApp) {
                 }
             } else {
                 game.init(Window(window), size.0, size.1);
+                state = Controls::default();
             }
             (w, h) = size;
             game.frame();

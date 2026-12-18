@@ -1,5 +1,7 @@
-use model::{Input, Probe, STEP};
-use presentation::{Renderer, Stats};
+use model::{Input, STEP};
+mod controls;
+use presentation::{FrameResult, Renderer, Stats};
+use simulation::Simulation;
 use std::time::Instant;
 
 #[cfg(target_os = "android")]
@@ -12,7 +14,9 @@ pub use desktop::run;
 #[derive(Default)]
 struct Client {
     renderer: Option<Renderer>,
-    probe: Probe,
+    sim: Simulation,
+    #[cfg(feature = "debug-api")]
+    debug: debug_api::Debug,
     input: Input,
     previous: Option<Instant>,
     pending: Option<Instant>,
@@ -23,12 +27,16 @@ struct Client {
 }
 impl Client {
     fn init(&mut self, target: impl Into<wgpu::SurfaceTarget<'static>>, w: u32, h: u32) {
-        self.renderer =
-            Some(pollster::block_on(Renderer::new(target, w, h)).expect("Graphics initialization"));
+        self.renderer = Some(
+            pollster::block_on(Renderer::new(target, w, h, &self.sim.track))
+                .expect("Graphics initialization"),
+        );
         self.suspend();
     }
     fn suspend(&mut self) {
         self.input = Input::default();
+        #[cfg(feature = "debug-api")]
+        self.debug.release();
         self.previous = None;
         self.pending = None;
         self.accumulator = 0.;
@@ -51,24 +59,67 @@ impl Client {
             .previous
             .replace(now)
             .map_or(0., |t| now.duration_since(t).as_secs_f64());
-        self.accumulator += dt.min(0.1);
+        #[cfg(feature = "debug-api")]
+        let (rate, input) = {
+            self.debug
+                .poll(&mut self.sim, self.stats.fps, self.stats.frame_ms);
+            self.stats.agent_control = self.debug.agent_active();
+            renderer.view.camera = self.debug.camera;
+            renderer.view.overlay = self.debug.overlay;
+            renderer.view.eye = self.debug.eye;
+            renderer.view.target = self.debug.target;
+            if let Some(tx) = self.debug.take_screenshot() {
+                renderer.request_screenshot(tx);
+            }
+            (self.debug.speed(), self.debug.peek(self.input))
+        };
+        #[cfg(not(feature = "debug-api"))]
+        let (rate, input) = (1., self.input);
+        #[cfg(feature = "debug-api")]
+        let physics_start = Instant::now();
+        self.accumulator += dt.min(0.1) * rate;
         while self.accumulator >= STEP {
-            self.probe.tick(self.input);
+            #[cfg(feature = "debug-api")]
+            let input = self.debug.input(self.input);
+            self.sim.tick(input);
             self.accumulator -= STEP;
             if let Some(t) = self.pending.take() {
                 self.stats.input_ms = Some(now.duration_since(t).as_secs_f32() * 1000.);
             }
         }
+        #[cfg(feature = "debug-api")]
+        let render_start = Instant::now();
+        let result = renderer.draw(&self.sim, input, &self.stats);
         self.elapsed += dt as f32;
-        self.samples += 1;
+        match result {
+            FrameResult::Presented => {
+                self.samples += 1;
+                #[cfg(feature = "debug-api")]
+                {
+                    let (draws, triangles) = renderer.geometry_stats();
+                    self.debug.frame_stats(
+                        draws,
+                        triangles,
+                        (render_start - physics_start).as_secs_f32() * 1000.,
+                        render_start.elapsed().as_secs_f32() * 1000.,
+                    );
+                }
+            }
+            FrameResult::Lost => self.renderer = None,
+            FrameResult::Skipped => {
+                // Hidden windows may return immediately, without waiting for vsync.
+                std::thread::sleep(std::time::Duration::from_millis(16));
+            }
+        }
         if self.elapsed >= 0.5 {
             self.stats.fps = self.samples as f32 / self.elapsed;
-            self.stats.frame_ms = 1000. / self.stats.fps;
+            self.stats.frame_ms = if self.samples > 0 {
+                1000. / self.stats.fps
+            } else {
+                0.
+            };
             self.samples = 0;
             self.elapsed = 0.;
-        }
-        if !renderer.draw(self.probe, self.input, &self.stats) {
-            self.renderer = None;
         }
     }
 }
@@ -83,15 +134,17 @@ mod tests {
         game.set_input(Input {
             gas: 1.,
             steer: -0.7,
-            brake: 0.,
+            ..Input::default()
         });
-        game.probe.tick(game.input);
-        let speed = game.probe.speed;
+        for _ in 0..30 {
+            game.sim.tick(game.input);
+        }
+        let speed = game.sim.car.speed;
         assert!(speed > 0.);
         game.previous = Some(Instant::now());
         game.accumulator = STEP / 2.;
         game.suspend();
-        assert_eq!(game.probe.speed, speed);
+        assert_eq!(game.sim.car.speed, speed);
         assert_eq!(game.input, Input::default());
         assert!(game.pending.is_none() && game.previous.is_none());
         assert_eq!(game.accumulator, 0.);

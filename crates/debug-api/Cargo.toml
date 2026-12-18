@@ -1,0 +1,12 @@
+[package]
+name = "debug-api"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+model.workspace = true
+simulation.workspace = true
+serde_json.workspace = true
