@@ -1,5 +1,6 @@
 //! Map device axes once, before combining them with digital and touch controls.
 //! Bots and telemetry clients already supply normalized model commands.
+use super::{Client, MenuButton};
 use model::Input;
 use simulation::Simulation;
 
@@ -45,6 +46,115 @@ impl VehicleSelector {
     }
 }
 
+/// Digital and analog reports of the same D-pad travel together. Positive Y
+/// means down here (Android hat convention, opposite to gilrs).
+#[derive(Default, Copy, Clone)]
+pub struct Pad {
+    pub left: bool,
+    pub right: bool,
+    pub up: bool,
+    pub down: bool,
+    pub x: f32,
+    pub y: f32,
+    pub start: bool,
+    pub back: bool,
+    pub accept: bool,
+}
+
+#[derive(Default)]
+pub struct MenuEdges {
+    horizontal: VehicleSelector,
+    vertical: VehicleSelector,
+    previous: Pad,
+}
+
+impl MenuEdges {
+    fn sample(&mut self, pad: Pad) -> Option<MenuButton> {
+        let previous = std::mem::replace(&mut self.previous, pad);
+        let dx = self.horizontal.edge(pad.left, pad.right, pad.x);
+        let dy = self.vertical.edge(pad.up, pad.down, pad.y);
+        match () {
+            _ if pad.start && !previous.start => Some(MenuButton::Start),
+            _ if pad.back && !previous.back => Some(MenuButton::Back),
+            _ if pad.accept && !previous.accept => Some(MenuButton::Accept),
+            _ if dy < 0 => Some(MenuButton::Up),
+            _ if dy > 0 => Some(MenuButton::Down),
+            _ if dx < 0 => Some(MenuButton::Left),
+            _ if dx > 0 => Some(MenuButton::Right),
+            _ => None,
+        }
+    }
+
+    pub fn route(&mut self, game: &mut Client, pad: Pad, active: bool) {
+        let action = self.sample(pad);
+        let switch = matches!(action, Some(MenuButton::Left | MenuButton::Right));
+        let local = active && !game.stats.agent_control;
+        let paused = game.paused();
+        if local
+            && let Some(button) = action
+            && (paused || matches!(button, MenuButton::Start))
+        {
+            game.menu_button(button);
+        }
+        if local && !paused && switch {
+            game.vehicle_buttons(pad.left, pad.right, pad.x);
+        } else {
+            // A direction held through resume is not a fresh vehicle switch.
+            game.selector.edge(pad.left, pad.right, pad.x);
+        }
+    }
+}
+
+/// A held menu button can double as a pedal or handbrake. Rearm each
+/// continuous control independently when it returns to neutral.
+#[derive(Default)]
+pub struct DriveGate {
+    epoch: u32,
+    blocked: [bool; 5],
+}
+
+impl DriveGate {
+    #[cfg(target_os = "android")]
+    pub fn fresh(epoch: u32) -> Self {
+        Self {
+            epoch,
+            ..Default::default()
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn disarm(&mut self) {
+        self.blocked.fill(true);
+    }
+
+    pub fn apply(&mut self, game: &mut Client, mut input: Input, look: (f32, f32)) {
+        let active = !game.paused() && !game.stats.agent_control;
+        if !active || self.epoch != game.input_epoch() {
+            self.epoch = game.input_epoch();
+            self.blocked.fill(true);
+        }
+        for (blocked, value) in self.blocked.iter_mut().zip([
+            &mut input.steer,
+            &mut input.gas,
+            &mut input.brake,
+            &mut input.handbrake,
+        ]) {
+            *blocked &= *value != 0.;
+            if *blocked {
+                *value = 0.;
+            }
+        }
+        self.blocked[4] &= look.0.hypot(look.1) > 0.1;
+        if active {
+            let (x, y) = if self.blocked[4] { (0., 0.) } else { look };
+            game.camera.stick(x, y);
+            game.set_input(input);
+        } else {
+            game.set_input(Input::default());
+        }
+    }
+}
+
 #[cfg(any(target_os = "android", test))]
 pub mod mobile {
     use super::*;
@@ -78,17 +188,21 @@ pub mod mobile {
         pub gas: Trigger,
         pub brake: Trigger,
         pub handbrake: bool,
-        pub vehicle_left: bool,
-        pub vehicle_right: bool,
-        pub hat_x: f32,
-        pub up: bool,
-        pub down: bool,
+        pub pad: Pad,
+        #[cfg(target_os = "android")]
+        pub menu: MenuEdges,
+        #[cfg(target_os = "android")]
+        pub gate: DriveGate,
+        #[cfg(target_os = "android")]
+        pub look: (f32, f32),
+        #[cfg(target_os = "android")]
+        pub menu_touch: bool,
         pub touch: Input,
     }
 
     #[derive(PartialEq, Debug)]
     pub enum Zone {
-        Reset,
+        Pause,
         Camera,
         Skidpad,
         Travel,
@@ -101,7 +215,7 @@ pub mod mobile {
 
     pub fn zone(x: f32, y: f32) -> Zone {
         if y < 0.16 && x < 0.18 {
-            Zone::Reset
+            Zone::Pause
         } else if y < 0.16 && x > 0.82 {
             Zone::Skidpad
         } else if y < 0.16 && x > 0.62 {
@@ -132,11 +246,11 @@ pub mod mobile {
             if self.touch.steer.abs() > input.steer.abs() {
                 input.steer = self.touch.steer;
             }
-            input.gas = input.gas.max(self.touch.gas).max(self.up as u8 as f32);
+            input.gas = input.gas.max(self.touch.gas).max(self.pad.up as u8 as f32);
             input.brake = input
                 .brake
                 .max(self.touch.brake)
-                .max(self.down as u8 as f32);
+                .max(self.pad.down as u8 as f32);
             input.handbrake = input.handbrake.max(self.touch.handbrake);
             input
         }
@@ -146,6 +260,93 @@ pub mod mobile {
 #[cfg(test)]
 mod tests {
     use super::{mobile::*, *};
+
+    #[test]
+    fn menu_hat_and_digital_buttons_share_edges_and_rearm_on_neutral() {
+        use MenuButton::*;
+        let mut edges = MenuEdges::default();
+        let mut pad = Pad {
+            start: true,
+            ..Pad::default()
+        };
+        assert_eq!(edges.sample(pad), Some(Start));
+        assert_eq!(edges.sample(pad), None);
+        pad.start = false;
+        pad.y = -1.;
+        assert_eq!(edges.sample(pad), Some(Up));
+        pad.up = true;
+        assert_eq!(edges.sample(pad), None);
+        pad.y = 0.;
+        assert_eq!(edges.sample(pad), None);
+        pad.up = false;
+        assert_eq!(edges.sample(pad), None);
+        pad.down = true;
+        assert_eq!(edges.sample(pad), Some(Down));
+        pad.y = 1.;
+        assert_eq!(edges.sample(pad), None);
+        pad.accept = true;
+        assert_eq!(edges.sample(pad), Some(Accept));
+        assert_eq!(edges.sample(pad), None);
+    }
+
+    #[test]
+    fn menu_resume_does_not_switch_car_or_apply_a_held_handbrake() {
+        let mut client = Client::default();
+        let mut edges = MenuEdges::default();
+        let mut gate = DriveGate::default();
+        let mut pad = Pad {
+            start: true,
+            ..Default::default()
+        };
+        let vehicle = client.sim.setup().base;
+        edges.route(&mut client, pad, true);
+        assert!(client.paused());
+        pad.start = false;
+        pad.x = -1.;
+        edges.route(&mut client, pad, true);
+        pad.accept = true;
+        edges.route(&mut client, pad, true);
+        assert!(!client.paused());
+        edges.route(&mut client, pad, true);
+        assert_eq!(client.sim.setup().base, vehicle);
+        let held = Input {
+            handbrake: 1.,
+            gas: 1.,
+            ..Default::default()
+        };
+        gate.apply(&mut client, held, (0., 0.));
+        assert_eq!(client.input, Input::default());
+        gate.apply(&mut client, Input { brake: 1., ..held }, (0., 0.));
+        assert_eq!(
+            client.input,
+            Input {
+                brake: 1.,
+                ..Default::default()
+            }
+        );
+        gate.apply(&mut client, Input::default(), (0., 0.));
+        gate.apply(&mut client, held, (0., 0.));
+        assert_eq!(client.input, held);
+    }
+
+    #[test]
+    fn agent_and_background_ignore_start_until_a_fresh_press() {
+        let mut client = Client::default();
+        let mut edges = MenuEdges::default();
+        let held = Pad {
+            start: true,
+            ..Default::default()
+        };
+        edges.route(&mut client, held, false);
+        edges.route(&mut client, held, true);
+        assert!(!client.paused());
+        edges.route(&mut client, Pad::default(), true);
+        client.stats.agent_control = true;
+        edges.route(&mut client, held, true);
+        client.stats.agent_control = false;
+        edges.route(&mut client, held, true);
+        assert!(!client.paused());
+    }
 
     #[test]
     fn vehicle_button_and_hat_share_one_press_in_either_order() {
@@ -176,15 +377,17 @@ mod tests {
     #[test]
     fn vehicle_buttons_leave_mobile_steering_to_the_stick() {
         let state = Controls {
-            vehicle_left: true,
-            vehicle_right: false,
-            hat_x: -1.,
+            pad: Pad {
+                left: true,
+                x: -1.,
+                ..Default::default()
+            },
             x: 0.5,
             ..Controls::default()
         };
         let mut selector = VehicleSelector::default();
         assert_eq!(
-            selector.edge(state.vehicle_left, state.vehicle_right, state.hat_x),
+            selector.edge(state.pad.left, state.pad.right, state.pad.x),
             -1
         );
         assert!((state.input().steer - 0.44 / 0.82).abs() < 1e-5);
@@ -231,7 +434,7 @@ mod tests {
     #[test]
     fn corner_taps_are_separate_from_pedals() {
         assert_eq!(zone(0.5, 0.08), Zone::Camera);
-        assert_eq!(zone(0.1, 0.06), Zone::Reset);
+        assert_eq!(zone(0.1, 0.06), Zone::Pause);
         assert_eq!(zone(0.85, 0.06), Zone::Skidpad);
         assert_eq!(zone(0.72, 0.06), Zone::Travel);
         assert_eq!(zone(0.28, 0.06), Zone::Compare);

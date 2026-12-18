@@ -42,12 +42,10 @@ fn input(
             let Some(p) = m.pointers().next() else {
                 return InputStatus::Unhandled;
             };
-            state.hat_x = p.axis_value(Axis::HatX);
-            if local {
-                // Android maps the right stick to Z/RZ, positive down.
-                game.camera
-                    .stick(p.axis_value(Axis::Z), -p.axis_value(Axis::Rz));
-            }
+            state.pad.x = p.axis_value(Axis::HatX);
+            state.pad.y = p.axis_value(Axis::HatY);
+            // Android maps the right stick to Z/RZ, positive down.
+            state.look = (p.axis_value(Axis::Z), -p.axis_value(Axis::Rz));
             state.x = p.axis_value(Axis::X);
             state
                 .gas
@@ -58,7 +56,21 @@ fn input(
         }
         InputEvent::MotionEvent(m) if m.source() == Source::Touchscreen => {
             state.touch = Input::default();
-            if !matches!(m.action(), MotionAction::Cancel | MotionAction::Up) {
+            // Keep a gesture that closed the menu from turning into throttle
+            // or steering on its next MOVE (also covers multi-touch).
+            if m.action() == MotionAction::Down {
+                state.menu_touch = game.paused() || !local;
+                if game.paused()
+                    && local
+                    && !game.stats.lower_panel
+                    && let Some(p) = m.pointers().next()
+                    && let Some((row, delta)) = presentation::pause_hit(p.x() / w, p.y() / h)
+                {
+                    game.menu_tap(row, delta);
+                }
+            }
+            state.menu_touch |= game.paused() || !local;
+            if !state.menu_touch && !matches!(m.action(), MotionAction::Cancel | MotionAction::Up) {
                 for p in m.pointers() {
                     let action_pointer = p.pointer_index() == m.pointer_index();
                     if m.action() == MotionAction::PointerUp && action_pointer {
@@ -69,7 +81,12 @@ fn input(
                         && matches!(m.action(), MotionAction::Down | MotionAction::PointerDown);
                     match zone(p.x() / w, p.y() / h) {
                         Zone::Camera if tap => game.camera.cycle(),
-                        Zone::Reset if tap => game.sim.reset(),
+                        Zone::Pause if tap => {
+                            state.touch = Input::default();
+                            state.menu_touch = true;
+                            game.menu_button(MenuButton::Start);
+                            break;
+                        }
                         Zone::Skidpad if tap => controls::skidpad(&mut game.sim),
                         Zone::Travel if tap => game.sim.next_destination(),
                         Zone::Compare if tap => controls::compare_steering(&mut game.sim),
@@ -84,51 +101,56 @@ fn input(
         }
         InputEvent::KeyEvent(k) => {
             let pressed = k.action() == KeyAction::Down;
+            if pressed && k.repeat_count() != 0 && from_controller(k.source()) {
+                return InputStatus::Handled;
+            }
             let tap = local && pressed && k.repeat_count() == 0;
+            let driving = tap && !game.paused();
             match k.key_code() {
-                Keycode::DpadLeft | Keycode::DpadRight => {
-                    if pressed && k.repeat_count() != 0 {
-                        return InputStatus::Handled;
-                    }
-                    if k.key_code() == Keycode::DpadLeft {
-                        state.vehicle_left = pressed;
-                    } else {
-                        state.vehicle_right = pressed;
-                    }
-                }
-                Keycode::DpadUp => state.up = pressed,
-                Keycode::DpadDown => state.down = pressed,
+                Keycode::DpadLeft => state.pad.left = pressed,
+                Keycode::DpadRight => state.pad.right = pressed,
+                Keycode::DpadUp => state.pad.up = pressed,
+                Keycode::DpadDown => state.pad.down = pressed,
                 Keycode::ButtonR2 => state.gas.down = pressed,
                 Keycode::ButtonL2 => state.brake.down = pressed,
-                Keycode::ButtonA => state.handbrake = pressed,
-                // Unhandled B can fall through to Android's Back action. Consume both
-                // edges of B, including Back mapped by a gamepad. Keep system Back.
-                Keycode::ButtonB => return InputStatus::Handled,
-                Keycode::Back if from_controller(k.source()) => {
-                    return InputStatus::Handled;
+                Keycode::ButtonA => {
+                    state.handbrake = pressed;
+                    state.pad.accept = pressed;
                 }
+                Keycode::Enter | Keycode::NumpadEnter | Keycode::DpadCenter => {
+                    state.pad.accept = pressed
+                }
+                Keycode::ButtonStart => state.pad.start = pressed,
+                Keycode::Escape if tap => {
+                    game.menu_button(if game.paused() {
+                        MenuButton::Back
+                    } else {
+                        MenuButton::Start
+                    });
+                }
+                Keycode::Escape => {}
+                // Consume both edges when B is reported as gamepad Back.
+                // System Back remains Android's while driving.
+                Keycode::ButtonB => state.pad.back = pressed,
+                Keycode::Back if from_controller(k.source()) => state.pad.back = pressed,
+                Keycode::Back if game.paused() || state.pad.back => state.pad.back = pressed,
                 Keycode::ButtonR1 => {
-                    if tap {
+                    if driving {
                         game.camera.cycle();
                     }
                 }
                 Keycode::ButtonL1 => {
-                    if tap {
+                    if driving {
                         controls::compare_steering(&mut game.sim);
                     }
                 }
-                Keycode::ButtonStart => {
-                    if tap {
-                        game.sim.reset();
-                    }
-                }
                 Keycode::ButtonX => {
-                    if tap {
+                    if driving {
                         controls::skidpad(&mut game.sim);
                     }
                 }
                 Keycode::ButtonY => {
-                    if tap {
+                    if driving {
                         game.sim.next_destination();
                     }
                 }
@@ -137,8 +159,13 @@ fn input(
         }
         _ => return InputStatus::Unhandled,
     }
-    game.vehicle_buttons(state.vehicle_left, state.vehicle_right, state.hat_x);
-    game.set_input(state.input());
+    state.menu.route(game, state.pad, true);
+    if game.paused() || !local {
+        state.menu_touch = true;
+        state.touch = Input::default();
+    }
+    let drive = state.input();
+    state.gate.apply(game, drive, state.look);
     InputStatus::Handled
 }
 
@@ -146,6 +173,9 @@ fn input(
 fn android_main(app: AndroidApp) {
     app.set_window_flags(WindowManagerFlags::FULLSCREEN, WindowManagerFlags::empty());
     let mut game = Client::default();
+    if let Some(path) = app.internal_data_path() {
+        game.load_settings(path);
+    }
     let mut state = Controls::default();
     let (mut resumed, mut focused, mut alive, mut has_window) = (false, false, true, false);
     let (mut w, mut h) = (1, 1);
@@ -167,7 +197,10 @@ fn android_main(app: AndroidApp) {
                     }
                 }
                 MainEvent::Resume { .. } => resumed = true,
-                MainEvent::GainedFocus => focused = true,
+                MainEvent::GainedFocus => {
+                    focused = true;
+                    state.gate = controls::DriveGate::fresh(game.input_epoch());
+                }
                 MainEvent::LostFocus => {
                     focused = false;
                     game.suspend();
@@ -209,10 +242,22 @@ fn android_main(app: AndroidApp) {
                 }
             } else {
                 game.init(Window(window), size.0, size.1);
-                state = Controls::default();
+                state = Controls {
+                    gate: controls::DriveGate::fresh(game.input_epoch()),
+                    ..Default::default()
+                };
             }
             (w, h) = size;
+            let epoch = game.input_epoch();
+            let agent = game.stats.agent_control;
             game.frame(true);
+            // A lower-screen tap or MCP action bypasses the native event queue.
+            if epoch != game.input_epoch() || agent != game.stats.agent_control {
+                state.menu_touch = true;
+                state.touch = Input::default();
+                let drive = state.input();
+                state.gate.apply(&mut game, drive, state.look);
+            }
         }
     }
 }

@@ -170,7 +170,7 @@ impl Recording {
             let mut out = io::BufWriter::new(file);
             let suffix = if extended { EXTRA_HEADER } else { "" };
             writeln!(out, "{HEADER}{suffix}")?;
-            println!("Идёт запись в {}", path.display());
+            println!("Recording to {}", path.display());
             return Ok(Self {
                 out,
                 path,
@@ -180,7 +180,7 @@ impl Recording {
         }
         Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "Нет свободного имени CSV",
+            "No available CSV filename",
         ))
     }
 }
@@ -190,11 +190,11 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
     socket.set_read_timeout(Some(Duration::from_millis(150)))?;
     let wait = if config.bind.is_loopback() { 5 } else { 10 };
     println!(
-        "Включи Data Out в Forza Horizon 6. IP {}, порт {PORT}.",
+        "Enable Data Out in Forza Horizon 6. Set the IP address to {} and the port to {PORT}.",
         config.bind
     );
     println!(
-        "Жду начала езды до {wait} мин. Запишу до {} с. Enter остановит запись.",
+        "Waiting up to {wait} min for driving to start. Recording will last up to {} s. Press Enter to stop.",
         config.seconds
     );
     let mut deadline = Instant::now() + Duration::from_secs(wait * 60);
@@ -212,7 +212,7 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
                 last_flush = Instant::now();
             }
             if last_report.elapsed() >= Duration::from_secs(10) {
-                println!("Записано строк — {}.", log.rows);
+                println!("Recorded {} rows.", log.rows);
                 last_report = Instant::now();
             }
         }
@@ -244,19 +244,19 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
         sample.write(&mut log.out, log.first)?;
         log.rows += 1;
         if log.rows >= MAX_ROWS {
-            println!("Достигнут предел записи в {MAX_ROWS} строк.");
+            println!("Reached the recording limit of {MAX_ROWS} rows.");
             break;
         }
     }
     if let Some(mut log) = recording {
         log.out.flush()?;
         println!(
-            "Готово. Строк данных — {}. Файл {}",
+            "Done. Wrote {} data rows to {}",
             log.rows,
             log.path.display()
         );
     } else {
-        println!("Нет данных поездки. CSV не создан.");
+        println!("No driving data received. No CSV file created.");
     }
     Ok(())
 }
@@ -264,7 +264,7 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
 fn main() -> ExitCode {
     let Some(config) = Config::parse(env::args().skip(1)) else {
         eprintln!("jh-drive-log [--seconds 1..120] [--dynamics]");
-        eprintln!("jh-drive-log --bind <частный IPv4> [--seconds 1..900] [--dynamics]");
+        eprintln!("jh-drive-log --bind <private IPv4> [--seconds 1..900] [--dynamics]");
         return ExitCode::from(2);
     };
     let interactive = io::stdin().is_terminal();
@@ -279,12 +279,12 @@ fn main() -> ExitCode {
     let status = match record(&config, &enter) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("Не удалось записать поездку ({}:{PORT}). {e}", config.bind);
+            eprintln!("Could not record the drive ({}:{PORT}). {e}", config.bind);
             ExitCode::FAILURE
         }
     };
     if interactive {
-        println!("Нажми Enter, чтобы закрыть окно.");
+        println!("Press Enter to close the window.");
         let _ = enter.recv();
     }
     status

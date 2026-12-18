@@ -37,6 +37,7 @@ fn glyph(c: char) -> u16 {
         'U' => 0o55557,
         'V' => 0o55552,
         'W' => 0o55775,
+        'X' => 0o55255,
         'Y' => 0o55222,
         'Z' => 0o71247,
         '/' => 0o11244,
@@ -91,6 +92,10 @@ pub fn draw(
     m.layer = 5;
     m.verts.clear();
     let s = (w / 1280.).min(h / 720.);
+    if let Some(menu) = stats.menu {
+        pause(m, w, h, s, menu, stats.lower_panel);
+        return;
+    }
     let ink = 0x111d31;
     let light = 0xfff2d8;
     let mint = 0x63edc8;
@@ -235,6 +240,110 @@ pub fn draw(
     navigator(m, sim, b + 44., s);
 }
 
+const PAUSE_TITLE: &str = "PAUSED";
+const PAUSE_OPTIONS: [&str; 4] = ["RESUME", "ANTI-ALIASING", "ANISOTROPY", "SOUND"];
+const RESET: &str = "RETURN TO START";
+const CONFIRM_RESET: &str = "CONFIRM RESET";
+const AGENT_NOTICE: &str = "AI AGENT IN CONTROL";
+
+fn pause_icon(m: &mut Mesh, x: f32, y: f32, s: f32) {
+    m.panel(x, y, 0., 56. * s, 56. * s, 0x0b1423);
+    for offset in [15., 32.] {
+        m.panel(x + offset * s, y + 13. * s, 0., 9. * s, 30. * s, 0x63edc8);
+    }
+}
+
+fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: super::PauseView, lower: bool) {
+    if lower {
+        pause_icon(m, 24. * s, 24. * s, s);
+        return;
+    }
+    const NIGHT: u32 = 0x0b1423;
+    const LIGHT: u32 = 0xf3f7fc;
+    const MINT: u32 = 0x63edc8;
+    const AMBER: u32 = 0xffca62;
+    m.panel(0.22 * w, 0.125 * h, 0., 0.56 * w, 0.75 * h, NIGHT);
+    pause_icon(m, 0.235 * w, 0.19 * h - 28. * s, s);
+    lettering(m, PAUSE_TITLE, 0.29 * w, 0.19 * h - 17.5 * s, 5. * s, LIGHT);
+    label(
+        m,
+        "JAPAN HORIZON",
+        [0.615 * w, 0.19 * h - 8. * s, 0.],
+        3.2 * s,
+        1.,
+        MINT,
+    );
+    // Keep row positions in sync with pause_hit on single-screen devices.
+    let reset = if menu.confirm_reset {
+        CONFIRM_RESET
+    } else {
+        RESET
+    };
+    for (i, title) in PAUSE_OPTIONS.into_iter().chain([reset]).enumerate() {
+        let top = (0.25 + 0.105 * i as f32) * h;
+        let mid = top + 0.0475 * h;
+        let active = i == usize::from(menu.row);
+        let accent = if i == 4 { AMBER } else { MINT };
+        let fg = if active {
+            NIGHT
+        } else if i == 4 {
+            AMBER
+        } else {
+            LIGHT
+        };
+        let bg = if active { accent } else { 0x19283e };
+        m.panel(0.23 * w, top, 0., 0.54 * w, 0.095 * h, bg);
+        lettering(m, title, 0.255 * w, mid - 12.25 * s, 3.5 * s, fg);
+        if i == 0 || i == 4 {
+            label(
+                m,
+                ">",
+                [0.735 * w - 6. * s, mid - 10. * s, 0.],
+                4. * s,
+                1.,
+                fg,
+            );
+            continue;
+        }
+        let available = match i {
+            1 => menu.msaa_supported,
+            2 => menu.af_supported,
+            _ => true,
+        };
+        let val = match i {
+            1 if menu.graphics.msaa == 4 => "4X",
+            2 if menu.graphics.af == 4 => "4X",
+            2 if menu.graphics.af == 2 => "2X",
+            3 if menu.sound => "ON",
+            _ => "OFF",
+        };
+        let val = if available { val } else { "N/A" };
+        let tint = if active {
+            NIGHT
+        } else if available {
+            MINT
+        } else {
+            0x98abc4
+        };
+        let y = mid - 10. * s;
+        let left = 0.665 * w - (4 * val.len() - 1) as f32 * 2. * s;
+        label(m, val, [left, y, 0.], 4. * s, 1., tint);
+        if available {
+            for (x, arrow) in [(0.595, "<"), (0.735, ">")] {
+                label(m, arrow, [x * w - 6. * s, y, 0.], 4. * s, 1., fg);
+            }
+        }
+    }
+    label(
+        m,
+        "DPAD   A SELECT   B / START BACK",
+        [w * 0.5 - 190.5 * s, 0.82 * h - 7.5 * s, 0.],
+        3. * s,
+        1.,
+        0xa4b8cf,
+    );
+}
+
 // Clip the road surface, including its varying width, to the instrument panel.
 // A convex quad clipped by four planes has at most eight vertices.
 fn map_patch(m: &mut Mesh, quad: [[f32; 2]; 4], origin: [f32; 2], scale: f32, tint: u32) {
@@ -372,11 +481,10 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
 
 // Keep the takeover warning legible and independent from camera/diagnostic modes.
 pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
-    const NOTICE: &str = "УПРАВЛЯЕТ ИИ-АГЕНТ";
     let scale = (w / 1280.).min(h / 720.);
     let unit = 4.5 * scale;
     let ink = 0x10172b;
-    let width = unit * (NOTICE.chars().count() * 6 - 1) as f32;
+    let width = unit * (AGENT_NOTICE.chars().count() * 6 - 1) as f32;
     let left = (w - width) * 0.5;
     let top = 32. * scale;
     m.panel(
@@ -395,23 +503,36 @@ pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
         11. * unit,
         0xffc31a,
     );
-    for (i, ch) in NOTICE.chars().enumerate() {
-        let rows: [u8; 7] = match ch {
-            'У' => [17, 17, 17, 15, 1, 2, 28],
-            'П' => [31, 17, 17, 17, 17, 17, 17],
-            'Р' => [30, 17, 17, 30, 16, 16, 16],
-            'А' => [14, 17, 17, 31, 17, 17, 17],
-            'В' => [30, 17, 17, 30, 17, 17, 30],
-            'Л' => [15, 9, 9, 9, 9, 9, 17],
-            'Я' => [15, 17, 17, 15, 5, 9, 17],
-            'Е' => [31, 16, 16, 30, 16, 16, 31],
-            'Т' => [31, 4, 4, 4, 4, 4, 4],
-            'И' => [17, 17, 19, 21, 25, 17, 17],
-            'Г' => [31, 16, 16, 16, 16, 16, 16],
-            'Н' => [17, 17, 17, 31, 17, 17, 17],
-            '-' => [0, 0, 0, 31, 0, 0, 0],
-            _ => [0; 7],
-        };
+    lettering(m, AGENT_NOTICE, left, top, unit, ink);
+}
+
+fn display_glyph(ch: char) -> [u8; 7] {
+    match ch {
+        'A' => [14, 17, 17, 31, 17, 17, 17],
+        'C' => [14, 17, 16, 16, 16, 17, 14],
+        'D' => [30, 17, 17, 17, 17, 17, 30],
+        'E' => [31, 16, 16, 30, 16, 16, 31],
+        'F' => [31, 16, 16, 30, 16, 16, 16],
+        'G' => [14, 17, 16, 23, 17, 17, 14],
+        'I' => [14, 4, 4, 4, 4, 4, 14],
+        'L' => [16, 16, 16, 16, 16, 16, 31],
+        'M' => [17, 27, 21, 21, 17, 17, 17],
+        'N' => [17, 25, 25, 21, 19, 19, 17],
+        'O' => [14, 17, 17, 17, 17, 17, 14],
+        'P' => [30, 17, 17, 30, 16, 16, 16],
+        'R' => [30, 17, 17, 30, 20, 18, 17],
+        'S' => [15, 16, 16, 14, 1, 1, 30],
+        'T' => [31, 4, 4, 4, 4, 4, 4],
+        'U' => [17, 17, 17, 17, 17, 17, 14],
+        'Y' => [17, 17, 10, 4, 4, 4, 4],
+        '-' => [0, 0, 0, 31, 0, 0, 0],
+        _ => [0; 7],
+    }
+}
+
+fn lettering(m: &mut Mesh, text: &str, left: f32, top: f32, unit: f32, ink: u32) {
+    for (i, ch) in text.chars().enumerate() {
+        let rows = display_glyph(ch);
         for (y, row) in rows.iter().enumerate() {
             for x in 0..5 {
                 if row & (16 >> x) != 0 {
@@ -432,6 +553,59 @@ pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_and_takeover_notice_have_every_glyph() {
+        for text in
+            PAUSE_OPTIONS
+                .into_iter()
+                .chain([PAUSE_TITLE, RESET, CONFIRM_RESET, AGENT_NOTICE])
+        {
+            for ch in text.chars().filter(|&ch| ch != ' ') {
+                assert_ne!(display_glyph(ch), [0; 7], "missing {ch} in {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn pause_moves_to_secondary_display_and_falls_back_to_touch_rows() {
+        let mut m = Mesh::default();
+        let menu = crate::PauseView {
+            row: 4,
+            graphics: crate::Graphics { msaa: 4, af: 2 },
+            msaa_supported: true,
+            af_supported: true,
+            sound: true,
+            confirm_reset: true,
+        };
+        let sim = Simulation::default();
+        let mut stats = Stats {
+            menu: Some(menu),
+            lower_panel: true,
+            ..Stats::default()
+        };
+        draw(&mut m, 1280., 720., &sim, Input::default(), &stats, false);
+        assert_eq!(m.verts.len(), 3 * 6);
+        stats.lower_panel = false;
+        draw(&mut m, 1280., 720., &sim, Input::default(), &stats, false);
+        let rows = m
+            .verts
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .filter(|v| (v[0].p[0] / 1280. - 0.23).abs() < 0.0001);
+        assert_eq!(rows.clone().count(), 5);
+        for (i, row) in rows.enumerate() {
+            let y = (row[0].p[1] + row[2].p[1]) / 1440.;
+            assert_eq!(crate::pause_hit(0.5, y), Some((i as u8, 0)));
+            if (1..=3).contains(&i) {
+                assert_eq!(crate::pause_hit(0.595, y), Some((i as u8, -1)));
+                assert_eq!(crate::pause_hit(0.735, y), Some((i as u8, 1)));
+            }
+        }
+        agent_banner(&mut m, 1280., 720.);
+        assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
+    }
 
     #[test]
     fn car_names_fit_between_the_arrows() {

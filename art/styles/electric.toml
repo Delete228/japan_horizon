@@ -1,8 +1,8 @@
-# RGB-множители для тонируемых поверхностей. Цвета выбираются по номеру участка.
+# RGB multipliers for tintable surfaces. The plot number selects the colour.
 walls = ["#C8AF98", "#AFBAC3", "#E4C8A1", "#B88770", "#8497AF", "#EADBC3"]
 accents = ["#FE5852", "#2C99AE", "#585AC1", "#F37739", "#CF487F"]
 
-# Имена слоёв из ART_GUIDE.md.
+# Layer names from ART_GUIDE.md.
 wall = "ELECTRIC_WALL"
 window = "ELECTRIC_WINDOW"
 sign = "ELECTRIC_SIGN"

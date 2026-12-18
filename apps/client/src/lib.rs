@@ -1,6 +1,7 @@
-use model::{Input, STEP};
+use model::{Input, MenuButton, STEP};
 mod audio;
 mod controls;
+mod menu;
 use presentation::{FrameResult, Renderer, Stats};
 use simulation::Simulation;
 use std::time::{Duration, Instant};
@@ -41,6 +42,7 @@ impl PhysicsWindow {
 }
 
 struct Client {
+    menu: menu::Menu,
     renderer: Option<Renderer>,
     sim: Simulation,
     camera: presentation::DriverCamera,
@@ -60,6 +62,7 @@ struct Client {
 impl Default for Client {
     fn default() -> Self {
         Self {
+            menu: menu::Menu::default(),
             sim: Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design"),
             renderer: None,
             camera: Default::default(),
@@ -81,6 +84,12 @@ impl Default for Client {
 
 impl Client {
     fn init(&mut self, target: impl Into<wgpu::SurfaceTarget<'static>>, w: u32, h: u32) {
+        #[cfg(not(target_os = "android"))]
+        if self.menu.file.is_none()
+            && let Some(path) = menu::settings_folder()
+        {
+            self.load_settings(path);
+        }
         self.renderer = Some(
             pollster::block_on(Renderer::new(target, w, h, &self.sim.track))
                 .expect("Graphics initialization"),
@@ -93,7 +102,13 @@ impl Client {
         self.input = Input::default();
         self.selector = Default::default();
         #[cfg(feature = "debug-api")]
-        self.debug.release();
+        {
+            self.debug.release();
+            self.agent_menu();
+        }
+        #[cfg(target_os = "android")]
+        let _ = panel::take_tap();
+        self.menu.cancel_confirmation();
         self.previous = None;
         self.pending = None;
         self.accumulator = 0.;
@@ -103,6 +118,9 @@ impl Client {
         self.stats = Stats::default();
     }
     fn set_input(&mut self, input: Input) {
+        if self.paused() {
+            return;
+        }
         if input != self.input {
             self.pending = Some(Instant::now());
             self.input = input;
@@ -110,7 +128,7 @@ impl Client {
     }
     fn vehicle_buttons(&mut self, left: bool, right: bool, hat: f32) {
         let direction = self.selector.edge(left, right, hat);
-        if direction == 0 || self.stats.agent_control {
+        if self.paused() || direction == 0 || self.stats.agent_control {
             return;
         }
         #[cfg(feature = "debug-api")]
@@ -127,22 +145,41 @@ impl Client {
         self.accumulator = 0.;
     }
     fn frame(&mut self, foreground: bool) {
-        let Some(renderer) = &mut self.renderer else {
+        if self.renderer.is_none() {
             return;
-        };
+        }
+        #[cfg(target_os = "android")]
+        if let Some((row, delta)) = panel::take_tap()
+            && self.stats.lower_panel
+            && foreground
+        {
+            self.menu_tap(row, delta);
+        }
+        #[cfg(feature = "debug-api")]
+        {
+            self.debug
+                .physics_stats(self.stats.physics_hz, self.stats.step_ms);
+            self.debug.menu = self.menu.debug_state(self.stats.lower_panel);
+            self.debug
+                .poll(&mut self.sim, self.stats.fps, self.stats.frame_ms);
+            self.stats.agent_control = self.debug.agent_active();
+            self.agent_menu();
+        }
+        let renderer = self.renderer.as_mut().expect("active surface");
+        self.menu.prefs.graphics = renderer.set_graphics(self.menu.prefs.graphics);
+        self.stats.menu = self
+            .menu
+            .view(renderer.msaa_supported(), renderer.af_supported());
         let now = Instant::now();
         let dt = self
             .previous
             .replace(now)
             .map_or(0., |t| now.duration_since(t).as_secs_f64());
-        self.camera.update(&mut renderer.view, dt.min(0.1) as f32);
+        if !self.menu.open {
+            self.camera.update(&mut renderer.view, dt.min(0.1) as f32);
+        }
         #[cfg(feature = "debug-api")]
         let (rate, input) = {
-            self.debug
-                .physics_stats(self.stats.physics_hz, self.stats.step_ms);
-            self.debug
-                .poll(&mut self.sim, self.stats.fps, self.stats.frame_ms);
-            self.stats.agent_control = self.debug.agent_active();
             if self.stats.agent_control {
                 self.camera.center();
                 renderer.view.camera = self.debug.camera;
@@ -161,10 +198,10 @@ impl Client {
         #[cfg(feature = "debug-api")]
         let physics_start = Instant::now();
         let running = foreground || self.stats.agent_control;
-        if running {
+        if running && !self.menu.open {
             self.accumulator += dt.min(0.1) * rate;
         }
-        while self.accumulator >= STEP {
+        while !self.menu.open && self.accumulator >= STEP {
             #[cfg(feature = "debug-api")]
             let input = self.debug.input(self.input);
             let tick_start = Instant::now();
@@ -182,7 +219,11 @@ impl Client {
         }
         #[cfg(feature = "debug-api")]
         let render_start = Instant::now();
-        self.audio.update(&self.sim, input, foreground && rate > 0.);
+        self.audio.update(
+            &self.sim,
+            input,
+            foreground && rate > 0. && !self.menu.open && self.menu.prefs.sound,
+        );
         #[cfg(feature = "debug-api")]
         {
             let (stream, skid) = self.audio.status();

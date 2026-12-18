@@ -3,6 +3,10 @@
 The public project is japan_horizon.
 Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant sections of ARCHITECTURE.md for constraints. Update all affected contracts when changing a rule.
 
+## Language
+
+Use English for all project work. This includes documentation, agent instructions and handoffs, code comments, UI text, tool output, tests, commit messages, pull requests, reviews and release notes. Keep API identifiers, file paths, proper names and intentional in-world lettering intact. Reply to the maintainer in their preferred language.
+
 ## Work together
 
 - For work spanning several systems, the lead coordinates and delegates implementation to subagents. Start with the user goal, observable acceptance criteria and a small shared interface. Assign each file a single writer. Typical boundaries are physics and tests, presentation, platform adapters, and development tools. Do not delegate a second edit to an occupied file.
@@ -27,7 +31,7 @@ Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant section
 ## Shared devices and agent control
 
 - Read docs/DEBUG.md before operating the game. Prefer headless tests first. Use the opt-in debug build for live automated tests on Mac or AYN Thor. Never assume a running game is free for input.
-- Use agent_claim before changing the session or injecting any input. A debug startup claim lasts 15 seconds. Refresh it explicitly before the deadline while working. Use agent_status for observation. Verify the visible “УПРАВЛЯЕТ ИИ-АГЕНТ” badge. Keep the claim active while testing. Pause testing if ownership expires or the user takes over. Never drive by keyboard, touch or ADB around this guard.
+- Use agent_claim before changing the session or injecting any input. A debug startup claim lasts 15 seconds. Refresh it explicitly before the deadline while working. Use agent_status for observation. Verify the visible “AI AGENT IN CONTROL” badge. Keep the claim active while testing. Pause testing if ownership expires or the user takes over. Never drive by keyboard, touch or ADB around this guard.
 - Always call agent_release in a cleanup path, restore normal play, verify the badge has gone and remove only ADB forwards you created. The timeout is a fallback for disconnects. Tell the user which device is ready to play.
 - Keep test tokens, recordings, local tools and debug builds private. Ship without debug-api, its listening socket or the Android network permission.
 
