@@ -8,6 +8,8 @@
 .vscode/
 *.keystore
 *.jks
+*.p12
+*.pfx
 *.apk
 *.aab
 .env

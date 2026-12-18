@@ -12,6 +12,26 @@ case "$(uname -s)" in
 esac
 bin="$ndk/toolchains/llvm/prebuilt/$host/bin"
 bt="$sdk/build-tools/36.0.0"
+version=$(cargo metadata --locked --no-deps --format-version 1 | python3 -c '
+import json, sys
+print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "client"))
+')
+link_flags=(--replace-version --version-name "$version")
+if [[ -n ${JH_BUILD_NUMBER+x} ]]; then
+  if [[ ! $JH_BUILD_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || (( JH_BUILD_NUMBER > 2100000000 )); then
+    echo 'JH_BUILD_NUMBER must be an integer from 1 to 2100000000.' >&2
+    exit 2
+  fi
+  if [[ ${JH_DEBUG:-0} != 0 ]]; then
+    echo 'Numbered builds cannot enable JH_DEBUG.' >&2
+    exit 2
+  fi
+  # AAPT expands .DriveActivity using its original Java package, retaining
+  # the JNI names while allowing the release and local apps to coexist.
+  version="$version-build.$JH_BUILD_NUMBER"
+  link_flags=(--replace-version --version-name "$version" --version-code "$JH_BUILD_NUMBER"
+              --rename-manifest-package org.japanhorizon.game)
+fi
 export CARGO_TARGET_DIR="$root/target"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android26-clang"
 export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
@@ -49,20 +69,38 @@ build_abi x86_64-linux-android x86_64 "$@"
 build_abi i686-linux-android x86 "$@"
 "$bt/aapt2" compile --dir android/res -o "$work/res.zip"
 "$bt/aapt2" link --manifest "$manifest" -I "$sdk/platforms/android-36/android.jar" \
-    -o "$work/base.apk" "$work/res.zip"
+    "${link_flags[@]}" -o "$work/base.apk" "$work/res.zip"
 mkdir -p "$work/classes"
 platform="$sdk/platforms/android-36/android.jar"
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform" -d "$work/classes" android/DriveActivity.java
 "$bt/d8" --min-api 26 --lib "$platform" --output "$work" "$work"/classes/org/japanhorizon/engine/*.class
 (cd "$work" && zip -q -0 base.apk classes.dex lib/*/libjh_client.so)
 "$bt/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
+if [[ -n ${JH_BUILD_NUMBER+x} ]]; then
+  # Only the separate signing job needs access to the release key.
+  "$bt/zipalign" -c -P 16 4 "$work/aligned.apk"
+  "$bt/aapt2" dump badging "$work/aligned.apk" > "$work/badging"
+  grep -F "package: name='org.japanhorizon.game' versionCode='$JH_BUILD_NUMBER' versionName='$version'" "$work/badging"
+  grep -F "launchable-activity: name='org.japanhorizon.engine.DriveActivity'" "$work/badging"
+  grep -Fx "native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64'" "$work/badging"
+  permissions=$("$bt/aapt2" dump permissions "$work/aligned.apk")
+  if [[ $permissions == *android.permission.INTERNET* ]] ||
+      LC_ALL=C grep -aEq 'JH_DEBUG_TOKEN|agent_claim' "$work"/lib/*/libjh_client.so; then
+    echo 'Unexpected network permission or debug API in release APK.' >&2
+    exit 1
+  fi
+  out="$root/dist/japan-horizon-$version-universal-unsigned.apk"
+  mv "$work/aligned.apk" "$out"
+  echo "$out"
+  exit 0
+fi
 key="$root/.tools/android-dev.keystore"
 if [[ ! -f "$key" ]]; then
   mkdir -p "$root/.tools"
   keytool -genkeypair -keystore "$key" -alias debug -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Japan Horizon Local Development"
 fi
-out="$root/dist/japan-horizon-0.1.11-universal${suffix}.apk"
+out="$root/dist/japan-horizon-$version-universal${suffix}.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" "$work/aligned.apk"
 "$bt/apksigner" verify --verbose "$out"
 "$bt/zipalign" -c -P 16 4 "$out"
