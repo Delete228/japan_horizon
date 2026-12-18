@@ -1,6 +1,15 @@
 # Japan Horizon
 
-Автомобильная песочница на Rust. Цель проекта — свободная езда по дорогам Японии в масштабе 1:1, короткие гонки на любимых маршрутах и возможность играть офлайн на Android.
+**[Скачать игру](https://github.com/Delete228/japan_horizon/releases/latest)** · [Все версии](https://github.com/Delete228/japan_horizon/releases) · [Сборки и проверки](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
+
+Japan Horizon — автомобильная песочница на Rust и wgpu. Выбирайте одну из четырёх машин и выезжайте с учебной восьмёрки в японский квартал. На окраине асфальт сменяется гравием, а дорога вдоль рисовых полей ведёт к горному серпантину. Игра работает офлайн. Пока район вымышленный. В планах реальные дороги Японии в масштабе 1:1 и гонки на любимых маршрутах.
+
+| Платформа | Файл в релизе | Как запустить |
+| --- | --- | --- |
+| Android 8+, Vulkan 1.1 | `universal.apk` | Установите APK. Он включает четыре архитектуры. На AYN Thor второй экран работает как навигатор |
+| macOS, Apple Silicon | `macos-arm64.zip` | Распакуйте и откройте Japan Horizon.app. У приложения локальная подпись без нотариального заверения Apple |
+| Windows x64 | `windows-x64.zip` | Распакуйте и запустите `japan-horizon.exe`. У файла нет подписи издателя |
+| Linux x64 | `linux-x64.tar.gz` | Распакуйте и запустите `./japan-horizon`. Сборка рассчитана на Ubuntu 24.04 с Vulkan |
 
 ![Старт на AYN Thor в Japan Horizon 0.1](docs/figure-eight.png)
 
@@ -67,7 +76,9 @@ Esc закрывает окно. Перемещения сбрасывают п�
 
 ## Сборка
 
-Команды выполняются из корня репозитория. Нужны Rust 1.99 или новее и Cargo. Зависимости зафиксированы в Cargo.lock. Скрипты кладут готовые файлы в `dist/`.
+Работаем в отдельных ветках через pull request. Перед слиянием GitHub Actions проверяет код и собирает игру на четырёх платформах. После слияния в `main` новая сборка проходит проверки и попадает в [Releases](https://github.com/Delete228/japan_horizon/releases). [Как устроен выпуск](docs/RELEASE.md).
+
+Команды выполняются из корня репозитория. Нужны Rust 1.99 или новее и Cargo. Для скриптов на macOS и Linux нужен Python 3. Зависимости зафиксированы в Cargo.lock. Скрипты кладут готовые файлы в `dist/`.
 
 ### macOS · Apple Silicon
 
@@ -91,7 +102,7 @@ adb install -r dist/japan-horizon-0.1.11-universal.apk
 adb shell am start -W -n org.japanhorizon.engine/.DriveActivity
 ```
 
-Один APK содержит arm64-v8a, armeabi-v7a, x86 и x86_64. Скрипт проверяет подпись и выравнивание. Тестовый ключ создаётся в `.tools/android-dev.keystore` с общеизвестным паролем. Для обновления установленной сборки сохраните ключ локально. Для публичных релизов понадобится отдельная подпись.
+Один APK содержит arm64-v8a, armeabi-v7a, x86 и x86_64. Скрипт проверяет подпись и выравнивание. Тестовый ключ создаётся в `.tools/android-dev.keystore` с общеизвестным паролем. Для обновления установленной сборки сохраните ключ локально. У публичного APK свой ключ и идентификатор `org.japanhorizon.game`, поэтому обе версии можно держать на одном устройстве.
 
 ### Windows · x64
 
@@ -103,9 +114,17 @@ rustup target add x86_64-pc-windows-msvc
 .\dist\japan-horizon.exe
 ```
 
-Проверена кросс-компиляция x64 с GNU LLVM. Сборку MSVC и запуск на Windows ещё предстоит проверить.
-
 Скрипт также собирает отдельный архив с [jh-drive-log](tools/drive-log/README.md). Это необязательная утилита для записи пробного заезда через Data Out в Forza Horizon 6. Игра Japan Horizon работает самостоятельно.
+
+### Linux · x64
+
+На Ubuntu 24.04 установите зависимости сборки и драйвер Vulkan для своей видеокарты. Для сборки нужен GNU tar.
+
+```sh
+sudo apt-get install build-essential pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev python3
+./scripts/linux.sh
+./target/x86_64-unknown-linux-gnu/release/japan-horizon
+```
 
 ## Что где находится
 

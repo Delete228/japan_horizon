@@ -1,0 +1,197 @@
+name: Build and release
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: 1.99.1
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  checks:
+    name: Rust and driving tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          ./scripts/linux-deps.sh
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - id: version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version-build.$((10000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+      - name: Formatting, tests and Clippy
+        run: |
+          cargo fmt --all --check
+          cargo test --workspace --locked
+          cargo test --workspace --all-features --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Headless driving tests
+        run: |
+          cargo build --locked -p jh-mcp
+          python3 scripts/mcp-smoke.py
+          python3 scripts/mcp-smoke.py --b600
+          python3 scripts/drift-check.py
+          python3 scripts/drift-check.py --b600
+
+  build:
+    name: Build ${{ matrix.platform }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Android
+            runner: ubuntu-24.04
+            suffix: universal-unsigned.apk
+          - platform: macOS
+            runner: macos-15
+            suffix: macos-arm64.zip
+          - platform: Windows
+            runner: windows-2025
+            suffix: windows-x64.zip
+          - platform: Linux
+            runner: ubuntu-24.04
+            suffix: linux-x64.tar.gz
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust and set build number
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          echo "JH_BUILD_NUMBER=$((10000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Universal APK
+        if: matrix.platform == 'Android'
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          ./scripts/android.sh
+      - name: Apple Silicon
+        if: matrix.platform == 'macOS'
+        run: ./scripts/macos.sh
+      - name: Windows x64
+        if: matrix.platform == 'Windows'
+        run: ./scripts/windows.ps1
+      - name: Linux x64
+        if: matrix.platform == 'Linux'
+        run: |
+          ./scripts/linux-deps.sh
+          ./scripts/linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: build-${{ matrix.platform }}
+          path: dist/japan-horizon-*-${{ matrix.suffix }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
+
+  sign:
+    name: Sign Android
+    environment: android-release
+    needs: [checks, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-Android
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - name: Sign and verify the release certificate
+        shell: bash
+        env:
+          VERSION: ${{ needs.checks.outputs.version }}
+          KEYSTORE: ${{ secrets.JH_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.JH_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/key.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "${KEYSTORE:?Missing signing key}" | base64 --decode > "$key"
+          unset KEYSTORE
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          name="japan-horizon-$VERSION-universal"
+          "$bt/apksigner" sign --ks "$key" --ks-key-alias release --ks-pass env:STORE_PASSWORD \
+            --out "$name.apk" "$name-unsigned.apk"
+          unset STORE_PASSWORD
+          "$bt/zipalign" -c -P 16 4 "$name.apk"
+          "$bt/apksigner" verify --verbose --print-certs "$name.apk" | tee verification.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 4b3392aac2047a0ba4b159793787e70519f9ab6bf8b867673e63588fa5ac5409' verification.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-Android
+          path: japan-horizon-*-universal.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
+
+  publish:
+    name: Publish GitHub Release
+    needs: [checks, sign]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.checks.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{signed-Android,build-macOS,build-Windows,build-Linux}'
+          merge-multiple: true
+      - name: Publish the four game packages and checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          tag="v$VERSION"
+          files=("japan-horizon-$VERSION-"{universal.apk,macos-arm64.zip,windows-x64.zip,linux-x64.tar.gz})
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag")
+          target=$(jq -r --arg ref "refs/tags/$tag" '.[] | select(.ref == $ref) | .object.sha' <<< "$refs")
+          if [[ -n "$target" && "$target" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag already points to another commit"
+            exit 1
+          fi
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" != false || "$target" != "$GITHUB_SHA" ]]; then
+              echo "::error::Inspect the existing release for $tag before retrying"
+              exit 1
+            fi
+            echo "Already published $tag"
+            exit 0
+          fi
+          latest=false
+          if [[ $(gh api "repos/$GH_REPO/commits/main" --jq .sha) == "$GITHUB_SHA" ]]; then
+            latest=true
+          fi
+          gh release create "$tag" "${files[@]}" SHA256SUMS --target "$GITHUB_SHA" \
+            --title "Japan Horizon $VERSION" --latest="$latest" --generate-notes \
+            --notes "Android 8+ (Vulkan 1.1), macOS Apple Silicon (ad hoc), Windows x64, Linux x64 (Ubuntu 24.04). [Управление и запуск](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md)"
