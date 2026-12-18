@@ -40,9 +40,9 @@ Save the file. The game checks for changes in the background roughly every 0.6 s
 
 ## Materials and districts
 
-Editing a shared material changes every instance. Use seamless textures with gentle contrast for walls, road surfaces and wood. Give tintable details a light base colour. The game multiplies it by the surface colour. Draw windows and signs edge to edge. Signs appear at a 4:1 aspect ratio and vending machine fronts measure 1.44 × 2.06 m. The current packer puts each image in its own 256² layer and generates mipmaps. Source images can be rectangular.
+Editing a shared material changes every instance. Use seamless textures with gentle contrast for walls, road surfaces and wood. Give tintable details a light base color. The game multiplies it by the surface color. Draw windows and signs edge to edge. Signs appear at a 4:1 aspect ratio and vending machine fronts measure 1.44 × 2.06 m. The current packer puts each image in its own 256² layer and generates mipmaps. Source images can be rectangular.
 
-[Electric](art/styles/electric.toml), [Old Town](art/styles/old_town.toml) and [Rural](art/styles/rural.toml) each define six `walls` colours and five `accents` in `#RRGGBB` format, plus material names for `wall`, `window`, `sign` and `vending`. The `sign_every` field controls sign spacing (1–1024). Rural, for example, uses the Old Town sign and vending machine alongside its own walls and windows.
+[Electric](art/styles/electric.toml), [Old Town](art/styles/old_town.toml) and [Rural](art/styles/rural.toml) each define six `walls` colors and five `accents` in `#RRGGBB` format, plus material names for `wall`, `window`, `sign` and `vending`. The `sign_every` field controls sign spacing (1–1024). Rural, for example, uses the Old Town sign and vending machine alongside its own walls and windows.
 
 | Material name in GLB or TOML | Editable PNG |
 |---|---|
@@ -77,11 +77,11 @@ The current importer accepts single-frame PNGs with 8-bit RGB or fully opaque RG
 
 ## Models from Blender and other editors
 
-Export a static GLB in metres with triangles and opaque materials. Keep the names from the table and the first UV channel, `TEXCOORD_0`. The material colour acts as a multiplier. Use `SOLID` for flat colours and `BRAKE_LIGHT` for brake lights on the car body. Blender suffixes such as `PAINT.001` work. The game uses images from the shared library. The importer currently accepts GLBs up to 16 MiB without embedded images, animation, skeletons, morph targets or sparse data. The Art Workshop gives you a preview. The Rust importer performs the final checks.
+Export a static GLB in meters with triangles and opaque materials. Keep the names from the table and the first UV channel, `TEXCOORD_0`. The material color acts as a multiplier. Use `SOLID` for flat colors and `BRAKE_LIGHT` for brake lights on the car body. Blender suffixes such as `PAINT.001` work. The game uses images from the shared library. The importer currently accepts GLBs up to 16 MiB without embedded images, animation, skeletons, morph targets or sparse data. The Art Workshop gives you a preview. The Rust importer performs the final checks.
 
-**Vending machine.** Edit [model.glb](art/props/vending_machine/model.glb). Place the origin at the midpoint of the bottom rear edge. In metres, the bounds are ±0.72 on X, 0 to 2.06 on Y and 0 to 0.16 on Z towards the street. Use up to 48 triangles. The `VENDING_ELECTRIC` front automatically takes the district’s material.
+**Vending machine.** Edit [model.glb](art/props/vending_machine/model.glb). Place the origin at the midpoint of the bottom rear edge. In meters, the bounds are ±0.72 on X, 0 to 2.06 on Y and 0 to 0.16 on Z toward the street. Use up to 48 triangles. The `VENDING_ELECTRIC` front automatically takes the district’s material.
 
-**Cars.** Import `template.glb` from the appropriate folder. Export only the body as `body.glb` alongside the template. To restore the procedural model, move your `body.glb` to a drafts folder outside `art/`. The wheels move independently. Leave room for steering and suspension travel. Test braking and all camera views in the game. The current limit per body is 32,000 triangles and ±8 m on each axis. The front points towards −Z, up is +Y and right is +X. Place the origin on the ground below the centre of mass. Wheels have a radius of 0.31 m and their centres are at X ±0.75 m, Y 0.31 m.
+**Cars.** Import `template.glb` from the appropriate folder. Export only the body as `body.glb` alongside the template. To restore the procedural model, move your `body.glb` to a drafts folder outside `art/`. The wheels move independently. Leave room for steering and suspension travel. Test braking and all camera views in the game. The current limit per body is 32,000 triangles and ±8 m on each axis. The front points toward −Z, up is +Y and right is +X. Place the origin on the ground below the center of mass. Wheels have a radius of 0.31 m and their centers are at X ±0.75 m, Y 0.31 m.
 
 | Template | Front axle Z, m | Rear axle Z, m |
 |---|---:|---:|

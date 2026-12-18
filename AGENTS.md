@@ -5,16 +5,16 @@ Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant section
 
 ## Language
 
-Use English for all project work. This includes documentation, agent instructions and handoffs, code comments, UI text, tool output, tests, commit messages, pull requests, reviews and release notes. Keep API identifiers, file paths, proper names and intentional in-world lettering intact. Reply to the maintainer in their preferred language.
+Write in clear English for an international audience. Follow the spelling in the README across documentation, agent instructions and handoffs, code comments, UI text, tool output, tests, commit messages, pull requests, reviews and release notes. Keep API identifiers, file paths, proper names and intentional in-world lettering intact. Reply to the maintainer in their preferred language.
 
 ## Work together
 
 - For work spanning several systems, the lead coordinates and delegates implementation to subagents. Start with the user goal, observable acceptance criteria and a small shared interface. Assign each file a single writer. Typical boundaries are physics and tests, presentation, platform adapters, and development tools. Do not delegate a second edit to an occupied file.
-- Send interface changes directly to affected owners. Authors should test their part and report assumptions, edge cases and remaining risks. Keep new behaviour covered by focused regressions. The lead handles integration, collects the actual diff including new files, reviews every change and reruns checks on the combined tree. Check signs, units, timing, lifecycle, failure paths, content provenance and feature isolation. Resolve findings before handoff.
+- Send interface changes directly to affected owners. Authors should test their part and report assumptions, edge cases and remaining risks. Keep new behavior covered by focused regressions. The lead handles integration, collects the actual diff including new files, reviews every change and reruns checks on the combined tree. Check signs, units, timing, lifecycle, failure paths, content provenance and feature isolation. Resolve findings before handoff.
 - Prefer small typed APIs, explicit units and clear state ownership. Keep the fixed-step code free of I/O. Avoid per-tick allocations and unnecessary copies. Treat any performance claim as a measurement with a device and scenario.
 - Agree on the owner of each change and its shared interfaces before parallel edits. Keep unrelated changes intact. One integrator owns the workspace manifests, lockfile and final checks.
 - Keep commits reviewable. Report changed files, commands actually run, platforms actually tested and remaining risks. Preserve authorship and GPL-3.0-only for code.
-- Never commit keys, local paths, signing files, APKs, build caches, user records, or imported geodata. Establish provenance and licence before adding third-party content.
+- Never commit keys, local paths, signing files, APKs, build caches, user records, or imported geodata. Establish provenance and license before adding third-party content.
 - Work on a topic branch off the latest `origin/main` (use `codex/<topic>` for agent work). Never commit or push directly to `main`. Open a pull request, review the complete diff and wait for `Rust and driving tests` before merging.
 - Pull requests run headless checks. Full builds and releases require a manual Actions run. Read [docs/RELEASE.md](docs/RELEASE.md) before changing packaging. Do not trigger full builds, publish, merge, rewrite shared history or change CI without the maintainer's request.
 

@@ -78,7 +78,7 @@ pub struct Setup {
     pub base: Base,
     pub mass_kg: f32,
     pub wheelbase_m: f32,
-    /// Lateral distance between wheel centres on either axle.
+    /// Lateral distance between wheel centers on either axle.
     pub track_m: f32,
     /// Static fraction of weight carried by the front axle.
     pub front_weight: f32,
@@ -115,7 +115,7 @@ pub struct Setup {
     pub countersteer_gain: f32,
     /// Multiplier on available lock at high road speed.
     pub high_speed_steering: f32,
-    /// Transverse tyre force multiplier, independent of straight-line grip.
+    /// Transverse tire force multiplier, independent of straight-line grip.
     pub cornering_grip: f32,
     pub front_grip: f32,
     pub rear_grip: f32,
@@ -125,7 +125,7 @@ pub struct Setup {
     pub brake_bias: f32,
     /// Total service brake torque at full pedal before axle bias.
     pub brake_torque_nm: f32,
-    /// Longitudinal braking grip relative to rolling tyre grip.
+    /// Longitudinal braking grip relative to rolling tire grip.
     pub braking_grip: f32,
     /// Spring rates in N/m, damping rates in N·s/m per wheel.
     pub front_spring: f32,
@@ -143,8 +143,8 @@ pub struct Setup {
     pub rolling_n: f32,
 }
 
-// Tyres are fixed parts of the base car. Tread bite controls how much
-// stiffness is retained and how rapidly the tyre digs through loose gravel.
+// Tires are fixed parts of the base car. Tread bite controls how much
+// stiffness is retained and how rapidly the tire digs through loose gravel.
 #[derive(Clone, Copy)]
 pub(crate) struct GravelTyre {
     pub retention: f32,
@@ -464,7 +464,7 @@ impl Setup {
         for pair in self.gears.windows(2) {
             let step = pair[1] / pair[0];
             // The earliest upshift can occur at rolling rpm = up / 1.10.
-            // Even if the tyres lock immediately afterwards, the downshift
+            // Even if the tires lock immediately afterward, the downshift
             // checks at least 0.90 * rolling rpm. Keep 200 rpm in reserve.
             if !(0.55..=0.96).contains(&step)
                 || self.shift_up_rpm / 1.10 * step * 0.90 < self.shift_down_rpm + 200.

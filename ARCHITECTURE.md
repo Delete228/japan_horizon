@@ -4,7 +4,7 @@
 
 **Pause in 0.1.13.** The client receives individual `MenuButton` presses from the adapters and manages the menu in `apps/client/src/menu.rs`. Opening or closing the menu clears accumulated time and driver commands. Starting a new input generation lets the client ignore held axes until they return to neutral. While paused, the client keeps presenting frames and processing input. It suspends simulation steps and sends silence to the audio stream. On focus loss, the client keeps a player-initiated pause in effect and clears restart confirmation. The in-game pause is independent of the debug clock freeze.
 
-The main HUD and Android panel receive the same `PauseView` snapshot. The client checks the selected mode when it creates or resizes the surface. MSAA 4× requires compatible colour and depth formats and support for resolving colour into a single-sample frame. If the driver rejects the mode, the client falls back to 1×. The 1×, 2× and 4× sampler pairs share textures. After each change, the client saves user settings locally in `display-v1.bin` (four bytes for version 1, MSAA sample count, anisotropy and sound). Trial changes made through MCP last only until control is released.
+The main HUD and Android panel receive the same `PauseView` snapshot. The client checks the selected mode when it creates or resizes the surface. MSAA 4× requires compatible color and depth formats and support for resolving color into a single-sample frame. If the driver rejects the mode, the client falls back to 1×. The 1×, 2× and 4× sampler pairs share textures. After each change, the client saves user settings locally in `display-v1.bin` (four bytes for version 1, MSAA sample count, anisotropy and sound). Trial changes made through MCP last only until control is released.
 
 **Graphics in 0.1.12.** [Source assets](art/) → jh-art with the `authoring` feature → build.rs in presentation → embedded JHA package → RGBA8 sRGB layer array with separate mip levels and static meshes. Layer 0 is white. The SLOTS table assigns layer IDs within a single build. Future downloadable districts will require stable bindings by name and version. The entire test area currently uses one library. See the [large-world estimates](art/AGENTS.md) and [import contract](ART_GUIDE.md).
 
@@ -14,41 +14,41 @@ On desktop, `art-dev` and `JH_ART_DIR` enable background checks of source assets
 
 In the [debug build](docs/DEBUG.md), a local server validates command parameters and forwards commands to the game thread between frames. Remote input has limits on both duration and step count. The control ownership indicator and the manual input lock use the same state. In headless mode, the same scenarios access a separate simulation directly. The [README](README.md) covers platform details and the limits of the current physics model.
 
-**Feedback in 0.1.1.** The client passes right-stick input to `presentation::DriverCamera`. The view changes between frames independently of the physics step. MCP supplies its own view while it holds control. The client packs engine speed, pedal position and slip intensity for loaded tyres into one atomic value. The CPAL audio thread reads it once per block and synthesises sound without accessing the simulation. On focus loss, the client releases the stream and centres the view. Headless tests require no audio device.
+**Feedback in 0.1.1.** The client passes right-stick input to `presentation::DriverCamera`. The view changes between frames independently of the physics step. MCP supplies its own view while it holds control. The client packs engine speed, pedal position and slip intensity for loaded tires into one atomic value. The CPAL audio thread reads it once per block and synthesizes sound without accessing the simulation. On focus loss, the client releases the stream and centers the view. Headless tests require no audio device.
 
-**Coupé in 0.1.2.** In `simulation::vehicle`, the `COUPE` profile groups tyre, drive, differential and rolling resistance parameters. The `Tune` debug multipliers apply on top of the profile. Wheelspin progressively reduces the cornering stiffness of the driven wheels. When the driver lifts off the throttle, the engine slows the rear axle through the current gear. Each step records the wheel rotation angle. The renderer uses that angle along with the physical hub coordinates and steering angle. External cameras follow the motion of the rear axle and lag slightly in turns. All wheels still share a single support plane.
+**Coupé in 0.1.2.** In `simulation::vehicle`, the `COUPE` profile groups tire, drive, differential and rolling resistance parameters. The `Tune` debug multipliers apply on top of the profile. Wheelspin progressively reduces the cornering stiffness of the driven wheels. When the driver lifts off the throttle, the engine slows the rear axle through the current gear. Each step records the wheel rotation angle. The renderer uses that angle along with the physical hub coordinates and steering angle. External cameras follow the motion of the rear axle and lag slightly in turns. All wheels still share a single support plane.
 
 The client measures the duration of `Simulation::tick` calls with a monotonic clock and counts steps per second of real time. The HUD and MCP read the same result. Step cost excludes rendering and sound synthesis. The audio stream now also receives the type of slip, from lockup to wheelspin.
 
 **Contact in 0.1.3.** After a free-motion step, `simulation::collision` checks the four corners and the midpoint of each side against the local road boundary. The normal accounts for curvature and changes in width. Impulses depend on the velocity of each point, including body rotation. Position correction runs separately. Track progress updates after contact resolution. The simulation stores ongoing contact in its state and clears it on teleportation. Six points approximate the outline, so sharp bends can introduce errors between them.
 
-The handbrake applies braking torque. The transition to the lateral grip of a rolling tyre depends on tread speed relative to the road. The external camera uses simulation time to smooth only the automatic component of rotation. The renderer owns camera history. The right stick controls the view directly. A [separate telemetry receiver](tools/drive-log/README.md) supports handling comparisons. It runs independently of the client and simulation.
+The handbrake applies braking torque. The transition to the lateral grip of a rolling tire depends on tread speed relative to the road. The external camera uses simulation time to smooth only the automatic component of rotation. The renderer owns camera history. The right stick controls the view directly. A [separate telemetry receiver](tools/drive-log/README.md) supports handling comparisons. It runs independently of the client and simulation.
 
 **Vehicle in 0.1.4.** Coupé parameters moved from constants into [Setup](docs/HANDLING.md). Profiles define chassis, engine and component properties. A common force calculation supports front-, rear- and all-wheel drive. The simulation stores the original specification and the current setup. Taking a snapshot copies both along with the state. The renderer can access hub geometry, wheel radius and the redline through `Car`. The client uses the B600 profile. We retain `Simulation::default()` for regression tests of the original car.
 
-**Brakes and barriers in 0.1.5.** `Setup` specifies total braking torque, brake bias between axles and the longitudinal grip limit under braking. In `vehicle`, a simplified ABS limits torque at each wheel. During contact, `collision` accounts for contact point velocity, including body rotation. The normal impulse limits the friction impulse along the barrier, which affects both linear velocity and rotation. At sliding speeds below 15 m/s, the friction coefficient falls quadratically from 0.45 to zero. This allows low-speed manoeuvring.
+**Brakes and barriers in 0.1.5.** `Setup` specifies total braking torque, brake bias between axles and the longitudinal grip limit under braking. In `vehicle`, a simplified ABS limits torque at each wheel. During contact, `collision` accounts for contact point velocity, including body rotation. The normal impulse limits the friction impulse along the barrier, which affects both linear velocity and rotation. At sliding speeds below 15 m/s, the friction coefficient falls quadratically from 0.45 to zero. This allows low-speed maneuvering.
 
-**Controls in 0.1.6.** The adapters supply normalised `Input`. In the simulation, `Car` applies the stick response profile and limits available steering lock based on speed, slip and handbrake input. Countersteering changes the available front wheel angle only on driver input. The rear axle receives a smaller share of torque when the driver applies the handbrake. Lateral and longitudinal grip can be tuned independently. Torques determine body rotation. To verify the behaviour, we compare body rotation with the change in direction of the velocity vector.
+**Controls in 0.1.6.** The adapters supply normalized `Input`. In the simulation, `Car` applies the stick response profile and limits available steering lock based on speed, slip and handbrake input. Countersteering changes the available front wheel angle only on driver input. The rear axle receives a smaller share of torque when the driver applies the handbrake. Lateral and longitudinal grip can be tuned independently. Torques determine body rotation. To verify the behavior, we compare body rotation with the change in direction of the velocity vector.
 
-**Acceleration and camera in 0.1.8.** The simulation snapshot stores how strongly launch mode is engaged in `launch_slip`. The camera uses the magnitude of body velocity and time derived from simulation steps. The smoothed angle, field of view expansion and camera lag live only in presentation. They freeze on pause and the camera discards its history when a run resets. Reflectors are positioned by distance in metres along the centreline and take no part in collisions.
+**Acceleration and camera in 0.1.8.** The simulation snapshot stores how strongly launch mode is engaged in `launch_slip`. The camera uses the magnitude of body velocity and time derived from simulation steps. The smoothed angle, field of view expansion and camera lag live only in presentation. They freeze on pause and the camera discards its history when a run resets. Reflectors are positioned by distance in meters along the centerline and take no part in collisions.
 
 **Cars and second display in 0.1.7.** `Base::PLAYABLE` defines profile order. `Simulation::select_vehicle` reuses the track, replaces the original specification and resets state at the current marker. Car bodies are prepared when the scene is created. Only the selected vertex range is drawn each frame. The car snapshot records how much drive torque is suppressed while the handbrake is engaged.
 
 On Android, `DriveActivity` extends `NativeActivity`. The secondary `Presentation` window updates about 30 times per second without taking focus. If the window stops requesting data for more than 0.5 s, the main HUD restores the map and diagnostics.
 
-**Test area in 0.1.9.** `Track` combines the figure eight and an immutable `District`. Simulations share the same instance. On the figure eight, local projection onto the centreline distinguishes the two levels at the bridge. District roads consist of segments with semicircular ends. The union of their surfaces keeps intersections open. Near the exit from the skidpad, the solver compares both boundaries for each point on the body. West of x = −261 m, only the district solver applies. In the district, the lap coordinate stays fixed at the skidpad and any partial lap progress resets. World coordinates x, z and heading define the car’s pose in the district. `Simulation::travel` starts a separate run on the selected street. In this version, the centre of the car determined the surface type.
+**Test area in 0.1.9.** `Track` combines the figure eight and an immutable `District`. Simulations share the same instance. On the figure eight, local projection onto the centerline distinguishes the two levels at the bridge. District roads consist of segments with semicircular ends. The union of their surfaces keeps intersections open. Near the exit from the skidpad, the solver compares both boundaries for each point on the body. West of x = −261 m, only the district solver applies. In the district, the lap coordinate stays fixed at the skidpad and any partial lap progress resets. World coordinates x, z and heading define the car’s pose in the district. `Simulation::travel` starts a separate run on the selected street. In this version, the center of the car determined the surface type.
 
-When the panel is created, the lower screen receives edge offsets, figure-eight elevations and road segments with widths and colour codes. This one-time JNI transfer uses the same `Arc<Track>`. The panel reads 19 numbers. The first 13 carry telemetry and road type. The remaining six encode the selected item, MSAA, anisotropy, sound, confirmation and AI control ownership. A completed touch while paused sends a row number and direction. The client checks both values and control ownership before acting. If the panel disappears while paused, the full menu moves to the main display. Map rotation, zoom and camera filtering have no effect on force calculations. Future track changes will require updating the panel’s paths.
+When the panel is created, the lower screen receives edge offsets, figure-eight elevations and road segments with widths and color codes. This one-time JNI transfer uses the same `Arc<Track>`. The panel reads 19 numbers. The first 13 carry telemetry and road type. The remaining six encode the selected item, MSAA, anisotropy, sound, confirmation and AI control ownership. A completed touch while paused sends a row number and direction. The client checks both values and control ownership before acting. If the panel disappears while paused, the full menu moves to the main display. Map rotation, zoom and camera filtering have no effect on force calculations. Future track changes will require updating the panel’s paths.
 
 `Tune::smooth_steering` selects steering response and persists in the simulation snapshot. To engage reverse, the simulation accumulates the elapsed fraction of a delay determined by brake position. The audio frame remains 32 bits wide. Four bits describing contact encode wheelspin on asphalt or crunch volume on gravel.
 
-**Terrain and city in 0.1.10–0.1.11.** `District::height` defines elevation in metres. The same function provides the surface gradient. In the district, `Simulation::ground` returns a tangent plane with the uphill direction and slope. The components of gravitational acceleration depend on the car’s heading. The figure eight retains its separate level selection by distance along the path. The elevation and tilt of the body, wheels and contact shadow match the support plane. Suspension adds roll and pitch. The simulation still integrates horizontal position in X/Z and does not model airborne motion above the road.
+**Terrain and city in 0.1.10–0.1.11.** `District::height` defines elevation in meters. The same function provides the surface gradient. In the district, `Simulation::ground` returns a tangent plane with the uphill direction and slope. The components of gravitational acceleration depend on the car’s heading. The figure eight retains its separate level selection by distance along the path. The elevation and tilt of the body, wheels and contact shadow match the support plane. Suspension adds roll and pitch. The simulation still integrates horizontal position in X/Z and does not model airborne motion above the road.
 
-`District::wheel_surfaces` measures the gravel fraction at each wheel with a smooth transition at the boundary. Asphalt takes priority at intersections. The tyre profile determines how much grip is retained and how much tractive force is lost during wheelspin. Rolling noise uses the average of all four fractions. The renderer owns the visual spray of stones and resets it when the car is relocated.
+`District::wheel_surfaces` measures the gravel fraction at each wheel with a smooth transition at the boundary. Asphalt takes priority at intersections. The tire profile determines how much grip is retained and how much tractive force is lost during wheelspin. Rolling noise uses the average of all four fractions. The renderer owns the visual spray of stones and resets it when the car is relocated.
 
-An open area supplements the carriageway within the city. Barriers run around the perimeter with gaps at exits. Oriented `Plot` footprints define walls for the contact solver, house positions, camera limits and map outlines. Barriers and walls share the same impulse calculation. Bollard positions belong to the immutable district. `Simulation` stores their fall direction, angle and breakage flag and includes them in snapshots. Relocating or changing the car starts a new run.
+An open area supplements the roadway within the city. Barriers run around the perimeter with gaps at exits. Oriented `Plot` footprints define walls for the contact solver, house positions, camera limits and map outlines. Barriers and walls share the same impulse calculation. Bollard positions belong to the immutable district. `Simulation` stores their fall direction, angle and breakage flag and includes them in snapshots. Relocating or changing the car starts a new run.
 
-The generator subdivides road triangles according to their deviation from the surface and levels foundations. Before presenting a frame, `Visibility` tests the bounds of triangle groups against the camera frustum and merges adjacent visible ranges. The sky and distant background follow the camera and always render. On Android, static JNI records contain six numbers each. Codes 1–6 describe roads, −1 defines a house by its width, centre and façade normal, and −2 defines a barrier segment. At this stage, a panel frame still contained 13 numbers.
+The generator subdivides road triangles according to their deviation from the surface and levels foundations. Before presenting a frame, `Visibility` tests the bounds of triangle groups against the camera frustum and merges adjacent visible ranges. The sky and distant background follow the camera and always render. On Android, static JNI records contain six numbers each. Codes 1–6 describe roads, −1 defines a house by its width, center and façade normal, and −2 defines a barrier segment. At this stage, a panel frame still contained 13 numbers.
 
 **Target architecture.** The [concept](CONCEPT.md) has been approved. This document records the proposed code boundaries, module responsibilities and decisions to test. Type names and call sequences are illustrative. The figures describe targets and measurement scenarios. We make no claims about profiling results yet.
 
@@ -97,27 +97,27 @@ fixtures/       small in-house worlds, routes and reference recordings
 | `rules` | model, world | Route compilation and processing of motion observations |
 | `session` | model, rules | Command and snapshot vocabulary, free of sockets and simulation implementation |
 | `simulation` | model, world, rules | Sole internal owner of mutable bodies, contacts and progress |
-| `content` | model, world, rules | Formats, catalogue, installation transactions and block reads |
+| `content` | model, world, rules | Formats, catalog, installation transactions and block reads |
 | `streaming` | model, world, rules, content | What will be needed, when, how many bytes and for whom |
 | `host` | model, world, rules, session, simulation | Maps participants to cars, accepts commands and runs the step |
 | `presentation` | model, world, rules, session | Presents completed snapshots and manages local camera and UI settings |
 
 `apps/client` connects host, streaming and presentation. The client uses narrowly scoped methods to pass ready blocks to host and resources to presentation. A background task prepares the input arrays. Only the physics owner creates active Rapier objects. Only the graphics thread submits GPU commands. The host expresses world requests using types from world, such as a list of required areas, so we can test host with an in-memory world. A bot receives observations and returns input in simulation terms. The host converts commands from session. The rules crate has no reverse dependency on simulation.
 
-The graphical client, local headless runner and future server have separate entry points. Check the contents of each dependency tree in CI. Exclude wgpu, winit, audio, Android and the editor from the headless build. CityGML import and expensive transformations stay in the tools. Network and on-disk formats have separate schemas with explicit conversions. Never serialise the internal memory of the ECS or Rapier.
+The graphical client, local headless runner and future server have separate entry points. Check the contents of each dependency tree in CI. Exclude wgpu, winit, audio, Android and the editor from the headless build. CityGML import and expensive transformations stay in the tools. Network and on-disk formats have separate schemas with explicit conversions. Never serialize the internal memory of the ECS or Rapier.
 
 ### Technology choices
 
 | Option | Benefits | Costs |
 |---|---|---|
 | Rust, wgpu, winit, Rapier, custom loop | Control over streaming, scene format, memory and rendering | We implement materials, resource management, diagnostics, UI, audio and mobile integration ourselves |
-| Rust with selected parts of Bevy | Existing organisation for game objects and systems alongside a custom renderer | Dependency updates, careful ordering and the need to avoid splitting the static scene into millions of objects |
+| Rust with selected parts of Bevy | Existing organization for game objects and systems alongside a custom renderer | Dependency updates, careful ordering and the need to avoid splitting the static scene into millions of objects |
 | Full Bevy | Unified scene, asset and rendering tools make a prototype easier to demonstrate | City-specific tasks require adapting the standard loading and rendering paths |
 | C++ with existing libraries | Access to a wide range of native libraries and SDKs | Extra responsibility for resource lifetimes, builds and language support |
 
 Our working choice is the first option, with the possibility of using [bevy_ecs on its own](https://docs.rs/bevy_ecs/latest/bevy_ecs/) for mutable objects. [wgpu](https://wgpu.rs/) provides native Vulkan, Metal and DirectX 12 backends. On desktop, winit creates the window. Android uses NativeActivity through android-activity. If we need additional platform features, we will evaluate [GameActivity](https://developer.android.com/games/agdk/game-activity/get-started). A small Kotlin layer is acceptable for platform features. All driving and simulation code stays in Rust. Consider using Vulkan directly only if profiling a specific frame identifies the graphics layer as a bottleneck.
 
-Start with ordinary structs and dense arrays for dynamic cars. Pack static data into blocks for rendering and spatial queries. Introduce an ECS when several independent systems need similar queries. Keep Rapier integration in the physics module. Our vehicle representation uses metres, seconds, kilograms and radians. Convert to UI units at the boundary.
+Start with ordinary structs and dense arrays for dynamic cars. Pack static data into blocks for rendering and spatial queries. Introduce an ECS when several independent systems need similar queries. Keep Rapier integration in the physics module. Our vehicle representation uses meters, seconds, kilograms and radians. Convert to UI units at the boundary.
 
 <a id="session"></a>
 ## 2. Session and control contract
@@ -143,10 +143,10 @@ gamepad / touch / editor       bot controller
 | `submit(InputFrame)` | Participant, generation, sequence number, requested step, steering, throttle, brake, handbrake. Acknowledging a queued command gives no guarantee that it has been applied |
 | `request(ActionId, Action)` | Discrete commands for start, gear change, recovery, rewind, restart, pause and fast travel. Repeating an ID never repeats the action |
 | `sample()` | The two latest consistent snapshots with time, position, velocities, wheel state, progress and last processed input number |
-| `events_after(cursor)` | Ordered events keyed by (session, generation, step, sequence number). Full synchronisation and the saved result are available if the reader falls behind |
+| `events_after(cursor)` | Ordered events keyed by (session, generation, step, sequence number). Full synchronization and the saved result are available if the reader falls behind |
 | `ReadyWorldView` | Fixed revision, pinned surfaces and active race changes for the current step |
 
-Validate input for finite values, ranges, ownership, the permitted time window and duplicates. Losing a controller neutralises the axes and activates safe mode. The UI never modifies the car transform, timer or gate count directly. Internal pointers, buffer indices, body handles and the main camera’s address are unsuitable as game identifiers.
+Validate input for finite values, ranges, ownership, the permitted time window and duplicates. Losing a controller neutralizes the axes and activates safe mode. The UI never modifies the car transform, timer or gate count directly. Internal pointers, buffer indices, body handles and the main camera’s address are unsuitable as game identifiers.
 
 ### Order of operations in a step
 
@@ -170,7 +170,7 @@ A monotonic clock measures real time. The host accumulates fractional steps and 
 <a id="threads"></a>
 ## 3. Threads, memory ownership and queues
 
-The game creates a bounded number of long-lived workers. Parallelism centres on independent data. Initially each physics region has a single writer. There is no global lock on the entire world.
+The game creates a bounded number of long-lived workers. Parallelism centers on independent data. Initially each physics region has a single writer. There is no global lock on the entire world.
 
 | Worker | What it owns | What to avoid |
 |---|---|---|
@@ -180,13 +180,13 @@ The game creates a bounded number of long-lived workers. Parallelism centres on 
 | File worker | Range reads, saves and installation commits | Queuing large downloads ahead of critical reads |
 | Bounded CPU pool | Decompression, shape data preparation, pathfinding and, after profiling, visibility calculations | Spawning a thread per chunk, nested unbounded pools |
 | Audio output | Prepared buffers and mixer parameters | Locks, allocations and file reads in the audio callback |
-| Optional network worker | Downloads, catalogue and later session transport | Calls into the mutable game world |
+| Optional network worker | Downloads, catalog and later session transport | Calls into the mutable game world |
 
-On Android, start with one file worker and two concurrent CPU tasks. Compare alternatives on a warmed-up device. Parallelise expensive world rebuilds on PC across independent nodes of the task graph while limiting total memory use. One option is a [dedicated Rayon pool](https://docs.rs/rayon/latest/rayon/struct.ThreadPoolBuilder.html). Tokio is suitable for an asynchronous service. Keep the long-lived physics loop out of [spawn_blocking](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html).
+On Android, start with one file worker and two concurrent CPU tasks. Compare alternatives on a warmed-up device. Parallelize expensive world rebuilds on PC across independent nodes of the task graph while limiting total memory use. One option is a [dedicated Rayon pool](https://docs.rs/rayon/latest/rayon/struct.ThreadPoolBuilder.html). Tokio is suitable for an asynchronous service. Keep the long-lived physics loop out of [spawn_blocking](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html).
 
 ### Data exchange policy
 
-| Channel | Behaviour when falling behind |
+| Channel | Behavior when falling behind |
 |---|---|
 | Control axes | Keep the latest value for the target step with its sequence number and timestamp. Preserve button presses and releases in order |
 | Discrete actions | Bounded queue with acknowledgement by ID. Explicitly reject overflow or retry with the same ID |
@@ -207,14 +207,14 @@ We maintain one consistent road description with three representations.
 | Representation | Contents | Consumers |
 |---|---|---|
 | Road graph | Stable segment IDs, directions, lanes, permitted transitions, level, accessibility | Navigation, traffic, editor, agents, races |
-| Surface | Centreline in metres, width, elevation, cross slope, joins, material and edges | Suspension, tyres, collisions, vehicle recovery |
-| Visuals | Asphalt, markings, kerbs, barriers, signs, simplified distant geometry | Rendering and driver orientation |
+| Surface | Centerline in meters, width, elevation, cross slope, joins, material and edges | Suspension, tires, collisions, vehicle recovery |
+| Visuals | Asphalt, markings, curbs, barriers, signs, simplified distant geometry | Rendering and driver orientation |
 
 A bridge segment and the street below may overlap on a flat map. In the graph, only a real ramp connects them. A checkpoint is tied to a segment, distance along it, direction and a three-dimensional gate. Passing underneath does not count. Check for crossings along the entire line segment the car travels during a step.
 
-**Coordinates.** The builder preserves the source geodetic reference system and vertical datum. For transitions between regional grids, use global Earth coordinates in f64 and a transform to a local tangent basis defined for each grid. Use metres as the length unit for road distance and curvature calculations. A single flat f32 field cannot represent all of Honshu. Outside physics, the position key is `GridId + ChunkId + local offset`. At grid boundaries, explicitly define the shared junction point and the transformation of direction, elevation and velocity. Half-open boundaries prevent double ownership. Round negative coordinates down when computing addresses.
+**Coordinates.** The builder preserves the source geodetic reference system and vertical datum. For transitions between regional grids, use global Earth coordinates in f64 and a transform to a local tangent basis defined for each grid. Use meters as the length unit for road distance and curvature calculations. A single flat f32 field cannot represent all of Honshu. Outside physics, the position key is `GridId + ChunkId + local offset`. At grid boundaries, explicitly define the shared junction point and the transformation of direction, elevation and velocity. Half-open boundaries prevent double ownership. Round negative coordinates down when computing addresses.
 
-**Interaction region.** Nearby bodies use local f32 coordinates in metres around `OriginId`. Physics uses a right-handed coordinate system with X east, Y up and −Z north. Start with one region. The acceptable wheel contact error sets the origin shift threshold. A shift between steps transforms static and dynamic objects, velocities, previous poses, queries and camera history. Check updates to the Rapier spatial index and contact data against a scene without an origin shift. Interpolate separate snapshots in a common basis. Changing the origin never creates movement through a gate.
+**Interaction region.** Nearby bodies use local f32 coordinates in meters around `OriginId`. Physics uses a right-handed coordinate system with X east, Y up and −Z north. Start with one region. The acceptable wheel contact error sets the origin shift threshold. A shift between steps transforms static and dynamic objects, velocities, previous poses, queries and camera history. Check updates to the Rapier spatial index and contact data against a scene without an origin shift. Interpolate separate snapshots in a common basis. Changing the origin never creates movement through a gate.
 
 **Widely separated participants.** The simulation owns the region. In future, several distant groups may have separate regions. Merge groups before they come close, allowing a braking margin, and transfer body ownership at a step boundary. One owner computes contact for each pair. While only one region is supported, check the maximum separation between participants using full physics before the start. The route length alone poses no such obstacle for a solo sprint. The camera, a ghost or an open map never determines the physics origin.
 
@@ -223,18 +223,18 @@ A bridge segment and the street below may overlap on a flat map. In the graph, o
 
 The preliminary target for the player’s car is 120 fixed steps per second. At 60 fps that means two steps per frame, and at 30 it means four. The displayed image is interpolated. At 250 km/h the car covers about 58 cm per step. We need continuous collision checks at high speeds and a test against a thin guardrail. Measure stick-to-display latency separately.
 
-- **Body and wheels.** Body mass and moments of inertia, four independent suspension units, compression and rebound travel, damping, wheel rotation. Compare a ray test with a volume-based contact test on a kerb.
-- **Tyres.** Couple longitudinal and lateral forces through a shared grip limit. Account for load and a progressive drop in force after grip breaks away. Applying heavy throttle in a turn leaves less lateral grip at the driven wheels.
+- **Body and wheels.** Body mass and moments of inertia, four independent suspension units, compression and rebound travel, damping, wheel rotation. Compare a ray test with a volume-based contact test on a curb.
+- **Tires.** Couple longitudinal and lateral forces through a shared grip limit. Account for load and a progressive drop in force after grip breaks away. Applying heavy throttle in a turn leaves less lateral grip at the driven wheels.
 - **Drivetrain.** Torque curve, gear ratios, differential, brakes and automatic shifting. A manual gearbox will use the same command interface later.
-- **Controls and feedback.** Steering rate, speed dependence, gentle assistance when correcting a slide, tyre sound, trigger response, vibration where supported, camera position and lag. Tune these separately from the tyres. All engineering parameters belong in the development tools.
+- **Controls and feedback.** Steering rate, speed dependence, gentle assistance when correcting a slide, tire sound, trigger response, vibration where supported, camera position and lag. Tune these separately from the tires. All engineering parameters belong in the development tools.
 
-Evaluate the car with a fixed set of manoeuvres. On a constant-radius turn, excess speed should cause the car to run wide. In a hairpin, lifting off the throttle helps load the front axle. On exit, the driver should be able to use the throttle to adjust the rear slip angle and catch a slide without a sudden snap in the opposite direction. Steering stays calm over a bridge joint. Record speed, steering angle, slip, acceleration and video for comparison. The driver has the final say on how enjoyable the car is to drive.
+Evaluate the car with a fixed set of maneuvers. On a constant-radius turn, excess speed should cause the car to run wide. In a hairpin, lifting off the throttle helps load the front axle. On exit, the driver should be able to use the throttle to adjust the rear slip angle and catch a slide without a sudden snap in the opposite direction. Steering stays calm over a bridge joint. Record speed, steering angle, slip, acceleration and video for comparison. The driver has the final say on how enjoyable the car is to drive.
 
 Distant city traffic follows lanes using a simplified model. More precise collisions and reactions phase in near the player. Rivals in a ranked race must obey comparable grip and power limits. A separate race rule can disable traffic.
 
 ### Vehicle model boundary
 
-`VehicleSpec` stores a versioned set of mass, inertia tensor, geometry, tyre, drivetrain and assist parameters. `VehicleState` includes body pose and velocities, wheel rotation speeds, suspension travel and previous compression, gear, engine speed and input filter state. Pose alone is insufficient for recording and future server corrections.
+`VehicleSpec` stores a versioned set of mass, inertia tensor, geometry, tire, drivetrain and assist parameters. `VehicleState` includes body pose and velocities, wheel rotation speeds, suspension travel and previous compression, gear, engine speed and input filter state. Pose alone is insufficient for recording and future server corrections.
 
 At each step, obtain the normal, contact point and surface velocity under the wheel. Compute the load, slip with a stable branch near zero speed, and the available combined limit on longitudinal and lateral forces. Apply the force at the contact point. Rapier integrates the body once. Never apply friction and vertical reaction twice for the same wheels in two solvers. Body collisions with guardrails remain separate. Compare the vehicle model with the baseline controller using the same recordings. If necessary, change the contact model while preserving the input and observation interface.
 
@@ -244,24 +244,24 @@ A level-of-detail change must never make nearby traffic appear in the player’s
 ## 6. World compilation and determinism
 
 1. Pin snapshots of OSM, PLATEAU and terrain data and record their provenance. Evaluate [PLATEAU GIS Converter](https://github.com/Project-PLATEAU/PLATEAU-GIS-Converter) for CityGML. Store each source’s date, terms, checksum and accuracy.
-2. Convert coordinates and elevations to consistent reference systems. Retain a high-precision global reference for national coverage. The simulation works in metres around a local origin. On long journeys, shift the origin between steps consistently for physics, the camera and previous positions. Network messages and saves use a cell and offset.
-3. Match road centrelines, surfaces, bridges, rivers, tunnels and buildings. Assign stable internal IDs. When sources change, track mappings between old and new segments and send ambiguous splits for review.
+2. Convert coordinates and elevations to consistent reference systems. Retain a high-precision global reference for national coverage. The simulation works in meters around a local origin. On long journeys, shift the origin between steps consistently for physics, the camera and previous positions. Network messages and saves use a cell and offset.
+3. Match road centerlines, surfaces, bridges, rivers, tunnels and buildings. Assign stable internal IDs. When sources change, track mappings between old and new segments and send ambiguous splits for review.
 4. Solve elevations and joins for an entire junction with a margin around the boundaries. Fix measured elevations in place and fill gaps using gradients and nearby segments. Mark reconstructed areas. At multilevel interchanges, check clearances, ramp tangents, intersections with supports and sign visibility.
-5. Give an agent a disputed interchange along with the source data, road-level views and a list of errors. The output is a local correction to the junction model. Automatically check all branches afterwards. An individual building may use a custom model with an anchor point, simplified variants and a detail limit.
+5. Give an agent a disputed interchange along with the source data, road-level views and a list of errors. The output is a local correction to the junction model. Automatically check all branches afterward. An individual building may use a custom model with an anchor point, simplified variants and a detail limit.
 6. Generate buildings, vegetation and street furniture around the usable road space. The world key, object and purpose of each detail determine its variant. Use separate random sequences for shop windows, trees and other details. A new version of a single rule should leave unrelated houses unchanged.
 7. Split into cells once the geometry is consistent. Boundary vertices belong to the shared boundary. Each object has a single owner. Assemble physics data, instances of repeated details, near-field models, combined distant blocks and mountain silhouettes.
-8. Produce a list of versions and checksums. Rebuild changed objects and affected neighbours. Test repeat builds with identical inputs and different worker counts. After a local edit, check that the output matches a full build.
+8. Produce a list of versions and checksums. Rebuild changed objects and affected neighbors. Test repeat builds with identical inputs and different worker counts. After a local edit, check that the output matches a full build.
 
 The project stores AI output as an ordinary accepted edit or asset. A rebuild reuses that output without asking the agent to generate it again. Even with a single generation key, we need stable processing order, pinned tool versions, consistent rounding and no incidental timestamps.
 
-The builder’s unit of work is a node keyed by hashes of its inputs, parameters, algorithm version, target platform and schema. Joins also depend on neighbouring data. Changing a street recomputes dependent intersections, collisions, visuals and indices. Changing a palette affects visual assets only. Publish a generation only after validating it in full. ASTC and other texture format profiles must leave the driving surface unchanged.
+The builder’s unit of work is a node keyed by hashes of its inputs, parameters, algorithm version, target platform and schema. Joins also depend on neighboring data. Changing a street recomputes dependent intersections, collisions, visuals and indices. Changing a palette affects visual assets only. Publish a generation only after validating it in full. ASTC and other texture format profiles must leave the driving surface unchanged.
 
 | Build check | Expected result |
 |---|---|
-| Identical inputs and environment with one worker and with several workers | Identical checksums for normalised artefacts and the release |
+| Identical inputs and environment with one worker and with several workers | Identical checksums for normalized artefacts and the release |
 | Edit a corner house at a join | Incremental and clean rebuilds match, adjacent seam remains intact |
 | New tree variant | Windows and signs stay the same. If the tree collider changes, the gameplay revision is updated |
-| A source road splits or disappears | Report dependent races and author edits without automatically binding them to a neighbouring street |
+| A source road splits or disappears | Report dependent races and author edits without automatically binding them to a neighboring street |
 
 The key for choosing a detail combines the world key, stable object ID and purpose. Never include the hash of the entire release in this choice. Canonical sorting, a fixed random number algorithm and the rounding policy are part of the builder version. Store publication time and operational logs separately from reproducible content. The determinism requirement ends at world compilation.
 
@@ -270,7 +270,7 @@ The key for choosing a detail combines the world key, stable object ID and purpo
 
 A `Region` is what the player selects. A `Chunk` is a spatial unit for planning, initially 250 × 250 m. A `Block` is an independently readable part of a layer. A `Pack` combines blocks and a range index in one or more large files. A coarser routing graph makes it possible to plan a long journey without loading every house. Districts share one copy of each asset identified by its hash.
 
-**Delivery format.** A human-readable manifest specifies the namespace, package type, schema version, required capabilities, dependencies with exact hashes, provenance and licences. A race expresses its gameplay content dependency as a fingerprint of normalised gameplay data within the event’s three-dimensional area. The installer resolves that fingerprint to exact block hashes from a compatible release. A palette change never forces a download of the old district. Each block lists its key, offset, compressed and uncompressed lengths, codec, hash and estimated costs. The on-disk format specifies field sizes and byte order and requires finite coordinate values. Never rely on the in-memory layout of Rust structs. Compare codecs on a real dataset by peak memory and decompression speed. An unknown required capability causes a failure with diagnostics. Compatible extensions allow readers to skip optional fields.
+**Delivery format.** A human-readable manifest specifies the namespace, package type, schema version, required capabilities, dependencies with exact hashes, provenance and licenses. A race expresses its gameplay content dependency as a fingerprint of normalized gameplay data within the event’s three-dimensional area. The installer resolves that fingerprint to exact block hashes from a compatible release. A palette change never forces a download of the old district. Each block lists its key, offset, compressed and uncompressed lengths, codec, hash and estimated costs. The on-disk format specifies field sizes and byte order and requires finite coordinate values. Never rely on the in-memory layout of Rust structs. Compare codecs on a real dataset by peak memory and decompression speed. An unknown required capability causes a failure with diagnostics. Compatible extensions allow readers to skip optional fields.
 
 | Package type | Permitted contents | Effect |
 |---|---|---|
@@ -280,16 +280,16 @@ A `Region` is what the player selects. A `Chunk` is a spatial unit for planning,
 | Event | Rules, references, gates and permitted temporary objects | Limited to a specific race |
 | Ghost | Time-indexed trajectory and metadata | Playback only |
 
-**Installation.** Collect transitive dependencies, detect cycles and conflicting edits, and calculate free space accounting for the old version and temporary files. Download to temporary storage with support for resuming from verified blocks. Check sizes, bounds, permitted types, decompression limits, integrity and schema. For the official catalogue, authenticate the signed release description. A hash alone cannot establish authorship. Apply the same structural checks to local imports. Mod data may never specify arbitrary write paths, executable plugins or custom shaders.
+**Installation.** Collect transitive dependencies, detect cycles and conflicting edits, and calculate free space accounting for the old version and temporary files. Download to temporary storage with support for resuming from verified blocks. Check sizes, bounds, permitted types, decompression limits, integrity and schema. For the official catalog, authenticate the signed release description. A hash alone cannot establish authorship. Apply the same structural checks to local imports. Mod data may never specify arbitrary write paths, executable plugins or custom shaders.
 
 After validation, write the complete set, then switch the installed manifest pointer in a transaction. The previous set remains in place if the transfer breaks, validation fails or the disk fills up. On startup, recover the last complete manifest and remove orphaned temporary blocks. A session holds a reference to its immutable version until a safe transition. When removing a district, first prevent new sessions from opening it. Reclaim it only after all references are gone, including references from other regions. “Download all” uses the same algorithm.
 
-**Saves.** Save the schema version, profile, selected car, stable road reference, last safe point, settings, favourites, local results and publication queue separately. A world update migrates road references using an explicit mapping table and offers an available safe start where the mapping is ambiguous. Preserve the old save until migration succeeds. After process termination, return the player to free roam. Never mark an interrupted ranked attempt as a finish.
+**Saves.** Save the schema version, profile, selected car, stable road reference, last safe point, settings, favorites, local results and publication queue separately. A world update migrates road references using an explicit mapping table and offers an available safe start where the mapping is ambiguous. Preserve the old save until migration succeeds. After process termination, return the player to free roam. Never mark an interrupted ranked attempt as a finish.
 
 <a id="streaming"></a>
 ## 8. Streaming in free roam
 
-- Distant mountains, towers, water and the city skyline stay loaded longer than small details. On mountain switchbacks the driver can see kilometres of terrain while only nearby areas need physics.
+- Distant mountains, towers, water and the city skyline stay loaded longer than small details. On mountain switchbacks the driver can see kilometers of terrain while only nearby areas need physics.
 - The available region is already on disk. A background queue reads, decompresses and transfers assets to the GPU with a per-frame work limit. The main thread never waits for loading. The car’s direction and forks in the road determine priority. Keep a reserve for U-turns and drop scenery first under load.
 - Load the graph, surface and obstacles on all reachable branches first. Never allow movement into a void. In an emergency delay, safely pause the offline simulation and show loading progress. Races have an additional admission check in section 10.
 - Three independent conditions affect access. Roadworks mark unfinished roads, with the continuation visible beyond them. A finished district that is missing from the installation offers a download at the exit or on the map. Temporary race closures disappear after the event. Navigation, traffic and the editor all see the relevant restrictions.
@@ -305,7 +305,7 @@ request → reserve bytes → read → verify → decompress
 drop last reference → wait for last consumer → free
 ```
 
-The cache key includes version, chunk, layer, level of detail and profile. Coalesce matching requests. Active physics, a start or restart, a visual frame and background prefetch can each hold a reference. Cancelling one request leaves the others intact. Fast travel increments the scheduler generation. Never activate old completions at the new location. Errors, cancellations and surface changes invalidate activation of the corresponding result. The budget stays reserved until the CPU task finishes and the GPU makes its last access, or transfers to a new owner without double counting.
+The cache key includes version, chunk, layer, level of detail and profile. Coalesce matching requests. Active physics, a start or restart, a visual frame and background prefetch can each hold a reference. Canceling one request leaves the others intact. Fast travel increments the scheduler generation. Never activate old completions at the new location. Errors, cancellations and surface changes invalidate activation of the corresponding result. The budget stays reserved until the CPU task finishes and the GPU makes its last access, or transfers to a new owner without double counting.
 
 - **Movement first.** For each active car, compute the reachable space with margins for speed, cornering, braking, U-turns, lateral drift and collision. Include adjacent paths and joins. Pin geometry under moving bodies. Wheel physics is independent of visibility, graphics quality and camera range.
 - **Visuals second.** For local cameras, retain a minimum set of road geometry, signs, barriers, outlines and landmarks. Increase detail in the field of view. On descents, preload views beyond crests. Set the unload threshold farther away than the load threshold to avoid reloading an object every second at a boundary.
@@ -331,7 +331,7 @@ RaceInstance active world overlay and progress for each participant
 
 1. Match the author’s line to directed segments and check connectivity, levels and permitted turns. Store `(edge_id, direction, from_m, to_m, occurrence)`. The last field distinguishes two passes along the same street. For a circuit, check the join between the last and first segments.
 2. Build starting positions, three-dimensional checkpoint sections, the finish, recovery positions and safe runoff. Check clear width, height, slope and reachability for the largest permitted car. Highlight ambiguous locations in the editor.
-3. **Barriers (Closed and Mixed).** Enumerate road exits using the graph and accessible surface, including car parks, courtyards, pavements and paths around traffic islands. Create temporary restrictions, signs and physical barriers. The visible barrier matches the collision boundary. An auxiliary invisible collider may seal a seam inside a marked barrier. Check that barriers are continuous and leave the required lane clear. If another pass needs a blocked exit, compilation reports a conflict with coordinates. The author changes the route or chooses gates.
+3. **Barriers (Closed and Mixed).** Enumerate road exits using the graph and accessible surface, including parking lots, courtyards, sidewalks and paths around traffic islands. Create temporary restrictions, signs and physical barriers. The visible barrier matches the collision boundary. An auxiliary invisible collider may seal a seam inside a marked barrier. Check that barriers are continuous and leave the required lane clear. If another pass needs a blocked exit, compilation reports a conflict with coordinates. The author changes the route or chooses gates.
 4. **Mandatory gates (Gates and Mixed).** Display the mandatory gates in order. Between them, allow drivers to choose any path within an explicitly defined area. Include side branches, legal shortcuts and multilevel passages. Define the area as the union of permitted segments and drivable surfaces with their levels. There must be no advantageous shortcut outside it. Leaving the area suspends scoring until a safe recovery. This is a separate event. Simply missing a gate inside the area never forces a relocation. The timer continues during recovery. Installing another district leaves the area unchanged.
 5. **Combined check (Mixed).** Restrict the accessible area to the corridor enclosed by barriers. Once all barriers are in place, check reachability of every gate and its recovery positions on the approach. Both a barrier across a gate and a gate reachable only through a blocked exit are errors.
 6. Produce an immutable plan and a gameplay signature for the conditions. Specify timing, traffic, recovery and penalty rules explicitly. Report problems with the segment ID, coordinates, cause and suggested fix. Never silently substitute one mode for another on conflict.
@@ -340,7 +340,7 @@ RaceInstance active world overlay and progress for each participant
 
 Store `AttemptId, lap, next_section, last_safe, penalties, status` for each participant. Closed allows any line inside the corridor, including cutting corners. To prevent false laps on a figure eight, use transitions between branches and broad cross sections spanning the full permitted width at unavoidable points. Never add an invisible mandatory checkpoint at a corner apex. In Gates and Mixed, visible arches mark the mandatory intermediate gates. Starting before the line gives no free lap. Once all sections are complete, crossing the circuit finish starts the next lap or ends the final one. A sprint has a single finish.
 
-Test the car’s reference point for crossing an oriented plane from the previous pose to the current one. Check the intersection point against width, height and permitted surface. Use direction and a tolerance to prevent jitter at the boundary. Process all crossings, including leaving the permitted area and finishing, in order of their fractional times within the step. An exit takes precedence on a tie. An exit before the finish blocks scoring until recovery, even if the car re-enters during the same step. Store finish time as a step and fraction, rounding only for display. Progress stays unchanged if the car crosses backwards, merely touches the gate, crosses on the wrong level or has missed a previous gate. A missed gate stays active. If a participant bypasses it on a neighbouring branch or reaches a later gate, show a warning, directions to the missed checkpoint and the current recovery button. Let the driver turn around. Missing a gate never triggers a timed automatic recovery. When the driver presses `Recover`, choose a validated position before the required gate on the correct level, using a fallback if the spot is occupied. Preserve progress and keep the clock running. If the car cannot be placed safely, wait for a spot to clear or use an earlier `last_safe`. Recovery, history restoration, fast travel and restarts never create motion segments that count towards progress.
+Test the car’s reference point for crossing an oriented plane from the previous pose to the current one. Check the intersection point against width, height and permitted surface. Use direction and a tolerance to prevent jitter at the boundary. Process all crossings, including leaving the permitted area and finishing, in order of their fractional times within the step. An exit takes precedence on a tie. An exit before the finish blocks scoring until recovery, even if the car re-enters during the same step. Store finish time as a step and fraction, rounding only for display. Progress stays unchanged if the car crosses backward, merely touches the gate, crosses on the wrong level or has missed a previous gate. A missed gate stays active. If a participant bypasses it on a neighboring branch or reaches a later gate, show a warning, directions to the missed checkpoint and the current recovery button. Let the driver turn around. Missing a gate never triggers a timed automatic recovery. When the driver presses `Recover`, choose a validated position before the required gate on the correct level, using a fallback if the spot is occupied. Preserve progress and keep the clock running. If the car cannot be placed safely, wait for a spot to clear or use an earlier `last_safe`. Recovery, history restoration, fast travel and restarts never create motion segments that count toward progress.
 
 Update the safe position only on a confirmed part of the route where the car can be placed clear of obstacles. If the spot is occupied, choose a fallback behind it. On rejoining a session, record the result exactly once using the attempt and participant as the key.
 
@@ -350,10 +350,10 @@ Update the safe position only on a confirmed part of the route where the car can
 
 1. **Recording.** Save state in a bounded ring buffer at the end of each step. Start with one car on the figure eight and test a target of about 10 seconds of history. Memory usage depends on the combined size of saved states, retained blocks and the number of cars. Measure on Android before choosing history depth and sampling frequency. Store states ready for restoration without requiring bit-for-bit replay of commands.
 2. **Completeness.** Include poses, velocities, wheels, suspension, drivetrain, assist state, contacts and solver state, participants, bot plans, traffic, random generators used for decisions, passed gates, laps, penalties, clocks, recovery points and coordinate basis. Keep the immutable map and race overlay by reference to their revision. Notify camera and audio of the discontinuity. Test restoration separately during a slide and during contact between car bodies.
-3. **Preview.** Pause the local simulation. Show history in reverse without a negative physics step or repeated impact sounds. Only visuals may be interpolated between saved states. On exit, show the exact selected moment. Cancelling resumes the original run.
+3. **Preview.** Pause the local simulation. Show history in reverse without a negative physics step or repeated impact sounds. Only visuals may be interpolated between saved states. On exit, show the exact selected moment. Canceling resumes the original run.
 4. **Resuming.** Check that the required chunks are present before restoring. At a step boundary, restore the entire session, truncate the future in both history and the run recording, change `Epoch` and clear stale commands, background responses and interpolation. Read the current controller axes again. `AttemptId` stays the same. The rewind-used flag survives subsequent rollbacks. Never roll back results that have already been published.
 
-The proposed rule, pending testing, is to mark attempts with a confirmed rewind separately from clean times. Cancelling a preview preserves the category. Fast travel, restarting and changing world version each start a new history.
+The proposed rule, pending testing, is to mark attempts with a confirmed rewind separately from clean times. Canceling a preview preserves the category. Fast travel, restarting and changing world version each start a new history.
 
 ### States and cancellation
 
@@ -375,7 +375,7 @@ Cancellation is also possible during the countdown and the drive. Every intermed
 
 ### Building the plan
 
-1. Sweep a strip along the route using the actual road width plus a margin for shoulders. Add the start, runoff, recovery points, intersections, possible deviations and contact boundaries. For Gates and Mixed, include the entire permitted area with detours, accounting for active closures. Test chunk areas for intersections with geometry, including narrow diagonal slivers and neighbouring seams. Route points alone are insufficient.
+1. Sweep a strip along the route using the actual road width plus a margin for shoulders. Add the start, runoff, recovery points, intersections, possible deviations and contact boundaries. For Gates and Mixed, include the entire permitted area with detours, accounting for active closures. Test chunk areas for intersections with geometry, including narrow diagonal slivers and neighboring seams. Route points alone are insufficient.
 2. Add distant views, regional joins, adjacent layers, shared models, materials, sounds, temporary obstacles and dependencies. Separate mandatory physics, minimum visuals and quality enhancements. Traverse dependencies transitively. The compiler stores geometry references. The client verifies them and resolves them into blocks from its release.
 3. Save a deduplicated block list and a separate index of usage intervals by distance along the route, including repeat occurrences. Reuse geometry on subsequent laps. Account for crossing the finish line on a circuit and an instant restart at the start of a sprint. In Gates and Mixed, also predict reachability along accessible side routes.
 4. Check the integrity of the installed set and retain its version on disk until exit. Trust the index of previously verified blocks only if versions match and storage is in an approved state. Download missing parts before the start with the player’s permission. If the player declines, show the event as unavailable. During the run, the map requires no internet connection.
@@ -412,12 +412,12 @@ Under sudden memory pressure, release distant scenery and, if necessary, switch 
 
 ### Two reference calculations
 
-For comparison, take a full 7 × 7 square window around each centreline chunk, 250 m per chunk, 0.75 MB on disk and an assumed expansion factor of 5. This is a load model for comparing strategies. In practice, layers have different ranges and there are shared resources, starting positions, side branches and temporary copies.
+For comparison, take a full 7 × 7 square window around each centerline chunk, 250 m per chunk, 0.75 MB on disk and an assumed expansion factor of 5. This is a load model for comparing strategies. In practice, layers have different ranges and there are shared resources, starting positions, side branches and temporary copies.
 
 | Route | Unique chunks including margins | Disk | After decompression |
 |---|---:|---:|---:|
-| Square 4 km circuit, 1 km sides, corners at chunk centres | 16 on the centreline, union of windows 11 × 11 = 121 | 90.75 MB | 453.75 MB |
-| Straight 100 km sprint from cell boundary to cell boundary, 400 centreline segments | (400 + 6) × 7 = 2,842 | 2,131.5 MB | 10,657.5 MB |
+| Square 4 km circuit, 1 km sides, corners at chunk centers | 16 on the centerline, union of windows 11 × 11 = 121 | 90.75 MB | 453.75 MB |
+| Straight 100 km sprint from cell boundary to cell boundary, 400 centerline segments | (400 + 6) × 7 = 2,842 | 2,131.5 MB | 10,657.5 MB |
 
 The tenth lap of the circuit still uses the same 121 unique chunks. The circuit is a candidate for Full once other costs are included. For the sprint, the estimated decompressed size alone exceeds the budget several times over. Preparing before the start reduces the risk of stalls. Only measurements on hardware can confirm the quality of the result.
 
@@ -430,7 +430,7 @@ A person traces a route on the map or saves a drive. An agent receives a request
 |---|---|
 | Author, version, name and type | Sprint or circuit with a lap count |
 | References to road segments and the driving layout version | Unambiguous level selection at an interchange |
-| Starting positions, direction, gates and finish | Prevent accidental crossings from a neighbouring street |
+| Starting positions, direction, gates and finish | Prevent accidental crossings from a neighboring street |
 | Permitted barriers and signs | Placed only within the event, with checks on drivable width |
 | Car class, traffic, time of day, rules | Comparable runs and results |
 | Dependencies and report | Required districts, which bot performed validation and which physics it used |
@@ -443,7 +443,7 @@ Keep the three uses of data distinct. A ghost plays back a trajectory without a 
 
 - **Reference.** For a compatible race revision, save the path along directed segments, recording the pass number, lateral offset, speed and pedal positions by distance. Cut out discontinuities from recoveries and sections discarded during rewind. If only ghost poses are available, we can estimate the line and pace. Such a recording cannot tell us the exact brake input.
 - **Control.** The bot targets the nearest valid segment of the current branch, considering the level and expected gate. It selects a point ahead and adjusts speed and steering from the current state. Throttle, brake and steering move the car through the same physics as the player’s car. The recording never forces a position or velocity.
-- **Contact.** If the line is occupied, the bot goes around or yields. After an impact it stabilises the car, reverses and turns around if necessary. It finds an accessible path to the next mandatory point without skipping gates. Once back on the line, it resumes from the distance reached, even if the original recording is far ahead.
+- **Contact.** If the line is occupied, the bot goes around or yields. After an impact it stabilizes the car, reverses and turns around if necessary. It finds an accessible path to the next mandatory point without skipping gates. Once back on the line, it resumes from the distance reached, even if the original recording is far ahead.
 - **Fallback.** When the reference lacks a usable section, switch to ordinary road-following control. If trapped, use the same safe recovery conditions and penalties as the player. For validation, compare braking points on a clean lap and test the ability to finish after an impact.
 
 ### Daily selection
@@ -456,7 +456,7 @@ Keep the three uses of data distinct. A ghost plays back a trajectory without a 
 
 As an example of test cost, 30 candidates × 3 styles × 2 cars × 3 minutes = 9 hours of simulation. If a headless run achieves a speedup of 5 on each of four parallel processes, the lower bound is about 27 minutes plus preparation. Measure the actual speedup. Consider training a neural network if a conventional controller falls short.
 
-The agent and editor share one library of operations. They can find segments by criteria, build alternatives, match a recording to a road, define rules, compile, estimate loading cost, validate and export locally. `racectl` accepts files and also returns a structured report with the world version, errors by coordinate, times and metrics. Keep automatic publication as a separate authorised catalogue operation. The daily selection run key includes the day, region and challenge revision so retrying after failure cannot duplicate events. The game runs without an agent.
+The agent and editor share one library of operations. They can find segments by criteria, build alternatives, match a recording to a road, define rules, compile, estimate loading cost, validate and export locally. `racectl` accepts files and also returns a structured report with the world version, errors by coordinate, times and metrics. Keep automatic publication as a separate authorized catalog operation. The daily selection run key includes the day, region and challenge revision so retrying after failure cannot duplicate events. The game runs without an agent.
 
 <a id="android"></a>
 ## 12. Graphics, input and the Android lifecycle
@@ -465,16 +465,16 @@ The agent and editor share one library of operations. They can find segments by 
 
 1. The main thread handles platform events, sends input and receives a pair of snapshots. Interpolate only within a single continuous trajectory. Update the camera separately and reset it on recovery or a generation change. Never feed an interpolated pose back into physics.
 2. Transform visible chunks into the camera basis, cull outside the view and choose the level of detail by screen size with separate thresholds for switching in each direction. Combine distant buildings into city blocks. Group repeated windows, vending machines, trees and streetlights by model and material. The builder generates static bounds. Moving cars and the event overlay update separately.
-3. Accept prepared resources within the byte and time budgets. Prioritise the road surface, signs, gates and barriers, then details. Use shared atlases and material sets. Create new graphics pipeline variants required for the course before the start. Unloading a model must preserve the validity of frames already submitted to the GPU.
+3. Accept prepared resources within the byte and time budgets. Prioritize the road surface, signs, gates and barriers, then details. Use shared atlases and material sets. Create new graphics pipeline variants required for the course before the start. Unloading a model must preserve the validity of frames already submitted to the GPU.
 4. The baseline uses direct lighting with a limited number of lights, baked local shadows, separate sky and fog, and emissive signs. Draw opaque surfaces before glass and effects, then draw the UI. Improve shadows near the car and reflections only after measuring. On the mobile profile, monitor overdraw and intermediate buffer sizes.
 5. After submitting commands, retain references until the last work using them completes. In [wgpu Queue](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.on_submitted_work_done), the completion signal only marks resources as ready for reuse. Drive processing through submit or a non-blocking poll. On device loss, stop handing out old resources, recreate mandatory objects from the cache and only then resume presentation.
 
 ### Platform
 
-| Event | Client behaviour |
+| Event | Client behavior |
 |---|---|
 | First launch or resume | Create a surface after Resumed once its size is nonzero, check the format, restore critical resources and re-establish the real-time baseline |
-| Suspended | Release all Android surfaces before returning from the handler, neutralise input and pause the local drive and audio. Repeated notifications are safe |
+| Suspended | Release all Android surfaces before returning from the handler, neutralize input and pause the local drive and audio. Repeated notifications are safe |
 | Foldable display, rotation, zero size | Update only size-dependent buffers and UI layout. Skip drawing at zero size and keep the world contents intact |
 | Second display disappears | Return navigation and actions to the main display without restarting the session |
 | Low memory or heat | Assess headroom, cancel scenery, reduce expensive effects and map update frequency, lower resolution or switch to 30 fps. Preserve physics |
@@ -482,7 +482,7 @@ The agent and editor share one library of operations. They can find segments by 
 
 The platform adapters follow the [winit lifecycle](https://docs.rs/winit/latest/winit/application/trait.ApplicationHandler.html#tymethod.suspended), [Android Presentation](https://developer.android.com/reference/android/app/Presentation) and [Android memory monitoring](https://developer.android.com/games/optimize/memory-monitoring) guidance. Detect a second display as a device capability. Verify actual access on Thor. Prefer a lightweight flat map that updates infrequently without rendering the city again.
 
-Normalise controllers, keyboard and touchscreen to a common set of axes. Check independent analogue triggers, dead zones and focus loss on real devices following the [Android recommendations](https://developer.android.com/games/sdk/game-controller/testing_controller). Preserve timestamps until command acceptance. Engine and tyre audio read parameters from snapshots. Trigger one-off impacts and vibration by event ID to prevent a correction from repeating the effect.
+Normalize controllers, keyboard and touchscreen to a common set of axes. Check independent analog triggers, dead zones and focus loss on real devices following the [Android recommendations](https://developer.android.com/games/sdk/game-controller/testing_controller). Preserve timestamps until command acceptance. Engine and tire audio read parameters from snapshots. Trigger one-off impacts and vibration by event ID to prevent a correction from repeating the effect.
 
 <a id="online"></a>
 ## 13. Compatibility, ghosts and future networking
@@ -503,7 +503,7 @@ Repackaging, palette changes and a new street outside the race area preserve the
 
 ### Three independent layers
 
-**Catalogue.** Provides the list and versions of events, dependencies and small packages. The client can import them locally. Installation, recording a run and free roam all work without the service. Network failures leave local records intact.
+**Catalog.** Provides the list and versions of events, dependencies and small packages. The client can import them locally. Installation, recording a run and free roam all work without the service. Network failures leave local records intact.
 
 **Results and ghosts.** Record time, position with chunk address, orientation, trajectory discontinuities and the conditions key. In the header, store the source grid parameters, including spacing, global reference and transform version. After repartitioning the map, restore positions through global coordinates. At 20 samples/s and an assumed 32 bytes per sample, 180 seconds takes 115,200 bytes excluding the header. Interpolate by time and jump at discontinuities. Ghosts have no mass, never activate triggers and create no physics window. An incompatible version remains available as a historical recording without counting on the current leaderboard. Distinguish local results, submitted times and server-confirmed results. A submitted trajectory alone cannot establish fair play. For debugging, record input and reference states separately.
 
@@ -511,8 +511,8 @@ Repackaging, palette changes and a new street outside the race area preserve the
 
 - Include a sequence number and target step with input. Check ownership and reasonable ranges. Handle late and duplicate commands explicitly. Deliver session changes, race starts and finishes with acknowledgement. Stale snapshots can be discarded.
 - The local driver immediately sees a prediction for their car. The server returns the step, acknowledged command number and full state for correction. The client restores the baseline and replays a short sequence of unacknowledged commands if the necessary geometry is present. Smooth out visual errors while preserving actual physics and scoring. Request a full snapshot if the divergence is large. See [client-side prediction and server reconciliation](https://www.gabrielgambetta.com/client-side-prediction-server-reconciliation.html).
-- Display other participants using a small snapshot buffer. For distant groups, transmit only significant changes and nearby objects. If mandatory data is missing, stop local prediction and synchronise. The server continues without waiting for one player’s window to recover.
-- After a disconnect, resume with full synchronisation. The last throttle input cannot remain active indefinitely. When control is lost, the server activates safe behaviour. Define specific timeouts and network scoring rules before implementing networking.
+- Display other participants using a small snapshot buffer. For distant groups, transmit only significant changes and nearby objects. If mandatory data is missing, stop local prediction and synchronize. The server continues without waiting for one player’s window to recover.
+- After a disconnect, resume with full synchronization. The last throttle input cannot remain active indefinitely. When control is lost, the server activates safe behavior. Define specific timeouts and network scoring rules before implementing networking.
 
 **Network physics does not require determinism.** A shared step size makes tuning and comparison easier, but the game never relies on exchanging input alone to produce bit-for-bit agreement between machines. Confirmed state corrects discrepancies. In physics tests, compare measurable quantities within agreed tolerances.
 
@@ -543,7 +543,7 @@ In the middle scenario, a 49-cell window takes 36.75 MB on disk. Assuming an exp
 
 The assumed primary device is the [AYN Thor Max, Snapdragon 8 Gen 2, 16 GB](https://www.ayntec.com/products/ayn-thor). Compare it with Galaxy S23 Ultra and Z Fold7. Start with a target of 60 fps at an internal resolution of 1280 × 720, drawing the UI at display resolution. This is 44% of the pixel count of 1920 × 1080. The 30 fps profile keeps the same physics. If Android grants access to a second display, use it for a flat map and events with infrequent updates. The game is fully functional with one display.
 
-- At 60 fps, each frame has 16.67 ms. Preliminary independent limits for overlapping work are 10 ms on the CPU critical path and 14 ms on the GPU. Within the CPU allowance, try to fit two steps for the player’s car and nearby physics into 3 ms. Measure synchronisation delays too.
+- At 60 fps, each frame has 16.67 ms. Preliminary independent limits for overlapping work are 10 ms on the CPU critical path and 14 ms on the GPU. Within the CPU allowance, try to fit two steps for the player’s car and nearby physics into 3 ms. Measure synchronization delays too.
 - Test a game memory limit of 2.5 GB, including shared CPU/GPU resources without double counting. The initial allowances in MB are 700 for materials and textures, 500 for geometry, 300 for simulation and the map, 250 for frame buffers, 250 for audio, UI and miscellaneous costs, and 500 for loading and reserve. Revise these based on actual usage.
 - Compare runs of the same drive recording after 30 minutes of play. Record p50/p95/p99 frame times, long stalls, heat, battery drain and peak memory. Test pause, surface loss, display changes and recovery. See [Android power recommendations](https://developer.android.com/games/optimize/power).
 
@@ -558,7 +558,7 @@ For each recording under comparison, specify the device, OS version, graphics pr
 <a id="tests"></a>
 ## 15. Validating the design before expanding the world
 
-**The smallest in-house world for the repository** is a figure eight with a bridge over another street, a shared segment, a side exit through a car park, a chunk boundary on a bend, a slope and a temporary district boundary. Tests also include a long synthetic corridor that reuses several types of blocks. The checks require no downloads of Japanese maps.
+**The smallest in-house world for the repository** is a figure eight with a bridge over another street, a shared segment, a side exit through a parking lot, a chunk boundary on a bend, a slope and a temporary district boundary. Tests also include a long synthetic corridor that reuses several types of blocks. The checks require no downloads of Japanese maps.
 
 | Test | Acceptance criterion |
 |---|---|
@@ -566,13 +566,13 @@ For each recording under comparison, specify the device, OS version, graphics pr
 | Generation | Varying task order, clean builds and incremental builds produce identical artefacts for identical inputs |
 | Two cars in one process | Independent commands, progress and recovery for both cars. Switching cameras leaves collisions and results unchanged |
 | Step and input | At 30, 60 and 120 fps, the same stream of commands by step produces comparable motion within tolerance. A single button press is preserved |
-| Physics | Test a hairpin, kerb, thin barrier, braking on a seam and shifting the local origin inside a gate. No tunnelling, pose jumps or false laps |
+| Physics | Test a hairpin, curb, thin barrier, braking on a seam and shifting the local origin inside a gate. No tunneling, pose jumps or false laps |
 | Six race combinations | Sprint and circuit with each restriction mode. Test reversing, two gates in one step, a missed gate, passing underneath, leaving the boundary and crossing the finish in one step in both orders, and recovery |
 | Missed gate | The warning leaves the car in place. Both turning around and pressing the recovery button let the driver pass the same gate without extra credit. In Mixed, test a blocked approach to a gate |
 | Cutting a corner | The same line is valid in Closed and requires returning to a gate in Mixed. An invisible check must allow a legal shortcut |
-| Rewind | Rewind across a gate, an impact, a chunk boundary and a lap change. Speed and participant state are preserved. The discarded future disappears. Cancelling leaves the attempt outcome unchanged |
+| Rewind | Rewind across a gate, an impact, a chunk boundary and a lap change. Speed and participant state are preserved. The discarded future disappears. Canceling leaves the attempt outcome unchanged |
 | Rival with physical contact | Push the bot off its line, block its path and spin it 180°. The bot recovers without snapping to the recorded pose or skipping gates |
-| Closure error | Detect a conflict on a repeated segment and a loophole through a car park before publication |
+| Closure error | Detect a conflict on a repeated segment and a loophole through a parking lot before publication |
 | Full and Windowed | Identical rules and key. Retain a supporting surface during a long detour between gates with recovery to the last safe point and when a bot pulls away. Laps and restarts cause no memory growth |
 | Load control | Slow reads, a stalled decoder, a full queue and low memory lead to graceful degradation or an explicit stop before an unsafe step |
 | Cancellation and fast travel | Cancel at each stage, then start another race. Old data never reappears. No barriers are duplicated and no references leak |
@@ -593,7 +593,7 @@ Automate checks for formats, builds, the graph, simulation, invalid data and que
 | 250 m, 7 × 7 window as the baseline experiment | Compare 125, 250 and 500 m on the same recording by peak memory, read count and activation delays |
 | Custom renderer using wgpu | Justify further complexity by profiling a specific frame |
 | Mod data without executable code | If a schema extension cannot express real editor use cases, design isolation separately |
-| Separate services later | The offline client tests the complete gameplay loop using local files. Add the catalogue first, then results and only then a shared session |
+| Separate services later | The offline client tests the complete gameplay loop using local files. Add the catalog first, then results and only then a shared session |
 
 ### Test sequence after approval
 
@@ -602,8 +602,8 @@ The [development plan](PLAN.md) describes the sequence of playable builds and th
 1. Prepare contributor guidelines, Git and the Rust workspace. Demonstrate the same scene on PC and Android with working controls and correct recovery after a pause.
 2. On our own test section, check one car, a local host, independent control for two participants and a headless bot run. Compare cornering feel with the agreed criteria.
 3. On the same section, implement the six race combinations, closure validation, the loading plan, failure scenarios and ghost recording. This tests the boundaries before costly city preparation.
-4. On three different sites in Japan, measure data density, generation quality, throughput and heat. Record actual budgets, then expand the districts and catalogue.
+4. On three different sites in Japan, measure data density, generation quality, throughput and heat. Record actual budgets, then expand the districts and catalog.
 
-The open repository should contain source code, schemas, checks and a tiny in-house test section with an exit ramp, bridge and intersection. Manage full extracts, derived map databases and district releases separately and list licences by source. To contribute, it is enough to check a small section and rebuild its neighbours. The code is published on GitHub under GPL-3.0-only. We choose distribution terms for models and geodata separately.
+The open repository should contain source code, schemas, checks and a tiny in-house test section with an exit ramp, bridge and intersection. Manage full extracts, derived map databases and district releases separately and list licenses by source. To contribute, it is enough to check a small section and rebuild its neighbors. The code is published on GitHub under GPL-3.0-only. We choose distribution terms for models and geodata separately.
 
 Decisions about the network transport provider, final penalty values and acceptable physics discrepancies can wait until we have a concrete, measurable task for each. They do not block validation of the core code structure.

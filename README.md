@@ -2,12 +2,12 @@
 
 **[Download the game](https://github.com/Delete228/japan_horizon/releases/latest)** · [All releases](https://github.com/Delete228/japan_horizon/releases) · [Builds and checks](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
 
-Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of four cars and head from the figure-eight practice track into a Japanese neighbourhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favourite routes.
+Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of four cars and head from the figure-eight practice track into a Japanese neighborhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
 
 | Platform | Release file | How to play |
 | --- | --- | --- |
 | Android 8+, Vulkan 1.1 | `universal.apk` | Install the APK. It supports four architectures. On AYN Thor, the second screen shows the navigation map |
-| macOS, Apple Silicon | `macos-arm64.zip` | Unzip and open Japan Horizon.app. The app is signed locally without Apple notarisation |
+| macOS, Apple Silicon | `macos-arm64.zip` | Unzip and open Japan Horizon.app. The app is signed locally without Apple notarization |
 | Windows x64 | `windows-x64.zip` | Unzip and run `japan-horizon.exe`. The executable has no publisher signature |
 | Linux x64 | `linux-x64.tar.gz` | Extract the archive and run `./japan-horizon`. This build targets Ubuntu 24.04 with Vulkan |
 
@@ -27,22 +27,22 @@ The game now has shared materials, facades for three districts and interchangeab
 
 Use ↑ / ↓ on the D-pad to select a row and ← / → to change the value. Press A or Enter to confirm, or tap a row. Press Start or choose **RESUME** to keep driving. B or Esc cancels the **CONFIRM RESET** prompt if it’s open. Otherwise it closes the menu. If you were holding a pedal or the handbrake, release it before pressing it again.
 
-Compare settings from the same camera angle while paused. **ANTI-ALIASING** (off or MSAA 4×) smooths jagged edges on buildings and road markings. **ANISOTROPY** (off, 2× or 4×) controls texture detail at an angle. Both are off on first launch. Use **SOUND** to mute the engine and tyres. The game saves your changes on the device and marks unavailable modes in the menu.
+Compare settings from the same camera angle while paused. **ANTI-ALIASING** (off or MSAA 4×) smooths jagged edges on buildings and road markings. **ANISOTROPY** (off, 2× or 4×) controls texture detail at an angle. Both are off on first launch. Use **SOUND** to mute the engine and tires. The game saves your changes on the device and marks unavailable modes in the menu.
 
 **Exploring the district.** Press X to reach the skidpad, then follow the green arrows to the right. Another 10.23 km of roads lie west of the figure eight. This fictional district connects shopping streets, Old Town, rice fields, a gravel loop and a mountain pass. The straight with the marked mile and braking zone stays level.
 
 In town you can take shortcuts through courtyards and gaps between buildings. Bollards bend on light contact and fall over if you hit them hard. You can collide with walls. Barriers line the edges of the district and the country roads.
 
-**Six starting points.** Press Y to cycle through the mile, Electric, Old Town, the gravel loop, the rice fields and the mountain switchbacks. On Thor the pass is labelled MOUNTAINS. The 2.15 km mountain road joins the country road at both ends. To return to the figure eight, drive through the starting arch at the mile, press X or choose **RETURN TO START** in the pause menu.
+**Six starting points.** Press Y to cycle through the mile, Electric, Old Town, the gravel loop, the rice fields and the mountain switchbacks. On Thor the pass is labeled MOUNTAINS. The 2.15 km mountain road joins the country road at both ends. To return to the figure eight, drive through the starting arch at the mile, press X or choose **RETURN TO START** in the pause menu.
 
 **Compare steering modes.** Press LB while driving to switch steering response. STEER A is the standard setting. STEER B smooths out short stick movements. Take the same corner at the same speed in both modes to compare them.
 
-Use ← / → on the D-pad to switch cars. On the figure eight, the new car appears on the centre line. In the district, it keeps your position and heading. Switching cars resets speed, lap count, tuning and steering mode. Returning to the start or pressing X or Y keeps your car and steering mode. All profiles share the same [handling model](docs/HANDLING.md).
+Use ← / → on the D-pad to switch cars. On the figure eight, the new car appears on the centerline. In the district, it keeps your position and heading. Switching cars resets speed, lap count, tuning and steering mode. Returning to the start or pressing X or Y keeps your car and steering mode. All profiles share the same [handling model](docs/HANDLING.md).
 
 | Car | Characteristics | 0–100 km/h | 100–0 km/h |
 | --- | --- | ---: | ---: |
 | B600 AWD | Lightweight coupe with rear-biased all-wheel drive | 3.21 s | 32.6 m |
-| Supercar | Low red body, grippy tyres and a quick-shifting gearbox | 2.04 s | 21.7 m |
+| Supercar | Low red body, grippy tires and a quick-shifting gearbox | 2.04 s | 21.7 m |
 | SUV | Heavy vehicle with all-wheel drive and soft suspension | 5.82 s | 38.6 m |
 | Drift RWD | Rear-wheel drive, wheelspin off the line and a wide countersteering range | 4.32 s | 32.6 m |
 
@@ -52,7 +52,7 @@ At speed, the B600 responds more quickly to steering. Try holding 85–90 km/h w
 
 Friction slows the car when the body rubs against a barrier. If you get pinned against the outside of a bend, lift off the throttle, steer away from the barrier and brake gently.
 
-To try a slide on the skidpad (X), accelerate to 60 km/h, move the left stick just under halfway and squeeze RT all the way. Centre the stick when the rear steps out. Try holding about half throttle to sustain the slide, then release RT and steer into the slide.
+To try a slide on the skidpad (X), accelerate to 60 km/h, move the left stick just under halfway and squeeze RT all the way. Center the stick when the rear steps out. Try holding about half throttle to sustain the slide, then release RT and steer into the slide.
 
 On the figure eight, follow the right-hand bend after the bridge. Pass underneath the bridge and turn left. Lifting off the throttle engages engine braking, though the car may keep rolling on a slope. Tap A to start a slide more abruptly. Holding the handbrake too long can spin the car.
 
@@ -63,7 +63,7 @@ On the figure eight, follow the right-hand bend after the bridge. Pass underneat
 | Throttle | W or ↑ | RT | Lower part of the right third |
 | Brake, hold to reverse | S or ↓ | LT | Upper part of the right third |
 | Handbrake | Space | A | Vertical strip from 50% to 65% of screen width |
-| Switch cameras | C | RB / R1 | Top centre |
+| Switch cameras | C | RB / R1 | Top center |
 | Look around | I / J / K / L | Right stick | — |
 | Pause | Esc | Start | Top left corner |
 | Return to start | R while driving | Confirm twice in the menu | Confirm twice in the menu |
@@ -73,13 +73,13 @@ On the figure eight, follow the right-hand bend after the bridge. Pass underneat
 
 To reverse quickly, keep holding LT after stopping. A firm press shifts the gearbox into R after 0.125 s. To stay put, use the handbrake.
 
-On desktop, close the window to quit. Fast travel resets lap progress. The gearbox is automatic and ABS is on. Traction control and stability control are off by default. Some profiles limit drive force at launch. The gamepad input ranges are 6–88% for steering, 15–90% for throttle and 4–86% for braking. The game normalises steering input linearly before applying the car’s steering curve.
+On desktop, close the window to quit. Fast travel resets lap progress. The gearbox is automatic and ABS is on. Traction control and stability control are off by default. Some profiles limit drive force at launch. The gamepad input ranges are 6–88% for steering, 15–90% for throttle and 4–86% for braking. The game normalizes steering input linearly before applying the car’s steering curve.
 
 The cameras cycle through near chase, far chase, hood and bumper views. Pull the right stick down to look behind you and release it for a smooth return. On Android, the game handles B and Back on the gamepad. The system Back gesture remains available.
 
 Engine pitch follows RPM and the tone changes with the throttle. Sideways slides, wheelspin and wheel lock each sound different. The game goes quiet when paused or in the background. If the audio output device is unavailable, the game keeps running and tries to reopen it the next time the window regains focus.
 
-The green throttle bar and red brake bar sit below the speedometer at the bottom right. On Thor, the bottom screen shows a map with building outlines and district boundaries, RPM, speed, slip and steering angles, input latency, FPS and physics metrics. The car stays in the centre facing up. The map zooms out as you pick up speed. On a single screen, the map stays at the bottom left and the performance metrics at the top right. **IN** measures the time from an input change to the simulation step that processes it.
+The green throttle bar and red brake bar sit below the speedometer at the bottom right. On Thor, the bottom screen shows a map with building outlines and district boundaries, RPM, speed, slip and steering angles, input latency, FPS and physics metrics. The car stays in the center facing up. The map zooms out as you pick up speed. On a single screen, the map stays at the bottom left and the performance metrics at the top right. **IN** measures the time from an input change to the simulation step that processes it.
 
 Two readings below FPS update once a second. **PHYS** shows the actual number of physics steps per second, with a target of 120 Hz. **MS/STEP** shows the average time to compute one step in milliseconds. At 60 FPS, most frames have two steps. After a full interval on pause with no steps, the display shows `0 HZ` and a dash.
 
@@ -162,4 +162,4 @@ On the device, press each trigger in turn and then both together. Check that the
 
 ## Credits
 
-© 2026 [Delete228](https://github.com/Delete228). The code and [original artwork](art/CREDITS.md) are licensed under [GPL-3.0-only](LICENSE). See [AUTHORS](AUTHORS). Third-party dependencies retain their own licences. The repository contains no map data.
+© 2026 [Delete228](https://github.com/Delete228). The code and [original artwork](art/CREDITS.md) are licensed under [GPL-3.0-only](LICENSE). See [AUTHORS](AUTHORS). Third-party dependencies retain their own licenses. The repository contains no map data.

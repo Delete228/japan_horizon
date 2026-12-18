@@ -20,7 +20,7 @@ struct Targets {
     skid: f32,
     /// Locked contact (-1), sideways scrub (0) or powered wheelspin (+1).
     spin: f32,
-    /// Rolling noise on loose aggregate, independent of tyre slip.
+    /// Rolling noise on loose aggregate, independent of tire slip.
     gravel: f32,
 }
 
@@ -46,7 +46,7 @@ impl Targets {
             let lateral = 0.24 * brush + 0.76 * slide;
             let longitudinal =
                 fade(ratio, 0.17, 0.68) * fade(ratio * (speed * cos).max(4.), 1.5, 8.);
-            // Sum contact power, with two loaded tyres enough for full volume.
+            // Sum contact power, with two loaded tires enough for full volume.
             let weight = wheel.load / 5200.;
             let drag = weight * longitudinal * longitudinal;
             power += drag + weight * lateral * lateral;

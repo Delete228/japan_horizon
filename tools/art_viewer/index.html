@@ -122,7 +122,7 @@ const {textures, styles, models} = starter || {textures:[],styles:[],models:[]};
 const byName = new Map(textures.map(t=>[t.name,t]));
 const names = {
  ASPHALT:"Asphalt", GRAVEL:"Gravel", CONCRETE:"Concrete", GLASS:"Glass", WOOD:"Planks",
- ROOF:"Roof tiles", GRASS:"Grass", METAL:"Metal", RUBBER:"Tyre tread", SIDEWALK:"Pavement",
+ ROOF:"Roof tiles", GRASS:"Grass", METAL:"Metal", RUBBER:"Tire tread", SIDEWALK:"Sidewalk",
  BARK:"Bark", FOLIAGE:"Foliage", PAINT:"Paint", MOUNTAINS:"Mountains",
  VENDING_ELECTRIC:"Sora Soda", VENDING_OLD:"Hana Tea"
 };
@@ -145,7 +145,7 @@ function tinted(t,tone="#ffffff"){
  if(tone==="#ffffff" && dye==="#ffffff") return src;
  const key=(src===t.image?"A":"B")+tone+dye;
  if(!t.cache.has(key)){
-   // Keep the six façade colour variants small, even for 2K sources.
+   // Keep the six facade color variants small, even for 2K sources.
    const k=tone==="#ffffff"?1:Math.min(1,512/Math.max(src.width,src.height));
    const tile=offscreen(Math.max(1,Math.round(k*src.width)),Math.max(1,Math.round(k*src.height)));
    const g=tile.getContext("2d");

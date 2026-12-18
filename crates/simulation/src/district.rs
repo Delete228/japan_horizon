@@ -38,7 +38,7 @@ pub struct District {
     pub posts: Vec<[f32; 2]>,
 }
 
-/// Square footprint in metres. The facade normal points towards the street.
+/// Square footprint in meters. The facade normal points toward the street.
 #[derive(Clone, Copy, Debug)]
 pub struct Plot {
     pub centre: [f32; 2],

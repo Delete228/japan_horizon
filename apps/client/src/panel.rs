@@ -117,10 +117,10 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
     1
 }
 
-// Decoded once per view. Circuit count, then centre and right-edge offset
+// Decoded once per view. Circuit count, then center and right-edge offset
 // plus elevation for each point, then six floats per district feature.
 // Roads (palette) and fences (-2) store width and two endpoints. Buildings
-// (-1) store width, centre and facade normal. X/Z in metres, north is -Z.
+// (-1) store width, center and facade normal. X/Z in meters, north is -Z.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     env: JNIEnv,
