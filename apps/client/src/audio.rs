@@ -20,6 +20,8 @@ struct Targets {
     skid: f32,
     /// Locked contact (-1), sideways scrub (0) or powered wheelspin (+1).
     spin: f32,
+    /// Rolling noise on loose aggregate, independent of tyre slip.
+    gravel: f32,
 }
 
 fn fade(value: f32, start: f32, end: f32) -> f32 {
@@ -38,7 +40,10 @@ impl Targets {
             // quiets as the car stops, but a stationary burnout can still roar.
             let (sin, cos) = wheel.slip.abs().sin_cos();
             let ratio = wheel.longitudinal_slip.abs();
-            let lateral = fade(wheel.slip.abs(), 0.085, 0.26) * fade(speed * sin, 0.9, 5.5);
+            // A faint brush precedes the sustained slide. Keep slow turns quiet.
+            let brush = fade(wheel.slip.abs(), 0.08, 0.15) * fade(speed * sin, 0.8, 2.5);
+            let slide = fade(wheel.slip.abs(), 0.11, 0.28) * fade(speed * sin, 1., 5.5);
+            let lateral = 0.24 * brush + 0.76 * slide;
             let longitudinal =
                 fade(ratio, 0.17, 0.68) * fade(ratio * (speed * cos).max(4.), 1.5, 8.);
             // Sum contact power, with two loaded tyres enough for full volume.
@@ -52,24 +57,41 @@ impl Targets {
             throttle: if car.gear < 0 { input.brake } else { input.gas },
             skid: power.min(1.).sqrt(),
             spin: spin / power.max(0.001),
+            gravel: if sim.road_kind() == Some(simulation::RoadKind::Gravel) {
+                fade(speed, 0.5, 18.)
+            } else {
+                0.
+            },
         }
     }
 
     // A single atomic frame on every ABI. RPM (14 bits, zero means muted),
-    // throttle (8), scrub level (6), contact character (4).
+    // throttle (8), scrub level (6), contact character (4). Codes 0..8
+    // encode signed spin on asphalt, 9..15 encode loose gravel intensity.
     fn pack(self) -> u32 {
         let throttle = (self.throttle.clamp(0., 1.) * 255.).round() as u32;
         let skid = (self.skid * 63.).round() as u32;
-        let spin = (self.spin * 7. + 7.).round() as u32;
-        self.rpm as u32 | (throttle << 14) | (skid << 22) | (spin << 28)
+        let gravel = (self.gravel * 7.).round() as u32;
+        let contact = if gravel > 0 {
+            8 + gravel
+        } else {
+            (self.spin * 4. + 4.).round() as u32
+        };
+        self.rpm as u32 | (throttle << 14) | (skid << 22) | (contact << 28)
     }
 
     fn unpack(value: u32) -> Self {
+        let contact = value >> 28;
         Self {
             rpm: (value & 16383) as f32,
             throttle: ((value >> 14) & 255) as f32 / 255.,
             skid: ((value >> 22) & 63) as f32 / 63.,
-            spin: ((value >> 28) as f32 - 7.) / 7.,
+            spin: if contact > 8 {
+                0.
+            } else {
+                (contact as f32 - 4.) / 4.
+            },
+            gravel: contact.saturating_sub(8) as f32 / 7.,
         }
     }
 }

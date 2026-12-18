@@ -221,6 +221,19 @@ impl Debug {
                 self.controls = None;
                 sim.select_vehicle(base);
             }
+            "vehicle_travel" => {
+                if realtime && !self.agent_active() {
+                    return Err("Claim the game before changing locations");
+                }
+                let id = args["road"].as_str().ok_or("Missing road")?;
+                let road = simulation::RoadKind::ALL
+                    .into_iter()
+                    .find(|k| k.id() == id)
+                    .ok_or("Unknown road")?;
+                let speed = optional(args, "speed", 0., 70., 0.)?;
+                self.controls = None;
+                sim.travel(road, speed);
+            }
             "vehicle_teleport" => {
                 let distance = number(args, "distance", 0., sim.track.length)?;
                 let speed = optional(args, "speed", 0., 70., 0.)?;
@@ -235,6 +248,8 @@ impl Debug {
                 let abs = flag(args, "abs", t.abs)?;
                 let stability = flag(args, "stability", t.stability)?;
                 let tcs = flag(args, "tcs", t.tcs)?;
+                let smooth = flag(args, "smooth_steering", t.smooth_steering)?;
+                t.smooth_steering = smooth;
                 (t.grip, t.power, t.steer_gain, t.abs, t.stability, t.tcs) =
                     (grip, power, steer, abs, stability, tcs);
             }
@@ -334,10 +349,11 @@ impl Debug {
                 "longitudinal_slip":w.longitudinal_slip,"omega":w.omega,
                 "angle_rad":w.angle_rad,"steer_rad":c.wheel_steer(i)})
         })});
-        v["tune"] = json!({"grip":t.grip,"power":t.power,"steer_gain":t.steer_gain,"abs":t.abs,"tcs":t.tcs,"stability":t.stability});
+        v["tune"] = json!({"grip":t.grip,"power":t.power,"steer_gain":t.steer_gain,"abs":t.abs,"tcs":t.tcs,"stability":t.stability,"smooth_steering":t.smooth_steering});
         v["launch_active"] = json!(c.launch_active(self.peek(self.local).handbrake));
         v["skidpad_distance"] = json!(sim.track.skidpad_distance());
         v["track_length"] = json!(sim.track.length);
+        v["road"] = json!(sim.road_kind().map_or("circuit", simulation::RoadKind::id));
         v["paused"] = json!(self.paused);
         if self.server.is_some() {
             v["local_input"] = axes(self.local);
@@ -416,6 +432,33 @@ fn controls(args: &Value) -> Result<Input> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn travel_requires_claim_and_preserves_the_comparison_until_car_change() {
+        let mut debug = Debug {
+            server: Some(Server::disconnected()),
+            ..Debug::headless()
+        };
+        let mut sim = Simulation::default();
+        let args = json!({"road":"gravel","speed":12.});
+        assert!(debug.execute(&mut sim, "vehicle_travel", &args).is_err());
+        debug.acquire();
+        debug
+            .execute(&mut sim, "vehicle_tune", &json!({"smooth_steering":true}))
+            .unwrap();
+        let s = debug.execute(&mut sim, "vehicle_travel", &args).unwrap();
+        assert_eq!(s["road"], "gravel");
+        assert_eq!(s["tune"]["smooth_steering"], true);
+        assert_eq!(s["speed"], 12.);
+        assert!(
+            debug
+                .execute(&mut sim, "vehicle_travel", &json!({"road":"unknown"}))
+                .is_err()
+        );
+        assert_eq!(debug.state(&sim), s);
+        sim.select_vehicle(Base::Supercar);
+        assert!(!sim.tune.smooth_steering);
+    }
 
     #[test]
     fn invalid_segment_or_tune_never_partially_applied() {

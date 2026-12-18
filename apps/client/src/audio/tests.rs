@@ -9,6 +9,9 @@ fn drift_follows_wheel_contact_and_slip() {
     sim.car.speed = 18.;
     sim.car.wheels[2].slip = 0.08;
     assert_eq!(Targets::from_vehicle(&sim, input).skid, 0.);
+    sim.car.wheels[2].slip = 0.12;
+    let brush = Targets::unpack(Targets::from_vehicle(&sim, input).pack());
+    assert!((0.04..0.15).contains(&brush.skid));
     sim.car.wheels[2].slip = 0.3;
     let drift = Targets::from_vehicle(&sim, input);
     assert!((0.6..0.8).contains(&Targets::unpack(drift.pack()).skid));
@@ -39,6 +42,7 @@ fn bounded_audio_and_fade_to_silence() {
                 throttle: 1.,
                 skid: 1.,
                 spin: 1.,
+                gravel: 0.,
             });
             assert!(x.abs() < 1.);
             energy += x * x;
@@ -99,8 +103,60 @@ fn full_slide_is_audible_under_the_engine_and_releases() {
             }
         }
         let db = 10. * (difference / energy).log10();
+        println!("Full slide, spin {spin}: {db:.1} dB relative to engine");
         assert!((-21.0..-8.0).contains(&db), "spin={spin}, {db:.1} dB");
     }
+}
+
+#[test]
+fn brush_precedes_full_slide_and_gravel_rolls_without_skid() {
+    let mut sim = Simulation::default();
+    sim.travel(simulation::RoadKind::Gravel, 0.);
+    assert_eq!(Targets::from_vehicle(&sim, Input::default()).gravel, 0.);
+    sim.travel(simulation::RoadKind::Gravel, 18.);
+    let gravel = Targets::unpack(Targets::from_vehicle(&sim, Input::default()).pack());
+    assert_eq!((gravel.gravel, gravel.skid), (1., 0.));
+    let level = |skid, gravel| {
+        let mut dry = Synth::new(48000);
+        let mut wet = Synth::new(48000);
+        let target = Targets {
+            rpm: 4600.,
+            throttle: 0.5,
+            ..Default::default()
+        };
+        let mut early = 0.;
+        let mut settled = 0.;
+        for i in 0..24000 {
+            let x = dry.next(target);
+            let y = wet.next(if i < 4800 {
+                target
+            } else {
+                Targets {
+                    skid,
+                    gravel,
+                    ..target
+                }
+            });
+            if (4800..5760).contains(&i) {
+                early += (y - x).powi(2);
+            }
+            if i >= 14400 {
+                settled += (y - x).powi(2);
+            }
+        }
+        let db = 10. * (settled / 9600.).log10();
+        let attack = 10. * (early * 10. / settled).log10();
+        println!(
+            "Skid {skid}, gravel {gravel}: {db:.1} dBFS RMS, first 20 ms {attack:.1} dB relative"
+        );
+        assert!(attack < -8.);
+        db
+    };
+    let brush = level(0.25, 0.);
+    let full = level(1., 0.);
+    let stones = level(0., gravel.gravel);
+    assert!(brush > -58. && brush < full - 10.);
+    assert!(stones > brush && stones < full);
 }
 
 #[test]
@@ -129,6 +185,7 @@ fn listening() {
                 throttle,
                 skid,
                 spin: 0.,
+                gravel: 0.,
             });
             pcm.extend_from_slice(&((sample * 32767.) as i16).to_le_bytes());
         }

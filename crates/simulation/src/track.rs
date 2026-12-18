@@ -22,6 +22,7 @@ pub struct Point {
 
 #[derive(Clone, Debug)]
 pub struct Track {
+    pub district: super::District,
     pub points: Vec<Point>,
     pub length: f32,
 }
@@ -30,6 +31,7 @@ impl Default for Track {
     fn default() -> Self {
         let length = (LEFT + RIGHT) * (2. * A.tan() + SWEEP);
         let mut track = Self {
+            district: super::District::new(),
             length,
             points: Vec::new(),
         };
@@ -42,6 +44,11 @@ impl Default for Track {
 }
 
 impl Track {
+    /// The west exit crosses the outer edge of the skidpad.
+    pub fn exit_open(&self, x: f32, z: f32) -> bool {
+        x < -236. && z.abs() <= super::district::WIDTH
+    }
+
     /// Centre of the broad, paved practice area on the left turn.
     pub fn skidpad_distance(&self) -> f32 {
         self.length + BRIDGE - LEFT * (A.tan() + SWEEP * 0.5)

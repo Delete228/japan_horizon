@@ -3,13 +3,14 @@ use super::{Car, Point, Track};
 
 const HALF_LENGTH: f32 = 2.1;
 const HALF_WIDTH: f32 = 0.89;
+pub(super) const CONTACT_MARGIN: f32 = 0.002;
 const IMPACT_SPEED: f32 = 0.5; // m/s into the rail
 const IMPACT_YAW_LIMIT: f32 = 1.05; // rad/s (about 60°/s)
 // Sliding bodywork on a rail. Dimensionless Coulomb coefficient.
 const SLIDE_FRICTION: f32 = 0.45;
 
 #[derive(Default, Clone, Copy)]
-struct Contact {
+pub(super) struct Contact {
     // Outward unit normal in the car's forward/right frame.
     f: f32,
     r: f32,
@@ -22,6 +23,23 @@ struct Contact {
 }
 
 impl Contact {
+    /// Outward unit normal and lever coordinates are forward/right in car space.
+    pub(super) fn new(c: &Car, along: f32, across: f32, f: f32, r: f32, depth: f32) -> Self {
+        let tangent_arm = along * f + across * r;
+        let speed = -r * c.speed + f * c.side_speed + tangent_arm * c.yaw_rate;
+        // Leave parking manoeuvres free of static friction against the rail.
+        let mu = SLIDE_FRICTION * (speed / 15.).powi(2).min(1.);
+        Self {
+            f,
+            r,
+            depth,
+            mu,
+            tangent_arm,
+            arm: along * r - across * f,
+            ..Self::default()
+        }
+    }
+
     fn closing(&self, c: &Car) -> f32 {
         self.f * c.speed + self.r * c.side_speed + self.arm * c.yaw_rate
     }
@@ -104,8 +122,21 @@ pub(super) fn resolve(
             let z = c.z - along * cos + across * sin;
             let (p, d) = track.project(x, z, point.distance);
             let depth = d.abs() - p.half_width;
+            // In the overlap keep whichever surface extends farther. A
+            // glancing entry then meets the side of the road, not the pad's
+            // curved end behind it. Both solvers use this same normal at JOIN.
+            let side = z.abs() - super::district::WIDTH;
+            if x < -244. && side < depth {
+                gap = gap.min(-side);
+                if side >= -CONTACT_MARGIN {
+                    contacts[count] =
+                        Contact::new(c, along, across, -z.signum() * cos, z.signum() * sin, side);
+                    count += 1;
+                }
+                continue;
+            }
             gap = gap.min(-depth);
-            if depth < -0.002 {
+            if depth < -CONTACT_MARGIN {
                 continue;
             }
             // Gradient of |offset| - half_width. One metre of centreline
@@ -118,39 +149,49 @@ pub(super) fn resolve(
             let nz = (d.signum() * s + slope * t) * scale;
             let f = nx * sin - nz * cos;
             let r = nx * cos + nz * sin;
-            let arm = along * r - across * f;
-            let tangent_arm = along * f + across * r;
-            let speed = -r * c.speed + f * c.side_speed + tangent_arm * c.yaw_rate;
-            // Model scraping without static sticking. At parking speeds
-            // the corner must still be able to slide away from the rail.
-            let mu = SLIDE_FRICTION * (speed / 15.).powi(2).min(1.);
-            contacts[count] = Contact {
-                f,
-                r,
-                arm,
-                impulse: 0.,
-                tangent_arm,
-                mu,
-                friction: 0.,
-                depth: depth * scale,
-            };
+            contacts[count] = Contact::new(c, along, across, f, r, depth * scale);
             count += 1;
         }
     }
+    let impact = apply(c, &mut contacts[..count], gap, touching);
+    if count == 0 {
+        return (point, false);
+    }
+    (track.project(c.x, c.z, point.distance).0, impact)
+}
+
+pub(super) fn apply(c: &mut Car, active: &mut [Contact], gap: f32, touching: &mut bool) -> bool {
     // Re-arm only after eight centimetres of clearance. Crossing a few
     // millimetres of contact tolerance during a scrape is still one impact.
     if gap > 0.08 {
         *touching = false;
     }
-    if count == 0 {
-        return (point, false);
+    if active.is_empty() {
+        return false;
     }
-    let active = &mut contacts[..count];
+    let (sin, cos) = c.yaw.sin_cos();
     let hard = active.iter().any(|p| p.closing(c) > IMPACT_SPEED);
     let impact = !*touching && hard;
     *touching |= hard;
     let yaw_rate = c.yaw_rate;
     solve(c, active);
+    // On an outside bend the rail can supply most of the centripetal
+    // force. Under power the car then keeps accelerating along the wall.
+    // Assist only an active attempt to steer away from a loaded side.
+    // Fade in over 2 degrees of lock and 0.15 m/s² of contact pressure.
+    // Reduce forward speed alone, leaving yaw and wheel steering to the tyres.
+    const DT: f32 = model::STEP as f32;
+    if !hard && c.speed > 7. {
+        let strength = active
+            .iter()
+            .map(|p| {
+                let away = (-p.r * c.steering / 2f32.to_radians()).clamp(0., 1.);
+                away * (p.impulse / (0.15 * DT)).min(1.)
+            })
+            .fold(0f32, f32::max);
+        let scrub = ((c.speed - 7.) * 1.6).min(18.);
+        c.speed -= strength * scrub * DT;
+    }
     // A strike happens at the end of free movement. For sustained pressure
     // the rail acted for the entire step. Undo the free angular increment
     // in that case or the corners alternate pushing into the wall.
@@ -169,7 +210,7 @@ pub(super) fn resolve(
     }
     c.x -= sin * u + cos * v;
     c.z -= -cos * u + sin * v;
-    (track.project(c.x, c.z, point.distance).0, impact)
+    impact
 }
 
 #[cfg(test)]
@@ -180,15 +221,19 @@ mod tests {
 
     #[test]
     fn b600_can_leave_a_curved_rail_after_a_broadside_hit() {
-        for (side, speed, gas, brake, limit) in [
+        for (side, speed, gas, brake, lock, limit) in [
             // At 35 m/s the outer rail requires more lateral force
             // than the tyres alone can supply. Scrubbing must slow us.
-            (-1., 35., 0., 0., 5.5),
-            (-1., 35., 0., 1., 2.5),
-            (-1., 16., 1., 0., 1.5),
-            (1., 35., 0., 0., 1.),
-            (1., 35., 0., 1., 1.),
-            (1., 35., 1., 0., 1.),
+            (-1., 112. / 3.6, 1., 0., 1., 2.5),
+            (-1., 112. / 3.6, 1., 0., 0.5, 3.),
+            (-1., 112. / 3.6, 1., 0., 0.3, 4.5),
+            (-1., 112. / 3.6, 0.5, 0., 1., 2.),
+            (-1., 35., 0., 0., 1., 5.5),
+            (-1., 35., 0., 1., 1., 2.5),
+            (-1., 16., 1., 0., 1., 1.5),
+            (1., 35., 0., 0., 1., 1.),
+            (1., 35., 0., 1., 1., 1.),
+            (1., 35., 1., 0., 1., 1.),
         ] {
             let mut sim = Simulation::with_setup(Setup::b600()).unwrap();
             sim.teleport(310., speed);
@@ -200,7 +245,7 @@ mod tests {
             let mut free = false;
             for _ in 0..(limit / model::STEP) as usize {
                 sim.tick(Input {
-                    steer: -side,
+                    steer: -side * lock,
                     gas,
                     brake,
                     ..Input::default()
@@ -214,7 +259,10 @@ mod tests {
                     break;
                 }
             }
-            assert!(free, "side {side}, speed {speed}, gas {gas}, brake {brake}");
+            assert!(
+                free,
+                "side {side}, speed {speed}, gas {gas}, brake {brake}, lock {lock}"
+            );
             assert_eq!(sim.contacts, 1);
             assert!(sim.car.speed > 5.);
         }

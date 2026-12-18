@@ -20,6 +20,10 @@ pub fn skidpad(sim: &mut Simulation) {
     sim.teleport(sim.track.skidpad_distance(), 0.);
 }
 
+pub fn compare_steering(sim: &mut Simulation) {
+    sim.tune.smooth_steering = !sim.tune.smooth_steering;
+}
+
 /// D-pad buttons and the horizontal hat may both report the same press.
 /// Re-arm only after all sources return to neutral, even during an MCP lease.
 #[derive(Default)]
@@ -87,6 +91,8 @@ pub mod mobile {
         Reset,
         Camera,
         Skidpad,
+        Travel,
+        Compare,
         Steer(f32),
         Handbrake,
         Gas,
@@ -98,6 +104,10 @@ pub mod mobile {
             Zone::Reset
         } else if y < 0.16 && x > 0.82 {
             Zone::Skidpad
+        } else if y < 0.16 && x > 0.62 {
+            Zone::Travel
+        } else if y < 0.16 && x < 0.38 {
+            Zone::Compare
         } else if y < 0.16 && (0.38..=0.62).contains(&x) {
             Zone::Camera
         } else if x < 0.5 {
@@ -222,6 +232,8 @@ mod tests {
         assert_eq!(zone(0.5, 0.08), Zone::Camera);
         assert_eq!(zone(0.1, 0.06), Zone::Reset);
         assert_eq!(zone(0.85, 0.06), Zone::Skidpad);
+        assert_eq!(zone(0.72, 0.06), Zone::Travel);
+        assert_eq!(zone(0.28, 0.06), Zone::Compare);
         assert_eq!(zone(0.85, 0.25), Zone::Brake);
         assert_eq!(zone(0.85, 0.75), Zone::Gas);
         assert_eq!(zone(0.57, 0.75), Zone::Handbrake);

@@ -1,6 +1,6 @@
 use super::{Stats, mesh::Mesh};
 use model::Input;
-use simulation::Simulation;
+use simulation::{RoadKind, Simulation};
 
 // 3x5 pixel lettering shared by the telemetry overlay and the number plate.
 fn glyph(c: char) -> u16 {
@@ -101,7 +101,7 @@ pub fn draw(
     bar(24., 24., 6., 40., 0xff4c36);
     if !stats.lower_panel {
         bar(r - 337., 24., 337., 64., ink);
-        bar(24., b - 100., 244., 100., ink);
+        bar(24., b - 148., 244., 148., ink);
     }
     // Keep both pedal traces with the speedometer on every display layout.
     bar(r - 254., b - 44., 254., 44., ink);
@@ -125,6 +125,8 @@ pub fn draw(
     bar(24., 64., 258., 36., ink);
     if overlay {
         bar(24., 105., 315., 144., ink);
+    } else {
+        bar(24., 100., 258., 28., ink);
     }
     let unit = 3.;
     let mut text = |x: f32, y: f32, t: &str, scale: f32, tint| {
@@ -143,12 +145,37 @@ pub fn draw(
         7.,
         ink,
     );
-    let lap = format!("LAP {:02}", sim.laps + 1);
+    let lap = match sim.road_kind() {
+        None => format!("LAP {:02}", sim.laps + 1),
+        Some(RoadKind::Mile) => "MILE".into(),
+        Some(RoadKind::Electric) => "NEON".into(),
+        Some(RoadKind::OldTown) => "TOWN".into(),
+        Some(RoadKind::Rural) => "HILLS".into(),
+        Some(RoadKind::Gravel) => "DIRT".into(),
+    };
     text(45., 73., &lap, unit, mint);
     let name = sim.setup().base.label();
     text(126., 73., "<", unit, mint);
     text(200. - (name.len() * 6) as f32, 73., name, unit, light);
     text(264., 73., ">", unit, mint);
+    if !overlay {
+        text(
+            45.,
+            106.,
+            if sim.tune.smooth_steering {
+                "STEER B"
+            } else {
+                "STEER A"
+            },
+            2.5,
+            if sim.tune.smooth_steering {
+                0xffca62
+            } else {
+                mint
+            },
+        );
+        text(169., 106., "Y ROAD", 2.5, light);
+    }
     if overlay {
         text(
             42.,
@@ -204,24 +231,124 @@ pub fn draw(
 
     text(r - 322., 60., &physics_line(stats), unit, mint);
 
-    let map = |x: f32, z: f32| [(135. + x * 0.434) * s, (b - 6. + z * 0.434) * s, 0.];
-    for (i, t) in sim.track.points.iter().enumerate().step_by(4) {
-        let next = sim.track.points.get(i + 4).unwrap_or(&sim.track.points[0]);
-        let east = t.yaw.cos() * 4.8;
-        let south = t.yaw.sin() * 4.8;
-        m.quad(
-            [
-                map(t.x - east, t.z - south),
-                map(t.x + east, t.z + south),
-                map(next.x + east, next.z + south),
-                map(next.x - east, next.z - south),
-            ],
-            if t.y < 4. { 0xabb8d1 } else { mint },
+    navigator(m, sim, b + 44., s);
+}
+
+// Clip the road surface, including its varying width, to the instrument panel.
+// A convex quad clipped by four planes has at most eight vertices.
+fn map_patch(m: &mut Mesh, quad: [[f32; 2]; 4], origin: [f32; 2], scale: f32, tint: u32) {
+    let mut poly = [[0.; 2]; 8];
+    poly[..4].copy_from_slice(&quad);
+    let mut count = 4;
+    for (axis, sign, limit) in [(0, 1., 118.), (0, -1., 118.), (1, 1., 70.), (1, -1., 70.)] {
+        let mut next = [[0.; 2]; 8];
+        let mut n = 0;
+        let mut prev = poly[count - 1];
+        let dist = |v: [f32; 2]| v[axis] * sign - limit;
+        for &p in &poly[..count] {
+            let (a, b) = (dist(prev), dist(p));
+            if (a > 0.) != (b > 0.) {
+                let t = a / (a - b);
+                next[n] = [
+                    prev[0] + t * (p[0] - prev[0]),
+                    prev[1] + t * (p[1] - prev[1]),
+                ];
+                n += 1;
+            }
+            if b <= 0. {
+                next[n] = p;
+                n += 1;
+            }
+            prev = p;
+        }
+        if n < 3 {
+            return;
+        }
+        count = n;
+        poly = next;
+    }
+    let at = |i: usize| {
+        [
+            (origin[0] + poly[i][0]) * scale,
+            (origin[1] + poly[i][1]) * scale,
+            0.,
+        ]
+    };
+    for i in 2..count {
+        m.tri(at(0), at(i - 1), at(i), tint);
+    }
+}
+
+fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
+    let car = &sim.car;
+    let (sin, cos) = car.yaw.sin_cos();
+    let zoom = 0.67 / (1. + car.speed.hypot(car.side_speed) * 0.012);
+    let origin = [146., bottom - 74.];
+    let map = |x: f32, z: f32| {
+        let (x, z) = (x - car.x, z - car.z);
+        [(x * cos + z * sin) * zoom, (z * cos - x * sin) * zoom]
+    };
+    let mut patch = |quad, tint| map_patch(m, quad, origin, s, tint);
+    let points = &sim.track.points;
+    for i in (0..points.len()).step_by(4) {
+        let a = points[i];
+        if (a.x - car.x).abs().max((a.z - car.z).abs()) * zoom > 185. {
+            continue;
+        }
+        let b = points.get(i + 4).unwrap_or(&points[0]);
+        let edge = |p: simulation::Point, d: f32| {
+            map(
+                p.x + p.yaw.cos() * p.half_width * d,
+                p.z + p.yaw.sin() * p.half_width * d,
+            )
+        };
+        patch(
+            [edge(a, -1.), edge(a, 1.), edge(*b, 1.), edge(*b, -1.)],
+            if a.y < 4. { 0xabb8d1 } else { 0x63edc8 },
         );
     }
-    let tip = |yaw: f32, d: f32| map(p.x + d * (p.yaw + yaw).sin(), p.z - d * (p.yaw + yaw).cos());
-    for (d, tint) in [(33., ink), (24., 0xff553e)] {
-        m.tri(tip(0., d), tip(2.5, d * 0.85), tip(-2.5, d * 0.85), tint);
+    for road in &sim.track.district.roads {
+        let [x, z] = road.a;
+        let [u, v] = road.b;
+        let radius = 142. / zoom + road.half_width;
+        if car.x < x.min(u) - radius
+            || car.x > x.max(u) + radius
+            || car.z < z.min(v) - radius
+            || car.z > z.max(v) + radius
+        {
+            continue;
+        }
+        let r = road.half_width;
+        let k = r / (u - x).hypot(v - z);
+        let (dx, dz) = ((v - z) * k, (x - u) * k);
+        let tint = match road.kind {
+            RoadKind::Mile => 0x63edc8,
+            RoadKind::Gravel => 0xe7ae77,
+            RoadKind::Electric => 0xff90aa,
+            _ => 0xabb8d1,
+        };
+        patch(
+            [
+                map(x + dx, z + dz),
+                map(x - dx, z - dz),
+                map(u - dx, v - dz),
+                map(u + dx, v + dz),
+            ],
+            tint,
+        );
+        if r > 20. {
+            for i in 0..8 {
+                let at = |j: i32| {
+                    let (sin, cos) = (j as f32 * std::f32::consts::PI / 8.).sin_cos();
+                    map(x + r * cos, z + r * sin)
+                };
+                patch([map(x, z), at(2 * i), at(2 * i + 1), at(2 * i + 2)], tint);
+            }
+        }
+    }
+    for (r, tint) in [(12., 0x10172b), (9., 0xff553e)] {
+        let at = |x: f32, y: f32| [(origin[0] + r * x) * s, (origin[1] + r * y) * s, 0.];
+        m.tri(at(0., -1.), at(0.77, 0.8), at(-0.77, 0.8), tint);
     }
 }
 

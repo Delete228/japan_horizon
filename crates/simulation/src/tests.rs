@@ -69,7 +69,8 @@ fn longitudinal_test_and_automatic_reverse() {
     let stopping = sim.car.distance - c.distance;
     println!("0–100 km/h over ramp {seconds:.2} s, braking {stopping:.1} m");
     assert!((30.0..50.0).contains(&stopping));
-    for _ in 0..40 {
+    // A short tap at rest must still leave the car in drive.
+    for _ in 0..12 {
         sim.tick(BRAKE);
     }
     assert_eq!(sim.car.speed, 0.);
@@ -359,7 +360,16 @@ fn engine_drag_opposes_reverse_without_reengaging_first() {
 #[test]
 fn slope_rolls_after_brake_release() {
     let road = Track::default().sample(180.);
-    let held = run_on_plane(Car::new(road, 0.), road, BRAKE, 30);
+    // Light pressure can hold a hill longer before selecting reverse.
+    let held = run_on_plane(
+        Car::new(road, 0.),
+        road,
+        Input {
+            brake: 0.3,
+            ..BRAKE
+        },
+        30,
+    );
     assert_eq!(held.speed, 0.);
     let rolling = run_on_plane(held, road, Input::default(), 120);
     assert!(rolling.speed > 0.3);

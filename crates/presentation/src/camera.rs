@@ -163,11 +163,17 @@ impl View {
         };
         let pace = strength * chase.pace;
         let pull = strength * chase.pull;
-        // Vertical FOV is 55° at rest, never more than 65° under full load.
-        let fov = 0.96 + 0.145 * pace + 0.025 * pull;
+        // Preserve the existing lens through 216 km/h. On the mile the
+        // field of view opens another three degrees without pulsing on shifts.
+        let fast = ((c.speed.hypot(c.side_speed) - 60.) / 40.).clamp(0., 1.);
+        let fov = 0.96 + 0.145 * pace + 0.025 * pull + 0.052 * strength * fast;
         let perspective = Mat4::perspective_rh(fov, aspect, 0.16, 1600.);
         if self.camera == 2 {
-            let eye = Vec3::new(28., 500., 0.);
+            let eye = if sim.road_kind().is_some() {
+                Vec3::new(c.x, 500., c.z)
+            } else {
+                Vec3::new(28., 500., 0.)
+            };
             let v = (286. / aspect).max(147.);
             let h = v * aspect;
             let vp = Mat4::orthographic_rh(-h, h, -v, v, 1., 800.)
@@ -216,7 +222,29 @@ impl View {
             };
             let follow = orbit * Mat4::from_rotation_y(chase.angle);
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
-            let eye_offset = follow.transform_vector3(offset);
+            let mut eye_offset = follow.transform_vector3(offset);
+            // Storefronts flank the streets. Keep the eye over the sidewalk
+            // instead of letting the chase boom put it behind a facade.
+            if c.x < -310. {
+                let mut lo = 0.;
+                let mut hi = 1.;
+                let clear = |t: f32| {
+                    let eye = origin + eye_offset * t;
+                    sim.track.district.clearance(eye.x, eye.z) < 2.4
+                };
+                if !clear(1.) {
+                    for _ in 0..7 {
+                        let mid = (lo + hi) * 0.5;
+                        if clear(mid) {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    eye_offset.x *= lo;
+                    eye_offset.z *= lo;
+                }
+            }
             // Use the same uphill axis as the eye so a crest doesn't move the car
             // in the frame. look_to_rh takes a unit forward vector, not a displacement.
             let target_offset = chassis.transform_vector3(Vec3::Y * (height - dip * distance));
@@ -230,6 +258,21 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chase_does_not_cross_a_storefront_when_looking_sideways() {
+        let mut sim = Simulation::default();
+        sim.travel(simulation::RoadKind::Electric, 0.);
+        sim.car.z += 6.9;
+        let view = View {
+            camera: 3,
+            look: [PI / 2., 0.],
+            ..View::default()
+        };
+        let eye = view.matrices(&sim, 1.78).2;
+        assert!(eye.z > sim.car.z + 2.);
+        assert!(sim.track.district.clearance(eye.x, eye.z) <= 2.4);
+    }
 
     #[test]
     fn launch_pull_is_bounded_and_resets_on_teleport() {

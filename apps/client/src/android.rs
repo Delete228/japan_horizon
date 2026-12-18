@@ -71,6 +71,8 @@ fn input(
                         Zone::Camera if tap => game.camera.cycle(),
                         Zone::Reset if tap => game.sim.reset(),
                         Zone::Skidpad if tap => controls::skidpad(&mut game.sim),
+                        Zone::Travel if tap => game.sim.next_destination(),
+                        Zone::Compare if tap => controls::compare_steering(&mut game.sim),
                         Zone::Steer(v) => state.touch.steer = v,
                         Zone::Gas => state.touch.gas = 1.,
                         Zone::Brake => state.touch.brake = 1.,
@@ -110,6 +112,11 @@ fn input(
                         game.camera.cycle();
                     }
                 }
+                Keycode::ButtonL1 => {
+                    if tap {
+                        controls::compare_steering(&mut game.sim);
+                    }
+                }
                 Keycode::ButtonStart => {
                     if tap {
                         game.sim.reset();
@@ -118,6 +125,11 @@ fn input(
                 Keycode::ButtonX => {
                     if tap {
                         controls::skidpad(&mut game.sim);
+                    }
+                }
+                Keycode::ButtonY => {
+                    if tap {
+                        game.sim.next_destination();
                     }
                 }
                 _ => return InputStatus::Unhandled,

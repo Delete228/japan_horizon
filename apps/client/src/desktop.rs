@@ -20,6 +20,8 @@ struct Desktop {
     camera_held: bool,
     reset_held: bool,
     skidpad_held: bool,
+    travel_held: bool,
+    compare_held: bool,
 }
 
 fn vehicle_buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> (bool, bool, f32) {
@@ -41,6 +43,8 @@ impl Desktop {
         let mut look = (0., 0.);
         let mut reset = false;
         let mut skidpad = false;
+        let mut travel = false;
+        let mut compare = false;
         if let Some(pads) = &mut self.pads {
             // Catch taps whose press and release arrive between two frames.
             while pads.next_event().is_some() {
@@ -56,6 +60,8 @@ impl Desktop {
                     value(Button::South),
                 );
                 skidpad = pad.is_pressed(Button::West);
+                travel = pad.is_pressed(Button::North);
+                compare = pad.is_pressed(Button::LeftTrigger);
                 reset = pad.is_pressed(Button::Start);
                 camera = pad.is_pressed(Button::RightTrigger);
                 look = (pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
@@ -70,6 +76,12 @@ impl Desktop {
             controls::skidpad(&mut self.game.sim);
         }
         if !self.game.stats.agent_control {
+            if travel && !self.travel_held {
+                self.game.sim.next_destination();
+            }
+            if compare && !self.compare_held {
+                controls::compare_steering(&mut self.game.sim);
+            }
             if camera && !self.camera_held {
                 self.game.camera.cycle();
             }
@@ -81,6 +93,8 @@ impl Desktop {
             self.game.camera.stick(look.0, look.1);
         }
         self.camera_held = camera;
+        self.travel_held = travel;
+        self.compare_held = compare;
         self.skidpad_held = skidpad;
         self.reset_held = reset;
         let down = |a, b| self.keys.contains(&a) || self.keys.contains(&b);
@@ -162,11 +176,25 @@ impl ApplicationHandler for Desktop {
                             K::KeyC if !self.game.stats.agent_control && !event.repeat => {
                                 self.game.camera.cycle()
                             }
+                            K::KeyV
+                                if !self.game.stats.agent_control
+                                    && !event.repeat
+                                    && !is_synthetic =>
+                            {
+                                controls::compare_steering(&mut self.game.sim)
+                            }
                             K::KeyR if !self.game.stats.agent_control && !event.repeat => {
                                 self.game.sim.reset()
                             }
                             K::KeyT if !self.game.stats.agent_control && !event.repeat => {
                                 controls::skidpad(&mut self.game.sim)
+                            }
+                            K::KeyY
+                                if !self.game.stats.agent_control
+                                    && !event.repeat
+                                    && !is_synthetic =>
+                            {
+                                self.game.sim.next_destination()
                             }
                             _ => {
                                 self.keys.insert(key);

@@ -34,6 +34,12 @@ pub fn tools(headless: bool) -> Value {
         step,
         sequence,
         tool(
+            "vehicle_travel",
+            "Start on a district road. Optional speed in m/s. Claim first in live mode.",
+            json!({"road":{"type":"string","enum":simulation::RoadKind::ALL.map(simulation::RoadKind::id)},"speed":num(0.,70.)}),
+            &["road"],
+        ),
+        tool(
             "vehicle_teleport",
             "Start a new run at track distance in metres, optional speed in m/s.",
             json!({"distance":{"type":"number","minimum":0},"speed":num(0.,70.)}),
@@ -50,7 +56,8 @@ pub fn tools(headless: bool) -> Value {
             "Set session-local multipliers or assists. Unspecified settings persist.",
             json!({
                 "grip":num(0.5,1.5),"power":num(0.5,1.5),"steer_gain":num(0.5,1.5),
-                "abs":{"type":"boolean"},"tcs":{"type":"boolean"},"stability":{"type":"boolean"}
+                "abs":{"type":"boolean"},"tcs":{"type":"boolean"},"stability":{"type":"boolean"},
+                "smooth_steering":{"type":"boolean"}
             }),
             &[],
         ),

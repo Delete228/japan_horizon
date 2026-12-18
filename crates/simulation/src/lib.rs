@@ -1,5 +1,7 @@
 //! Fixed-step driving simulation. All public telemetry uses SI units except rpm and gear.
 mod collision;
+mod district;
+pub use district::{District, Rail, Road, RoadKind};
 mod setup;
 mod track;
 mod vehicle;
@@ -20,6 +22,8 @@ pub struct Tune {
     pub abs: bool,
     pub tcs: bool,
     pub stability: bool,
+    /// B variant for the on-device steering comparison.
+    pub smooth_steering: bool,
 }
 
 impl Default for Tune {
@@ -31,6 +35,7 @@ impl Default for Tune {
             abs: true,
             tcs: false,
             stability: false,
+            smooth_steering: false,
         }
     }
 }
@@ -60,7 +65,8 @@ impl Simulation {
     /// Load an engine-authored car with its own parts budget baseline.
     pub fn with_setup(setup: Setup) -> Result<Self, &'static str> {
         setup.validate()?;
-        let track = Arc::new(Track::default());
+        static PRACTICE: std::sync::OnceLock<Arc<Track>> = std::sync::OnceLock::new();
+        let track = Arc::clone(PRACTICE.get_or_init(|| Arc::new(Track::default())));
         Ok(Self {
             car: Car::with_setup(track.sample(0.), 0., &setup),
             original: setup,
@@ -84,7 +90,12 @@ impl Simulation {
         self.original = base.setup();
         self.setup = self.original;
         self.tune = Tune::default();
-        self.teleport(self.car.distance, 0.);
+        if self.car.x < district::JOIN {
+            let c = &self.car;
+            self.restart_at(self.track.district_point(c.x, c.z, c.yaw), 0.);
+        } else {
+            self.teleport(self.car.distance, 0.);
+        }
     }
 
     /// Compare every change to the original chassis, never to the last upgrade.
@@ -106,11 +117,11 @@ impl Simulation {
         if !distance.is_finite() || !speed.is_finite() {
             return;
         }
-        self.car = Car::with_setup(
-            self.track.sample(distance),
-            speed.clamp(0., 70.),
-            &self.setup,
-        );
+        self.restart_at(self.track.sample(distance), speed);
+    }
+
+    fn restart_at(&mut self, point: Point, speed: f32) {
+        self.car = Car::with_setup(point, speed.clamp(0., 70.), &self.setup);
         self.ticks = 0;
         self.contacts = 0;
         self.touching = false;
@@ -120,14 +131,33 @@ impl Simulation {
 
     pub fn tick(&mut self, input: Input) {
         self.ticks += 1;
+        let mut tune = self.tune;
+        let on_street = self.car.x < district::JOIN;
+        if self.road_kind() == Some(RoadKind::Gravel) {
+            tune.grip *= 0.73;
+        }
         let c = &mut self.car;
         let last = self.track.sample(c.distance);
-        c.integrate_setup(input.normalized(), self.tune, last, &self.setup);
+        c.integrate_setup(input.normalized(), tune, last, &self.setup);
+        if c.x < district::JOIN {
+            let impact = self.track.district.resolve(c, &mut self.touching);
+            self.contacts += u32::from(impact);
+            // Pin the circuit coordinate at the exit. No distance driven in
+            // the district is lap credit, including a return through the pad.
+            c.distance = self.track.skidpad_distance();
+            c.y = 0.;
+            c.pitch = c.pitch_bias;
+            c.roll = c.roll_bias;
+            self.progress = 0.;
+            return;
+        }
         let (point, impact) = collision::resolve(c, &self.track, last.distance, &mut self.touching);
         self.contacts += u32::from(impact);
         let delta = point.distance - last.distance;
         let length = self.track.length;
-        self.progress += delta - (delta / length).round() * length;
+        if !on_street {
+            self.progress += delta - (delta / length).round() * length;
+        }
         if self.progress >= length - 0.001 {
             self.laps += 1;
             self.progress -= length;

@@ -24,6 +24,7 @@ struct Tread {
     body: Resonator,
     rub: Resonator,
     hiss: Resonator,
+    stones: Resonator,
     gain: f32,
 }
 
@@ -37,7 +38,7 @@ impl Tread {
         }
     }
 
-    fn next(&mut self, dt: f32, skid: f32, spin: f32) -> f32 {
+    fn next(&mut self, dt: f32, skid: f32, spin: f32, gravel: f32) -> f32 {
         // A separate random stream keeps the engine waveform independent of slip.
         self.seed ^= self.seed << 13;
         self.seed ^= self.seed >> 17;
@@ -50,22 +51,30 @@ impl Tread {
         self.grit += (texture - self.grit) * dt * 750.;
         let patch = (self.patch * 56.).clamp(-1., 1.);
         let grit = (self.grit * 11.).clamp(-1., 1.);
-        let pressure = 1. + 0.20 * patch + (0.25 - spin * 0.10) * grit;
+        let pressure = 1. + 0.14 * patch + (0.18 - spin * 0.08) * grit;
         let excitation = texture * pressure;
         // Broad, overlapping bands. A locked contact patch drags lower,
         // spinning the wheel brings up the brighter edge of the rubber.
         let band = |hz: f32| (TAU * dt * hz).min(1.15);
         let body = self
             .body
-            .process(excitation, band(310. + 52. * patch), 0.74);
-        let pitch = 610. + 115. * skid + 97. * spin + 97. * patch + 26. * grit;
+            .process(excitation, band(365. + 65. * patch), 0.95);
+        // Begin with broad noise. Only develop a rubber resonance in a slide.
+        let pitch = 825. + 230. * skid + 105. * spin + 125. * patch + 30. * grit;
         let rub = self
             .rub
-            .process(excitation, band(pitch), 0.29 - 0.14 * skid);
-        let hiss = self
-            .hiss
-            .process(excitation, band(1790. + 310. * spin), 0.94);
-        skid * (body * 0.11 + rub * (0.086 + spin * 0.019) + hiss * 0.026)
+            .process(excitation, band(pitch), 1.05 - 0.82 * skid * skid);
+        let hiss = self.hiss.process(excitation, band(2100. + 220. * spin), 1.);
+        let rubber = skid
+            * (body * 0.084
+                + rub * (0.024 + 0.05 * skid + spin * 0.009)
+                + hiss * (0.054 - 0.025 * skid));
+        // Sparse bipolar impacts suggest stones even with freely rolling tyres.
+        let strikes = if noise.abs() > 0.988 { texture } else { 0. };
+        let crunch = self
+            .stones
+            .process(strikes, band(1450. + 480. * grit), 0.75);
+        rubber * (1. - 0.6 * gravel) + gravel * (0.086 * body + 0.21 * crunch)
     }
 }
 
@@ -105,6 +114,7 @@ impl Synth {
         if !active && self.volume < 0.0001 {
             self.volume = 0.;
             self.targets.skid = 0.;
+            self.targets.gravel = 0.;
             return 0.;
         }
         self.volume += (active as u8 as f32 - self.volume) * 140. * dt;
@@ -113,7 +123,8 @@ impl Synth {
             p.rpm += (target.rpm - p.rpm) * 48. * dt;
         }
         p.throttle += (target.throttle - p.throttle) * 30. * dt;
-        p.skid += (target.skid - p.skid) * dt * if target.skid > p.skid { 32. } else { 12. };
+        p.skid += (target.skid - p.skid) * dt * if target.skid > p.skid { 18. } else { 12. };
+        p.gravel += (target.gravel - p.gravel) * dt * 15.;
         if target.skid > 0. {
             p.spin += (target.spin - p.spin) * dt * 29.;
         }
@@ -141,10 +152,11 @@ impl Synth {
         let engine = (combustion + pipe * 0.31 + intake * (0.5 + 0.8 * load))
             * (0.09 + 0.14 * load + revs * 0.10);
 
-        let tires = if p.skid > 0.0001 || target.skid > 0. {
-            self.tread.next(dt, p.skid, p.spin)
+        let tires = if p.skid > 0.0001 || target.skid > 0. || p.gravel > 0.0001 {
+            self.tread.next(dt, p.skid, p.spin, p.gravel)
         } else {
             p.skid = 0.;
+            p.gravel = 0.;
             0.
         };
         let mix = (engine + tires) * self.volume;

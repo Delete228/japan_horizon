@@ -1,4 +1,4 @@
-use super::{Point, Setup, TorqueCurve, Tune, wrap};
+use super::{Drive, Point, Setup, TorqueCurve, Tune, wrap};
 use model::{Input, STEP};
 use std::f32::consts::TAU;
 
@@ -156,7 +156,7 @@ pub struct Car {
     pub(crate) pitch_bias: f32,
     pub(crate) roll_bias: f32,
     shift_time: f32,
-    reverse_hold: f32,
+    reverse_progress: f32,
     parking_hold: f32,
     launch_slip: f32,
     redline: f32,
@@ -347,7 +347,8 @@ impl Car {
         let limit = self.steering_range(tune, setup, aligned * (1. - cmd.handbrake));
         // Let the driver steer along a slide. No extra angle at centre, in
         // reverse or when steering further into the turn.
-        let extra = if stick * self.side_speed > 0. && self.speed > 0. && self.gear > 0 {
+        let countersteering = stick * self.side_speed > 0. && self.speed > 0. && self.gear > 0;
+        let extra = if countersteering {
             slip.abs() * setup.countersteer_gain * (1. - aligned) * (self.speed / 6.).min(1.)
         } else {
             0.
@@ -355,15 +356,27 @@ impl Car {
         let full_lock = 0.57 * tune.steer_gain.clamp(0.5, 1.5) * setup.steering;
         let desired = (limit + extra).min(full_lock) * stick;
         // Unwind quickly even when the driver crosses centre in one tick.
-        let rate = if desired.abs() < self.steering.abs() || self.steering * desired < 0. {
-            12.
-        } else {
-            7.5
-        };
+        let crossing = self.steering * desired < 0.;
+        let unwinding = desired.abs() < self.steering.abs() || crossing;
+        let rate = if unwinding { 12. } else { 7.5 };
         let speed = ((self.speed - 17.) / 16.).clamp(0., 1.);
         let response =
             1. + (setup.steering_response - 1.) * (0.3 + speed * 0.7) * (1. - cmd.handbrake);
-        self.steering += (desired - self.steering) * rate * response * DT;
+        let delta = (desired - self.steering) * rate * response * DT;
+        let mut next = self.steering + delta;
+        // Soften only the part of rack travel away from centre. On a
+        // reversal the wheel can cross zero within this step. Return to
+        // full response when the driver is catching a developed slide.
+        if tune.smooth_steering && (!unwinding || crossing && next * desired > 0.) {
+            let catch = if countersteering {
+                transition(slip.abs(), 0.035, 0.10)
+            } else {
+                0.
+            };
+            let outward = if crossing { next } else { delta };
+            next -= outward * 0.36 * (1. - catch);
+        }
+        self.steering = next;
     }
 
     // Brake to a stop before engaging reverse. In reverse, the accelerator
@@ -372,21 +385,29 @@ impl Car {
         if self.gear > 0
             && cmd.brake > 0.2
             && cmd.gas < 0.05
-            && self.speed.abs() < 0.3
-            && self.side_speed.abs() < 0.3
+            && cmd.handbrake < 0.05
+            && self.speed.hypot(self.side_speed) < 0.1
+            && self.yaw_rate.abs() < 0.3
         {
-            self.reverse_hold += DT;
-            if self.reverse_hold >= 0.55 {
+            // The brake also commands reverse. Give light pressure more
+            // time to hold a stop. Integrate progress rather than comparing
+            // elapsed time with a moving threshold as pressure changes.
+            let pressure = transition(cmd.brake, 0.2, 0.6);
+            let delay = 0.125 + (1. - pressure) * (0.55 - 0.125);
+            self.reverse_progress += DT / delay;
+            if self.reverse_progress >= 1. {
+                self.reverse_progress = 0.;
                 self.gear = -1;
-                self.shift_time = 0.1;
+                // The selection delay already covers clutch engagement.
+                self.shift_time = 0.;
             }
         } else {
-            self.reverse_hold = 0.;
+            self.reverse_progress = 0.;
         }
         if self.gear == -1 {
-            if cmd.gas > 0.05 && self.speed > -0.3 {
+            if cmd.gas > 0.05 && self.speed > -0.1 {
                 self.gear = 1;
-                self.shift_time = 0.1;
+                self.shift_time = 0.;
             } else {
                 std::mem::swap(&mut cmd.gas, &mut cmd.brake);
                 cmd.gas = cmd.gas.min(0.55) * ((12. + self.speed) / 2.).clamp(0., 1.);
@@ -410,7 +431,8 @@ impl Car {
         let parking = 1. - transition(speed, 8.5, 14.);
         self.parking_hold = (cmd.handbrake * parking).max(self.parking_hold - DT / 0.35);
         cmd.gas *= (1. - self.parking_hold).powi(2);
-        // Only arm from rest. Lifting or steering out ends the launch.
+        // Arm only from rest. AWD needs straight wheels to launch. RWD
+        // can spin the rear wheels without losing front steering grip.
         // Releasing the parking brake must not restart the stall phase.
         if self.gear != 1
             || cmd.handbrake > 0.
@@ -419,9 +441,11 @@ impl Car {
             || self.parking_hold > 0.
         {
             self.launch_slip = 0.;
-        } else if self.launch_slip > 0. || (speed < 0.3 && setup.drive == super::Drive::Awd) {
-            let demand =
-                transition(cmd.gas, 0.7, 1.) * (1. - transition(cmd.steer.abs(), 0.05, 0.4));
+        } else if self.launch_slip > 0. || (speed < 0.3 && setup.drive != Drive::Fwd) {
+            let mut demand = transition(cmd.gas, 0.7, 1.);
+            if setup.drive == Drive::Awd {
+                demand *= 1. - transition(cmd.steer.abs(), 0.05, 0.4);
+            }
             self.launch_slip = if speed < 0.3 {
                 transition(setup.launch_rpm, 4500., 5000.) * demand
             } else {
@@ -433,8 +457,12 @@ impl Car {
         // Ordinary starts limit slip until walking speed. The high-stall
         // launch intentionally spins the wheels unless the driver uses TCS.
         let launch = self.launch_active(cmd.handbrake) && self.speed.abs() < 7.;
+        // On a high-stall RWD car the driver can also break traction by
+        // rolling onto the throttle after moving off, without rearming stall.
+        let free_spin =
+            self.launch_slip >= 0.5 || (setup.drive == Drive::Rwd && setup.launch_rpm >= 5000.);
         let tire_tune = Tune {
-            tcs: launch && self.launch_slip < 0.5 || tune.tcs,
+            tcs: launch && !free_spin || tune.tcs,
             ..tune
         };
         let mut fx = 0.;
@@ -453,8 +481,11 @@ impl Car {
         let [fl, fr, rl, rr] = &self.wheels;
         // A limited-slip centre coupling transfers equal and opposite
         // torque between axles to spin both pairs under load.
-        let centre = ((rl.omega + rr.omega - fl.omega - fr.omega) * 7.).clamp(-200., 200.)
-            * self.launch_slip;
+        let centre = if setup.drive == Drive::Awd {
+            ((rl.omega + rr.omega - fl.omega - fr.omega) * 7.).clamp(-200., 200.) * self.launch_slip
+        } else {
+            0.
+        };
         for (i, w) in self.wheels.iter_mut().enumerate() {
             let axle = &axles[i / 2];
             let front = axle.front;
@@ -854,7 +885,209 @@ mod tests {
 #[cfg(test)]
 mod setup_tests {
     use super::*;
-    use crate::{Drive, Track};
+    use crate::Track;
+
+    #[test]
+    fn supercar_finishes_the_standing_mile_in_fifth() {
+        let mut sim = crate::Simulation::with_setup(Setup::supercar()).unwrap();
+        sim.travel(crate::RoadKind::Mile, 0.);
+        for _ in 0..(24 * 120) {
+            sim.tick(Input {
+                gas: 1.,
+                ..Default::default()
+            });
+            if sim.car.x <= -1919. {
+                break;
+            }
+        }
+        assert!(sim.car.x <= -1919. && sim.contacts == 0);
+        assert_eq!(sim.car.gear, 5);
+        assert!((350.0..360.).contains(&(sim.car.speed * 3.6)));
+    }
+
+    #[test]
+    fn smooth_steering_softens_short_pulses_and_the_opposite_lock() {
+        let road = Track::default().sample(720.);
+        for setup in [Setup::b600(), Setup::drift()] {
+            for speed in [17., 30.] {
+                for sign in [-1., 1.] {
+                    let mut direct = Car::with_setup(road, speed, &setup);
+                    let mut smooth = direct;
+                    for steer in [sign, -sign] {
+                        let cmd = Input {
+                            steer,
+                            gas: 0.45,
+                            ..Input::default()
+                        };
+                        // Each direction is held for 100 ms at 120 Hz.
+                        for _ in 0..12 {
+                            direct.integrate_setup(cmd, Tune::default(), road, &setup);
+                            smooth.integrate_setup(
+                                cmd,
+                                Tune {
+                                    smooth_steering: true,
+                                    ..Tune::default()
+                                },
+                                road,
+                                &setup,
+                            );
+                        }
+                        assert!(direct.steering * steer > 0.);
+                        assert!((0.69..0.82).contains(&(smooth.steering / direct.steering)));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn smooth_steering_preserves_lock_release_and_slide_recovery() {
+        let road = Track::default().sample(720.);
+        let direct = Tune::default();
+        assert!(!direct.smooth_steering);
+        let smooth = Tune {
+            smooth_steering: true,
+            ..direct
+        };
+        for setup in [Setup::b600(), Setup::drift()] {
+            let mut car = Car::with_setup(road, 25., &setup);
+            // Isolate the rack from changing vehicle speed and tyre slip.
+            for _ in 0..360 {
+                car.steer(
+                    Input {
+                        steer: 1.,
+                        ..Input::default()
+                    },
+                    smooth,
+                    &setup,
+                );
+            }
+            assert!((car.steering - car.steer_limit(direct, &setup)).abs() < 1e-5);
+            car.side_speed = -5.;
+            for steer in [0., -1.] {
+                let cmd = Input {
+                    steer,
+                    ..Input::default()
+                };
+                let (mut a, mut b) = (car, car);
+                for _ in 0..24 {
+                    a.steer(cmd, direct, &setup);
+                    b.steer(cmd, smooth, &setup);
+                    assert_eq!(a.steering, b.steering);
+                }
+                if steer < 0. {
+                    assert!(a.steering < 0.);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn firm_braking_selects_reverse_shortly_after_stopping_then_gas_reengages_drive() {
+        let road = Track::default().sample(720.);
+        let brake = Input {
+            brake: 1.,
+            ..Input::default()
+        };
+        let gas = Input {
+            gas: 1.,
+            ..Input::default()
+        };
+        for setup in [
+            Setup::stock(),
+            Setup::b600(),
+            Setup::supercar(),
+            Setup::suv(),
+            Setup::drift(),
+        ] {
+            let mut car = Car::with_setup(road, 100. / 3.6, &setup);
+            let step =
+                |car: &mut Car, input| car.integrate_setup(input, Tune::default(), road, &setup);
+            // Allow normal downshifts, but never start reversing in motion.
+            for _ in 0..720 {
+                step(&mut car, brake);
+                assert!(car.gear > 0);
+                if car.speed == 0. {
+                    break;
+                }
+            }
+            assert_eq!(car.speed, 0.);
+            for tick in 1..=24 {
+                step(&mut car, brake);
+                if tick <= 12 {
+                    assert!(car.gear > 0 && car.speed == 0.);
+                } else if tick >= 18 {
+                    assert!(car.gear == -1 && car.speed < 0.);
+                }
+            }
+            assert!(car.speed < -1. / 3.6);
+            for _ in 0..90 {
+                step(&mut car, brake);
+            }
+            assert!(car.speed < -2.);
+            for _ in 0..150 {
+                step(&mut car, gas);
+                if car.speed < -0.3 {
+                    assert_eq!(car.gear, -1);
+                }
+            }
+            assert!(car.gear == 1 && car.speed > 1.);
+        }
+    }
+
+    #[test]
+    fn reverse_requires_uninterrupted_braking_without_sliding_or_parking() {
+        let road = Track::default().sample(720.);
+        let setup = Setup::b600();
+        let brake = Input {
+            brake: 1.,
+            ..Input::default()
+        };
+        let mut car = Car::with_setup(road, 0., &setup);
+        for (input, lateral, yaw) in [
+            (Input::default(), 0., 0.),
+            (Input { gas: 0.08, ..brake }, 0., 0.),
+            (
+                Input {
+                    handbrake: 1.,
+                    ..brake
+                },
+                0.,
+                0.,
+            ),
+            (brake, -3., 0.),
+            (brake, 0., 1.),
+        ] {
+            // Isolate the selector from the vehicle settling after a skid.
+            for _ in 0..12 {
+                car.automatic(brake);
+            }
+            assert_eq!(car.gear, 1);
+            car.side_speed = lateral;
+            car.yaw_rate = yaw;
+            for _ in 0..90 {
+                car.automatic(input);
+            }
+            assert_eq!(car.gear, 1);
+            car.side_speed = 0.;
+            car.yaw_rate = 0.;
+        }
+        for _ in 0..15 {
+            car.automatic(brake);
+        }
+        assert_eq!(car.gear, -1);
+        car.automatic(Input::default());
+        assert_eq!(car.gear, -1);
+        let creep = Input {
+            gas: 0.08,
+            ..Input::default()
+        };
+        for _ in 0..24 {
+            car.integrate_setup(creep, Tune::default(), road, &setup);
+            assert!(car.forward_accel.abs() < 1.);
+        }
+        assert!(car.gear == 1 && car.speed > 0.);
+    }
 
     fn run(s: Setup, speed: f32, input: Input, ticks: usize) -> Car {
         let road = Track::default().sample(720.);
@@ -991,6 +1224,87 @@ mod setup_tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn high_stall_rwd_spins_only_the_rear_axle_even_with_gradual_throttle() {
+        let s = Setup::drift();
+        let road = Track::default().sample(720.);
+        let gas = Input {
+            gas: 1.,
+            ..Default::default()
+        };
+        let stall = run(s, 0., gas, 24);
+        assert!(stall.speed < 0.4 && (4200.0..5000.).contains(&stall.rpm));
+        for ramp in [1., 30.] {
+            for tcs in [false, true] {
+                let mut car = Car::with_setup(road, 0., &s);
+                for tick in 1..=90 {
+                    car.integrate_setup(
+                        Input {
+                            gas: (tick as f32 / ramp).min(1.),
+                            ..gas
+                        },
+                        Tune {
+                            tcs,
+                            ..Default::default()
+                        },
+                        road,
+                        &s,
+                    );
+                }
+                assert!(car.speed > 2. && car.speed < 7.);
+                assert!(
+                    car.wheels[..2]
+                        .iter()
+                        .all(|w| (w.omega * s.wheel_radius_m - car.speed).abs() < 0.15)
+                );
+                if tcs {
+                    assert!(
+                        car.wheels[2..]
+                            .iter()
+                            .all(|w| w.longitudinal_slip.abs() < 0.2)
+                    );
+                } else {
+                    assert!(car.rpm > 6500. && car.rpm < 8000.);
+                    assert!(car.wheels[2..].iter().all(|w| w.longitudinal_slip > 1.));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn drift_throttle_can_hold_a_long_slide_or_regain_traction() {
+        let s = Setup::drift();
+        let road = Track::default().sample(720.);
+        for sign in [-1., 1.] {
+            let mut car = Car::with_setup(road, 17., &s);
+            let step = |car: &mut Car, gas, steer| {
+                car.integrate_setup(
+                    Input {
+                        gas,
+                        steer,
+                        ..Default::default()
+                    },
+                    Tune::default(),
+                    road,
+                    &s,
+                );
+            };
+            for t in 0..240 {
+                step(&mut car, if t < 60 { 0.1 } else { 1. }, sign * 0.4);
+            }
+            let mut recover = car;
+            let slip = |car: &Car| -sign * car.side_speed.atan2(car.speed).to_degrees();
+            for t in 0..360 {
+                step(&mut car, 0.5, -sign * 0.4);
+                assert!((12.0..40.).contains(&slip(&car)));
+                if t < 180 {
+                    step(&mut recover, 0.3, -sign * 0.4);
+                }
+            }
+            assert!(slip(&recover).abs() < 5.);
         }
     }
 

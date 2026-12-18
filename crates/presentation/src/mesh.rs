@@ -1,3 +1,4 @@
+mod district;
 use super::Vertex;
 use glam::Vec3;
 use simulation::{Base, Car, Track};
@@ -144,6 +145,7 @@ pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
     landscape(&mut m, track);
     circuit(&mut m, track);
     delineators(&mut m, track);
+    district::build(&mut m, track);
     let split = m.verts.len() as u32;
     let vehicles = Vehicles(Base::PLAYABLE.map(|base| {
         let start = m.verts.len() as u32;
@@ -395,6 +397,11 @@ fn circuit(m: &mut Mesh, track: &Track) {
             );
         }
         for s in [-1., 1.] {
+            let start = a + l * s;
+            let end = b + k * s;
+            if track.exit_open(start.x, start.z) || track.exit_open(end.x, end.z) {
+                continue;
+            }
             let edge = |side: Vec3, right: Vec3, x: f32, y: f32| side * s - right * (x * s) + u * y;
             let mut border = |x: f32, y: f32, x2: f32, y2: f32, tint| {
                 strip(
@@ -427,6 +434,9 @@ fn circuit(m: &mut Mesh, track: &Track) {
         }
         for s in [-1., 1.] {
             let edge = a + l * s;
+            if track.exit_open(edge.x, edge.z) {
+                continue;
+            }
             let outer = (q.yaw - p.yaw).sin() * s < 0.;
             if i % 7 == 0 && outer && (q.yaw - p.yaw).abs() > 0.001 {
                 // Arrow on the outside of a bend points back to its apex.
@@ -508,6 +518,9 @@ fn delineators(m: &mut Mesh, track: &Track) {
                 continue; // The outside rail already carries chevrons.
             }
             let base = Vec3::new(p.x, p.y, p.z) + right * side * (p.half_width + 0.125);
+            if track.exit_open(base.x, base.z) {
+                continue;
+            }
             let mut band = |bottom: f32, top: f32, color| {
                 let a = base + Vec3::Y * bottom;
                 let b = base + Vec3::Y * top;
@@ -527,9 +540,9 @@ fn delineators(m: &mut Mesh, track: &Track) {
 fn landscape(m: &mut Mesh, track: &Track) {
     use std::f32::consts::TAU;
     // Fog is evaluated per vertex, so use a grid even on a level infield.
-    for x in -24..24 {
-        for z in -20..20 {
-            m.slab(x as f32 * 22., -0.14, z as f32 * 22., 22., 22., 0x8ea659);
+    for x in -93..28 {
+        for z in -28..31 {
+            m.slab(x as f32 * 32., -0.14, z as f32 * 32., 32., 32., 0x8ea659);
         }
     }
     race_flags(m, track);
@@ -551,10 +564,12 @@ fn landscape(m: &mut Mesh, track: &Track) {
     for i in 0..1100 {
         let x = random() * 650. - 290.;
         let z = random() * 410. - 205.;
-        if track
-            .points
-            .iter()
-            .any(|p| (p.x - x).powi(2) + (p.z - z).powi(2) < (p.half_width + 5.).powi(2))
+        if x < -240.
+            || track.district.clearance(x, z) < 6.
+            || track
+                .points
+                .iter()
+                .any(|p| (p.x - x).powi(2) + (p.z - z).powi(2) < (p.half_width + 5.).powi(2))
         {
             continue;
         }
