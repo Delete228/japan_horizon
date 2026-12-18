@@ -354,6 +354,10 @@ impl Debug {
         v["skidpad_distance"] = json!(sim.track.skidpad_distance());
         v["track_length"] = json!(sim.track.length);
         v["road"] = json!(sim.road_kind().map_or("circuit", simulation::RoadKind::id));
+        v["posts_down"] = json!(sim.posts.iter().filter(|p| p.is_broken()).count());
+        v["loose"] = json!(sim.track.district.wheel_surfaces(c));
+        v["off_road"] =
+            json!(sim.road_kind().is_some() && sim.track.district.clearance(c.x, c.z) > 0.);
         v["paused"] = json!(self.paused);
         if self.server.is_some() {
             v["local_input"] = axes(self.local);

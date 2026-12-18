@@ -1,4 +1,5 @@
 mod district;
+mod terrain;
 use super::Vertex;
 use glam::Vec3;
 use simulation::{Base, Car, Track};
@@ -59,6 +60,10 @@ impl Mesh {
         self.panel(x - w / 2., y - h / 2., z + d / 2., w, h, tint);
         self.panel(x - w / 2., y - h / 2., z - d / 2., w, h, shade(tint));
         self.slab(x - w / 2., y + h / 2., z + d / 2., w, d, tint);
+        // Projecting balconies and fixtures can now be seen from below.
+        if self.layer == 1 && y - h * 0.5 > 0.05 {
+            self.slab(x - w * 0.5, y - h * 0.5, z + d * 0.5, w, d, shade(tint));
+        }
         for a in [x - w / 2., x + w / 2.] {
             self.quad(
                 [
@@ -123,16 +128,6 @@ pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
             [x, y, -223.],
             [u, v, -223.],
             if x < 7. { 0xffede1 } else { 0xe9bcc1 },
-        );
-    }
-    for i in -10..10 {
-        let x = i as f32 * 19.;
-        let height = 9. + (i * i % 12) as f32;
-        m.tri(
-            [x - 19., -3., -170.],
-            [x, height, -170.],
-            [x + 32., -3., -170.],
-            0x716082,
         );
     }
     let turn = glam::Mat3::from_rotation_y(-track.points[0].yaw);
@@ -540,10 +535,27 @@ fn delineators(m: &mut Mesh, track: &Track) {
 fn landscape(m: &mut Mesh, track: &Track) {
     use std::f32::consts::TAU;
     // Fog is evaluated per vertex, so use a grid even on a level infield.
+    let start = m.verts.len();
     for x in -93..28 {
-        for z in -28..31 {
-            m.slab(x as f32 * 32., -0.14, z as f32 * 32., 32., 32., 0x8ea659);
+        for z in -42..31 {
+            let tint = if x < -32 && z < -14 {
+                0x658554
+            } else {
+                0x8ea659
+            };
+            m.slab(x as f32 * 32., -0.14, z as f32 * 32., 32., 32., tint);
         }
+    }
+    terrain::drape(m, start, 0.042);
+    // Continue the flat, fully fogged apron to the camera far plane even at
+    // the edge of the mountain course and at the mile turnaround.
+    for (x, z, w, h) in [
+        (-4100., 960., 1124., 2336.),
+        (896., 960., 1200., 2336.),
+        (-4100., -1376., 6196., 1200.),
+        (-4100., 2160., 6196., 1200.),
+    ] {
+        m.slab(x, -0.14, z, w, h, 0x8ea659);
     }
     race_flags(m, track);
     let mut seed = 317u32;
@@ -551,16 +563,44 @@ fn landscape(m: &mut Mesh, track: &Track) {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         seed as f32 / u32::MAX as f32
     };
-    // Ring of distant foothills around the field.
+    // Continuous ridgelines in the haze, progressively lower towards the
+    // camera. Integer frequencies make the panorama meet at its seam.
     m.layer = 4;
-    for i in 0..72 {
-        let angle = TAU * i as f32 / 72.;
-        let at = |v: f32, h: f32, r: f32| [(angle + v).cos() * r, h, (angle + v).sin() * r];
-        let peak = at(0., 11. + random() * 44., 512.);
-        m.tri(at(-0.3, -29., 540.), peak, at(0.01, -36., 430.), 0x8a819a);
-        m.tri(at(0.22, -29., 540.), peak, at(0.01, -36., 430.), 0xab8c9d);
+    for (radius, base, phase, tint) in [
+        (1310., 0.078, 0.13, 0xc79797),
+        (1020., 0.051, 0.63, 0x9c8193),
+        (775., 0.030, 0.32, 0x766f87),
+    ] {
+        let at = |k: usize| {
+            let a = TAU * (k % 224) as f32 / 224.;
+            let t = a + phase;
+            let h = base
+                * (1.
+                    + 0.28 * (3. * t).sin()
+                    + 0.19 * (7. * t).cos()
+                    + 0.14 * (13. * t).sin()
+                    + 0.07 * (31. * t).cos()
+                    + 0.032 * (67. * t).sin());
+            [a.cos() * radius, h * radius, a.sin() * radius]
+        };
+        for i in 0..224 {
+            let a = at(i);
+            let b = at(i + 1);
+            let floor = |v: Point| [v[0], -0.023 * radius, v[2]];
+            for (p, col) in [
+                (a, tint),
+                (b, tint),
+                (floor(b), 0xe2af99),
+                (a, tint),
+                (floor(b), 0xe2af99),
+                (floor(a), 0xe2af99),
+            ] {
+                m.point(p, col);
+            }
+        }
     }
     m.layer = 1;
+    let start = m.verts.len();
     for i in 0..1100 {
         let x = random() * 650. - 290.;
         let z = random() * 410. - 205.;
@@ -627,6 +667,24 @@ fn landscape(m: &mut Mesh, track: &Track) {
             );
         }
     }
+    group_vegetation(m, start);
+}
+
+// Scatter is random, while visibility batches are contiguous. Keep nearby
+// foliage together, preserving the draw order within each 64 m square.
+fn group_vegetation(m: &mut Mesh, start: usize) {
+    fn interleave(v: u32) -> u32 {
+        let v = (v | v << 4) & 0x0f0f;
+        let v = (v | v << 2) & 0x3333;
+        (v | v << 1) & 0x5555
+    }
+    let (triangles, tail) = m.verts[start..].as_chunks_mut::<3>();
+    debug_assert!(tail.is_empty());
+    triangles.sort_by_cached_key(|tri| {
+        let [x, _, z] = tri[0].p;
+        let cell = |p: f32| interleave(((p + 4096.) / 64.) as u32);
+        cell(x) | (cell(z) << 1)
+    });
 }
 
 // Pairs of red and teal nobori (日本) mark the start/finish straight.

@@ -1,6 +1,8 @@
-//! A flat practice district attached to the west side of the skidpad.
+//! A rolling practice district attached to the west side of the skidpad.
 //! Roads are unions of swept discs. Junctions have no internal walls.
 use std::f32::consts::PI;
+mod lots;
+mod terrain;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoadKind {
@@ -9,6 +11,7 @@ pub enum RoadKind {
     OldTown,
     Rural,
     Gravel,
+    Hill,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -30,7 +33,25 @@ pub struct Rail {
 pub struct District {
     pub roads: Vec<Road>,
     pub rails: Vec<Rail>,
+    pub fences: Vec<Rail>,
+    pub plots: Vec<Plot>,
+    pub posts: Vec<[f32; 2]>,
 }
+
+/// Square footprint in metres. The facade normal points towards the street.
+#[derive(Clone, Copy, Debug)]
+pub struct Plot {
+    pub centre: [f32; 2],
+    pub facing: [f32; 2],
+    pub width: f32,
+    pub id: usize,
+    pub kind: RoadKind,
+}
+
+const WEST: f32 = -980.;
+const EAST: f32 = -322.;
+const NORTH: f32 = -295.;
+const SOUTH: f32 = 185.;
 
 // The pad reaches x = -257.5 at its widest. Move all four wheels
 // past its lip before switching entirely to the street contact solver.
@@ -61,6 +82,50 @@ impl Road {
 }
 
 impl District {
+    // Signed depth at the closest edge, negative inside. The drivable
+    // region is the union of this rectangle and the original roads.
+    fn town_boundary(x: f32, z: f32) -> (f32, [f32; 2]) {
+        let mut best = (WEST - x, [-1., 0.]);
+        for edge in [
+            (x - EAST, [1., 0.]),
+            (NORTH - z, [0., -1.]),
+            (z - SOUTH, [0., 1.]),
+        ] {
+            if edge.0 > best.0 {
+                best = edge;
+            }
+        }
+        best
+    }
+
+    pub fn in_town(x: f32, z: f32) -> bool {
+        (WEST..=EAST).contains(&x) && (NORTH..=SOUTH).contains(&z)
+    }
+
+    pub fn wheel_surfaces(&self, c: &Car) -> [f32; 4] {
+        if c.z < -4. || c.x > -510. || c.x < -1510. {
+            return [0.; 4];
+        }
+        let (s, t) = c.yaw.sin_cos();
+        std::array::from_fn(|i| {
+            let [right, along] = c.hub_offset(i);
+            let x = c.x + along * s + right * t;
+            let z = c.z - along * t + right * s;
+            let (mut dirt, mut paved) = (f32::INFINITY, f32::INFINITY);
+            for &road in &self.roads {
+                if road.near(x, z, 1.) {
+                    let gap = road.gap(x, z);
+                    if road.kind == RoadKind::Gravel {
+                        dirt = dirt.min(gap);
+                    } else {
+                        paved = paved.min(gap);
+                    }
+                }
+            }
+            (0.5 - dirt).min(0.5 + paved).clamp(0., 1.)
+        })
+    }
+
     pub(crate) fn new() -> Self {
         use RoadKind::*;
         let mut roads = Vec::new();
@@ -74,20 +139,88 @@ impl District {
         };
         add([-244., 0.], [-2350., 0.], WIDTH, Mile);
         add([-2349., 0.], [-2350., 0.], 35., Mile);
-        for x in [-370., -550., -740., -930.] {
-            add(
-                [x, 0.],
-                [x, -240.],
-                8.,
-                if x >= -550. { Electric } else { OldTown },
-            );
-        }
-        add([-370., -120.], [-930., -120.], 8., Electric);
-        add([-370., -240.], [-930., -240.], 8., OldTown);
-        for x in [-370., -930.] {
-            add([x, 0.], [x, 145.], 8., OldTown);
-        }
-        add([-370., 145.], [-930., 145.], 8., OldTown);
+        // Keep the test starts on a straight, with a different sightline
+        // at each junction. Narrow shared lanes cross the larger blocks.
+        let mut street = |points: &[[f32; 2]], width, kind| {
+            for pair in points.windows(2) {
+                let [a, b] = [pair[0], pair[1]];
+                let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+                let len = dx.hypot(dz);
+                // Preserve the entry straights for reproducible launches and
+                // keep the alley opening on the boulevard at x = -447.
+                let straight = (a[1] == -120. && b[1] == -120.) || (a[1] == -240. && b[1] == -240.);
+                let bends = if straight {
+                    1
+                } else {
+                    (len / 29.).round().max(2.) as usize
+                };
+                let amplitude = (a[0] * 0.17 + a[1] * 0.61).sin() * len * 0.075;
+                let mut prev = a;
+                for i in 1..=bends {
+                    let t = i as f32 / bends as f32;
+                    let offset = amplitude * (PI * t).sin() / len;
+                    let next = if i == bends {
+                        b
+                    } else {
+                        [a[0] + dx * t - dz * offset, a[1] + dz * t + dx * offset]
+                    };
+                    add(prev, next, width, kind);
+                    prev = next;
+                }
+            }
+        };
+        street(&[[-370., 0.], [-370., -120.], [-388., -214.]], 8., Electric);
+        street(
+            &[[-522., 0.], [-546., -120.], [-573., -182.], [-608., -229.]],
+            7.,
+            Electric,
+        );
+        street(
+            &[[-735., 0.], [-722., -70.], [-750., -159.], [-790., -240.]],
+            7.,
+            OldTown,
+        );
+        street(&[[-935., 0.], [-914., -110.], [-930., -240.]], 8., OldTown);
+        street(
+            &[
+                [-370., -120.],
+                [-546., -120.],
+                [-750., -159.],
+                [-914., -110.],
+            ],
+            8.,
+            Electric,
+        );
+        street(
+            &[
+                [-388., -214.],
+                [-480., -251.],
+                [-608., -229.],
+                [-790., -240.],
+                [-930., -240.],
+            ],
+            8.,
+            OldTown,
+        );
+        street(
+            &[
+                [-370., 0.],
+                [-364., 74.],
+                [-410., 134.],
+                [-550., 145.],
+                [-697., 99.],
+                [-825., 136.],
+                [-934., 103.],
+                [-935., 0.],
+            ],
+            7.,
+            OldTown,
+        );
+        street(&[[-460., 0.], [-468., -54.], [-447., -120.]], 4.2, Electric);
+        street(&[[-546., -120.], [-622., -64.], [-686., 0.]], 4.5, OldTown);
+        street(&[[-550., 145.], [-530., 67.], [-585., 0.]], 4.6, OldTown);
+        street(&[[-935., 0.], [-825., -58.], [-750., -159.]], 4.2, OldTown);
+        street(&[[-825., 136.], [-807., 90.], [-812., 0.]], 4.2, OldTown);
 
         // Interpolate the rural lanes through authored control points.
         for (nodes, width, kind) in [
@@ -118,6 +251,27 @@ impl District {
                 8.,
                 Gravel,
             ),
+            (
+                &[
+                    [-1170., -340.],
+                    [-1230., -463.],
+                    [-1350., -502.],
+                    [-1430., -627.],
+                    [-1580., -684.],
+                    [-1750., -610.],
+                    [-1660., -512.],
+                    [-1535., -489.],
+                    [-1510., -414.],
+                    [-1665., -366.],
+                    [-1840., -427.],
+                    [-1920., -325.],
+                    [-1800., -207.],
+                    [-1630., -244.],
+                    [-1470., -170.],
+                ][..],
+                6.5,
+                Hill,
+            ),
         ] {
             for i in 0..nodes.len() - 1 {
                 let mut prev = nodes[i];
@@ -141,8 +295,12 @@ impl District {
         let mut world = Self {
             roads,
             rails: Vec::new(),
+            plots: Vec::new(),
+            posts: Vec::new(),
+            fences: Vec::new(),
         };
         world.build_rails();
+        world.populate();
         world
     }
 
@@ -223,12 +381,13 @@ impl District {
 use super::{Car, Point, Simulation, collision};
 
 impl RoadKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Mile,
         Self::Electric,
         Self::OldTown,
         Self::Gravel,
         Self::Rural,
+        Self::Hill,
     ];
 
     pub fn id(self) -> &'static str {
@@ -237,6 +396,7 @@ impl RoadKind {
             Self::Electric => "electric",
             Self::OldTown => "oldtown",
             Self::Rural => "rural",
+            Self::Hill => "hill",
             Self::Gravel => "gravel",
         }
     }
@@ -246,7 +406,7 @@ impl RoadKind {
             Self::Mile => [-310., 0., -PI / 2.],
             Self::Electric => [-398., -120., -PI / 2.],
             Self::OldTown => [-890., -240., PI / 2.],
-            Self::Rural | Self::Gravel => {
+            Self::Rural | Self::Gravel | Self::Hill => {
                 let road = map.roads.iter().filter(|r| r.kind == self).nth(3).unwrap();
                 [
                     road.a[0],
@@ -259,6 +419,16 @@ impl RoadKind {
 }
 
 impl Simulation {
+    /// The deck tangent for gravity, contact shadow and wheel presentation.
+    pub fn ground(&self) -> Point {
+        let p = self.track.sample(self.car.distance);
+        if self.car.x < JOIN {
+            District::slope(p, self.car.x, self.car.z)
+        } else {
+            p
+        }
+    }
+
     pub fn road_kind(&self) -> Option<RoadKind> {
         (self.car.x < JOIN).then(|| self.track.district.nearest(self.car.x, self.car.z).0.kind)
     }
@@ -325,31 +495,34 @@ impl District {
     pub(super) fn resolve(&self, c: &mut Car, touching: &mut bool) -> bool {
         use collision::{CONTACT_MARGIN, Contact};
         let (_, gap) = self.nearest(c.x, c.z);
-        if gap < -5. {
+        if gap.min(Self::town_boundary(c.x, c.z).0) < -5. {
             *touching = false;
             return false;
         }
         let mut contacts = [Contact::default(); 10];
         let mut count = 0;
         let mut clearance = f32::INFINITY;
-        let [half_track, nose] = c.hub_offset(1);
-        let half_width = (half_track + 0.14).max(0.89);
-        let front = (nose + c.radius_m()).max(2.1);
-        let rear = (c.hub_offset(2)[1] - c.radius_m()).min(-2.1);
+        let [rear, front, half_width] = collision::bounds(c);
         let (sin, cos) = c.yaw.sin_cos();
         for along in [rear, rear * 0.5, 0., front * 0.5, front] {
             for across in [-half_width, half_width] {
                 let x = c.x + along * sin + across * cos;
                 let z = c.z - along * cos + across * sin;
                 let (road, depth) = self.nearest(x, z);
+                let (border, normal) = Self::town_boundary(x, z);
+                let (depth, [nx, nz]) = if border < depth {
+                    (border, normal)
+                } else {
+                    let [u, v] = road.offset(x, z);
+                    let len = (road.half_width + depth).max(0.001);
+                    (depth, [u / len, v / len])
+                };
                 clearance = clearance.min(-depth);
                 if depth < -CONTACT_MARGIN {
                     continue;
                 }
-                let [u, v] = road.offset(x, z);
-                let len = road.half_width + depth;
-                let f = (u * sin - v * cos) / len;
-                let r = (u * cos + v * sin) / len;
+                let f = nx * sin - nz * cos;
+                let r = nx * cos + nz * sin;
                 contacts[count] = Contact::new(c, along, across, f, r, depth);
                 count += 1;
             }
@@ -378,7 +551,17 @@ mod tests {
             sim.track.length,
             d.rails.len()
         );
-        assert!((6000.0..8000.).contains(&length));
+        println!(
+            "{} plots ({} in town), {} posts, {} fences",
+            d.plots.len(),
+            d.plots
+                .iter()
+                .filter(|p| District::in_town(p.centre[0], p.centre[1]))
+                .count(),
+            d.posts.len(),
+            d.fences.len()
+        );
+        assert!((9900.0..10900.).contains(&length));
         let mut connected = vec![false; d.roads.len()];
         connected[0] = true;
         loop {

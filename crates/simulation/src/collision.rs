@@ -9,6 +9,18 @@ const IMPACT_YAW_LIMIT: f32 = 1.05; // rad/s (about 60°/s)
 // Sliding bodywork on a rail. Dimensionless Coulomb coefficient.
 const SLIDE_FRICTION: f32 = 0.45;
 
+/// Rear, front and half-width in car space. Include wheels on extended
+/// wheelbases while preserving the stock body's minimum envelope.
+pub(super) fn bounds(c: &Car) -> [f32; 3] {
+    let [half_track, nose] = c.hub_offset(1);
+    let tail = c.hub_offset(2)[1];
+    [
+        (-HALF_LENGTH).min(tail - c.radius_m()),
+        HALF_LENGTH.max(nose + c.radius_m()),
+        HALF_WIDTH.max(half_track + 0.14),
+    ]
+}
+
 #[derive(Default, Clone, Copy)]
 pub(super) struct Contact {
     // Outward unit normal in the car's forward/right frame.
@@ -109,13 +121,7 @@ pub(super) fn resolve(
     let mut gap = f32::INFINITY;
 
     // Include the middle of each sill for convex inner guardrails.
-    // The stock body is the minimum envelope. Include wheels on
-    // extended wheelbases and keep the weight-biased centre of mass.
-    let [half_track, nose] = c.hub_offset(1);
-    let tail = c.hub_offset(2)[1];
-    let half_width = HALF_WIDTH.max(half_track + 0.14);
-    let front = HALF_LENGTH.max(nose + c.radius_m());
-    let rear = (-HALF_LENGTH).min(tail - c.radius_m());
+    let [rear, front, half_width] = bounds(c);
     for along in [rear, 0., front] {
         for across in [-half_width, half_width] {
             let x = c.x + along * sin + across * cos;
@@ -203,10 +209,19 @@ pub(super) fn apply(c: &mut Car, active: &mut [Contact], gap: f32, touching: &mu
     c.yaw = super::wrap(c.yaw + rotation);
     // Pure position projection. Never feed penetration depth back into speed.
     let (mut u, mut v) = (0., 0.);
-    for p in active {
-        let push = (p.depth + rotation * p.arm - u * p.f - v * p.r).max(0.);
-        u += p.f * push;
-        v += p.r * push;
+    // With two converging facades the second projection can re-enter the
+    // first wall. Revisit active constraints until clear to 0.01 mm.
+    for _ in 0..8 {
+        let mut change = 0f32;
+        for p in active.iter() {
+            let push = (p.depth + rotation * p.arm - u * p.f - v * p.r).max(0.);
+            u += p.f * push;
+            v += p.r * push;
+            change = change.max(push);
+        }
+        if active.len() == 1 || change < 0.00001 {
+            break;
+        }
     }
     c.x -= sin * u + cos * v;
     c.z -= -cos * u + sin * v;

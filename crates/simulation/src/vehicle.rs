@@ -1,3 +1,4 @@
+use super::setup::GravelTyre;
 use super::{Drive, Point, Setup, TorqueCurve, Tune, wrap};
 use model::{Input, STEP};
 use std::f32::consts::TAU;
@@ -34,6 +35,7 @@ const REAR: Tyre = Tyre {
 };
 
 struct Axle {
+    gravel: GravelTyre,
     front: bool,
     fraction: f32,
     spring: f32,
@@ -59,6 +61,7 @@ impl Axle {
             0.
         };
         Self {
+            gravel: GravelTyre::for_setup(s),
             front,
             fraction,
             differential,
@@ -421,7 +424,20 @@ impl Car {
         self.integrate_setup(cmd, tune, road, &Setup::stock());
     }
 
+    #[cfg(test)]
     pub(crate) fn integrate_setup(&mut self, cmd: Input, tune: Tune, road: Point, setup: &Setup) {
+        self.integrate_surface(cmd, tune, road, setup, [0.; 4]);
+    }
+
+    /// Loose surface coverage of each tyre in FL, FR, RL, RR order (0–1).
+    pub(crate) fn integrate_surface(
+        &mut self,
+        cmd: Input,
+        tune: Tune,
+        road: Point,
+        setup: &Setup,
+        loose: [f32; 4],
+    ) {
         let mass = setup.mass_kg;
         let mut cmd = self.automatic(cmd);
         // At parking speed, give the rear brake priority over all driven
@@ -461,10 +477,7 @@ impl Car {
         // rolling onto the throttle after moving off, without rearming stall.
         let free_spin =
             self.launch_slip >= 0.5 || (setup.drive == Drive::Rwd && setup.launch_rpm >= 5000.);
-        let tire_tune = Tune {
-            tcs: launch && !free_spin || tune.tcs,
-            ..tune
-        };
+        let launch_assist = launch && !free_spin && !tune.tcs;
         let mut fx = 0.;
         let mut fy = 0.;
         let mut moment = 0.;
@@ -472,8 +485,10 @@ impl Car {
         let gravity = G * road.pitch.sin();
         // Split total service torque over both wheels of each axle. Only
         // service pedal travel changes the braking side of the tyre ellipse.
-        let service = cmd.brake * (0.5 * setup.brake_torque_nm);
-        let braking_grip = 1. + cmd.brake * (setup.braking_grip - 1.);
+        // Progressive hydraulic assist, with travel left for modulation.
+        let pressure = cmd.brake * (1. + 0.55 * (1. - cmd.brake));
+        let service = pressure * (0.5 * setup.brake_torque_nm);
+        let braking_grip = 1. + pressure * (setup.braking_grip - 1.);
         let axles = [
             Axle::new(setup, true, &self.wheels[..2]),
             Axle::new(setup, false, &self.wheels[2..]),
@@ -524,14 +539,18 @@ impl Car {
                 0.
             };
             let camber = setup.camber_deg.to_radians() + sign * caster;
+            let loose = loose[i].clamp(0., 1.);
             let wheel = ContactPatch {
                 axle,
                 camber,
                 sign,
-                braking_grip,
+                loose,
+                launch_assist,
+                pressure,
+                braking_grip: braking_grip + loose * (1. - braking_grip),
             };
             let (traction, cornering) =
-                w.forces((forward, side), drive, brake, handbrake, tire_tune, wheel);
+                w.forces((forward, side), drive, brake, handbrake, tune, wheel);
             let f = traction * cos - cornering * sin;
             let l = traction * sin + cornering * cos;
             w.longitudinal_force = f;
@@ -585,6 +604,9 @@ struct ContactPatch<'a> {
     axle: &'a Axle,
     camber: f32,
     sign: f32,
+    loose: f32,
+    launch_assist: bool,
+    pressure: f32,
     braking_grip: f32,
 }
 
@@ -621,13 +643,22 @@ impl Wheel {
         let scale = forward.abs().max(4.);
         self.slip = side.atan2(scale);
         let tyre = if patch.axle.front { &FRONT } else { &REAR };
+        let loose = patch.loose;
+        let gravel = patch.axle.gravel;
+        let churn = loose * (1. - gravel.bite);
+        // Soft ground shears before it transmits the full tread load. A
+        // slick needs much more slip to reach its lower peak than a lugged tyre.
+        let stiffness = 1. - 0.12 * loose - 0.32 * churn;
+        let cornering = tyre.cornering_stiffness * stiffness;
         let grip = self.load
+            * (1. - loose * (1. - gravel.retention))
             * tyre.friction
             * tune.grip.clamp(0.5, 1.8)
             * patch.axle.grip
             * patch.camber.cos();
-        let beyond = (self.slip.abs() - 0.16).max(0.);
-        let falloff = 1. - tyre.post_peak_loss * (beyond * 3.).tanh();
+        let beyond = (self.slip.abs() - 0.16 - loose * 0.04).max(0.);
+        let loss = tyre.post_peak_loss + churn * 0.12;
+        let falloff = 1. - loss * (beyond * 3.).tanh();
         // A locked tyre drags against its travel direction. Blend according to
         // tread speed at the start of this tick, including when a brake has just
         // been released. Magnitudes work in reverse and exclude a spinning rim.
@@ -649,7 +680,7 @@ impl Wheel {
         };
         // A locked tyre slides along its velocity vector. Reserve its full
         // transverse component so longitudinal drag cannot consume it.
-        let side_demand = lateral(tyre.cornering_stiffness);
+        let side_demand = lateral(cornering);
         // Reserve more lateral capacity as rear drive torque increases.
         // Fade the extra reserve out when the tyre locks.
         let rear_reserve = if !patch.axle.front && drive * forward > 0. {
@@ -660,13 +691,28 @@ impl Wheel {
         };
         let reserve = 0.84 + 0.16 * lock + rear_reserve * (1. - lock);
         let longitudinal = grip * (1. - (reserve * side_demand).powi(2)).max(0.).sqrt();
-        let drive = if tune.tcs {
-            drive.signum() * drive.abs().min(longitudinal * patch.axle.radius * 0.87)
+        let drive = if tune.tcs || patch.launch_assist {
+            let limit = drive.signum() * drive.abs().min(longitudinal * patch.axle.radius * 0.87);
+            // A slick can overwhelm the normal launch limiter on gravel.
+            // Explicit traction control still caps the entire excess.
+            if tune.tcs {
+                limit
+            } else {
+                limit + churn * (drive - limit)
+            }
         } else {
             drive
         };
         let brake = if tune.abs {
-            brake.min(longitudinal * patch.braking_grip * patch.axle.radius * 0.94)
+            // Reserve more room for cornering on the steered axle during trail braking.
+            let target = if patch.axle.front {
+                0.97 - 0.15 * transition(self.slip.abs(), 0.012, 0.115)
+            } else {
+                0.97
+            };
+            // Loose ground would otherwise saturate ABS at low pedal travel.
+            let target = target * (1. - loose * 0.45 * (1. - patch.pressure));
+            brake.min(longitudinal * patch.braking_grip * patch.axle.radius * target)
         } else {
             brake
         };
@@ -683,7 +729,18 @@ impl Wheel {
             } else {
                 1.
             };
-            let f = longitudinal * axis * (self.longitudinal_slip * 11. / axis).tanh();
+            // A tyre spinning through gravel excavates the contact patch.
+            // Locked tyres meet the same loss when sliding over loose stones.
+            let shear = if loose > 0. {
+                1. - (0.06 * loose + 0.21 * churn)
+                    * transition(self.longitudinal_slip.abs(), 0.38, 1.)
+            } else {
+                1.
+            };
+            let f = longitudinal
+                * axis
+                * (self.longitudinal_slip * 11. * stiffness / axis).tanh()
+                * shear;
             force += f * 0.25;
             let omega = self.omega + (drive - f * patch.axle.radius) * SUB / 1.65;
             let start = self.omega;
@@ -697,8 +754,8 @@ impl Wheel {
         // In reverse, driven slip and forward speed are both negative.
         let side_demand = if patch.axle.fraction > 0. && forward * self.longitudinal_slip > 0. {
             let spin = (self.longitudinal_slip * 6.1).tanh();
-            let loss = 0.535 * spin.powi(2);
-            lateral(tyre.cornering_stiffness * (1. - loss))
+            let loss = (0.535 + 0.18 * churn) * spin.powi(2);
+            lateral(cornering * (1. - loss))
         } else {
             side_demand
         };
@@ -711,7 +768,14 @@ impl Wheel {
         };
         let remaining = (grip * grip - used * used).max(0.).sqrt();
         let lateral = (grip * side_demand).clamp(-remaining, remaining);
-        (force, lateral * patch.axle.cornering_grip)
+        // Displacing stones consumes energy even while coasting. Resolve
+        // this drag per contact so a shoulder can pull on just one side.
+        let rolling = self.load * 0.035 * loose * forward.clamp(-1., 1.);
+        let cornering_grip = patch.axle.cornering_grip;
+        (
+            force - rolling,
+            lateral * (cornering_grip + loose * (1. - cornering_grip)),
+        )
     }
 }
 
@@ -724,8 +788,56 @@ mod tests {
             axle,
             camber: 0.,
             sign: -1.,
+            loose: 0.,
+            launch_assist: false,
+            pressure: 0.,
             braking_grip: 1.,
         }
+    }
+
+    #[test]
+    fn spinning_a_slick_on_gravel_sheds_thrust_and_tcs_prevents_digging_in() {
+        let setup = Setup::supercar();
+        let axle = Axle::new(&setup, true, &[Wheel::default(); 2]);
+        let thrust = |loose, slip: f32| {
+            let mut wheel = Wheel {
+                load: 3000.,
+                omega: 20. * (1. + slip) / axle.radius,
+                ..Wheel::default()
+            };
+            let contact = ContactPatch {
+                loose,
+                ..stock_front(&axle)
+            };
+            wheel
+                .forces((20., 0.), 0., 0., 0., Tune::default(), contact)
+                .0
+        };
+        assert!(thrust(0., 1.5) > thrust(0., 0.36));
+        assert!(thrust(1., 1.5) < 0.82 * thrust(1., 0.36));
+
+        let road = crate::Track::default().sample(720.);
+        let launch = |tcs| {
+            let mut car = Car::with_setup(road, 0., &setup);
+            let gas = Input {
+                gas: 1.,
+                ..Input::default()
+            };
+            for _ in 0..120 {
+                car.integrate_surface(
+                    gas,
+                    Tune {
+                        tcs,
+                        ..Tune::default()
+                    },
+                    road,
+                    &setup,
+                    [1.; 4],
+                );
+            }
+            car.wheels[2].longitudinal_slip
+        };
+        assert!(launch(false) > 1. && launch(true) < 0.3);
     }
 
     #[test]
@@ -746,6 +858,9 @@ mod tests {
                     axle: &axle,
                     camber: 0.,
                     sign: 1.,
+                    loose: 0.,
+                    launch_assist: false,
+                    pressure: 0.,
                     braking_grip: 1.,
                 },
             );
@@ -774,6 +889,9 @@ mod tests {
                     axle: &axle,
                     camber: 0.,
                     sign: 1.,
+                    loose: 0.,
+                    launch_assist: false,
+                    pressure: 0.,
                     braking_grip: 1.,
                 },
             );
@@ -1411,7 +1529,7 @@ mod setup_tests {
             ..Input::default()
         };
         // Sustained full-pedal targets on level ground in m/s and m/s².
-        let mut bands = [(50., 11.4), (25., 10.5), (12.5, 10.)]
+        let mut bands = [(50., 13.0), (25., 12.), (12.5, 11.8)]
             .into_iter()
             .peekable();
         for _ in 0..840 {

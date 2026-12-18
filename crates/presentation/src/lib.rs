@@ -12,6 +12,8 @@ mod diagnostic;
 use wgpu::util::DeviceExt;
 mod hud;
 mod mesh;
+mod street;
+mod visibility;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -37,7 +39,7 @@ struct Frame {
 // body pitches and rolls independently about its centre of mass.
 fn contact_plane(sim: &Simulation) -> Mat4 {
     let c = &sim.car;
-    let road = sim.track.sample(c.distance);
+    let road = sim.ground();
     Mat4::from_translation(Vec3::new(c.x, c.y, c.z))
         * Mat4::from_rotation_y(-road.yaw)
         * Mat4::from_rotation_x(road.pitch)
@@ -94,7 +96,8 @@ pub struct Renderer {
     bind: wgpu::BindGroup,
     depth: wgpu::TextureView,
     vertices: wgpu::Buffer,
-    split: u32,
+    visibility: visibility::Visibility,
+    street: street::Street,
     vehicles: mesh::Vehicles,
     overlay: wgpu::Buffer,
     hud: mesh::Mesh,
@@ -214,7 +217,8 @@ impl Renderer {
             bind,
             depth,
             vertices,
-            split,
+            visibility: visibility::Visibility::new(&scene.verts[..split as usize]),
+            street: street::Street::default(),
             vehicles,
             overlay,
             hud: mesh::Mesh::default(),
@@ -283,6 +287,7 @@ impl Renderer {
         if stats.agent_control {
             hud::agent_banner(&mut self.hud, w, h);
         }
+        self.street.draw(&mut self.hud, sim);
         let bytes = bytemuck::cast_slice(&self.hud.verts);
         assert!(bytes.len() as u64 <= HUD_BYTES);
         self.queue.write_buffer(&self.overlay, 0, bytes);
@@ -291,6 +296,8 @@ impl Renderer {
             self.view.camera != 5 && (self.view.camera != 1 || self.view.look[0].abs() < 1.1);
         let selected = self.vehicles.range(sim.setup().base);
         let hud_vertices = self.hud.verts.len() as u32;
+        let mut calls = 1 + u32::from(show_car);
+        let mut submitted = if show_car { selected.len() as u32 } else { 0 };
         let mut enc = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -316,7 +323,11 @@ impl Renderer {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
-            pass.draw(0..self.split, 0..1);
+            for visible in self.visibility.visible(vp) {
+                submitted += visible.len() as u32;
+                calls += 1;
+                pass.draw(visible, 0..1);
+            }
             if show_car {
                 pass.draw(selected.clone(), 0..1);
             }
@@ -327,8 +338,7 @@ impl Renderer {
         let staging = self.copy_frame(&mut enc, &frame.texture);
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
-        let scene_vertices = self.split + if show_car { selected.len() as u32 } else { 0 };
-        self.last_geometry = (2 + u32::from(show_car), (scene_vertices + hud_vertices) / 3);
+        self.last_geometry = (calls, (submitted + hud_vertices) / 3);
         #[cfg(feature = "debug-api")]
         if let Some(tx) = self.capture.take() {
             let _ = tx.send(staging.and_then(|b| self.read_png(b)).unwrap_or_default());
@@ -489,6 +499,33 @@ mod tests {
             assert!(!mesh.verts.is_empty());
             assert!(mesh.verts.iter().all(|v| v.layer == 5));
             assert!(size_of_val(mesh.verts.as_slice()) as u64 <= HUD_BYTES);
+        }
+    }
+
+    #[test]
+    fn dense_urban_frames_fit_the_dynamic_buffer_with_map_and_ownership_badge() {
+        let mut street = street::Street::default();
+        let mut sim = Simulation::default();
+        let mut mesh = mesh::Mesh::default();
+        for x in (-980..-321).step_by(36) {
+            for z in (-295..185).step_by(36) {
+                sim.car.x = x as f32;
+                sim.car.z = z as f32;
+                sim.car.yaw = (x as f32 + z as f32) * 0.1;
+                hud::draw(
+                    &mut mesh,
+                    1920.,
+                    1080.,
+                    &sim,
+                    Input::default(),
+                    &Stats::default(),
+                    true,
+                );
+                hud::agent_banner(&mut mesh, 1920., 1080.);
+                street.draw(&mut mesh, &sim);
+                // Reserve space for debug paths, wheels and gravel debris.
+                assert!(size_of_val(mesh.verts.as_slice()) as u64 + 128 * 1024 <= HUD_BYTES);
+            }
         }
     }
 }

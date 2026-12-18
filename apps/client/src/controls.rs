@@ -8,9 +8,9 @@ pub fn gamepad(x: f32, gas: f32, brake: f32, handbrake: f32) -> Input {
         ((v - start) / (end - start)).clamp(0., 1.)
     }
     Input {
-        steer: x.signum() * axis(x.abs(), 0.10, 0.90),
+        steer: x.signum() * axis(x.abs(), 0.06, 0.88),
         gas: axis(gas, 0.15, 0.90),
-        brake: axis(brake, 0.15, 0.95),
+        brake: axis(brake, 0.04, 0.86),
         handbrake,
     }
     .normalized()
@@ -187,13 +187,14 @@ mod tests {
             selector.edge(state.vehicle_left, state.vehicle_right, state.hat_x),
             -1
         );
-        assert!((state.input().steer - 0.5).abs() < 1e-5);
+        assert!((state.input().steer - 0.44 / 0.82).abs() < 1e-5);
     }
 
     #[test]
     fn linear_dead_zones_are_independent() {
-        assert_eq!(gamepad(-0.1, 0.15, 0.15, 0.), Input::default());
-        let p = gamepad(-0.5, 0.525, 0.55, 1.);
+        assert_eq!(gamepad(-0.06, 0.15, 0.04, 0.), Input::default());
+        assert!(gamepad(0., 0., 0.15, 0.).brake > 0.13);
+        let p = gamepad(-0.47, 0.525, 0.45, 1.);
         for v in [-p.steer, p.gas, p.brake] {
             assert!((v - 0.5).abs() < 1e-5);
         }

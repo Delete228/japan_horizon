@@ -141,7 +141,7 @@ fn supercar_brakes_later_and_rolls_less_than_the_heavy_suv() {
 #[test]
 fn b600_can_rotate_on_throttle_or_trail_braking_and_recover() {
     let (seconds, metres) = straight_line(Base::B600);
-    assert!((3.05..3.35).contains(&seconds) && (34.0..40.0).contains(&metres));
+    assert!((3.05..3.35).contains(&seconds) && (31.0..34.0).contains(&metres));
     for sign in [-1., 1.] {
         let (power, _) = powered_corner(Base::B600, sign);
         assert!((15.5..19.).contains(&slip(&power)));
@@ -252,4 +252,203 @@ fn high_speed_acceleration_braking_and_cornering_on_level_ground() {
         );
     }
     assert!((14.0..20.).contains(&car.lateral_accel));
+}
+
+fn flat_road() -> Point {
+    Point {
+        x: 0.,
+        y: 0.,
+        z: 0.,
+        yaw: 0.,
+        pitch: 0.,
+        distance: 0.,
+        half_width: 8.,
+    }
+}
+
+#[test]
+fn turn_in_changes_the_course_of_motion_at_half_and_full_stick() {
+    let road = flat_road();
+    // Lower bounds for course change in degrees after 1 s on 25% throttle.
+    for (base, half, full) in [
+        (Base::B600, [19., 16., 13.], [27., 20., 14.]),
+        (Base::Supercar, [21., 19., 16.], [36., 29., 23.]),
+        (Base::Suv, [14., 9., 6.], [23., 15., 10.]),
+        (Base::Drift, [18., 13., 10.], [27., 19., 13.5]),
+    ] {
+        let setup = base.setup();
+        for (i, speed) in [60., 90., 130.].into_iter().enumerate() {
+            let course = [0.5, 1.].map(|steer| {
+                let mut c = Car::with_setup(road, speed / 3.6, &setup);
+                let input = Input {
+                    steer,
+                    gas: 0.25,
+                    ..Input::default()
+                };
+                for _ in 0..120 {
+                    c.integrate_setup(input, Tune::default(), road, &setup);
+                }
+                let slide = c.side_speed.atan2(c.speed);
+                assert!(slide.abs().to_degrees() < 15.);
+                wrap(c.yaw - road.yaw + slide).to_degrees()
+            });
+            println!("{base:?} at {speed} km/h: half/full stick {course:.1?}°");
+            assert!(course[0] > half[i] && course[1] > full[i] && course[1] > course[0]);
+        }
+    }
+}
+
+#[test]
+fn pedal_travel_modulates_stopping_distance_on_both_surfaces() {
+    let road = flat_road();
+    for base in Base::PLAYABLE {
+        let setup = base.setup();
+        let [asphalt, gravel] = [0., 1.].map(|loose| {
+            let metres = [0.35, 0.6, 1.].map(|brake| {
+                let mut car = Car::with_setup(road, 100. / 3.6, &setup);
+                let input = Input {
+                    brake,
+                    ..Input::default()
+                };
+                for _ in 0..1200 {
+                    car.integrate_surface(input, Tune::default(), road, &setup, [loose; 4]);
+                    if car.speed == 0. {
+                        break;
+                    }
+                }
+                assert_eq!(car.speed, 0.);
+                (car.x - road.x).hypot(car.z - road.z)
+            });
+            assert!(metres.windows(2).all(|pair| pair[0] > pair[1] + 0.75));
+            metres
+        });
+        println!("{base:?} 100–0 at 35/60/100%: asphalt {asphalt:.1?} m, gravel {gravel:.1?} m");
+        assert!(gravel[2] > asphalt[2] * 1.1);
+        match base {
+            Base::B600 => assert!(asphalt[0] < 45. && asphalt[1] < 37.),
+            Base::Supercar => assert!((21.0..23.).contains(&asphalt[2]) && gravel[2] > 65.),
+            Base::Suv => assert!(gravel[2] < 49.),
+            _ => (),
+        }
+    }
+}
+
+#[test]
+fn loose_surface_rewards_tread_and_allows_a_power_slide_to_be_caught() {
+    let road = flat_road();
+    for (base, angle) in [
+        (Base::B600, 20.0..28.),
+        (Base::Suv, 0.0..4.),
+        (Base::Supercar, 30.0..45.),
+        (Base::Drift, 32.0..48.),
+    ] {
+        let setup = base.setup();
+        let mut car = Car::with_setup(road, 17., &setup);
+        let step = |c: &mut Car, gas, steer| {
+            c.integrate_surface(
+                Input {
+                    gas,
+                    steer,
+                    ..Input::default()
+                },
+                Tune::default(),
+                road,
+                &setup,
+                [1.; 4],
+            );
+        };
+        for t in 0..240 {
+            step(&mut car, if t < 60 { 0.1 } else { 1. }, 0.4);
+        }
+        let slip = -car.side_speed.atan2(car.speed).to_degrees();
+        let spin = car.wheels[2].longitudinal_slip;
+        println!("{base:?} loose power slide {slip:.1}°, loaded rear slip {spin:.2}");
+        assert!(angle.contains(&slip));
+        if base == Base::Supercar {
+            assert!(spin > 0.5);
+        }
+        if base == Base::Suv {
+            assert!(spin.abs() < 0.2);
+        }
+        for t in 0..360 {
+            step(&mut car, 0., if t < 60 { -0.45 } else { 0. });
+        }
+        assert!(car.speed > 2. && car.side_speed.abs() < 0.5 && car.yaw_rate.abs() < 0.1);
+    }
+}
+
+#[test]
+fn gravel_drag_is_local_to_each_tyre_and_blends_continuously() {
+    let road = flat_road();
+    let setup = Setup::b600();
+    let coast = |loose| {
+        let mut car = Car::with_setup(road, 18., &setup);
+        car.integrate_surface(Input::default(), Tune::default(), road, &setup, loose);
+        car
+    };
+    let dry = coast([0.; 4]);
+    let gravel = coast([1.; 4]);
+    assert!(gravel.forward_accel < dry.forward_accel - 0.2);
+    for i in 0..4 {
+        let mut surface = [0.; 4];
+        surface[i] = 0.5;
+        let mixed = coast(surface);
+        for j in 0..4 {
+            let force = mixed.wheels[j].longitudinal_force;
+            let asphalt = dry.wheels[j].longitudinal_force;
+            if i == j {
+                assert!(gravel.wheels[j].longitudinal_force < force && force < asphalt);
+            } else {
+                assert_eq!(force, asphalt);
+            }
+        }
+    }
+}
+
+#[test]
+fn standing_start_on_flat_ground_preserves_acceleration_and_distinguishes_tyres() {
+    let road = flat_road();
+    for (base, target, gravel_range) in [
+        (Base::B600, 3.21, 4.4..5.3),
+        (Base::Supercar, 2.04, 7.5..9.5),
+        (Base::Suv, 5.82, 6.0..7.0),
+        (Base::Drift, 4.32, 11.0..14.0),
+    ] {
+        let setup = base.setup();
+        let [dry, gravel] = [0., 1.].map(|loose| {
+            let mut c = Car::with_setup(road, 0., &setup);
+            let input = Input {
+                gas: 1.,
+                ..Input::default()
+            };
+            let mut ticks = 0;
+            while ticks < 1800 && c.speed < 100. / 3.6 {
+                c.integrate_surface(input, Tune::default(), road, &setup, [loose; 4]);
+                ticks += 1;
+            }
+            assert!(c.speed >= 100. / 3.6 && c.yaw_rate.abs() < 0.001);
+            ticks as f64 * STEP
+        });
+        println!("{base:?} flat 0–100 km/h: asphalt {dry:.2} s, gravel {gravel:.2} s");
+        assert!((dry - target).abs() < 0.12 && gravel_range.contains(&gravel));
+    }
+}
+
+#[test]
+fn gravity_acts_down_the_grade_regardless_of_the_direction_of_travel() {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let road = flat_road();
+    let hill = Point { pitch: 0.1, ..road };
+    for base in Base::PLAYABLE {
+        let setup = base.setup();
+        for angle in [0., FRAC_PI_2, -FRAC_PI_2, PI] {
+            let mut c = Car::with_setup(road, 0., &setup);
+            c.yaw += angle;
+            c.integrate_setup(Input::default(), Tune::default(), hill, &setup);
+            // The car rolls towards the same world point even when facing across the slope.
+            let downhill = 9.81 * hill.pitch.sin() * STEP as f32;
+            assert!((c.speed + downhill * angle.cos()).abs() < 1e-5);
+            assert!((c.side_speed - downhill * angle.sin()).abs() < 1e-5);
+        }
+    }
 }

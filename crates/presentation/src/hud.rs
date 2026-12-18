@@ -150,7 +150,8 @@ pub fn draw(
         Some(RoadKind::Mile) => "MILE".into(),
         Some(RoadKind::Electric) => "NEON".into(),
         Some(RoadKind::OldTown) => "TOWN".into(),
-        Some(RoadKind::Rural) => "HILLS".into(),
+        Some(RoadKind::Rural) => "FARMS".into(),
+        Some(RoadKind::Hill) => "PASS".into(),
         Some(RoadKind::Gravel) => "DIRT".into(),
     };
     text(45., 73., &lap, unit, mint);
@@ -289,6 +290,22 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
         [(x * cos + z * sin) * zoom, (z * cos - x * sin) * zoom]
     };
     let mut patch = |quad, tint| map_patch(m, quad, origin, s, tint);
+    for p in &sim.track.district.plots {
+        let [x, z] = p.centre;
+        if (x - car.x).abs().max((z - car.z).abs()) * zoom > 155. {
+            continue;
+        }
+        let [dx, dz] = p.facing.map(|a| a * p.width * 0.5);
+        patch(
+            [
+                map(x + dx - dz, z + dz + dx),
+                map(x + dx + dz, z + dz - dx),
+                map(x - dx + dz, z - dz - dx),
+                map(x - dx - dz, z - dz + dx),
+            ],
+            0x454459,
+        );
+    }
     let points = &sim.track.points;
     for i in (0..points.len()).step_by(4) {
         let a = points[i];
@@ -325,6 +342,7 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
             RoadKind::Mile => 0x63edc8,
             RoadKind::Gravel => 0xe7ae77,
             RoadKind::Electric => 0xff90aa,
+            RoadKind::Hill => 0xe695ed,
             _ => 0xabb8d1,
         };
         patch(

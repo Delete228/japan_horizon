@@ -77,6 +77,7 @@ pub(super) struct ChasePose {
     angle: f32,
     pace: f32,
     pull: f32,
+    braking: f32,
 }
 
 impl ChasePose {
@@ -86,6 +87,7 @@ impl ChasePose {
             // Reach the widest lens at 216 km/h, independently of engine RPM.
             pace: (speed / 60.).clamp(0., 1.),
             pull: 0.,
+            braking: 0.,
         }
     }
 }
@@ -122,6 +124,15 @@ impl Chase {
             // Let the car surge ahead of the camera under acceleration. Use
             // ground speed so shifting, wheelspin and yaw cannot shake the view.
             let acceleration = (speed - previous_speed) / dt;
+            // Follow longitudinal tyre deceleration. Contact impulses never
+            // enter forward_accel, so hitting a wall cannot kick the lens.
+            let braking = if sim.car.speed > 0.5 {
+                ((-sim.car.forward_accel - 3.) / 10.).clamp(0., 1.)
+            } else {
+                0.
+            };
+            let stiffness = if braking > self.pose.braking { 13. } else { 5. };
+            self.pose.braking += (braking - self.pose.braking) * (1. - (-stiffness * dt).exp());
             let pull = ((acceleration - 1.) / 10.).clamp(0., 1.);
             let rate = if pull > self.pose.pull { 9. } else { 3.5 };
             self.pose.pull += (pull - self.pose.pull) * (1. - (-rate * dt).exp());
@@ -130,6 +141,42 @@ impl Chase {
         }
         self.pose
     }
+}
+
+// Intersect the whole chase boom with each nearby oriented footprint.
+// A sidewalk or courtyard does not by itself shorten the camera.
+fn boom_clearance(plots: &[simulation::Plot], origin: Vec3, offset: Vec3) -> f32 {
+    let mut reach = 1_f32;
+    for plot in plots {
+        let [x, z] = plot.centre;
+        let delta = Vec3::new(origin.x - x, 0., origin.z - z);
+        if delta.length_squared() > 30. * 30. {
+            continue;
+        }
+        let n = Vec3::new(plot.facing[0], 0., plot.facing[1]);
+        let extent = plot.width * 0.5 + 0.55;
+        let mut near = 0_f32;
+        let mut far = reach;
+        for axis in [n, n.cross(Vec3::Y)] {
+            let start = delta.dot(axis);
+            let move_by = offset.dot(axis);
+            if move_by.abs() < 1e-6 {
+                if start.abs() > extent {
+                    far = -1.;
+                    break;
+                }
+            } else {
+                let a = (-extent - start) / move_by;
+                let b = (extent - start) / move_by;
+                near = near.max(a.min(b));
+                far = far.min(a.max(b));
+            }
+        }
+        if near <= far {
+            reach = near;
+        }
+    }
+    reach
 }
 
 impl View {
@@ -163,6 +210,7 @@ impl View {
         };
         let pace = strength * chase.pace;
         let pull = strength * chase.pull;
+        let brake = if self.overlay { 0. } else { chase.braking };
         // Preserve the existing lens through 216 km/h. On the mile the
         // field of view opens another three degrees without pulsing on shifts.
         let fast = ((c.speed.hypot(c.side_speed) - 60.) / 40.).clamp(0., 1.);
@@ -210,40 +258,23 @@ impl View {
             let (height, distance, dip) = if self.camera == 3 {
                 (
                     4.25 - 0.3 * pace,
-                    10.7 - 0.4 * pace + 0.5 * pull,
+                    10.7 - 0.4 * pace + 0.5 * pull - 0.48 * brake,
                     0.21 - 0.035 * pace,
                 )
             } else {
                 (
                     2.65 - 0.28 * pace,
-                    6.95 - 0.35 * pace + 0.4 * pull,
+                    6.95 - 0.35 * pace + 0.4 * pull - 0.36 * brake,
                     0.14 - 0.045 * pace,
                 )
             };
             let follow = orbit * Mat4::from_rotation_y(chase.angle);
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
             let mut eye_offset = follow.transform_vector3(offset);
-            // Storefronts flank the streets. Keep the eye over the sidewalk
-            // instead of letting the chase boom put it behind a facade.
             if c.x < -310. {
-                let mut lo = 0.;
-                let mut hi = 1.;
-                let clear = |t: f32| {
-                    let eye = origin + eye_offset * t;
-                    sim.track.district.clearance(eye.x, eye.z) < 2.4
-                };
-                if !clear(1.) {
-                    for _ in 0..7 {
-                        let mid = (lo + hi) * 0.5;
-                        if clear(mid) {
-                            lo = mid;
-                        } else {
-                            hi = mid;
-                        }
-                    }
-                    eye_offset.x *= lo;
-                    eye_offset.z *= lo;
-                }
+                let reach = boom_clearance(&sim.track.district.plots, origin, eye_offset);
+                eye_offset.x *= reach;
+                eye_offset.z *= reach;
             }
             // Use the same uphill axis as the eye so a crest doesn't move the car
             // in the frame. look_to_rh takes a unit forward vector, not a displacement.
@@ -263,15 +294,51 @@ mod tests {
     fn chase_does_not_cross_a_storefront_when_looking_sideways() {
         let mut sim = Simulation::default();
         sim.travel(simulation::RoadKind::Electric, 0.);
-        sim.car.z += 6.9;
+        let plot = sim
+            .track
+            .district
+            .plots
+            .iter()
+            .find(|p| p.kind == simulation::RoadKind::Electric)
+            .unwrap();
+        let [a, b] = plot.facing;
+        let r = plot.width * 0.5 + 5.;
+        sim.car.x = plot.centre[0] + r * a;
+        sim.car.z = plot.centre[1] + r * b;
+        sim.car.yaw = a.atan2(-b);
+        sim.car.pitch = 0.;
         let view = View {
             camera: 3,
-            look: [PI / 2., 0.],
             ..View::default()
         };
         let eye = view.matrices(&sim, 1.78).2;
-        assert!(eye.z > sim.car.z + 2.);
-        assert!(sim.track.district.clearance(eye.x, eye.z) <= 2.4);
+        let len = (eye.x - sim.car.x).hypot(eye.z - sim.car.z);
+        assert!((4.44..4.46).contains(&len), "{len}");
+        let from = Vec3::new(sim.car.x, sim.car.y, sim.car.z);
+        assert_eq!(
+            boom_clearance(&[*plot], from, Vec3::new(a, 0., b) * 10.),
+            1.
+        );
+    }
+
+    #[test]
+    fn hard_braking_pulls_in_the_chase_boom_without_a_collision_snap() {
+        let mut sim = Simulation::default();
+        sim.teleport(720., 26.);
+        let mut chase = Chase::default();
+        let start = chase.update(&sim);
+        for _ in 0..18 {
+            sim.tick(model::Input {
+                brake: 1.,
+                ..Default::default()
+            });
+            chase.update(&sim);
+        }
+        assert!(chase.pose.braking > 0.4);
+        let eye = |pose| View::default().matrices_with_chase(&sim, 1.78, pose).2;
+        assert!(eye(start).distance(eye(chase.pose)) > 0.1);
+        sim.teleport(720., 26.);
+        assert_eq!(chase.update(&sim).braking, 0.);
     }
 
     #[test]

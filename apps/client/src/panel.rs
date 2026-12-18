@@ -16,6 +16,7 @@ fn palette(kind: RoadKind) -> u8 {
         RoadKind::OldTown => 3,
         RoadKind::Rural => 4,
         RoadKind::Gravel => 5,
+        RoadKind::Hill => 6,
     }
 }
 
@@ -77,8 +78,9 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
 }
 
 // Decoded once per view. Circuit count, then centre and right-edge offset
-// plus elevation for each point, then district segments (palette, full width,
-// x1, z1, x2, z2). World coordinates in metres, north is negative z.
+// plus elevation for each point, then six floats per district feature.
+// Roads (palette) and fences (-2) store width and two endpoints. Buildings
+// (-1) store width, centre and facade normal. X/Z in metres, north is -Z.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     env: JNIEnv,
@@ -87,13 +89,15 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     let Some(track) = PANEL.lock().ok().and_then(|p| p.track.clone()) else {
         return std::ptr::null_mut();
     };
-    let mut path = Vec::with_capacity(1 + track.points.len() * 5 + track.district.roads.len() * 6);
+    let map = &track.district;
+    let features = map.roads.len() + map.plots.len() + map.fences.len();
+    let mut path = Vec::with_capacity(1 + track.points.len() * 5 + features * 6);
     path.push(track.points.len() as f32);
     for p in &track.points {
         let (s, c) = p.yaw.sin_cos();
         path.extend([p.x, p.z, p.half_width * c, p.half_width * s, p.y]);
     }
-    for road in &track.district.roads {
+    for road in &map.roads {
         path.extend([
             f32::from(palette(road.kind)),
             2. * road.half_width,
@@ -102,6 +106,16 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
             road.b[0],
             road.b[1],
         ]);
+    }
+    for plot in &map.plots {
+        path.extend([-1., plot.width]);
+        path.extend(plot.centre);
+        path.extend(plot.facing);
+    }
+    for fence in &map.fences {
+        path.extend([-2., 0.]);
+        path.extend(fence.a);
+        path.extend(fence.b);
     }
     let Ok(result) = env.new_float_array(path.len() as i32) else {
         return std::ptr::null_mut();

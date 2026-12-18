@@ -112,10 +112,10 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         // Palette and packed geometry come from panel.rs. Build paths once;
         // a map frame only changes the world-to-screen transform.
         private static final int[] ROAD = {
-            0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061
+            0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5
         };
         private static final String[] AREA = {
-            "АВТОДРОМ", "МИЛЯ", "ELECTRIC", "СТАРЫЙ ГОРОД", "ЗАГОРОД", "ГРАВИЙ"
+            "АВТОДРОМ", "МИЛЯ", "ELECTRIC", "СТАРЫЙ ГОРОД", "ЗАГОРОД", "ГРАВИЙ", "ГОРЫ"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {
@@ -127,6 +127,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
 
         private final Path circuit = new Path(), bridge = new Path(), arrow = new Path();
         private final Path markings = new Path(), grid = new Path();
+        private final Path buildings = new Path(), fences = new Path();
         private final ArrayList<Street> streets = new ArrayList<>();
         private float zoom;
         private long previousFrame;
@@ -156,6 +157,25 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             for (int i = 1 + 5 * n; i + 5 < points.length; i += 6) {
                 int kind = (int) points[i];
                 float width = points[i+1];
+                if (kind == -1) {
+                    // A corner from the facade normal and its perpendicular.
+                    // Quarter turns yield the other corners of this footprint.
+                    float x = points[i+2], z = points[i+3];
+                    float dx = (points[i+4] + points[i+5]) * width * 0.5f;
+                    float dz = (points[i+5] - points[i+4]) * width * 0.5f;
+                    buildings.moveTo(x + dx, z + dz);
+                    buildings.lineTo(x - dz, z + dx);
+                    buildings.lineTo(x - dx, z - dz);
+                    buildings.lineTo(x + dz, z - dx);
+                    buildings.close();
+                    continue;
+                }
+                if (kind == -2) {
+                    fences.moveTo(points[i+2], points[i+3]);
+                    fences.lineTo(points[i+4], points[i+5]);
+                    continue;
+                }
+                if (kind < 0 || kind >= ROAD.length) continue;
                 Street street = null;
                 for (Street candidate : streets) {
                     if (candidate.kind == kind && candidate.width == width) street = candidate;
@@ -269,6 +289,11 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             c.restore();
             c.translate(-data[0], -data[1]);
 
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(0xff32465d);
+            c.drawPath(buildings, ink);
+            stroke(c, buildings, 0xff65819e, 1.3f / zoom);
+            stroke(c, fences, 0xffbc8668, 2 / zoom);
             stroke(c, circuit, BG, 5 / zoom);
             ink.setStyle(Paint.Style.FILL);
             ink.setColor(ROAD[0]);

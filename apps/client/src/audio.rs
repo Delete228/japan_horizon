@@ -57,11 +57,9 @@ impl Targets {
             throttle: if car.gear < 0 { input.brake } else { input.gas },
             skid: power.min(1.).sqrt(),
             spin: spin / power.max(0.001),
-            gravel: if sim.road_kind() == Some(simulation::RoadKind::Gravel) {
-                fade(speed, 0.5, 18.)
-            } else {
-                0.
-            },
+            gravel: fade(speed, 0.5, 18.)
+                * sim.track.district.wheel_surfaces(car).iter().sum::<f32>()
+                * 0.25,
         }
     }
 

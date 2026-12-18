@@ -1,7 +1,9 @@
 //! Fixed-step driving simulation. All public telemetry uses SI units except rpm and gear.
 mod collision;
 mod district;
-pub use district::{District, Rail, Road, RoadKind};
+mod obstacles;
+pub use district::{District, Plot, Rail, Road, RoadKind};
+pub use obstacles::PostState;
 mod setup;
 mod track;
 mod vehicle;
@@ -43,13 +45,15 @@ impl Default for Tune {
 #[derive(Clone, Debug)]
 pub struct Simulation {
     pub track: Arc<Track>,
+    pub posts: Vec<PostState>,
+    touching_building: bool,
     pub car: Car,
     pub ticks: u64,
     pub laps: u32,
     pub tune: Tune,
     original: Setup,
     setup: Setup,
-    /// Distinct guardrail impacts, excluding continuous scrapes.
+    /// Distinct guardrail and building impacts, excluding continuous scrapes.
     pub contacts: u32,
     touching: bool,
     progress: f32,
@@ -68,6 +72,8 @@ impl Simulation {
         static PRACTICE: std::sync::OnceLock<Arc<Track>> = std::sync::OnceLock::new();
         let track = Arc::clone(PRACTICE.get_or_init(|| Arc::new(Track::default())));
         Ok(Self {
+            posts: vec![PostState::default(); track.district.posts.len()],
+            touching_building: false,
             car: Car::with_setup(track.sample(0.), 0., &setup),
             original: setup,
             setup,
@@ -122,32 +128,46 @@ impl Simulation {
 
     fn restart_at(&mut self, point: Point, speed: f32) {
         self.car = Car::with_setup(point, speed.clamp(0., 70.), &self.setup);
+        if point.x < district::JOIN {
+            let ground = self.ground();
+            self.car.y = ground.y;
+            let (s, c) = (point.yaw - ground.yaw).sin_cos();
+            self.car.pitch = ground.pitch * c;
+            self.car.roll = ground.pitch * s;
+        }
         self.ticks = 0;
         self.contacts = 0;
         self.touching = false;
+        self.touching_building = false;
+        self.posts.fill(PostState::default());
         self.laps = 0;
         self.progress = 0.;
     }
 
     pub fn tick(&mut self, input: Input) {
         self.ticks += 1;
-        let mut tune = self.tune;
         let on_street = self.car.x < district::JOIN;
-        if self.road_kind() == Some(RoadKind::Gravel) {
-            tune.grip *= 0.73;
-        }
+        let last = self.ground();
         let c = &mut self.car;
-        let last = self.track.sample(c.distance);
-        c.integrate_setup(input.normalized(), tune, last, &self.setup);
+        let loose = self.track.district.wheel_surfaces(c);
+        c.integrate_surface(input.normalized(), self.tune, last, &self.setup, loose);
         if c.x < district::JOIN {
             let impact = self.track.district.resolve(c, &mut self.touching);
-            self.contacts += u32::from(impact);
+            let hit = obstacles::resolve(
+                c,
+                &self.track.district,
+                &mut self.posts,
+                &mut self.touching_building,
+            );
+            self.contacts += u32::from(impact || hit);
             // Pin the circuit coordinate at the exit. No distance driven in
             // the district is lap credit, including a return through the pad.
             c.distance = self.track.skidpad_distance();
-            c.y = 0.;
-            c.pitch = c.pitch_bias;
-            c.roll = c.roll_bias;
+            let ground = District::slope(last, c.x, c.z);
+            let (sin, cos) = (c.yaw - ground.yaw).sin_cos();
+            c.y = ground.y;
+            c.pitch = ground.pitch * cos + c.pitch_bias;
+            c.roll = ground.pitch * sin + c.roll_bias;
             self.progress = 0.;
             return;
         }
