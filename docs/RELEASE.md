@@ -1,32 +1,37 @@
-# Публикация Japan Horizon
+# Releasing Japan Horizon
 
-Создайте ветку от актуальной `origin/main`, откройте pull request в `main` и проверьте изменения. Для работы агентов используем `codex/<тема>`. Сливайте через GitHub после успешной проверки `Rust and driving tests`. Слияние само по себе не запускает сборку или публикацию.
+## Merge a branch into main
 
-## Как собрать или выпустить игру
+1. Start from the latest `origin/main`. Push your changes to a topic branch. Use `codex/<topic>` for agent work.
+2. Open [New pull request](https://github.com/Delete228/japan_horizon/compare). Set **base** to `main` and **compare** to your branch. Review the diff, then click **Create pull request**. If the PR is a draft, select **Ready for review** when it is ready.
+3. Wait for **Rust and driving tests** to pass and resolve any review requests. Click **Merge pull request**, then **Confirm merge**. Check that your changes appear on `main`. Full builds and publication require a separate manual run.
 
-1. Откройте [Actions → Build and release](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml) и нажмите **Run workflow**.
-2. Выберите ветку. Для проверки своей ветки оставьте публикацию выключенной. Результаты будут в разделе **Artifacts** выбранного запуска. У сборок за пределами `main` APK остаётся неподписанным. В `main` скачивайте `signed-Android`.
-3. Для открытого выпуска выберите `main` и поставьте галочку **Опубликовать четыре сборки в GitHub Releases**. Подтвердите запуск кнопкой **Run workflow**. Если публикация включена для другой ветки, сценарий остановится до сборки.
+## How to build or release the game
 
-## Что проверяется
+1. Open [Actions → Build and release](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml) and click **Run workflow**.
+2. Select a branch. To test your branch, leave publishing off. Find the results under **Artifacts** for that run. The APK stays unsigned on branches other than `main`. For `main`, download `signed-Android`.
+3. For a public release, select `main` and check **Publish all four builds to GitHub Releases (main only)**. Click **Run workflow** to confirm. If you enable publishing on another branch, the workflow stops before building.
+4. For a release, wait for **Sign Android** and **Publish GitHub Release** to finish. The workflow creates the tag and release. Open [Releases](https://github.com/Delete228/japan_horizon/releases) and check that the four packages and `SHA256SUMS` are attached.
 
-1. На pull request запускаются проверка форматирования, тесты и Clippy без клиента и рендерера, проверка исходников графики через `jh-art/authoring`, сценарии вождения и заноса через MCP без окна. Пакеты для установки при этом не собираются.
-2. При ручном запуске [workflow](../.github/workflows/release.yml) проверяет весь проект с обычными возможностями и со всеми фичами, выполняет сценарии вождения и собирает четыре пакета. В `main` после их успеха отдельное задание без checkout подписывает универсальный APK. Оно проверяет выравнивание и SHA-256 сертификата. Сборка проверяет идентификатор, точку входа, четыре ABI и отсутствие отладочного API и разрешения INTERNET.
-3. Только задание публикации получает `contents: write`. В [GitHub Releases](https://github.com/Delete228/japan_horizon/releases) попадают подписанный APK, архивы macOS ARM64, Windows x64 и Linux x64 и файл `SHA256SUMS`. Для проверки скачайте все четыре файла и выполните `sha256sum -c SHA256SUMS` в их каталоге. На macOS подойдёт `shasum -a 256 -c SHA256SUMS`. Проверка сборки не заменяет заезд на устройстве.
+## What the workflow checks
 
-## Версия и повторный запуск
+1. Pull requests run formatting checks, tests and Clippy without the client or renderer, validate source artwork with `jh-art/authoring` and run headless driving and drifting scenarios through MCP. These checks produce no installation packages.
+2. On a manual run, the [workflow](../.github/workflows/release.yml) checks the entire project with default features and with all features, runs the driving scenarios and builds four packages. On `main`, once all builds pass, a separate job signs the universal APK without checking out the repository. It verifies alignment and the certificate’s SHA-256 fingerprint. The build checks the application ID, entry point, four ABIs and the absence of the debug API and `INTERNET` permission.
+3. Only the publication job gets `contents: write`. It uploads the signed APK, the macOS ARM64, Windows x64 and Linux x64 archives and `SHA256SUMS` to [GitHub Releases](https://github.com/Delete228/japan_horizon/releases). To verify the downloads, save all four packages and `SHA256SUMS` in one directory and run `sha256sum -c SHA256SUMS` there. On macOS, use `shasum -a 256 -c SHA256SUMS`. You still need to test drive the build on the device.
 
-Тег `v0.1.11-build.10002` означает версию из корневого `Cargo.toml` и номер сборки. Номер равен 10 000 плюс `github.run_number`. Запуски на PR тоже занимают номера. При переносе или замене workflow сохраните возрастание Android versionCode. Сравните новое значение с последним опубликованным до слияния.
+## Versions and reruns
 
-Повторите сбойные задания в Actions для того же коммита. Номер сохранится. Промежуточные файлы хранятся три дня, после этого повторите все задания. Существующий опубликованный релиз с тем же тегом и коммитом остаётся без изменений. При конфликте тега или оставшемся черновике проверьте SHA и содержимое вручную. Для исправлений кода откройте новый PR.
+A tag such as `v0.1.11-build.10002` combines the version in the root `Cargo.toml` with the build number. The build number is 10,000 plus `github.run_number`. Pull request runs also use numbers. If you move or replace the workflow, keep Android’s `versionCode` increasing. Compare the new value with the latest published one before merging.
 
-## Ключ Android
+Rerun failed jobs in Actions for the same commit to keep the build number. Intermediate files expire after three days. After that, rerun all jobs. An existing published release with the same tag and commit remains unchanged. If the tag conflicts or a draft remains, inspect the SHA and contents manually. Open a new pull request for code fixes.
 
-Окружение GitHub Actions `android-release` допускает только ветку `main`. В нём нужны два [секрета GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+## Android signing key
 
-- `JH_ANDROID_KEYSTORE_BASE64` содержит PKCS#12 в Base64 с единственным ключом `release`.
-- `JH_ANDROID_STORE_PASSWORD` содержит пароль хранилища и ключа.
+The `android-release` environment in GitHub Actions only allows the `main` branch. It requires two [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
 
-Храните резервную копию ключа и пароля вне Git. Отпечаток открытого сертификата закреплён в workflow. Смена ключа может лишить пользователей возможности установить обновление поверх старой версии. См. [подпись Android](https://developer.android.com/studio/publish/app-signing).
+- `JH_ANDROID_KEYSTORE_BASE64` contains a Base64-encoded PKCS#12 keystore with a single key named `release`.
+- `JH_ANDROID_STORE_PASSWORD` contains the password for both the keystore and the key.
 
-Для локального запуска используйте обычные команды из [README](../README.md). Переменная `JH_BUILD_NUMBER` предназначена для CI. С ней Android-скрипт создаёт только неподписанный промежуточный файл. У локальных сборок остаётся идентификатор `org.japanhorizon.engine`.
+Back up the key and password outside Git. The workflow pins the public certificate’s fingerprint. Changing the key may prevent users from installing updates over an existing version. See [Android app signing](https://developer.android.com/studio/publish/app-signing).
+
+For local runs, use the standard commands in the [README](../README.md). The `JH_BUILD_NUMBER` variable is for CI. When it is set, the Android script produces only an unsigned intermediate file. Local builds keep the application ID `org.japanhorizon.engine`.

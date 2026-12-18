@@ -240,6 +240,12 @@ pub fn draw(
     navigator(m, sim, b + 44., s);
 }
 
+const PAUSE_TITLE: &str = "PAUSED";
+const PAUSE_OPTIONS: [&str; 4] = ["RESUME", "ANTI-ALIASING", "ANISOTROPY", "SOUND"];
+const RESET: &str = "RETURN TO START";
+const CONFIRM_RESET: &str = "CONFIRM RESET";
+const AGENT_NOTICE: &str = "AI AGENT IN CONTROL";
+
 fn pause_icon(m: &mut Mesh, x: f32, y: f32, s: f32) {
     m.panel(x, y, 0., 56. * s, 56. * s, 0x0b1423);
     for offset in [15., 32.] {
@@ -258,7 +264,7 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: super::PauseView, lower: bo
     const AMBER: u32 = 0xffca62;
     m.panel(0.22 * w, 0.125 * h, 0., 0.56 * w, 0.75 * h, NIGHT);
     pause_icon(m, 0.235 * w, 0.19 * h - 28. * s, s);
-    lettering(m, "ПАУЗА", 0.29 * w, 0.19 * h - 17.5 * s, 5. * s, LIGHT);
+    lettering(m, PAUSE_TITLE, 0.29 * w, 0.19 * h - 17.5 * s, 5. * s, LIGHT);
     label(
         m,
         "JAPAN HORIZON",
@@ -269,14 +275,11 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: super::PauseView, lower: bo
     );
     // Keep row positions in sync with pause_hit on single-screen devices.
     let reset = if menu.confirm_reset {
-        "ПОДТВЕРДИТЬ СБРОС"
+        CONFIRM_RESET
     } else {
-        "ВЕРНУТЬСЯ НА СТАРТ"
+        RESET
     };
-    for (i, title) in ["ПРОДОЛЖИТЬ", "СГЛАЖИВАНИЕ", "АНИЗОТРОПИЯ", "ЗВУК", reset]
-        .iter()
-        .enumerate()
-    {
+    for (i, title) in PAUSE_OPTIONS.into_iter().chain([reset]).enumerate() {
         let top = (0.25 + 0.105 * i as f32) * h;
         let mid = top + 0.0475 * h;
         let active = i == usize::from(menu.row);
@@ -478,11 +481,10 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
 
 // Keep the takeover warning legible and independent from camera/diagnostic modes.
 pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
-    const NOTICE: &str = "УПРАВЛЯЕТ ИИ-АГЕНТ";
     let scale = (w / 1280.).min(h / 720.);
     let unit = 4.5 * scale;
     let ink = 0x10172b;
-    let width = unit * (NOTICE.chars().count() * 6 - 1) as f32;
+    let width = unit * (AGENT_NOTICE.chars().count() * 6 - 1) as f32;
     let left = (w - width) * 0.5;
     let top = 32. * scale;
     m.panel(
@@ -501,35 +503,36 @@ pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
         11. * unit,
         0xffc31a,
     );
-    lettering(m, NOTICE, left, top, unit, ink);
+    lettering(m, AGENT_NOTICE, left, top, unit, ink);
+}
+
+fn display_glyph(ch: char) -> [u8; 7] {
+    match ch {
+        'A' => [14, 17, 17, 31, 17, 17, 17],
+        'C' => [14, 17, 16, 16, 16, 17, 14],
+        'D' => [30, 17, 17, 17, 17, 17, 30],
+        'E' => [31, 16, 16, 30, 16, 16, 31],
+        'F' => [31, 16, 16, 30, 16, 16, 16],
+        'G' => [14, 17, 16, 23, 17, 17, 14],
+        'I' => [14, 4, 4, 4, 4, 4, 14],
+        'L' => [16, 16, 16, 16, 16, 16, 31],
+        'M' => [17, 27, 21, 21, 17, 17, 17],
+        'N' => [17, 25, 25, 21, 19, 19, 17],
+        'O' => [14, 17, 17, 17, 17, 17, 14],
+        'P' => [30, 17, 17, 30, 16, 16, 16],
+        'R' => [30, 17, 17, 30, 20, 18, 17],
+        'S' => [15, 16, 16, 14, 1, 1, 30],
+        'T' => [31, 4, 4, 4, 4, 4, 4],
+        'U' => [17, 17, 17, 17, 17, 17, 14],
+        'Y' => [17, 17, 10, 4, 4, 4, 4],
+        '-' => [0, 0, 0, 31, 0, 0, 0],
+        _ => [0; 7],
+    }
 }
 
 fn lettering(m: &mut Mesh, text: &str, left: f32, top: f32, unit: f32, ink: u32) {
     for (i, ch) in text.chars().enumerate() {
-        let rows: [u8; 7] = match ch {
-            'У' => [17, 17, 17, 15, 1, 2, 28],
-            'П' => [31, 17, 17, 17, 17, 17, 17],
-            'Р' => [30, 17, 17, 30, 16, 16, 16],
-            'А' => [14, 17, 17, 31, 17, 17, 17],
-            'В' => [30, 17, 17, 30, 17, 17, 30],
-            'Л' => [15, 9, 9, 9, 9, 9, 17],
-            'Я' => [15, 17, 17, 15, 5, 9, 17],
-            'Е' => [31, 16, 16, 30, 16, 16, 31],
-            'Т' => [31, 4, 4, 4, 4, 4, 4],
-            'И' => [17, 17, 19, 21, 25, 17, 17],
-            'Г' => [31, 16, 16, 16, 16, 16, 16],
-            'Н' => [17, 17, 17, 31, 17, 17, 17],
-            'Б' => [31, 16, 16, 30, 17, 17, 30],
-            'Д' => [7, 9, 9, 9, 9, 31, 17],
-            'Ж' => [21, 21, 21, 14, 21, 21, 21],
-            'З' => [14, 17, 1, 6, 1, 17, 14],
-            'К' => [17, 18, 20, 24, 20, 18, 17],
-            'О' => [14, 17, 17, 17, 17, 17, 14],
-            'С' => [14, 17, 16, 16, 16, 17, 14],
-            'Ь' => [16, 16, 16, 30, 17, 17, 30],
-            '-' => [0, 0, 0, 31, 0, 0, 0],
-            _ => [0; 7],
-        };
+        let rows = display_glyph(ch);
         for (y, row) in rows.iter().enumerate() {
             for x in 0..5 {
                 if row & (16 >> x) != 0 {
@@ -550,6 +553,19 @@ fn lettering(m: &mut Mesh, text: &str, left: f32, top: f32, unit: f32, ink: u32)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_and_takeover_notice_have_every_glyph() {
+        for text in
+            PAUSE_OPTIONS
+                .into_iter()
+                .chain([PAUSE_TITLE, RESET, CONFIRM_RESET, AGENT_NOTICE])
+        {
+            for ch in text.chars().filter(|&ch| ch != ' ') {
+                assert_ne!(display_glyph(ch), [0; 7], "missing {ch} in {text}");
+            }
+        }
+    }
 
     #[test]
     fn pause_moves_to_secondary_display_and_falls_back_to_touch_rows() {

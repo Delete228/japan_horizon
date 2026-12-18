@@ -1,13 +1,14 @@
-# Japan Horizon · происхождение графики
+# Japan Horizon · Artwork credits
 
-© 2026 [Delete228](https://github.com/Delete228) и участники Japan Horizon. Исходная графика 0.1.12 распространяется на условиях [GPL-3.0-only](../LICENSE), как и код. См. [AUTHORS](../AUTHORS) и историю Git.
+© 2026 [Delete228](https://github.com/Delete228) and Japan Horizon contributors. The original artwork in 0.1.12 and the code share the [GPL-3.0-only](../LICENSE) licence. See [AUTHORS](../AUTHORS) and the Git history.
 
-| Исходники | Происхождение и редактирование |
+| Source files | Origin and editing |
 |---|---|
-| 24 PNG, включая поверхности, окна, растительность, вывески, кузов и автоматы | Оригинальные рисунки проекта. Стартовый набор создан [генератором](../tools/generate_starter_art.py). Дальнейшие правки вносятся прямо в PNG |
-| Три TOML | Авторские палитры вымышленных районов |
-| `props/vending_machine/model.glb` | Собственная геометрия настенного автомата, редактируемый GLB |
-| `vehicles/*/template.glb` | Геометрия кузовов из [процедурных моделей проекта](../crates/presentation/src/mesh.rs), экспортированная в редактируемые GLB |
-| `docs/electric.png`, `docs/old-town.png` | Кадры тестового района Japan Horizon из рендерера игры |
+| 24 PNGs covering surfaces, windows, vegetation, signs, car paint and vending machines | Original project artwork. The [generator](../tools/generate_starter_art.py) created the starter set. Make further edits directly in the PNGs |
+| Three TOML files | Original colour palettes for the fictional districts |
+| `props/vending_machine/model.glb` | Original geometry for a wall-mounted vending machine in an editable GLB |
+| `vehicles/*/template.glb` | Car body geometry exported from the [project’s procedural models](../crates/presentation/src/mesh.rs) as editable GLBs |
+| `docs/electric.png`, `docs/old-town.png` | Frames of the Japan Horizon test district from the game renderer |
+| `docs/agent-control.png`, `docs/bridge-debug.png`, `docs/circuit.png` | In-game captures from the Japan Horizon 0.1.13 debug client on macOS, showing the English HUD |
 
-Для новых работ добавляйте путь, автора, источник, лицензию, сведения о правках и исходник в формате, удобном для дальнейшего редактирования. Для стороннего материала сохраните условия и разрешения на распространение.
+For each new work, record the path, author, source, licence and changes. Include the source file in a format that others can edit. For third-party material, keep the terms and permissions for redistribution.

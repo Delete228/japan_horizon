@@ -120,7 +120,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5
         };
         private static final String[] AREA = {
-            "АВТОДРОМ", "МИЛЯ", "ELECTRIC", "СТАРЫЙ ГОРОД", "ЗАГОРОД", "ГРАВИЙ", "ГОРЫ"
+            "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "MOUNTAINS"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {
@@ -204,8 +204,8 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
 
         private final char[] digits = new char[16];
         private static final String[] LABELS = {
-            "FPS", "КАДР · мс", "ФИЗИКА · Гц", "ШАГ · мс",
-            "ВВОД · мс", "ОБ/МИН", "СКОЛЬЖЕНИЕ · °", "РУЛЬ · °"
+            "FPS", "FRAME · ms", "PHYSICS · Hz", "STEP · ms",
+            "INPUT · ms", "RPM", "SLIP · °", "STEER · °"
         };
         private static final int[] INDEX = {3,4,5,6,7,8,10,11};
         private static final int[] PRECISION = {0,1,0,3,1,0,1,1};
@@ -316,8 +316,8 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             stroke(c, bridge, BG, 16 + 6 / zoom);
             stroke(c, bridge, 0xfff2f9ff, 16);
             stroke(c, markings, 0x88091c32, 1.7f / zoom);
-            gate(c, START, MINT, "СТАРТ");
-            gate(c, FINISH, ROAD[1], "ФИНИШ");
+            gate(c, START, MINT, "START");
+            gate(c, FINISH, ROAD[1], "FINISH");
             c.restore();
             stroke(c, arrow, BG, 8);
             ink.setStyle(Paint.Style.FILL);
@@ -328,7 +328,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             float bar = 50 * zoom;
             ink.setColor(BG);
             c.drawRoundRect(44, bottom - 53, 126 + bar, bottom - 16, 10, 10, ink);
-            label(c, "50 м", 56, bottom - 28, 18, TEXT);
+            label(c, "50 m", 56, bottom - 28, 18, TEXT);
             ink.setStrokeWidth(3);
             c.drawLine(110, bottom - 34, 110 + bar, bottom - 34, ink);
             c.drawLine(110, bottom - 40, 110, bottom - 29, ink);
@@ -336,10 +336,10 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         }
 
         private static final String[] ACTIONS = {
-            "Продолжить", "Сглаживание", "Анизотропия", "Звук", "Вернуться на старт"
+            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "Return to start"
         };
         private static final String[] HINTS = {
-            "", "MSAA · края объектов", "Текстуры под углом", "Двигатель и шины", ""
+            "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tyres", ""
         };
         private static final int AMBER = 0xffffcc6a;
         private static final float MENU_TOP = 0.17f, PITCH = 0.143f;
@@ -403,7 +403,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             ink.setColor(MINT);
             c.drawRect(40, header - 21, 51, header + 21, ink);
             c.drawRect(61, header - 21, 72, header + 21, ink);
-            label(c, "Пауза", 98, header + 17, 49, TEXT);
+            label(c, "Paused", 98, header + 17, 49, TEXT);
             ink.setTextAlign(Paint.Align.RIGHT);
             label(c, AREA[area], 864, header + 8, 24, ROAD[area]);
             float pitch = h * PITCH;
@@ -420,10 +420,10 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 c.drawRoundRect(26, top, 874, top + pitch - 10, 15, 15, ink);
                 ink.setTextAlign(Paint.Align.LEFT);
                 if (i == 0 || i == 4) {
-                    label(c, reset ? "Подтвердить возврат" : ACTIONS[i], 60, mid + 11, 32, fg);
+                    label(c, reset ? "Confirm reset" : ACTIONS[i], 60, mid + 11, 32, fg);
                     if (reset) {
                         ink.setTextAlign(Paint.Align.RIGHT);
-                        label(c, "Ещё раз", 838, mid + 9, 24, fg);
+                        label(c, "Press again", 838, mid + 9, 24, fg);
                     } else {
                         chevron(c, 820, mid, 1, fg);
                     }
@@ -433,21 +433,21 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 label(c, HINTS[i], 60, mid + 24, 21, sub);
                 ink.setTextAlign(Paint.Align.CENTER);
                 if (!enabled) {
-                    label(c, "Недоступно", 708, mid + 9, 24, sub);
+                    label(c, "Unavailable", 708, mid + 9, 24, sub);
                     continue;
                 }
                 chevron(c, 605, mid, -1, fg);
                 chevron(c, 812, mid, 1, fg);
                 float value = data[MSAA + i - 1];
-                String setting = i == 3 ? (data[AUDIO] == 1 ? "Вкл" : "Выкл")
-                        : value == 4 ? "4×" : value == 2 ? "2×" : "Выкл";
+                String setting = i == 3 ? (data[AUDIO] == 1 ? "On" : "Off")
+                        : value == 4 ? "4×" : value == 2 ? "2×" : "Off";
                 label(c, setting, 708, mid + 11, 32, selected ? BG : MINT);
             }
             ink.setTextAlign(Paint.Align.CENTER);
             if (data[AGENT] != 0) {
-                label(c, "УПРАВЛЯЕТ ИИ-АГЕНТ", 450, .95f * h, 24, AMBER);
+                label(c, "AI AGENT IN CONTROL", 450, .95f * h, 24, AMBER);
             } else {
-                label(c, "Крестовина   ·   A  Выбрать   ·   B / START  Назад", 450, .95f * h, 23, SOFT);
+                label(c, "D-pad   ·   A  Select   ·   B / START  Back", 450, .95f * h, 23, SOFT);
             }
             ink.setTextAlign(Paint.Align.LEFT);
         }
@@ -481,7 +481,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             label(c, AREA[kind], 366, 60, 21, ROAD[kind]);
             ink.setTextAlign(Paint.Align.RIGHT);
             value(c, 9, 0, 793, 70, 59, TEXT);
-            label(c, "КМ/Ч", 872, 68, 22, SOFT);
+            label(c, "KM/H", 872, 68, 22, SOFT);
             ink.setTextAlign(Paint.Align.LEFT);
             float bottom = 408 + (h - 640) * 0.42f;
             drawMap(c, bottom);

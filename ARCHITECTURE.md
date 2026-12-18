@@ -1,609 +1,609 @@
-# Архитектура автомобильной песочницы
+# Driving sandbox architecture
 
-[Порядок разработки и состав первой сборки](PLAN.md)
+[Development sequence and scope of the first build](PLAN.md)
 
-**Пауза в 0.1.13.** Клиент принимает отдельные нажатия `MenuButton` от адаптеров и управляет меню в `apps/client/src/menu.rs`. При открытии и закрытии очищаются накопленное время и команды водителя. Новое поколение ввода позволяет отсечь удержанные оси до возврата в нейтраль. На паузе клиент продолжает показывать кадры и обрабатывать ввод, останавливает шаги симуляции и передаёт тишину в аудиопоток. При потере фокуса пользовательская пауза сохраняется, подтверждение рестарта сбрасывается. Игровая пауза независима от отладочной остановки часов.
+**Pause in 0.1.13.** The client receives individual `MenuButton` presses from the adapters and manages the menu in `apps/client/src/menu.rs`. Opening or closing the menu clears accumulated time and driver commands. Starting a new input generation lets the client ignore held axes until they return to neutral. While paused, the client keeps presenting frames and processing input. It suspends simulation steps and sends silence to the audio stream. On focus loss, the client keeps a player-initiated pause in effect and clears restart confirmation. The in-game pause is independent of the debug clock freeze.
 
-Основной HUD и Android-панель получают один снимок `PauseView`. Клиент проверяет выбранный режим при создании и изменении размера поверхности. Для MSAA 4× нужны совместимые форматы цвета и глубины, а также операция разрешения цвета в одноэкземплярный кадр. При отказе драйвера используется 1×. Пары сэмплеров 1×, 2× и 4× разделяют общие текстуры. Пользовательские параметры сохраняются после изменения в локальный `display-v1.bin` (четыре байта — версия 1, число выборок MSAA, анизотропия, звук). Пробные изменения через MCP живут только до освобождения управления.
+The main HUD and Android panel receive the same `PauseView` snapshot. The client checks the selected mode when it creates or resizes the surface. MSAA 4× requires compatible colour and depth formats and support for resolving colour into a single-sample frame. If the driver rejects the mode, the client falls back to 1×. The 1×, 2× and 4× sampler pairs share textures. After each change, the client saves user settings locally in `display-v1.bin` (four bytes for version 1, MSAA sample count, anisotropy and sound). Trial changes made through MCP last only until control is released.
 
-**Графика в 0.1.12.** [Исходники](art/) → jh-art с функцией `authoring` → build.rs в presentation → встроенный пакет JHA → массив слоёв RGBA8 sRGB с отдельными mip-уровнями и статические сетки. Слой 0 белый. Идентификаторы слоёв назначаются по таблице SLOTS внутри одной сборки. Для будущих загружаемых районов потребуется стабильная привязка по имени и версии. Сейчас весь полигон использует одну библиотеку. [Расчёт для большого мира](art/AGENTS.md) и [контракт импорта](ART_GUIDE.md).
+**Graphics in 0.1.12.** [Source assets](art/) → jh-art with the `authoring` feature → build.rs in presentation → embedded JHA package → RGBA8 sRGB layer array with separate mip levels and static meshes. Layer 0 is white. The SLOTS table assigns layer IDs within a single build. Future downloadable districts will require stable bindings by name and version. The entire test area currently uses one library. See the [large-world estimates](art/AGENTS.md) and [import contract](ART_GUIDE.md).
 
-На настольных системах `art-dev` и `JH_ART_DIR` включают фоновую проверку исходников. Замена PNG обновляет текстуры. Изменение палитр и моделей передаёт подготовленную геометрию вместе с материалами. Рендерер принимает согласованное обновление на границе кадра, при ошибке импорта сохраняет предыдущую сцену. В обычной игре файлы художника на диске не нужны. Динамические колёса, сигналы торможения и коллизии остаются под управлением игры.
+On desktop, `art-dev` and `JH_ART_DIR` enable background checks of source assets. Replacing a PNG updates the textures. Changes to palettes and models deliver prepared geometry along with materials. The renderer applies a consistent update at a frame boundary and keeps the previous scene if import fails. Normal play requires no artist source files on disk. The game retains control over dynamic wheels, brake lights and collisions.
 
-**Реализовано в 0.1.** Команды водителя поступают из клиентских адаптеров. Клиент ведёт аккумулятор времени и вызывает simulation с постоянным шагом, передаёт заимствованное состояние в presentation. Физика и графика используют одну геометрию трассы. Продольная координата сохраняет нужную ветвь на пересечении. Физика зависит от model и не требует окна или GPU.
+**Implemented in 0.1.** Driver commands come from client adapters. The client maintains a time accumulator, calls simulation at a fixed time step and passes borrowed state to presentation. Physics and graphics share track geometry. The longitudinal coordinate keeps the car on the correct branch at the crossing. Physics depends on model and requires neither a window nor a GPU.
 
-В [отладочной сборке](docs/DEBUG.md) локальный сервер передаёт команды с проверкой параметров игровому потоку между кадрами. Удалённый ввод ограничен по времени и числу шагов. Индикатор владения управлением и блокировка ручного ввода связаны с одним состоянием. Без окна те же сценарии обращаются к отдельной симуляции напрямую. Подробности платформ и ограничения текущей физики приведены в [README](README.md).
+In the [debug build](docs/DEBUG.md), a local server validates command parameters and forwards commands to the game thread between frames. Remote input has limits on both duration and step count. The control ownership indicator and the manual input lock use the same state. In headless mode, the same scenarios access a separate simulation directly. The [README](README.md) covers platform details and the limits of the current physics model.
 
-**Обратная связь в 0.1.1.** Клиент передаёт правый стик в `presentation::DriverCamera`. Обзор меняется между кадрами независимо от шага физики. На время захвата MCP подставляет собственный вид. Клиент упаковывает обороты, положение педали и интенсивность скольжения нагруженных шин в одно атомарное значение. Аудиопоток CPAL читает его один раз на блок и синтезирует звук без доступа к симуляции. При потере фокуса клиент отпускает поток и центрирует обзор. Для тестов без окна аудиоустройство не требуется.
+**Feedback in 0.1.1.** The client passes right-stick input to `presentation::DriverCamera`. The view changes between frames independently of the physics step. MCP supplies its own view while it holds control. The client packs engine speed, pedal position and slip intensity for loaded tyres into one atomic value. The CPAL audio thread reads it once per block and synthesises sound without accessing the simulation. On focus loss, the client releases the stream and centres the view. Headless tests require no audio device.
 
-**Купе в 0.1.2.** В `simulation::vehicle` параметры шин, тяги, дифференциала и сопротивления качению собраны в профиле `COUPE`. Отладочные множители `Tune` работают поверх профиля. Пробуксовка ведущих колёс плавно снижает их боковую жёсткость. При отпускании газа двигатель замедляет заднюю ось через текущую передачу. Каждый шаг сохраняет угол вращения колёс. Графика использует его вместе с физическими координатами ступиц и углом руля. Внешние камеры следуют за движением задней оси и немного отстают при повороте. У всех колёс пока общая опорная плоскость.
+**Coupé in 0.1.2.** In `simulation::vehicle`, the `COUPE` profile groups tyre, drive, differential and rolling resistance parameters. The `Tune` debug multipliers apply on top of the profile. Wheelspin progressively reduces the cornering stiffness of the driven wheels. When the driver lifts off the throttle, the engine slows the rear axle through the current gear. Each step records the wheel rotation angle. The renderer uses that angle along with the physical hub coordinates and steering angle. External cameras follow the motion of the rear axle and lag slightly in turns. All wheels still share a single support plane.
 
-Клиент измеряет длительность вызовов `Simulation::tick` монотонными часами и считает шаги в секунду реального времени. HUD и MCP читают общий результат. Время отрисовки и синтеза звука в стоимость шага не входит. В аудиопоток теперь передаётся также характер скольжения, от блокировки до пробуксовки.
+The client measures the duration of `Simulation::tick` calls with a monotonic clock and counts steps per second of real time. The HUD and MCP read the same result. Step cost excludes rendering and sound synthesis. The audio stream now also receives the type of slip, from lockup to wheelspin.
 
-**Контакт в 0.1.3.** После свободного шага `simulation::collision` проверяет четыре угла и середины бортов относительно местной границы дороги. Нормаль учитывает кривизну и изменение ширины. Импульсы зависят от скорости каждой точки с учётом вращения кузова. Коррекция положения выполняется отдельно. После разрешения контактов обновляется прогресс по трассе. Непрерывное касание хранится в состоянии симуляции и сбрасывается при телепортации. Шесть точек приближают контур, поэтому на резких изгибах возможна погрешность между ними.
+**Contact in 0.1.3.** After a free-motion step, `simulation::collision` checks the four corners and the midpoint of each side against the local road boundary. The normal accounts for curvature and changes in width. Impulses depend on the velocity of each point, including body rotation. Position correction runs separately. Track progress updates after contact resolution. The simulation stores ongoing contact in its state and clears it on teleportation. Six points approximate the outline, so sharp bends can introduce errors between them.
 
-Ручник задаёт тормозной момент. Переход к боковому сцеплению катящейся шины зависит от скорости протектора относительно дороги. Внешняя камера сглаживает только автоматическую часть поворота по времени симуляции. История камеры принадлежит рендереру. Правый стик управляет обзором напрямую. Для сравнения управляемости есть [отдельный приёмник телеметрии](tools/drive-log/README.md). Он работает независимо от клиента и симуляции.
+The handbrake applies braking torque. The transition to the lateral grip of a rolling tyre depends on tread speed relative to the road. The external camera uses simulation time to smooth only the automatic component of rotation. The renderer owns camera history. The right stick controls the view directly. A [separate telemetry receiver](tools/drive-log/README.md) supports handling comparisons. It runs independently of the client and simulation.
 
-**Автомобиль в 0.1.4.** Параметры купе перенесены из констант в [Setup](docs/HANDLING.md). Профили задают свойства шасси, двигателя и деталей. Общий расчёт сил работает с передним, задним и полным приводом. В симуляции хранятся исходная спецификация и текущая настройка. Они копируются вместе с состоянием при создании снимка. Геометрия ступиц, радиус колеса и красная зона доступны графике через `Car`. Профиль клиента — B600, для регрессий исходной машины сохранён `Simulation::default()`.
+**Vehicle in 0.1.4.** Coupé parameters moved from constants into [Setup](docs/HANDLING.md). Profiles define chassis, engine and component properties. A common force calculation supports front-, rear- and all-wheel drive. The simulation stores the original specification and the current setup. Taking a snapshot copies both along with the state. The renderer can access hub geometry, wheel radius and the redline through `Car`. The client uses the B600 profile. We retain `Simulation::default()` for regression tests of the original car.
 
-**Тормоза и ограждения в 0.1.5.** `Setup` задаёт суммарный тормозной момент, распределение по осям и предел продольного сцепления при торможении. В `vehicle` упрощённая ABS ограничивает момент каждого колеса. При контакте `collision` учитывает скорость точки касания вместе с вращением кузова. Импульс трения вдоль ограждения ограничен нормальным импульсом, влияет на поступательную скорость и вращение. При скорости скольжения ниже 15 м/с коэффициент трения убывает квадратично от 0,45 до нуля. Это даёт возможность маневрировать на малой скорости.
+**Brakes and barriers in 0.1.5.** `Setup` specifies total braking torque, brake bias between axles and the longitudinal grip limit under braking. In `vehicle`, a simplified ABS limits torque at each wheel. During contact, `collision` accounts for contact point velocity, including body rotation. The normal impulse limits the friction impulse along the barrier, which affects both linear velocity and rotation. At sliding speeds below 15 m/s, the friction coefficient falls quadratically from 0.45 to zero. This allows low-speed manoeuvring.
 
-**Управление в 0.1.6.** Адаптеры передают нормализованный `Input`. В симуляции `Car` применяет профиль стика и ограничивает доступный выворот в зависимости от скорости, скольжения и ручника. Контрруление меняет доступный угол передних колёс только по команде водителя. Задняя ось при нажатии ручника получает меньшую долю момента. Поперечное сцепление настраивается отдельно от продольного. Вращение кузова определяется моментами сил. Для проверки сравниваем поворот кузова и изменение курса по вектору скорости.
+**Controls in 0.1.6.** The adapters supply normalised `Input`. In the simulation, `Car` applies the stick response profile and limits available steering lock based on speed, slip and handbrake input. Countersteering changes the available front wheel angle only on driver input. The rear axle receives a smaller share of torque when the driver applies the handbrake. Lateral and longitudinal grip can be tuned independently. Torques determine body rotation. To verify the behaviour, we compare body rotation with the change in direction of the velocity vector.
 
-**Разгон и камера в 0.1.8.** Машина хранит степень включения режима старта `launch_slip` в снимке симуляции. Камера берёт модуль скорости кузова и время по шагам симуляции. Сглаженные угол, расширение обзора и отставание живут только в представлении. На паузе они заморожены, после сброса заезда история отбрасывается. Отражатели привязаны к метрам осевой линии и не участвуют в столкновениях.
+**Acceleration and camera in 0.1.8.** The simulation snapshot stores how strongly launch mode is engaged in `launch_slip`. The camera uses the magnitude of body velocity and time derived from simulation steps. The smoothed angle, field of view expansion and camera lag live only in presentation. They freeze on pause and the camera discards its history when a run resets. Reflectors are positioned by distance in metres along the centreline and take no part in collisions.
 
-**Машины и второй экран в 0.1.7.** `Base::PLAYABLE` определяет порядок профилей. `Simulation::select_vehicle` переиспользует трассу, заменяет исходную спецификацию и сбрасывает состояние на текущей отметке. Кузова подготавливаются при создании сцены. За кадр отрисовывается только выбранный диапазон вершин. Состояние подавления тяги при затянутом ручнике входит в снимок машины.
+**Cars and second display in 0.1.7.** `Base::PLAYABLE` defines profile order. `Simulation::select_vehicle` reuses the track, replaces the original specification and resets state at the current marker. Car bodies are prepared when the scene is created. Only the selected vertex range is drawn each frame. The car snapshot records how much drive torque is suppressed while the handbrake is engaged.
 
-На Android `DriveActivity` наследует `NativeActivity`. Дополнительное окно `Presentation` без фокуса обновляется примерно 30 раз в секунду. Если окно перестало запрашивать данные более чем на 0,5 с, основной HUD возвращает карту и диагностику.
+On Android, `DriveActivity` extends `NativeActivity`. The secondary `Presentation` window updates about 30 times per second without taking focus. If the window stops requesting data for more than 0.5 s, the main HUD restores the map and diagnostics.
 
-**Полигон в 0.1.9.** `Track` объединяет восьмёрку и неизменяемый `District`. Экземпляр общий для симуляций. На восьмёрке локальная проекция на осевую линию различает ярусы моста. В районе дорога задаётся отрезками с полукруглыми концами. Объединение их покрытий оставляет открытыми перекрёстки. Вокруг выезда с площадки обе границы сравниваются для каждой точки кузова. Западнее x = −261 м действует только решатель района. В районе координата круга закреплена на площадке, незавершённый прогресс круга сбрасывается. Положение в районе задают мировые x, z и курс. `Simulation::travel` начинает отдельный заезд на выбранной улице. В этой версии тип покрытия определялся по центру автомобиля.
+**Test area in 0.1.9.** `Track` combines the figure eight and an immutable `District`. Simulations share the same instance. On the figure eight, local projection onto the centreline distinguishes the two levels at the bridge. District roads consist of segments with semicircular ends. The union of their surfaces keeps intersections open. Near the exit from the skidpad, the solver compares both boundaries for each point on the body. West of x = −261 m, only the district solver applies. In the district, the lap coordinate stays fixed at the skidpad and any partial lap progress resets. World coordinates x, z and heading define the car’s pose in the district. `Simulation::travel` starts a separate run on the selected street. In this version, the centre of the car determined the surface type.
 
-При создании панели нижний экран один раз получает через JNI смещения краёв, высоты восьмёрки и отрезки с шириной и цветовым кодом дорог из той же `Arc<Track>`. Панель читает 19 чисел. Первые 13 передают телеметрию и тип дороги, оставшиеся шесть — выбранный пункт, MSAA, анизотропию, звук, подтверждение и владение ИИ. Завершённое касание на паузе передаёт номер строки и направление. Клиент проверяет их и право управления перед выполнением. При потере панели на паузе полное меню переезжает на основной экран. Поворот карты, масштаб и фильтрация камеры не участвуют в расчёте сил. При смене трассы в будущем потребуется обновлять пути панели.
+When the panel is created, the lower screen receives edge offsets, figure-eight elevations and road segments with widths and colour codes. This one-time JNI transfer uses the same `Arc<Track>`. The panel reads 19 numbers. The first 13 carry telemetry and road type. The remaining six encode the selected item, MSAA, anisotropy, sound, confirmation and AI control ownership. A completed touch while paused sends a row number and direction. The client checks both values and control ownership before acting. If the panel disappears while paused, the full menu moves to the main display. Map rotation, zoom and camera filtering have no effect on force calculations. Future track changes will require updating the panel’s paths.
 
-`Tune::smooth_steering` выбирает отклик руля и сохраняется со снимком симуляции. Выход задним ходом использует накопленную долю задержки, зависящую от положения тормоза. Аудиокадр остаётся 32-битным. Четыре бита характера контакта кодируют пробуксовку на асфальте или громкость хруста на гравии.
+`Tune::smooth_steering` selects steering response and persists in the simulation snapshot. To engage reverse, the simulation accumulates the elapsed fraction of a delay determined by brake position. The audio frame remains 32 bits wide. Four bits describing contact encode wheelspin on asphalt or crunch volume on gravel.
 
-**Рельеф и город в 0.1.10–0.1.11.** `District::height` задаёт высоту в метрах. Та же функция даёт градиент поверхности. Для района `Simulation::ground` возвращает касательную плоскость с направлением подъёма и уклоном. Проекции ускорения свободного падения зависят от курса машины. Для восьмёрки сохраняется отдельный выбор яруса по длине пути. Высота и наклоны кузова, колёс и контактной тени согласованы с опорной плоскостью. Подвеска добавляет крен и тангаж. Положение в плане по-прежнему интегрируется в X/Z, полёт над дорогой не моделируется.
+**Terrain and city in 0.1.10–0.1.11.** `District::height` defines elevation in metres. The same function provides the surface gradient. In the district, `Simulation::ground` returns a tangent plane with the uphill direction and slope. The components of gravitational acceleration depend on the car’s heading. The figure eight retains its separate level selection by distance along the path. The elevation and tilt of the body, wheels and contact shadow match the support plane. Suspension adds roll and pitch. The simulation still integrates horizontal position in X/Z and does not model airborne motion above the road.
 
-`District::wheel_surfaces` измеряет долю гравия в точке каждого колеса с плавным переходом на границе. На пересечении приоритет у асфальта. Профиль шин задаёт сохранение сцепления и потерю тяги при пробуксовке. Шум качения берёт среднее четырёх долей. Визуальный разлёт камней живёт в рендерере и сбрасывается при переносе машины.
+`District::wheel_surfaces` measures the gravel fraction at each wheel with a smooth transition at the boundary. Asphalt takes priority at intersections. The tyre profile determines how much grip is retained and how much tractive force is lost during wheelspin. Rolling noise uses the average of all four fractions. The renderer owns the visual spray of stones and resets it when the car is relocated.
 
-В пределах города к проезжей части добавлена открытая зона. По периметру проходят ограждения с разрывами на выездах. Ориентированные площадки `Plot` задают стены для решателя контактов, положение домов, ограничение камеры и контуры на карте. Для ограждений и стен используется общий расчёт импульсов. Столбики стоят в точках неизменяемого района, а направление падения, угол и признак поломки хранятся в `Simulation` и попадают в снимок. Перенос и смена машины начинают новый заезд.
+An open area supplements the carriageway within the city. Barriers run around the perimeter with gaps at exits. Oriented `Plot` footprints define walls for the contact solver, house positions, camera limits and map outlines. Barriers and walls share the same impulse calculation. Bollard positions belong to the immutable district. `Simulation` stores their fall direction, angle and breakage flag and includes them in snapshots. Relocating or changing the car starts a new run.
 
-Генератор дробит треугольники покрытия по отклонению от поверхности и выравнивает фундаменты. Перед выводом кадра `Visibility` проверяет границы групп треугольников относительно объёма камеры и объединяет соседние видимые диапазоны. Небо и дальний фон следуют за камерой и остаются в отрисовке. На Android статические записи JNI содержат по шесть чисел. Коды 1–6 описывают дороги, −1 задаёт дом через ширину, центр и нормаль фасада, −2 задаёт отрезок ограждения. Кадр панели по-прежнему содержит 13 чисел.
+The generator subdivides road triangles according to their deviation from the surface and levels foundations. Before presenting a frame, `Visibility` tests the bounds of triangle groups against the camera frustum and merges adjacent visible ranges. The sky and distant background follow the camera and always render. On Android, static JNI records contain six numbers each. Codes 1–6 describe roads, −1 defines a house by its width, centre and façade normal, and −2 defines a barrier segment. At this stage, a panel frame still contained 13 numbers.
 
-**Целевая архитектура.** [Концепция](CONCEPT.md) принята. Этот документ фиксирует предлагаемые границы кода, ответственность модулей и проверяемые решения. Имена типов и схемы вызовов иллюстративные. Указанные числа — цели и сценарии для измерений. Ни один результат профилирования пока не заявлен.
+**Target architecture.** The [concept](CONCEPT.md) has been approved. This document records the proposed code boundaries, module responsibilities and decisions to test. Type names and call sequences are illustrative. The figures describe targets and measurement scenarios. We make no claims about profiling results yet.
 
-**Основное решение.** Единственный владелец игрового состояния — сессия. Сегодня она работает локально, позднее сможет работать на сервере. Мир поставляется версиями неизменяемых пакетов. Гонка временно меняет доступность дорог, коллизии и оформление в своей сессии. Подготовка маршрута заканчивается до отсчёта. Пропуск кадров, частота экрана и скорость сети не определяют зачёт.
+**Core decision.** The session is the sole owner of game state. It runs locally today and will be able to run on a server later. The world ships as versioned, immutable packages. A race temporarily changes road access, collisions and scenery within its own session. Route preparation finishes before the countdown. Dropped frames, display refresh rate and network speed have no bearing on race results.
 
-| Что проверить при первом чтении | Разделы |
+| Questions for a first reading | Sections |
 |---|---|
-| Где живёт код, кто имеет право менять состояние | [Границы](#modules) · [Сессия](#session) · [Потоки](#threads) |
-| Как машина едет по реальным дорогам | [Мир](#world) · [Физика](#physics) · [Сборка](#builder) |
-| Как устанавливать районы и переключать карту | [Пакеты](#packages) · [Стриминг](#streaming) |
-| Что происходит от выбора гонки до финиша | [Правила](#race) · [Предзагрузка](#preload) · [Боты](#authoring) |
-| Как работают мобильный клиент и будущий онлайн | [Android и графика](#android) · [Результаты и сеть](#online) |
-| Как проверить и когда пересмотреть решения | [Бюджеты](#budgets) · [Испытания](#tests) · [Порядок проверки](#decisions) |
+| Where does the code live and who may change state? | [Boundaries](#modules) · [Session](#session) · [Threads](#threads) |
+| How does the car drive on real roads? | [World](#world) · [Physics](#physics) · [Build](#builder) |
+| How do we install districts and switch maps? | [Packages](#packages) · [Streaming](#streaming) |
+| What happens between selecting a race and finishing it? | [Rules](#race) · [Preloading](#preload) · [Bots](#authoring) |
+| How do the mobile client and future online modes work? | [Android and graphics](#android) · [Results and networking](#online) |
+| How do we test decisions and when should we revisit them? | [Budgets](#budgets) · [Tests](#tests) · [Test sequence](#decisions) |
 
 <a id="modules"></a>
-## 1. Границы кода и направление зависимостей
+## 1. Code boundaries and dependency direction
 
-Один [Cargo workspace](https://doc.rust-lang.org/cargo/reference/workspaces.html) с общим файлом зависимостей, зафиксированной версией Rust и Cargo.lock. Модули выделяются в отдельные крейты там, где нужно запретить зависимость или переиспользовать код в другой сборке. Перечень ниже задаёт целевые границы. Пустые крейты впрок не создаём.
+Use one [Cargo workspace](https://doc.rust-lang.org/cargo/reference/workspaces.html) with a shared dependency manifest, a pinned Rust version and Cargo.lock. Split modules into separate crates where we need to prohibit a dependency or reuse code in another build. The list below defines the target boundaries. Create crates only when they have a use.
 
 ```text
 apps/
-  client/       desktop и Android, сборка приложения и адаптеры платформ
-  worldc/       подготовка исходников и выпуск пакетов
-  racectl/      импорт поездки, компиляция события, проверки ботом
-  server/       в будущем, ведущая сторона сетевых сессий
+  client/       desktop and Android, application assembly and platform adapters
+  worldc/       source preparation and package production
+  racectl/      drive import, event compilation and bot checks
+  server/       future authority for network sessions
 crates/
-  model/        идентификаторы, единицы, координаты, часы, версии
-  world/        граф, поверхность, индексы, описание слоёв и чанков
-  rules/        RaceSpec, RacePlan, прогресс, результаты, ключи совместимости
-  simulation/   физика, машины, боты, трафик, шаг игровой сессии
-  session/      команды, снимки, события, интерфейс клиента
-  host/         владелец сессии, часы, допуск команд и фиксация результата
-  content/      чтение пакетов, проверка, установка, управление версиями
-  streaming/    планы потребления, приоритеты, резерв памяти и выдача данных
-  presentation/ камера, интерфейс, аудио, отрисовка и визуальные призраки
-tools/          импорт геоданных, генераторы, авторские правки, отчёты
-fixtures/       собственные маленькие миры, маршруты и контрольные записи
+  model/        identifiers, units, coordinates, clocks, versions
+  world/        graph, surface, indices, layer and chunk descriptions
+  rules/        RaceSpec, RacePlan, progress, results, compatibility keys
+  simulation/   physics, cars, bots, traffic, game session step
+  session/      commands, snapshots, events, client interface
+  host/         session owner, clock, command admission and result recording
+  content/      package reading, validation, installation, version management
+  streaming/    demand plans, priorities, memory reservations and data delivery
+  presentation/ camera, interface, audio, rendering and visual ghosts
+tools/          geodata import, generators, author edits, reports
+fixtures/       small in-house worlds, routes and reference recordings
 ```
 
-**Разрешённые прямые зависимости между внутренними библиотеками** перечислены от потребителя к поставщику. Типы из транзитивных зависимостей использовать через явно объявленную прямую связь. Приложения собирают нужные части.
+**Allowed direct dependencies between internal libraries** are listed from consumer to provider. To use types from a transitive dependency, explicitly declare a direct dependency. Applications assemble the parts they need.
 
-| Потребитель | Что ему доступно | За что отвечает |
+| Consumer | Available dependencies | Responsibility |
 |---|---|---|
-| `model` | Базовые типы и математика | Стабильные значения, без библиотек движка |
-| `world` | model | Только запросы к готовым данным и операции с геометрией |
-| `rules` | model, world | Компиляция маршрута и обработка наблюдений о движении |
-| `session` | model, rules | Словарь команд и снимков, без сокетов и реализации симуляции |
-| `simulation` | model, world, rules | Единственный внутренний владелец изменяемых тел, контактов и прогресса |
-| `content` | model, world, rules | Форматы, каталог, транзакции установки и чтение блоков |
-| `streaming` | model, world, rules, content | Что потребуется, когда, на сколько байтов и кому |
-| `host` | model, world, rules, session, simulation | Сопоставляет участника с машиной, принимает команды, выполняет шаг |
-| `presentation` | model, world, rules, session | Вывод готовых снимков, локальные настройки камеры и UI |
+| `model` | Basic types and maths | Stable values, free of engine libraries |
+| `world` | model | Queries on prepared data and geometry operations only |
+| `rules` | model, world | Route compilation and processing of motion observations |
+| `session` | model, rules | Command and snapshot vocabulary, free of sockets and simulation implementation |
+| `simulation` | model, world, rules | Sole internal owner of mutable bodies, contacts and progress |
+| `content` | model, world, rules | Formats, catalogue, installation transactions and block reads |
+| `streaming` | model, world, rules, content | What will be needed, when, how many bytes and for whom |
+| `host` | model, world, rules, session, simulation | Maps participants to cars, accepts commands and runs the step |
+| `presentation` | model, world, rules, session | Presents completed snapshots and manages local camera and UI settings |
 
-`apps/client` соединяет host, streaming и presentation. Клиент передаёт готовые блоки в host и ресурсы в presentation через узкие методы. Фоновое задание готовит входные массивы. Только владелец физики создаёт активные объекты Rapier, только графический поток отправляет команды GPU. Запросы host к миру выражены значениями из world, например списком обязательных областей, поэтому host можно тестировать с миром в памяти. Бот получает наблюдения и отдаёт ввод в терминах simulation. Преобразование из команд session живёт в host. У rules нет обратной зависимости на simulation.
+`apps/client` connects host, streaming and presentation. The client uses narrowly scoped methods to pass ready blocks to host and resources to presentation. A background task prepares the input arrays. Only the physics owner creates active Rapier objects. Only the graphics thread submits GPU commands. The host expresses world requests using types from world, such as a list of required areas, so we can test host with an in-memory world. A bot receives observations and returns input in simulation terms. The host converts commands from session. The rules crate has no reverse dependency on simulation.
 
-Графический клиент, локальный запуск без окна и будущий сервер собираются разными точками входа. Проверять состав каждого дерева зависимостей в CI. В сборке без окна исключить wgpu, winit, аудио, Android и редактор. Импорт CityGML и тяжёлые преобразования остаются в инструментах. Сетевые форматы и файлы на диске получают отдельные схемы с явным преобразованием, сериализовать внутреннюю память ECS или Rapier запрещено.
+The graphical client, local headless runner and future server have separate entry points. Check the contents of each dependency tree in CI. Exclude wgpu, winit, audio, Android and the editor from the headless build. CityGML import and expensive transformations stay in the tools. Network and on-disk formats have separate schemas with explicit conversions. Never serialise the internal memory of the ECS or Rapier.
 
-### Технологический выбор
+### Technology choices
 
-| Вариант | Что выигрываем | Чем платим |
+| Option | Benefits | Costs |
 |---|---|---|
-| Rust, wgpu, winit, Rapier, свой цикл | Контроль над потоковой загрузкой, форматом сцены, памятью и отрисовкой | Самостоятельно делать материалы, управление ресурсами, диагностику, интерфейс, звук и мобильную интеграцию |
-| Rust с отдельными частями Bevy | Готовая организация игровых объектов и систем при собственном рендерере | Обновления зависимостей, необходимость аккуратно задать порядок и не дробить статическую сцену на миллионы объектов |
-| Полный Bevy | Единые инструменты сцены, ресурсов и отрисовки, проще показать прототип | Для специфичных задач города придётся адаптировать стандартный путь загрузки и рендера |
-| C++ с готовыми библиотеками | Доступ к большому выбору нативных библиотек и SDK | Дополнительная ответственность за время жизни ресурсов, сборку и поддержку языка |
+| Rust, wgpu, winit, Rapier, custom loop | Control over streaming, scene format, memory and rendering | We implement materials, resource management, diagnostics, UI, audio and mobile integration ourselves |
+| Rust with selected parts of Bevy | Existing organisation for game objects and systems alongside a custom renderer | Dependency updates, careful ordering and the need to avoid splitting the static scene into millions of objects |
+| Full Bevy | Unified scene, asset and rendering tools make a prototype easier to demonstrate | City-specific tasks require adapting the standard loading and rendering paths |
+| C++ with existing libraries | Access to a wide range of native libraries and SDKs | Extra responsibility for resource lifetimes, builds and language support |
 
-Рабочий выбор — первый вариант, с возможностью взять [bevy_ecs отдельно](https://docs.rs/bevy_ecs/latest/bevy_ecs/) для изменяемых объектов. [wgpu](https://wgpu.rs/) даёт нативные Vulkan, Metal и DirectX 12. На компьютере окно создаёт winit, на Android используется NativeActivity через android-activity. Если понадобятся дополнительные функции платформы, оценим [GameActivity](https://developer.android.com/games/agdk/game-activity/get-started). Небольшой слой Kotlin допустим для функций платформы. Вся езда и симуляция остаются на Rust. Прямой Vulkan имеет смысл рассматривать, только если профиль конкретного кадра показывает ограничение графического слоя.
+Our working choice is the first option, with the possibility of using [bevy_ecs on its own](https://docs.rs/bevy_ecs/latest/bevy_ecs/) for mutable objects. [wgpu](https://wgpu.rs/) provides native Vulkan, Metal and DirectX 12 backends. On desktop, winit creates the window. Android uses NativeActivity through android-activity. If we need additional platform features, we will evaluate [GameActivity](https://developer.android.com/games/agdk/game-activity/get-started). A small Kotlin layer is acceptable for platform features. All driving and simulation code stays in Rust. Consider using Vulkan directly only if profiling a specific frame identifies the graphics layer as a bottleneck.
 
-На старте обычные структуры и плотные массивы для динамических машин. Статика упакована блоками для отрисовки и пространственных запросов. Выделять ECS стоит при появлении нескольких независимых систем со сходными выборками. Интеграцию Rapier держим в модуле физики. Собственное представление машины использует метры, секунды, килограммы и радианы, преобразование в единицы интерфейса выполняется на границе.
+Start with ordinary structs and dense arrays for dynamic cars. Pack static data into blocks for rendering and spatial queries. Introduce an ECS when several independent systems need similar queries. Keep Rapier integration in the physics module. Our vehicle representation uses metres, seconds, kilograms and radians. Convert to UI units at the boundary.
 
 <a id="session"></a>
-## 2. Сессия и контракт управления
+## 2. Session and control contract
 
-`Authority` — объект в host, который решает, какие команды приняты и какой результат действителен. У `LocalSession` он работает в том же процессе. Для будущей `RemoteSession` появится транспорт и клиентское предсказание. Офлайн не открывает сокеты, не требует учётной записи и не передаёт собственное состояние через сетевой протокол.
+`Authority` is the object in host that decides which commands to accept and which result is valid. In `LocalSession` it runs in the same process. A future `RemoteSession` will add transport and client-side prediction. Offline play opens no sockets, requires no account and never passes its own state through a network protocol.
 
 ```text
-геймпад / сенсор / редактор     контроллер бота
+gamepad / touch / editor       bot controller
            ↓                         ↓
-     клиентский порт          ввод участника
+       client port            participant input
            ↓                         ↓
-  локальный host или удалённый сервер с тем же host
+  local host or remote server running the same host
            ↓
-  host проверяет команды → simulation (физика → rules → прогресс) → host фиксирует итог
+  host validates commands → simulation (physics → rules → progress) → host records result
            ↓
-  снимки для изображения, звука, телеметрии и записи
+  snapshots for visuals, audio, telemetry and recording
 ```
 
-| Контракт | Значимые поля и семантика |
+| Contract | Key fields and semantics |
 |---|---|
-| `SessionId, Epoch, Tick` | Сессия, поколение после полного сброса, монотонный номер шага внутри поколения |
-| `PlayerId → VehicleId` | Явное право управлять машиной. Боты и второй игрок используют тот же путь. Локальный наблюдатель может вообще не иметь машины |
-| `submit(InputFrame)` | Участник, поколение, последовательный номер, желаемый шаг, руль, газ, тормоз, ручник. Ответ о принятии в очередь не подтверждает применение |
-| `request(ActionId, Action)` | Отдельные команды старта, смены передачи, возврата, перемотки, рестарта, паузы, переезда. Повтор идентификатора не повторяет действие |
-| `sample()` | Два последних согласованных снимка с временем, положением, скоростями, состоянием колёс, прогрессом и номером обработанного ввода |
-| `events_after(cursor)` | Упорядоченные события с ключом (сессия, поколение, шаг, порядковый номер). При отставании доступна полная синхронизация и сохранённый итог |
-| `ReadyWorldView` | Зафиксированная ревизия, закреплённые поверхности и активные изменения гонки на текущий шаг |
+| `SessionId, Epoch, Tick` | Session, generation after a full reset, monotonic step number within the generation |
+| `PlayerId → VehicleId` | Explicit right to control a car. Bots and a second player use the same path. A local spectator may have no car at all |
+| `submit(InputFrame)` | Participant, generation, sequence number, requested step, steering, throttle, brake, handbrake. Acknowledging a queued command gives no guarantee that it has been applied |
+| `request(ActionId, Action)` | Discrete commands for start, gear change, recovery, rewind, restart, pause and fast travel. Repeating an ID never repeats the action |
+| `sample()` | The two latest consistent snapshots with time, position, velocities, wheel state, progress and last processed input number |
+| `events_after(cursor)` | Ordered events keyed by (session, generation, step, sequence number). Full synchronisation and the saved result are available if the reader falls behind |
+| `ReadyWorldView` | Fixed revision, pinned surfaces and active race changes for the current step |
 
-Вход проверяется на конечные значения, диапазоны, владельца, допустимое окно времени и дубли. Потеря устройства управления нейтрализует оси и включает безопасный режим. UI не меняет трансформ машины, таймер или счётчик ворот напрямую. Внутренние указатели, индексы буферов, дескрипторы тел и адрес главной камеры не служат идентификаторами игры.
+Validate input for finite values, ranges, ownership, the permitted time window and duplicates. Losing a controller neutralises the axes and activates safe mode. The UI never modifies the car transform, timer or gate count directly. Internal pointers, buffer indices, body handles and the main camera’s address are unsuitable as game identifiers.
 
-### Порядок одного шага
+### Order of operations in a step
 
-Хост ведёт целочисленный счётчик. Начальная частота 120 Гц, точная длительность шага задаётся отношением 1/120 с. Графический кадр и физический шаг независимы. Схема вызова внутри процесса, без операций с файлами и ожидания внутри шага.
+The host maintains an integer counter. The initial frequency is 120 Hz with the exact step duration expressed as the ratio 1/120 s. Graphics frames and physics steps are independent. The following in-process call sequence performs no file operations or waits within a step.
 
 ```text
-проверить готовность среды для всех активных тел и возможных перемещений
-если среды нет → MissingBlocks, мир, ввод и игровое время остаются на месте
-между шагами принять готовые изменения мира и смены локального начала
-зафиксировать ввод для шага, проверить действия, обновить решения ботов
-вычислить контакты колёс, подвеску и силы → один шаг интегратора кузова
-проверить непрерывные перемещения и пересечения → прогресс, финиш, штрафы
-применить разрешённые возвраты как разрывы траектории
-опубликовать неизменяемый снимок и события → следующий шаг
+check world readiness for all active bodies and possible movements
+if data is missing → MissingBlocks, leave the world, input and game time unchanged
+between steps, accept ready world changes and local origin shifts
+latch input for the step, validate actions, update bot decisions
+compute wheel contacts, suspension and forces → one body integration step
+check continuous motion and crossings → progress, finish, penalties
+apply permitted recoveries as trajectory discontinuities
+publish an immutable snapshot and events → next step
 ```
 
-Ожидающий возврат или переезд проходит отдельную подготовку, без попытки двигаться к цели за один шаг. При нескольких конфликтах порядок фиксирован правилами. Запрос полного рестарта отменяет старую попытку до первого шага новой. Для возврата внутри шага финиш, уже пересечённый допустимым движением, имеет приоритет. Непрерывность передвижения маркируется отдельно у каждой машины.
+A pending recovery or fast travel request goes through separate preparation. The simulation never tries to drive to the destination in a single step. The rules specify the order for resolving multiple conflicts. A full restart request cancels the old attempt before the first step of the new one. For a recovery within a step, an already valid finish crossing takes precedence. Track motion continuity separately for each car.
 
-Реальное время измеряется монотонными часами. Хост копит дробную часть шага, ограничивает догоняющую работу, например до четырёх шагов подряд, затем даёт выполняться остальным задачам. При устойчивом отставании снимает фоновую нагрузку и регистрирует перегрузку. Нельзя растягивать физический шаг или незаметно терять время зачётной попытки. После паузы сбрасывается накопленный долг. Тестовый запуск выполняет заданное число шагов без сна. Подход к интерполяции и перегрузке описан в [Fix Your Timestep](https://new.gafferongames.com/post/fix_your_timestep/).
+A monotonic clock measures real time. The host accumulates fractional steps and limits catch-up work, for example to four consecutive steps, before yielding to other tasks. If it keeps falling behind, it sheds background work and records the overload. Never stretch the physics step or silently discard time from a ranked attempt. Clear the accumulated backlog after a pause. A test run executes a specified number of steps without sleeping. [Fix Your Timestep](https://new.gafferongames.com/post/fix_your_timestep/) describes the approach to interpolation and overload.
 
 <a id="threads"></a>
-## 3. Потоки, владение памятью и очереди
+## 3. Threads, memory ownership and queues
 
-Игра создаёт ограниченное число долговечных исполнителей. Параллелизм строится вокруг независимых данных. Внутри одной физической области на старте один писатель. Глобальной блокировки всего мира нет.
+The game creates a bounded number of long-lived workers. Parallelism centres on independent data. Initially each physics region has a single writer. There is no global lock on the entire world.
 
-| Исполнитель | Чем владеет | Чего избегать |
+| Worker | What it owns | What to avoid |
 |---|---|---|
-| Цикл winit на главном потоке | Окна, события платформы, ввод, GPU, последний кадр и UI | Ожидание сети, распаковки или следующего шага симуляции |
-| Поток симуляции | Authority, Rapier, текущие тела, правила, активные коллайдеры | Зависимость от частоты VSync, блокирующее чтение, вызовы UI |
-| Координатор загрузки | Приоритеты, резервы байтов, сроки, ссылки и отмена. Может жить вместе с диспетчером ввода-вывода | Самостоятельное изменение физики или ресурсов GPU |
-| Файловый исполнитель | Чтение диапазонов, сохранения и фиксация установки | Очередь больших скачиваний перед критическими чтениями |
-| Ограниченный пул CPU | Распаковка, подготовка данных форм, поиск пути, расчёт видимости после профилирования | Создание потока на каждый чанк, вложенные неограниченные пулы |
-| Аудиовывод | Предварительно подготовленные буферы и параметры микшера | Блокировки, выделения и чтение файлов в аудиовызове |
-| Сетевой исполнитель при необходимости | Скачивание, каталог, позже транспорт сессии | Вызовы изменяемого игрового мира |
+| Main-thread winit loop | Windows, platform events, input, GPU, latest frame and UI | Waiting for the network, decompression or the next simulation step |
+| Simulation thread | Authority, Rapier, current bodies, rules, active colliders | Dependence on VSync frequency, blocking reads, UI calls |
+| Loading coordinator | Priorities, byte reservations, deadlines, references and cancellation. Can share a thread with the I/O dispatcher | Changing physics or GPU resources on its own |
+| File worker | Range reads, saves and installation commits | Queuing large downloads ahead of critical reads |
+| Bounded CPU pool | Decompression, shape data preparation, pathfinding and, after profiling, visibility calculations | Spawning a thread per chunk, nested unbounded pools |
+| Audio output | Prepared buffers and mixer parameters | Locks, allocations and file reads in the audio callback |
+| Optional network worker | Downloads, catalogue and later session transport | Calls into the mutable game world |
 
-На Android начать с одного файлового исполнителя и двух рабочих задач CPU одновременно, сравнить варианты на прогретом устройстве. Тяжёлую пересборку мира на ПК распараллелить по независимым узлам графа задач с ограничением суммарной памяти, в том числе через [отдельный пул Rayon](https://docs.rs/rayon/latest/rayon/struct.ThreadPoolBuilder.html). Для асинхронного сервиса допустим Tokio. Долгоживущий цикл физики не помещать в [spawn_blocking](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html).
+On Android, start with one file worker and two concurrent CPU tasks. Compare alternatives on a warmed-up device. Parallelise expensive world rebuilds on PC across independent nodes of the task graph while limiting total memory use. One option is a [dedicated Rayon pool](https://docs.rs/rayon/latest/rayon/struct.ThreadPoolBuilder.html). Tokio is suitable for an asynchronous service. Keep the long-lived physics loop out of [spawn_blocking](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html).
 
-### Политика обмена
+### Data exchange policy
 
-| Канал | Поведение при отставании |
+| Channel | Behaviour when falling behind |
 |---|---|
-| Оси управления | Оставить последнее значение на целевой шаг с номером и временем. Нажатия и отпускания кнопок хранить по порядку |
-| Дискретные действия | Ограниченная очередь, подтверждение по ID. При переполнении явный отказ или повтор с тем же ID |
-| Снимки отображения | Кольцо с минимум тремя слотами. Читатель удерживает неизменяемую пару, писатель пропускает публикацию при занятых слотах. Физика идёт дальше |
-| Зачёт и результаты | Хост сохраняет актуальный прогресс и итог попытки до приёма хранилищем. Потерянное уведомление восстанавливается из состояния. Ошибка записи видна игроку |
-| Чтение и распаковка | До старта задачи зарезервировать байты сжатого блока, результата и временной памяти. При переполнении отложить декор, зарезервировать полосу для физики |
-| Фоновые задачи | Метка версии и поколения запроса, проверка актуальности при завершении. Просроченный результат пропускает активацию. Резерв снимается после освобождения данных |
+| Control axes | Keep the latest value for the target step with its sequence number and timestamp. Preserve button presses and releases in order |
+| Discrete actions | Bounded queue with acknowledgement by ID. Explicitly reject overflow or retry with the same ID |
+| Presentation snapshots | Ring with at least three slots. The reader holds an immutable pair. The writer skips publication if all slots are busy. Physics continues |
+| Scoring and results | The host retains current progress and the attempt result until storage accepts them. Recover lost notifications from state. Show the player any write failure |
+| Reads and decompression | Reserve bytes for the compressed block, output and scratch space before starting the task. On overflow, defer scenery and reserve bandwidth for physics |
+| Background tasks | Tag each request with its version and generation. Check that it is still current on completion. Skip activation for stale results. Release the reservation after freeing the data |
 
-Обмен неизменяемыми данными допускает разделяемые ссылки. При снятии последней ссылки освобождение больших блоков переносится с горячего пути. При остановке сначала прекратить приём задач, отменить запросы, сохранить прогресс, завершить потребителей и дождаться владельцев ресурсов без взаимного ожидания. Потеря окна Android обрабатывается отдельно от остановки процесса.
+Immutable data can be exchanged through shared references. When the last reference is dropped, free large blocks off the hot path. On shutdown, stop accepting tasks first, cancel requests, save progress, stop consumers and wait for resource owners without circular waits. Handle Android window loss separately from process shutdown.
 
 <a id="world"></a>
-## 4. Мир и пространственная точность
+## 4. World and spatial precision
 
-Когда художник исправляет съезд с эстакады, по нему должны правильно поехать машина игрока, трафик и испытательный бот. Проложенная через съезд гонка должна либо остаться корректной, либо попасть на повторную проверку. Этим определяется центральное решение проекта.
+When an artist fixes an exit ramp from an overpass, the player’s car, traffic and the test bot must all be able to take it correctly. A race routed over the ramp must either remain valid or go back for review. This requirement drives the project’s central design decision.
 
-Храним согласованное описание дороги с тремя представлениями.
+We maintain one consistent road description with three representations.
 
-| Представление | Что в нём есть | Кто пользуется |
+| Representation | Contents | Consumers |
 |---|---|---|
-| Граф движения | Устойчивые идентификаторы участков, направления, полосы, допустимые переходы, уровень, доступность | Навигатор, трафик, редактор, агенты, гонки |
-| Поверхность | Ось в метрах, ширина, высота, поперечный уклон, стыки, материал и края | Подвеска, шины, столкновения, восстановление машины |
-| Вид | Асфальт, разметка, бордюры, ограждения, знаки, дальние упрощения | Отрисовка и ориентация водителя |
+| Road graph | Stable segment IDs, directions, lanes, permitted transitions, level, accessibility | Navigation, traffic, editor, agents, races |
+| Surface | Centreline in metres, width, elevation, cross slope, joins, material and edges | Suspension, tyres, collisions, vehicle recovery |
+| Visuals | Asphalt, markings, kerbs, barriers, signs, simplified distant geometry | Rendering and driver orientation |
 
-Участок на мосту и улица под ним могут совпадать на плоской карте. В графе они соединены только настоящим съездом. Контрольная точка привязана к участку, расстоянию вдоль него, направлению и объёмным воротам. Проезд снизу не засчитывается. Пересечение проверяется на всём отрезке движения машины за шаг.
+A bridge segment and the street below may overlap on a flat map. In the graph, only a real ramp connects them. A checkpoint is tied to a segment, distance along it, direction and a three-dimensional gate. Passing underneath does not count. Check for crossings along the entire line segment the car travels during a step.
 
-**Координаты.** Сборщик сохраняет исходную геодезическую систему и датум высоты. Для переходов между региональными сетками используем глобальные земные координаты в f64 и определённое для каждой сетки преобразование к локальному касательному базису. Расстояние и кривизну дороги вычисляем в метрах. Хранить весь Хонсю одним плоским полем f32 нельзя. Ключ позиции вне физики — `GridId + ChunkId + локальное смещение`. На границе сеток явно определены общая точка стыка и преобразование направления, высоты и скорости. Полуоткрытые границы исключают двойное владение. Отрицательные координаты адресуем округлением вниз.
+**Coordinates.** The builder preserves the source geodetic reference system and vertical datum. For transitions between regional grids, use global Earth coordinates in f64 and a transform to a local tangent basis defined for each grid. Use metres as the length unit for road distance and curvature calculations. A single flat f32 field cannot represent all of Honshu. Outside physics, the position key is `GridId + ChunkId + local offset`. At grid boundaries, explicitly define the shared junction point and the transformation of direction, elevation and velocity. Half-open boundaries prevent double ownership. Round negative coordinates down when computing addresses.
 
-**Область взаимодействия.** Ближние тела живут в системе локальных метров f32 вокруг `OriginId`. Оси в физике правые, X на восток, Y вверх, −Z на север. На старте одна область. Порог переноса задаётся допустимой ошибкой контакта колеса. Переход между шагами преобразует статику, динамику, скорости, предыдущие позы, запросы и историю камеры. Проверить обновление пространственного индекса и контактных данных Rapier, сравнить со сценой без переноса. Отдельные снимки интерполируются в общем базисе. Смена начала координат не создаёт движения через ворота.
+**Interaction region.** Nearby bodies use local f32 coordinates in metres around `OriginId`. Physics uses a right-handed coordinate system with X east, Y up and −Z north. Start with one region. The acceptable wheel contact error sets the origin shift threshold. A shift between steps transforms static and dynamic objects, velocities, previous poses, queries and camera history. Check updates to the Rapier spatial index and contact data against a scene without an origin shift. Interpolate separate snapshots in a common basis. Changing the origin never creates movement through a gate.
 
-**Большое расстояние между участниками.** Область принадлежит симуляции. В дальнейшем несколько далёких групп смогут иметь отдельные области. Перед сближением объединять группы с запасом на торможение, передавать владение телом на границе шага. У каждой пары контакт вычисляет один владелец. Пока поддерживается одна область, до старта надо проверить максимальное расстояние между участниками с полной физикой. Для одиночного спринта длина маршрута сама по себе этому не мешает. Камера, призрак или открытая карта не задают начало физики.
+**Widely separated participants.** The simulation owns the region. In future, several distant groups may have separate regions. Merge groups before they come close, allowing a braking margin, and transfer body ownership at a step boundary. One owner computes contact for each pair. While only one region is supported, check the maximum separation between participants using full physics before the start. The route length alone poses no such obstacle for a solo sprint. The camera, a ghost or an open map never determines the physics origin.
 
 <a id="physics"></a>
-## 5. Машина, трафик и обратная связь
+## 5. Vehicle, traffic and feedback
 
-Предварительно 120 фиксированных шагов в секунду для машины игрока. При 60 кадрах/с это два шага на кадр, при 30 — четыре. Изображение интерполируется. На скорости 250 км/ч машина проходит около 58 см за шаг. Нужны непрерывные проверки быстрых столкновений и испытание на тонком отбойнике. Отдельно измерять задержку от движения стика до изображения.
+The preliminary target for the player’s car is 120 fixed steps per second. At 60 fps that means two steps per frame, and at 30 it means four. The displayed image is interpolated. At 250 km/h the car covers about 58 cm per step. We need continuous collision checks at high speeds and a test against a thin guardrail. Measure stick-to-display latency separately.
 
-- **Кузов и колёса.** Масса и моменты инерции кузова, четыре независимых подвески, ход сжатия и отбоя, демпфирование, вращение колёс. Сравнить луч и объёмную проверку контакта на бордюре.
-- **Шины.** Связать продольную и боковую силы общим пределом сцепления. Учесть нагрузку и плавное падение силы после срыва. При сильном газе в повороте у ведущих колёс остаётся меньше бокового сцепления.
-- **Трансмиссия.** Кривая момента, передаточные числа, дифференциал, тормоза и автоматическое переключение. Ручная коробка позже использует тот же интерфейс команд.
-- **Управление и обратная связь.** Скорость перекладки руля, зависимость от скорости, мягкая помощь при коррекции заноса, звук шин, отклик курков, вибрация при наличии поддержки, положение и запаздывание камеры. Доводить отдельно от шин. Все инженерные параметры живут в инструментах разработки.
+- **Body and wheels.** Body mass and moments of inertia, four independent suspension units, compression and rebound travel, damping, wheel rotation. Compare a ray test with a volume-based contact test on a kerb.
+- **Tyres.** Couple longitudinal and lateral forces through a shared grip limit. Account for load and a progressive drop in force after grip breaks away. Applying heavy throttle in a turn leaves less lateral grip at the driven wheels.
+- **Drivetrain.** Torque curve, gear ratios, differential, brakes and automatic shifting. A manual gearbox will use the same command interface later.
+- **Controls and feedback.** Steering rate, speed dependence, gentle assistance when correcting a slide, tyre sound, trigger response, vibration where supported, camera position and lag. Tune these separately from the tyres. All engineering parameters belong in the development tools.
 
-Оценивать на постоянном наборе манёвров. На круге машина должна распрямлять траекторию при избытке скорости. В шпильке сброс газа помогает загрузить переднюю ось. При выходе можно дозировать угол задней оси газом и поймать занос, не получив резкий бросок в другую сторону. На стыке моста руль остаётся спокойным. Для сравнения записывать скорость, угол руля, скольжение, ускорение и видео. Последнее слово об удовольствии от езды остаётся за водителем.
+Evaluate the car with a fixed set of manoeuvres. On a constant-radius turn, excess speed should cause the car to run wide. In a hairpin, lifting off the throttle helps load the front axle. On exit, the driver should be able to use the throttle to adjust the rear slip angle and catch a slide without a sudden snap in the opposite direction. Steering stays calm over a bridge joint. Record speed, steering angle, slip, acceleration and video for comparison. The driver has the final say on how enjoyable the car is to drive.
 
-Городской трафик вдали едет по полосам в упрощённой модели. Вблизи игрока плавно включаются более точные столкновения и реакции. Соперники в зачётной гонке должны подчиняться сопоставимым ограничениям сцепления и мощности. Трафик в гонке можно исключать отдельным правилом.
+Distant city traffic follows lanes using a simplified model. More precise collisions and reactions phase in near the player. Rivals in a ranked race must obey comparable grip and power limits. A separate race rule can disable traffic.
 
-### Граница модели машины
+### Vehicle model boundary
 
-`VehicleSpec` хранит версию массы, тензора инерции, геометрии, параметров шин, трансмиссии и помощников. `VehicleState` включает позу и скорости кузова, скорости вращения колёс, ход подвески и прошлое сжатие, передачу, обороты и состояние фильтров ввода. Для записи и будущих исправлений от сервера одной позы недостаточно.
+`VehicleSpec` stores a versioned set of mass, inertia tensor, geometry, tyre, drivetrain and assist parameters. `VehicleState` includes body pose and velocities, wheel rotation speeds, suspension travel and previous compression, gear, engine speed and input filter state. Pose alone is insufficient for recording and future server corrections.
 
-На шаге получить нормаль, точку и скорость поверхности под колесом. Вычислить нагрузку, скольжение с устойчивой ветвью при почти нулевой скорости и доступный общий предел продольной и боковой силы. Приложить силу в точке контакта. Кузов интегрирует Rapier один раз. Не дублировать трение и вертикальную реакцию одними и теми же колёсами в двух решателях. Коллизии кузова с отбойником остаются отдельными. Модель автомобиля сравнивать с базовым контроллером на тех же записях. При необходимости менять модель контакта, сохраняя интерфейс ввода и наблюдений.
+At each step, obtain the normal, contact point and surface velocity under the wheel. Compute the load, slip with a stable branch near zero speed, and the available combined limit on longitudinal and lateral forces. Apply the force at the contact point. Rapier integrates the body once. Never apply friction and vertical reaction twice for the same wheels in two solvers. Body collisions with guardrails remain separate. Compare the vehicle model with the baseline controller using the same recordings. If necessary, change the contact model while preserving the input and observation interface.
 
-Ближний трафик не должен появляться на траектории торможения из-за смены детализации. Для передачи между моделями резервируется место на полосе, переносятся поза и скорость, проверяется свободное пространство. Если оно занято, отложить переход. При запуске гонки заранее освободить старт и обновить разрешённые связи улиц. Маршрут трафика строится в фоне, управление рядом с игроком читает последний действительный план и при его отсутствии безопасно останавливается.
+A level-of-detail change must never make nearby traffic appear in the player’s braking path. To transfer a vehicle between models, reserve a place in the lane, transfer pose and velocity and check for clearance. Defer the transition if the space is occupied. Before a race starts, clear the starting area and update permitted street connections. Traffic routing runs in the background. Near the player, the controller reads the latest valid plan and stops safely if none is available.
 
 <a id="builder"></a>
-## 6. Сборка мира и детерминизм
+## 6. World compilation and determinism
 
-1. Зафиксировать снимки OSM, PLATEAU, рельефа и их происхождение. Для CityGML изучить [PLATEAU GIS Converter](https://github.com/Project-PLATEAU/PLATEAU-GIS-Converter). Хранить дату, условия, контрольную сумму и точность источника.
-2. Привести координаты и высоты к согласованным системам. Для страны хранить глобальную привязку с высокой точностью. В симуляции работать в метрах вокруг локального начала координат. На дальних переездах переносить начало между шагами, согласованно для физики, камеры и прошлых положений. Сетевые сообщения и сохранения адресуют ячейку и смещение.
-3. Сопоставить оси дорог, поверхности, мосты, реки, тоннели, здания. Присвоить стабильные внутренние идентификаторы. При изменении источников вести соответствия старых и новых участков, неоднозначные разбиения отправлять на проверку.
-4. Решить высоты и стыки для целого дорожного узла с запасом вокруг границ. Измеренные отметки закрепить, пробелы восстановить по уклонам и соседним участкам. Помечать восстановленные места. На многоуровневой развязке проверить просветы, касательные съездов, пересечения опор и видимость знаков.
-5. Отдать агенту спорную развязку с исходниками, видами с дороги и перечнем ошибок. Результат — локальная поправка к модели узла. После неё автоматически проверяются все ветви. Для отдельного здания допустима авторская модель с точкой привязки, упрощениями и пределом детализации.
-6. Сгенерировать застройку, зелень и оборудование вокруг доступного пространства дороги. Вариант каждой детали зависит от ключа мира, объекта и назначения детали. Отдельные последовательности случайных чисел для витрин, деревьев и прочего. Не менять все дома из-за новой версии одного правила.
-7. Разрезать на ячейки после согласования геометрии. Пограничные вершины принадлежат общей границе. У каждого объекта один владелец. Собрать физические данные, экземпляры повторяемых деталей, ближние модели, объединённые дальние кварталы и силуэты гор.
-8. Выпустить список версий и контрольных сумм. Пересобирать изменённые объекты и затронутых соседей. Проверять повторную сборку с теми же входами и разным числом рабочих потоков. Проверять совпадение с полной сборкой после локальной правки.
+1. Pin snapshots of OSM, PLATEAU and terrain data and record their provenance. Evaluate [PLATEAU GIS Converter](https://github.com/Project-PLATEAU/PLATEAU-GIS-Converter) for CityGML. Store each source’s date, terms, checksum and accuracy.
+2. Convert coordinates and elevations to consistent reference systems. Retain a high-precision global reference for national coverage. The simulation works in metres around a local origin. On long journeys, shift the origin between steps consistently for physics, the camera and previous positions. Network messages and saves use a cell and offset.
+3. Match road centrelines, surfaces, bridges, rivers, tunnels and buildings. Assign stable internal IDs. When sources change, track mappings between old and new segments and send ambiguous splits for review.
+4. Solve elevations and joins for an entire junction with a margin around the boundaries. Fix measured elevations in place and fill gaps using gradients and nearby segments. Mark reconstructed areas. At multilevel interchanges, check clearances, ramp tangents, intersections with supports and sign visibility.
+5. Give an agent a disputed interchange along with the source data, road-level views and a list of errors. The output is a local correction to the junction model. Automatically check all branches afterwards. An individual building may use a custom model with an anchor point, simplified variants and a detail limit.
+6. Generate buildings, vegetation and street furniture around the usable road space. The world key, object and purpose of each detail determine its variant. Use separate random sequences for shop windows, trees and other details. A new version of a single rule should leave unrelated houses unchanged.
+7. Split into cells once the geometry is consistent. Boundary vertices belong to the shared boundary. Each object has a single owner. Assemble physics data, instances of repeated details, near-field models, combined distant blocks and mountain silhouettes.
+8. Produce a list of versions and checksums. Rebuild changed objects and affected neighbours. Test repeat builds with identical inputs and different worker counts. After a local edit, check that the output matches a full build.
 
-Результат работы ИИ хранится в проекте как обычная принятая правка или ресурс. При повторной сборке агент заново ничего не придумывает. Стабильный порядок обработки, фиксированные версии инструментов, округление и отсутствие случайных временных меток нужны даже при одном ключе генерации.
+The project stores AI output as an ordinary accepted edit or asset. A rebuild reuses that output without asking the agent to generate it again. Even with a single generation key, we need stable processing order, pinned tool versions, consistent rounding and no incidental timestamps.
 
-Единица работы сборщика — узел с ключом из хешей входов, параметров, версии алгоритма, целевой платформы и схемы. Для стыка важны и данные соседей. Изменение улицы пересчитывает зависимые пересечения, коллизии, вид и индексы, изменение палитры затрагивает только визуальные ресурсы. Публикация использует целиком проверенное поколение. Профили ASTC или других форматов текстур не должны менять игровую поверхность.
+The builder’s unit of work is a node keyed by hashes of its inputs, parameters, algorithm version, target platform and schema. Joins also depend on neighbouring data. Changing a street recomputes dependent intersections, collisions, visuals and indices. Changing a palette affects visual assets only. Publish a generation only after validating it in full. ASTC and other texture format profiles must leave the driving surface unchanged.
 
-| Проверка сборки | Ожидаемый результат |
+| Build check | Expected result |
 |---|---|
-| Одинаковые входы и среда с одним и с несколькими рабочими потоками | Те же контрольные суммы нормализованных артефактов и выпуска |
-| Правка углового дома на стыке | Частичная и чистая пересборки совпали, соседний шов цел |
-| Новый вид дерева | Окна и вывески не поменялись. Если изменился коллайдер дерева, обновлена игровая ревизия |
-| Исходная дорога разделена или исчезла | Отчёт о зависимых гонках и авторских правках, без автоматической привязки к соседней улице |
+| Identical inputs and environment with one worker and with several workers | Identical checksums for normalised artefacts and the release |
+| Edit a corner house at a join | Incremental and clean rebuilds match, adjacent seam remains intact |
+| New tree variant | Windows and signs stay the same. If the tree collider changes, the gameplay revision is updated |
+| A source road splits or disappears | Report dependent races and author edits without automatically binding them to a neighbouring street |
 
-Ключ выбора детали строится из ключа мира, устойчивого ID объекта и назначения. Включать хеш всего выпуска в этот выбор нельзя. Каноническая сортировка, фиксированный алгоритм случайных чисел и политика округления входят в версию сборщика. Время публикации и технические журналы хранятся отдельно от воспроизводимого содержимого. Требование детерминизма заканчивается на сборке мира.
+The key for choosing a detail combines the world key, stable object ID and purpose. Never include the hash of the entire release in this choice. Canonical sorting, a fixed random number algorithm and the rounding policy are part of the builder version. Store publication time and operational logs separately from reproducible content. The determinism requirement ends at world compilation.
 
 <a id="packages"></a>
-## 7. Пакеты, моды и безопасная смена версии
+## 7. Packages, mods and safe version changes
 
-`Region` — то, что выбирает игрок. `Chunk` — участок пространства для планирования, исходно 250 × 250 м. `Block` — независимо читаемый фрагмент слоя. `Pack` объединяет блоки и индекс диапазонов в одном или нескольких крупных файлах. Граф маршрутизации более крупного масштаба позволяет проложить дальнюю поездку без загрузки всех домов. Общий ресурс с одним хешем не копируется в каждый район.
+A `Region` is what the player selects. A `Chunk` is a spatial unit for planning, initially 250 × 250 m. A `Block` is an independently readable part of a layer. A `Pack` combines blocks and a range index in one or more large files. A coarser routing graph makes it possible to plan a long journey without loading every house. Districts share one copy of each asset identified by its hash.
 
-**Формат поставки.** Читаемый манифест с пространством имён, типом пакета, версией схемы, обязательными возможностями, зависимостями с точными хешами, происхождением и лицензиями. У гонки зависимость от игрового содержания задаётся отпечатком нормализованных игровых данных в трёхмерной области события. Установщик разрешает этот отпечаток в точные хеши блоков совместимого выпуска. Замена палитры не вынуждает скачивать старый район. Для каждого блока указаны ключ, смещение, длины до и после распаковки, кодек, хеш и оценки затрат. На диске явные размеры полей и порядок байтов, конечные значения координат. Не полагаться на размещение Rust-структур в памяти. Сравнить кодеки на реальном наборе по пикам памяти и скорости распаковки. Неизвестная обязательная возможность даёт диагностируемый отказ. Совместимое расширение допускает пропуск необязательных полей.
+**Delivery format.** A human-readable manifest specifies the namespace, package type, schema version, required capabilities, dependencies with exact hashes, provenance and licences. A race expresses its gameplay content dependency as a fingerprint of normalised gameplay data within the event’s three-dimensional area. The installer resolves that fingerprint to exact block hashes from a compatible release. A palette change never forces a download of the old district. Each block lists its key, offset, compressed and uncompressed lengths, codec, hash and estimated costs. The on-disk format specifies field sizes and byte order and requires finite coordinate values. Never rely on the in-memory layout of Rust structs. Compare codecs on a real dataset by peak memory and decompression speed. An unknown required capability causes a failure with diagnostics. Compatible extensions allow readers to skip optional fields.
 
-| Тип пакета | Разрешённое содержимое | Влияние |
+| Package type | Permitted contents | Effect |
 |---|---|---|
-| Регион и базовая библиотека | Граф, формы, здания, декор, материалы, индексы | Версия мира и зависимости выбранного района |
-| Визуальное дополнение | Модели и материалы в известных слотах | Только вид. В зачётном режиме допустимый набор может ограничиваться ради видимости |
-| Патч проезда или автомобиль | Изменения поверхностей, препятствий, параметров машины | Новая совместимость результатов и явное разрешение конфликтов |
-| Событие | Правила, ссылки, ворота и допустимые временные объекты | В пределах конкретной гонки |
-| Призрак | Временная дорожка и метаданные | Только воспроизведение |
+| Region and base library | Graph, shapes, buildings, scenery, materials, indices | World version and dependencies of the selected district |
+| Visual add-on | Models and materials in known slots | Appearance only. Ranked modes may restrict the allowed set to preserve visibility |
+| Road patch or car | Changes to surfaces, obstacles or vehicle parameters | New result compatibility requirements and explicit conflict resolution |
+| Event | Rules, references, gates and permitted temporary objects | Limited to a specific race |
+| Ghost | Time-indexed trajectory and metadata | Playback only |
 
-**Процесс установки.** Собрать транзитивные зависимости, обнаружить циклы и конфликтующие правки, посчитать свободное место с учётом старой версии и временных файлов. Скачивать во временное хранилище с возобновлением по проверенным блокам. Проверить размеры, границы, допустимые типы, лимиты распаковки, целостность и схему. Для официального каталога проверять подлинность подписанного описания выпуска, один хеш не подтверждает автора. Локальный импорт проверяется по тем же структурным правилам. Данные модов не могут назначать произвольные пути записи, исполняемые плагины или собственные шейдеры.
+**Installation.** Collect transitive dependencies, detect cycles and conflicting edits, and calculate free space accounting for the old version and temporary files. Download to temporary storage with support for resuming from verified blocks. Check sizes, bounds, permitted types, decompression limits, integrity and schema. For the official catalogue, authenticate the signed release description. A hash alone cannot establish authorship. Apply the same structural checks to local imports. Mod data may never specify arbitrary write paths, executable plugins or custom shaders.
 
-После проверки записать завершённый набор, затем транзакционно переключить указатель на установленный манифест. При обрыве, ошибке проверки или заполнении диска остаётся предыдущий набор. На старте восстановить последний завершённый манифест и убрать ничейные временные блоки. Сессия держит ссылку на свою неизменяемую версию до безопасного перехода. Удаление района сначала скрывает его для новых открытий, высвобождение ждёт снятия всех ссылок, в том числе других регионов. Выбор «скачать всё» использует тот же алгоритм.
+After validation, write the complete set, then switch the installed manifest pointer in a transaction. The previous set remains in place if the transfer breaks, validation fails or the disk fills up. On startup, recover the last complete manifest and remove orphaned temporary blocks. A session holds a reference to its immutable version until a safe transition. When removing a district, first prevent new sessions from opening it. Reclaim it only after all references are gone, including references from other regions. “Download all” uses the same algorithm.
 
-**Сохранения.** Отдельно сохранять версию схемы, профиль, установленную машину, устойчивую привязку к дороге, последнюю безопасную точку, настройки, избранное, локальные результаты и очередь публикации. Обновление мира переносит привязку по явной таблице, при неоднозначности предлагает доступный безопасный старт. Сохранение старой версии не перезаписывать до успешной миграции. После уничтожения процесса возвращать игрока в свободную поездку, прерванную зачётную попытку не объявлять финишем.
+**Saves.** Save the schema version, profile, selected car, stable road reference, last safe point, settings, favourites, local results and publication queue separately. A world update migrates road references using an explicit mapping table and offers an available safe start where the mapping is ambiguous. Preserve the old save until migration succeeds. After process termination, return the player to free roam. Never mark an interrupted ranked attempt as a finish.
 
 <a id="streaming"></a>
-## 8. Подгрузка в свободной поездке
+## 8. Streaming in free roam
 
-- Дальние горы, башни, вода и силуэт города живут дольше мелких деталей. На горном серпантине видны километры местности, хотя физика нужна только поблизости.
-- На диске заранее лежит доступный регион. Фоновая очередь читает, распаковывает и передаёт ресурсы видеочипу с ограничением работы за кадр. Главный поток не ждёт загрузки. Направление машины и развилки определяют приоритет. Сохранить запас для разворота, при перегрузке сначала отказаться от декора.
-- Сначала подгрузить граф, поверхность и препятствия на всех достижимых ветках. Движение в пустоту запрещено. При аварийной задержке безопасно приостановить офлайн-симуляцию и показать загрузку. Для гонки действует дополнительный допуск из раздела 10.
-- У доступности три независимых причины. Незаконченные дороги обозначены стройкой с видимым продолжением за ней. Готовый, но не установленный район предлагает скачивание у съезда или на карте. Временное перекрытие гонки исчезает после заезда. Навигация, трафик и редактор видят соответствующие ограничения.
-- Быстрый переезд выбирает безопасную точку на конкретной дороге. Проверить пакет, заранее загрузить минимум в точке назначения, сбросить скорость, перенести машину и камеру. При нехватке памяти допустим короткий переход. При ошибке оставить возможность вернуться. Во время зачётного заезда переезд завершает попытку.
-- Изменения пакетов устанавливать согласованным набором между поездками. Машина не должна оказаться на разобранном мосту при переключении версии.
+- Distant mountains, towers, water and the city skyline stay loaded longer than small details. On mountain switchbacks the driver can see kilometres of terrain while only nearby areas need physics.
+- The available region is already on disk. A background queue reads, decompresses and transfers assets to the GPU with a per-frame work limit. The main thread never waits for loading. The car’s direction and forks in the road determine priority. Keep a reserve for U-turns and drop scenery first under load.
+- Load the graph, surface and obstacles on all reachable branches first. Never allow movement into a void. In an emergency delay, safely pause the offline simulation and show loading progress. Races have an additional admission check in section 10.
+- Three independent conditions affect access. Roadworks mark unfinished roads, with the continuation visible beyond them. A finished district that is missing from the installation offers a download at the exit or on the map. Temporary race closures disappear after the event. Navigation, traffic and the editor all see the relevant restrictions.
+- Fast travel selects a safe point on a specific road. Verify the package, preload the minimum data at the destination, reset velocity, then move the car and camera. A brief transition is acceptable if memory is tight. Preserve a way back on failure. Fast travel during a ranked run ends the attempt.
+- Install package changes as a consistent set between drives. A version switch must never leave the car on a dismantled bridge.
 
-### Путь блока
+### Block lifecycle
 
 ```text
-запрос → резерв байтов → чтение → проверка → распаковка
-    ├─ граф и формы → принятие владельцем физики между шагами
-    └─ вид → подготовка передачи → очередь GPU → готово к рисованию
-снятие последней ссылки → ожидание последнего потребителя → освобождение
+request → reserve bytes → read → verify → decompress
+    ├─ graph and shapes → accepted by the physics owner between steps
+    └─ visuals → prepare transfer → GPU queue → ready to draw
+drop last reference → wait for last consumer → free
 ```
 
-Ключ кэша включает версию, чанк, слой, уровень детализации и профиль. Совпавшие заявки объединяются. Владельцы удержания — активная физика, старт или рестарт, визуальный кадр, фоновое опережение. Отмена одного запроса не отменяет другой. Переезд повышает поколение планировщика. Старые завершения нельзя активировать в новом месте. Ошибка, отмена и смена поверхности отменяют активацию соответствующего результата. Бюджет остаётся занятым до завершения CPU-задачи и последнего обращения GPU либо переходит новому владельцу без двойного учёта.
+The cache key includes version, chunk, layer, level of detail and profile. Coalesce matching requests. Active physics, a start or restart, a visual frame and background prefetch can each hold a reference. Cancelling one request leaves the others intact. Fast travel increments the scheduler generation. Never activate old completions at the new location. Errors, cancellations and surface changes invalidate activation of the corresponding result. The budget stays reserved until the CPU task finishes and the GPU makes its last access, or transfers to a new owner without double counting.
 
-- **Сначала движение.** Для каждой активной машины вычислить достижимое пространство с запасом на скорость, поворот, торможение, разворот, боковой снос и коллизию. Включить соседние пути и стыки. Геометрия под движущимися телами закреплена. Физика колёс не зависит от видимости, качества графики или дальности камеры.
-- **Затем картинка.** Для локальных камер держать минимум дороги, знаков, барьеров, контуров и ориентиров. Повышать детализацию в поле зрения. На спуске предзагрузить виды за перегибами. Для ухода за порог применять более дальнюю границу выгрузки, чтобы на стыке не загружать объект заново каждую секунду.
-- **Сроки.** Запас времени равен минимальному времени до достижения блока минус измеренный p99 полного пути его подготовки и страховочный интервал. Планировать сначала обязательные блоки с наименьшим запасом. Измерять сразу весь путь, включая очередь. При падении запаса отменять дальний декор и откладывать обновления. Даже при ошибке прогноза готовность проверяется перед шагом.
-- **Переезд.** Если два полных окна не помещаются, сохранить точку возврата и удержание исходного контента на диске, убрать дорогой вид, загрузить цель. При ошибке восстановить исходную область. После успеха убрать старый трафик и сбросить историю камеры и звука. Не освобождать активную геометрию, пока физика обращается к ней.
+- **Movement first.** For each active car, compute the reachable space with margins for speed, cornering, braking, U-turns, lateral drift and collision. Include adjacent paths and joins. Pin geometry under moving bodies. Wheel physics is independent of visibility, graphics quality and camera range.
+- **Visuals second.** For local cameras, retain a minimum set of road geometry, signs, barriers, outlines and landmarks. Increase detail in the field of view. On descents, preload views beyond crests. Set the unload threshold farther away than the load threshold to avoid reloading an object every second at a boundary.
+- **Deadlines.** Time slack equals the minimum time to reach the block minus the measured p99 of its entire preparation path and a safety margin. Schedule mandatory blocks with the least slack first. Measure the full path, including queue time, as a whole. When slack falls, cancel distant scenery and defer updates. Check readiness before each step even if the prediction is wrong.
+- **Fast travel.** If two full windows cannot fit in memory, save the return point, retain the source content on disk, discard expensive visuals and load the destination. Restore the original area if loading fails. On success, remove old traffic and reset camera and audio history. Keep active geometry alive for as long as physics accesses it.
 
 <a id="race"></a>
-## 9. Компиляция и прохождение гонки
+## 9. Compiling and running a race
 
-Выборы автора независимы. Формат маршрута — `Sprint` или `Circuit { laps > 0 }`. Два независимых признака — перекрывать ли выходы с трассы и требовать ли прохождения арок. Разрешены три комбинации. `Closed` включает только ограждения, `Gates` — только арки, `Mixed` — оба признака. Комбинация без ограничений остаётся свободной поездкой вне этих соревнований. Число кругов имеет верхний предел в схеме. Ограждения, требования к воротам и возвратам фиксируются в редакции события.
+The author’s choices are independent. The route format is `Sprint` or `Circuit { laps > 0 }`. Two independent flags determine whether to block exits from the course and whether to require passage through gates marked by arches. Three combinations are allowed. `Closed` uses barriers only, `Gates` uses gates only and `Mixed` uses both. An unrestricted route remains part of free roam outside these competitions. The schema caps the number of laps. The event revision fixes the barriers, gate requirements and recovery rules.
 
 ```text
-RaceSpec     исходник автора, маршрут и правила
+RaceSpec     author’s source, route and rules
     ↓ compile(spec, world_index)
-RacePlan     вхождения дорог, сечения, доступная область, временные объекты
+RacePlan     road occurrences, cross sections, accessible area, temporary objects
     ↓ resolve(plan, installed_manifest, device_budget)
-RaceLoadPlan требуемые блоки, порядок использования, режим и стоимость
+RaceLoadPlan required blocks, order of use, mode and cost
     ↓ prepare → commit
-RaceInstance активная накладка на мир и прогресс каждого участника
+RaceInstance active world overlay and progress for each participant
 ```
 
-### Компиляция
+### Compilation
 
-1. Привязать линию автора к направленным участкам, проверить связность, уровни и допустимость поворотов. Хранить `(edge_id, direction, from_m, to_m, occurrence)`. Последнее поле различает два прохода по одной улице. Для кольца проверить стык последнего участка с первым.
-2. Построить стартовые места, объёмные контрольные сечения, финиш, места восстановления и безопасный выбег. Проверить свободную ширину, высоту, уклон и достижимость для самой крупной разрешённой машины. Неоднозначные места подсветить в редакторе.
-3. **Ограждения (Closed и Mixed).** Перечислить выходы с дороги по графу и доступной поверхности, включая парковки, дворы, тротуары и проезды мимо островков. Сформировать временные запреты, указатели и физические барьеры. Видимая ограда совпадает с физической гранью. Вспомогательный невидимый коллайдер может закрывать шов внутри обозначенного барьера. Проверить непрерывность и отсутствие перекрытий нужной полосы. Если на другом проходе потребуется заблокированный съезд, компиляция выдаёт конфликт с координатами. Автор меняет маршрут или выбирает арки.
-4. **Арки (Gates и Mixed).** Показать обязательные арки по порядку. Между ними разрешить свободный выбор пути в явно описанной области. Включить боковые ветви, легальные срезки и многослойные проезды. Область задаётся объединением разрешённых участков и проезжаемых поверхностей с уровнями. За её границей не должно быть выгодной срезки. Выезд за пределы области приостанавливает зачёт до безопасного возврата. Это отдельное событие, обычный пропуск арки внутри области не вызывает принудительного переноса. Таймер при возврате продолжает идти. Дополнительно установленный район не расширяет область.
-5. **Совместная проверка (Mixed).** Ограничить доступную область перекрытым коридором. Проверить достижимость каждой арки после установки всех барьеров, включая места для возврата перед ней. Ошибкой будет и барьер поперёк арки, и арка, до которой ведёт только перекрытый съезд.
-6. Получить неизменяемый план и игровую подпись условий. Правила времени, трафика, возвратов и штрафов указываются явно. Выдать отчёт по проблемам с ID участка, координатой, причиной и способом исправления. При конфликте запрещена тихая подмена одного режима другим.
+1. Match the author’s line to directed segments and check connectivity, levels and permitted turns. Store `(edge_id, direction, from_m, to_m, occurrence)`. The last field distinguishes two passes along the same street. For a circuit, check the join between the last and first segments.
+2. Build starting positions, three-dimensional checkpoint sections, the finish, recovery positions and safe runoff. Check clear width, height, slope and reachability for the largest permitted car. Highlight ambiguous locations in the editor.
+3. **Barriers (Closed and Mixed).** Enumerate road exits using the graph and accessible surface, including car parks, courtyards, pavements and paths around traffic islands. Create temporary restrictions, signs and physical barriers. The visible barrier matches the collision boundary. An auxiliary invisible collider may seal a seam inside a marked barrier. Check that barriers are continuous and leave the required lane clear. If another pass needs a blocked exit, compilation reports a conflict with coordinates. The author changes the route or chooses gates.
+4. **Mandatory gates (Gates and Mixed).** Display the mandatory gates in order. Between them, allow drivers to choose any path within an explicitly defined area. Include side branches, legal shortcuts and multilevel passages. Define the area as the union of permitted segments and drivable surfaces with their levels. There must be no advantageous shortcut outside it. Leaving the area suspends scoring until a safe recovery. This is a separate event. Simply missing a gate inside the area never forces a relocation. The timer continues during recovery. Installing another district leaves the area unchanged.
+5. **Combined check (Mixed).** Restrict the accessible area to the corridor enclosed by barriers. Once all barriers are in place, check reachability of every gate and its recovery positions on the approach. Both a barrier across a gate and a gate reachable only through a blocked exit are errors.
+6. Produce an immutable plan and a gameplay signature for the conditions. Specify timing, traffic, recovery and penalty rules explicitly. Report problems with the segment ID, coordinates, cause and suggested fix. Never silently substitute one mode for another on conflict.
 
-### Прогресс
+### Progress
 
-Для каждого участника хранить `AttemptId, lap, next_section, last_safe, penalties, status`. В Closed разрешена любая траектория внутри коридора, включая срезку углов. Для защиты от ложного круга на восьмёрке использовать переходы между ветвями и широкие сечения через всю допустимую ширину в неизбежных местах. Запрещено добавлять невидимую обязательную точку на вершине поворота. В Gates и Mixed обязательные промежуточные сечения обозначены видимыми арками. Стартовая позиция перед линией не даёт бесплатный круг. Финиш кольца после всех сечений открывает следующий круг либо завершает последний. У спринта финиш единственный.
+Store `AttemptId, lap, next_section, last_safe, penalties, status` for each participant. Closed allows any line inside the corridor, including cutting corners. To prevent false laps on a figure eight, use transitions between branches and broad cross sections spanning the full permitted width at unavoidable points. Never add an invisible mandatory checkpoint at a corner apex. In Gates and Mixed, visible arches mark the mandatory intermediate gates. Starting before the line gives no free lap. Once all sections are complete, crossing the circuit finish starts the next lap or ends the final one. A sprint has a single finish.
 
-Пересекать направленную плоскость опорной точкой машины из предыдущей позы в текущую. Точку пересечения проверять по ширине, высоте и разрешённой поверхности. Использовать направление и допуск против дрожания на границе. Все пересечения, включая выход из допустимой области и финиш, обрабатываются по доле шага. При равенстве моментов выход имеет приоритет. Выход до финиша блокирует зачёт до возврата, даже если машина успела въехать обратно за тот же шаг. Время финиша хранить как шаг и долю, округлять только для вывода. Проезд задом, касание, неверный этаж и пропуск предыдущей арки прогресс не меняют. Пропущенная арка остаётся активной. Если участник миновал её по соседней ветке или достиг более поздней арки, показать предупреждение, направление к пропущенной точке и текущую кнопку возврата. Разрешить водителю развернуться. Автоматического возврата по таймеру за пропуск нет. При нажатии `Recover` выбрать проверенную позицию перед нужной аркой на правильном уровне, занятое место заменить запасным. Прогресс и ход часов сохраняются. Если безопасно поставить машину нельзя, ждать освобождения позиции или использовать более ранний `last_safe`. Возврат, восстановление истории, переезд и рестарт не создают зачётных отрезков.
+Test the car’s reference point for crossing an oriented plane from the previous pose to the current one. Check the intersection point against width, height and permitted surface. Use direction and a tolerance to prevent jitter at the boundary. Process all crossings, including leaving the permitted area and finishing, in order of their fractional times within the step. An exit takes precedence on a tie. An exit before the finish blocks scoring until recovery, even if the car re-enters during the same step. Store finish time as a step and fraction, rounding only for display. Progress stays unchanged if the car crosses backwards, merely touches the gate, crosses on the wrong level or has missed a previous gate. A missed gate stays active. If a participant bypasses it on a neighbouring branch or reaches a later gate, show a warning, directions to the missed checkpoint and the current recovery button. Let the driver turn around. Missing a gate never triggers a timed automatic recovery. When the driver presses `Recover`, choose a validated position before the required gate on the correct level, using a fallback if the spot is occupied. Preserve progress and keep the clock running. If the car cannot be placed safely, wait for a spot to clear or use an earlier `last_safe`. Recovery, history restoration, fast travel and restarts never create motion segments that count towards progress.
 
-Безопасная позиция обновляется только на подтверждённой части маршрута, где автомобиль можно поставить без пересечения препятствий. При занятом месте выбрать запасное позади. При повторном входе в сессию результат фиксируется один раз по ключу попытки и участника.
+Update the safe position only on a confirmed part of the route where the car can be placed clear of obstacles. If the spot is occupied, choose a fallback behind it. On rejoining a session, record the result exactly once using the attempt and participant as the key.
 
-### Перемотка одиночной сессии
+### Rewinding a solo session
 
-`Recover` возвращает одну машину на дорогу. `Rewind` восстанавливает прошлое всей локальной поездки. В свободной езде и локальной гонке до подтверждения финиша доступны просмотр, отмена и продолжение с выбранного момента. Действия назначаются через профиль ввода. В общей сетевой поездке локальная перемотка мира недоступна.
+`Recover` returns one car to the road. `Rewind` restores the past state of the entire local drive. In free roam and local races, players can preview, cancel or resume from a chosen moment until the finish is confirmed. Bind these actions through the input profile. In a shared online session, a player cannot rewind the world locally.
 
-1. **Запись.** В конце шага сохранять состояние в ограниченном кольцевом буфере. Начать на восьмёрке с одной машины и проверить цель около 10 секунд истории. Объём зависит от суммы размеров сохранений, удерживаемых блоков и числа машин. Измерить на Android до выбора глубины и частоты. Хранить готовые к восстановлению состояния, без требования повторить команды побитово.
-2. **Полнота.** Нужны позы, скорости, колёса, подвеска, трансмиссия, состояние помощи, контактов и решателя, участники, планы ботов, трафик, генераторы случайных решений, пройденные ворота, круги, штрафы, часы, точки возврата и базис координат. Неизменяемая карта и накладка гонки хранятся по ссылке на ревизию. Камера и аудио получают информацию о разрыве. Проверить отдельно восстановление в заносе и во время контакта кузовов.
-3. **Просмотр.** Поставить локальную симуляцию на паузу. Показывать историю задним ходом, без отрицательного физического шага и повторных звуков удара. Между сохранениями можно интерполировать только картинку. На выходе показать точный выбранный момент. Отмена возобновляет исходный заезд.
-4. **Продолжение.** Перед восстановлением проверить наличие нужных чанков. На границе шага восстановить всю сессию, обрезать будущее в истории и записи заезда, сменить `Epoch`, очистить устаревшие команды, фоновые ответы и интерполяцию. Считать актуальные оси контроллера заново. `AttemptId` остаётся тем же. Признак использования перемотки переживает последующие откаты. Уже опубликованные итоги не откатывать.
+1. **Recording.** Save state in a bounded ring buffer at the end of each step. Start with one car on the figure eight and test a target of about 10 seconds of history. Memory usage depends on the combined size of saved states, retained blocks and the number of cars. Measure on Android before choosing history depth and sampling frequency. Store states ready for restoration without requiring bit-for-bit replay of commands.
+2. **Completeness.** Include poses, velocities, wheels, suspension, drivetrain, assist state, contacts and solver state, participants, bot plans, traffic, random generators used for decisions, passed gates, laps, penalties, clocks, recovery points and coordinate basis. Keep the immutable map and race overlay by reference to their revision. Notify camera and audio of the discontinuity. Test restoration separately during a slide and during contact between car bodies.
+3. **Preview.** Pause the local simulation. Show history in reverse without a negative physics step or repeated impact sounds. Only visuals may be interpolated between saved states. On exit, show the exact selected moment. Cancelling resumes the original run.
+4. **Resuming.** Check that the required chunks are present before restoring. At a step boundary, restore the entire session, truncate the future in both history and the run recording, change `Epoch` and clear stale commands, background responses and interpolation. Read the current controller axes again. `AttemptId` stays the same. The rewind-used flag survives subsequent rollbacks. Never roll back results that have already been published.
 
-Предлагаемое правило до проверки — маркировать попытки с подтверждённой перемоткой отдельно от чистых времён. Просмотр с отменой не меняет категорию. Быстрый переезд, рестарт и замена версии мира начинают новую историю.
+The proposed rule, pending testing, is to mark attempts with a confirmed rewind separately from clean times. Cancelling a preview preserves the category. Fast travel, restarting and changing world version each start a new history.
 
-### Состояния и отмена
+### States and cancellation
 
 ```text
 FreeDrive → Resolving → Preparing → Staged → Countdown → Racing → Results
-    ↑            └──── отмена или отказ ────┘                  ↓
+    ↑            └──── cancel or fail ──────┘                  ↓
     └──────────────────── Returning ←──────────────────────────┘
-                       Results → Preparing   (рестарт)
+                       Results → Preparing   (restart)
 ```
 
-В `Resolving` показать недостающие районы и размер загрузки. В `Preparing` закрепить нужные версии и прогреть данные. В `Staged` собрать временный слой отдельно от базовой карты. На границе шага одним решением активировать граф, препятствия, указатели, стартовые места и правила с общим ID накладки. Подтверждения готовности по профилю запуска из раздела 10 относятся к одному поколению. До их получения отсчёта нет.
+In `Resolving`, show missing districts and download size. In `Preparing`, pin the required versions and warm up the data. In `Staged`, assemble the temporary layer separately from the base map. At a step boundary, activate the graph, obstacles, signs, starting positions and rules atomically under one overlay ID. Readiness acknowledgements for the start profile in section 10 must all belong to the same generation. Wait for them before starting the countdown.
 
-Отмена возможна также во время отсчёта и езды. Из каждой промежуточной стадии есть общий путь очистки. Остановить попытку, снять изменения трафика и графа, удалить временные коллайдеры и рисунок трассы, вернуть исходную доступность дорог, отпустить ссылки после последнего читателя. При рестарте можно удержать проверенные блоки и ту же накладку без повторной вставки. Новый ID попытки, чистый таймер, новые позиции и сброшенные ворота обязательны.
+Cancellation is also possible during the countdown and the drive. Every intermediate stage shares a cleanup path. Stop the attempt, undo traffic and graph changes, remove temporary colliders and course graphics, restore original road access and release references after the last reader finishes. A restart may retain validated blocks and reuse the same overlay without reinserting it. It must assign a new attempt ID, clear the timer, set new positions and reset the gates.
 
 <a id="preload"></a>
-## 10. Как загрузить трассу до старта
+## 10. Loading a course before the start
 
-**Каждый заезд получает полный перечень чанков заранее.** Для подходящих по памяти трасс загружается и закрепляется весь рабочий набор. Для больших поездок полный набор хранится на устройстве и подаётся в оперативную память частями. Размер чанка, качество картинки и план подгрузки не входят в правила соревнования.
+**Every run gets a complete list of chunks in advance.** For courses that fit in memory, load and pin the entire working set. For longer drives, store the full set on the device and bring it into RAM in parts. Chunk size, visual quality and the streaming plan are independent of competition rules.
 
-### Построение плана
+### Building the plan
 
-1. Провести по маршруту полосу с реальной шириной дороги и запасом на обочины. Добавить старт, выбег, возвраты, перекрёстки, возможные отклонения и границы контакта. Для Gates и Mixed взять всю разрешённую область с объездами с учётом действующих перекрытий. Искать пересечения площади чанка с геометрией, включая тонкие диагональные фрагменты и соседние швы. Одних точек маршрута недостаточно.
-2. Добавить дальние виды, стыки регионов, соседние слои, общие модели, материалы, звуки, временные препятствия и зависимости. Разделить на обязательную физику, минимальный вид и улучшающие качество данные. Обходить зависимости транзитивно. Компилятор сохраняет ссылки на геометрию, клиент сверяет и разрешает их в блоки своего выпуска.
-3. Сохранить уникальный список блоков и отдельный индекс интервалов использования по расстоянию вдоль маршрута, включая повторные вхождения. Не дублировать геометрию для следующих кругов. На кольце учитывать переход через финиш, на спринте — старт при мгновенном рестарте. В Gates и Mixed прогнозировать достижимость также по доступным боковым путям.
-4. Проверить целостность установленного комплекта и удержать его версию на диске до выхода. Доверять индексу ранее проверенных блоков только при совпадении версий и разрешённого состояния хранилища. Недостающие части скачать до старта с разрешения игрока. При отказе от скачивания показать недоступность заезда. Во время заезда интернет для карты не требуется.
-5. Независимо рассчитать физическое окно для каждого активного участника и вид для каждой локальной камеры. Призраки не требуют коллайдеров. В расчёте учитывать возможный разрыв между лидером и последним ботом. Объединять пересекающиеся окна. Если выбранное число соперников не поддерживается, сообщить это до старта. Менять состав зачётной гонки автоматически нельзя.
-6. Удерживать область `last_safe`, подход к активной арке и запасную точку каждого участника, даже если объезд увёл его далеко от последних ворот. Удержание включает готовые физические формы, а для машины под локальной камерой также минимальный вид. Сначала подготовить новые точки, затем отпустить прежние. При расчёте пика учитывать раздельные окна и их кратковременное перекрытие. Хранить формы для быстрого подключения можно вне активной физической области.
-7. Учесть память истории и данные, нужные для продолжения движения после перемотки. В первую очередь удерживать игровую поверхность недавнего пути. Если нужный блок остался только на диске, загрузить его до продолжения и показать подготовку. При дефиците памяти сначала сократить доступную глубину истории, сохранив обязательные окна движения и возврата.
+1. Sweep a strip along the route using the actual road width plus a margin for shoulders. Add the start, runoff, recovery points, intersections, possible deviations and contact boundaries. For Gates and Mixed, include the entire permitted area with detours, accounting for active closures. Test chunk areas for intersections with geometry, including narrow diagonal slivers and neighbouring seams. Route points alone are insufficient.
+2. Add distant views, regional joins, adjacent layers, shared models, materials, sounds, temporary obstacles and dependencies. Separate mandatory physics, minimum visuals and quality enhancements. Traverse dependencies transitively. The compiler stores geometry references. The client verifies them and resolves them into blocks from its release.
+3. Save a deduplicated block list and a separate index of usage intervals by distance along the route, including repeat occurrences. Reuse geometry on subsequent laps. Account for crossing the finish line on a circuit and an instant restart at the start of a sprint. In Gates and Mixed, also predict reachability along accessible side routes.
+4. Check the integrity of the installed set and retain its version on disk until exit. Trust the index of previously verified blocks only if versions match and storage is in an approved state. Download missing parts before the start with the player’s permission. If the player declines, show the event as unavailable. During the run, the map requires no internet connection.
+5. Compute a separate physics window for each active participant and a view for each local camera. Ghosts require no colliders. Allow for the possible gap between the leader and the last bot. Merge overlapping windows. If the selected number of opponents is unsupported, report this before the start. Never change the field of a ranked race automatically.
+6. Retain each participant’s `last_safe` area, approach to the active gate and fallback point, even if a detour takes them far from the last gate. Keep physics shapes ready, along with minimum visuals for a car tracked by a local camera. Prepare new points before releasing previous ones. Account for separate windows and their brief overlap when computing the peak. Shapes can be kept outside the active physics region for quick attachment.
+7. Include memory for history and the data needed to resume driving after a rewind. Give priority to retaining the driving surface along the recent path. If a required block is only on disk, load it before resuming and show preparation progress. When memory is scarce, shorten the available history first while keeping mandatory movement and recovery windows.
 
-### Допуск по памяти и времени
+### Memory and timing admission checks
 
 ```text
-пик = постоянная часть игры
-    + уникальные закреплённые ресурсы CPU и GPU
-    + максимум одновременно живущих старых и новых блоков сверх закреплённых
-    + одновременная распаковка, временные копии и передача на GPU
-    + страховой запас
+peak = fixed game footprint
+     + unique pinned CPU and GPU resources
+     + maximum simultaneous old and new blocks beyond the pinned set
+     + concurrent decompression, temporary copies and GPU transfer
+     + safety margin
 ```
 
-Считать фактические выделения. На общей памяти одна разделяемая аллокация учитывается один раз, две разные копии считаются дважды. Сравнивать общий пик и отдельные пределы для физики, графики и временной памяти. Резерв из раздела 14 уже входит в общий бюджет. Рассчитывать по метаданным распакованных блоков и измеренным коэффициентам конкретного устройства. Размер архива не является оценкой пика.
+Count actual allocations. On unified memory, count one shared allocation once and two distinct copies twice. Check the overall peak and the separate limits for physics, graphics and temporary memory. The reserve from section 14 is already part of the overall budget. Use decompressed block metadata and factors measured on the specific device. Archive size cannot predict peak memory.
 
-| Режим | Что находится в памяти до старта | Что меняется на трассе |
+| Mode | In memory before the start | Changes on the course |
 |---|---|---|
-| `Full` | Весь выбранный рабочий набор всех чанков, графика нужного качества, формы и накладка | Видимость, выбор готового LOD и активное подмножество коллайдеров. Для штатной езды не требуется повторно читать блоки маршрута |
-| `Windowed` | Индекс всей трассы, лёгкие общие данные, старт, закреплённые окна возвратов, окна критических ресурсов с запасом. При возможности вся физическая геометрия | Опережающее чтение следующего окна, перекрытие со старым, удержание до последнего потребителя |
-| `Unavailable` | Надёжный старт не обеспечен | Указать причину и допустимые действия. Не открывать отсчёт |
+| `Full` | The entire selected working set for all chunks, graphics at the required quality, shapes and overlay | Visibility, selection of a ready LOD and the active subset of colliders. Normal driving requires no rereads of route blocks |
+| `Windowed` | Full course index, lightweight shared data, start, pinned recovery windows and critical resource windows with a margin. All physics geometry if possible | Read the next window ahead, overlap it with the old one and retain data until the last consumer finishes |
+| `Unavailable` | A reliable start cannot be guaranteed | Explain the reason and available actions. Keep the countdown disabled |
 
-Сначала пробовать Full на выбранном качестве. Если он не проходит, оценить Windowed и загрузку самого тяжёлого перехода. Когда не хватает ресурсов, снижать разрешение и визуальную детализацию в рамках профиля. При невозможности удержать критический минимум или обеспечить срок следующего окна отклонить старт. Для обоих режимов действуют следующие профили готовности.
+Try Full first at the selected quality. If it fails, evaluate Windowed and the load during the heaviest transition. If resources are insufficient, reduce resolution and visual detail within the profile. Reject the start if the critical minimum cannot be retained or the deadline for the next window cannot be met. The following readiness profiles apply to both modes.
 
-- **Ядро, бот и сервер.** Проверены правила, граф, физические формы, места старта и возврата. В реальном времени нужен положительный запас по срокам. Тестовый прогон без ограничения скорости может ждать чтения между шагами без продвижения игровых часов. Графических зависимостей нет.
-- **Игровой клиент.** Дополнительно готовы обязательные видимые объекты и графические конвейеры. Локальная сессия ждёт оба набора подтверждений. В будущем сетевой клиент отправляет отметку готовности к согласованной версии, сервер назначает общий старт по политике сессии. Сам сервер не создаёт GPU-ресурсы.
+- **Core, bot and server.** Validate rules, graph, physics shapes, starting positions and recovery points. Real-time operation requires positive time slack. An uncapped test run can wait for reads between steps without advancing the game clock. There are no graphics dependencies.
+- **Game client.** Mandatory visible objects and graphics pipelines must also be ready. A local session waits for both sets of acknowledgements. In future, a network client will send a readiness marker for the agreed version and the server will schedule a common start according to session policy. The server itself creates no GPU resources.
 
-В отсутствие замеров использовать консервативный профиль и сигнализировать о непроверенной оценке разработчику.
+In the absence of measurements, use a conservative profile and flag the unverified estimate for the developer.
 
-При внезапном давлении памяти снимать дальний декор, при необходимости перейти с Full на Windowed, если сохраняется допуск. Затем безопасная остановка офлайн до восстановления критических данных. Системная остановка замораживает локальные часы и помечает заезд как прерванный для строгого зачёта. Обычный возврат на трассу часов не останавливает. В сети останавливается прогноз данного клиента, сервер продолжает сессию.
+Under sudden memory pressure, release distant scenery and, if necessary, switch from Full to Windowed if the admission checks still pass. The next fallback is a safe offline stop until critical data is restored. A system stop freezes the local clock and marks the run as interrupted for strict scoring. Ordinary recovery on the course keeps the clock running. In network play, prediction stops for the affected client and the server continues the session.
 
-### Два контрольных расчёта
+### Two reference calculations
 
-Для сравнения взять полное квадратное окно 7 × 7 вокруг каждого чанка оси, 250 м на чанк, 0,75 МБ на диске и условное увеличение в 5 раз. Это модель нагрузки для сравнения стратегий. В реальности слои имеют разные дальности, есть общие ресурсы, стартовые места, боковые ответвления и временные копии.
+For comparison, take a full 7 × 7 square window around each centreline chunk, 250 m per chunk, 0.75 MB on disk and an assumed expansion factor of 5. This is a load model for comparing strategies. In practice, layers have different ranges and there are shared resources, starting positions, side branches and temporary copies.
 
-| Маршрут | Уникальные чанки с полями | Диск | После распаковки |
+| Route | Unique chunks including margins | Disk | After decompression |
 |---|---:|---:|---:|
-| Квадратное кольцо 4 км, сторона 1 км, углы в центрах чанков | 16 на оси, объединение окон 11 × 11 = 121 | 90,75 МБ | 453,75 МБ |
-| Прямой спринт 100 км от границы ячейки до границы, 400 участков оси | (400 + 6) × 7 = 2 842 | 2 131,5 МБ | 10 657,5 МБ |
+| Square 4 km circuit, 1 km sides, corners at chunk centres | 16 on the centreline, union of windows 11 × 11 = 121 | 90.75 MB | 453.75 MB |
+| Straight 100 km sprint from cell boundary to cell boundary, 400 centreline segments | (400 + 6) × 7 = 2,842 | 2,131.5 MB | 10,657.5 MB |
 
-На десятом круге кольца те же 121 уникальный чанк. Кольцо — кандидат на Full после учёта остальных затрат. Для спринта уже примерная распакованная масса превышает бюджет в несколько раз. Подготовка до старта снижает риск задержек, а подтвердить качество можно только измерением на железе.
+The tenth lap of the circuit still uses the same 121 unique chunks. The circuit is a candidate for Full once other costs are included. For the sprint, the estimated decompressed size alone exceeds the budget several times over. Preparing before the start reduces the risk of stalls. Only measurements on hardware can confirm the quality of the result.
 
 <a id="authoring"></a>
-## 11. Инструменты автора и ежедневные гонки
+## 11. Authoring tools and daily races
 
-Человек обводит маршрут на карте или сохраняет свою поездку. Агент получает запрос вроде «из Акихабары в Асакусу, около трёх минут, широкий старт, два интересных торможения, без скоростной магистрали». У обоих один набор операций поиска дорог, построения пути, расстановки ворот и проверки. Для начала достаточно описания с фиксированными полями в JSON и схемы допустимых значений.
+A person traces a route on the map or saves a drive. An agent receives a request such as “From Akihabara to Asakusa, about three minutes, a wide start, two interesting braking zones and no expressway.” Both have the same operations for finding roads, routing, placing gates and validation. A JSON description with fixed fields and a schema of permitted values is enough to start.
 
-| Содержимое события | Пример назначения |
+| Event contents | Example purpose |
 |---|---|
-| Автор, версия, название и тип | Спринт или кольцо с числом кругов |
-| Ссылки на дорожные участки и версию проезда | Однозначный выбор уровня на развязке |
-| Стартовые позиции, направление, ворота и финиш | Защита от случайного прохождения через соседнюю улицу |
-| Разрешённые ограждения и указатели | Размещаются только внутри события с проверкой проезжей ширины |
-| Класс машины, трафик, время суток, правила | Сопоставимые заезды и результаты |
-| Зависимости и отчёт | Какие районы требуются, какой бот и на какой физике проверял |
+| Author, version, name and type | Sprint or circuit with a lap count |
+| References to road segments and the driving layout version | Unambiguous level selection at an interchange |
+| Starting positions, direction, gates and finish | Prevent accidental crossings from a neighbouring street |
+| Permitted barriers and signs | Placed only within the event, with checks on drivable width |
+| Car class, traffic, time of day, rules | Comparable runs and results |
+| Dependencies and report | Required districts, which bot performed validation and which physics it used |
 
-Один компилятор разрешает ссылки, добавляет типовые ограждения и выдаёт небольшой пакет данных. Достаточно встроенных объектов, без загружаемого исполняемого кода. Ограничить размеры, число объектов и допустимые ресурсы. Клиент проверяет пакет и при локальном импорте. Новая трасса не должна весить столько же, сколько город.
+One compiler resolves references, adds standard barriers and produces a small data package. Built-in objects suffice without downloadable executable code. Limit sizes, object counts and permitted resources. The client also validates locally imported packages. A new course should take up far less space than the city.
 
-### Контактный соперник на основе записи
+### A recording-based opponent with physical contact
 
-Разделять три назначения данных. Призрак воспроизводит траекторию без физического тела. Перемотка хранит краткую историю локальной сессии. Соперник использует запись как образец вождения и остаётся обычным физическим участником гонки.
+Keep the three uses of data distinct. A ghost plays back a trajectory without a physical body. Rewind stores a short history of the local session. A rival uses the recording as a driving reference and remains a normal physical race participant.
 
-- **Образец.** Для совместимой редакции заезда сохранить путь по направленным участкам с номером прохождения, боковым смещением, скоростью и положением педалей по дистанции. Вырезать разрывы от возвратов и отброшенные при перемотке участки. Если доступны только позы призрака, можно оценить путь и темп. Точное нажатие тормоза из такой записи неизвестно.
-- **Управление.** Бот ориентируется на ближайший допустимый отрезок текущей ветви с учётом уровня и ожидаемой арки. Выбирает точку впереди, корректирует скорость и руль по текущему состоянию. Машина движется от газа, тормоза и руля в той же физике, что и машина игрока. Запись не задаёт принудительно позицию или скорость.
-- **Контакт.** При занятой траектории бот объезжает или уступает. После удара стабилизирует машину, при необходимости сдаёт назад и разворачивается. Строит доступный путь к следующему обязательному месту без пропуска арок. После возврата на линию продолжает с достигнутой дистанции, даже если исходная запись давно ушла вперёд.
-- **Запасной режим.** Когда в образце отсутствует пригодный участок, включить обычное управление по дороге. В безвыходной ситуации использовать те же условия безопасного возврата и штрафы, что у игрока. Для проверки сравнивать точки торможения на чистом круге и способность закончить заезд после удара.
+- **Reference.** For a compatible race revision, save the path along directed segments, recording the pass number, lateral offset, speed and pedal positions by distance. Cut out discontinuities from recoveries and sections discarded during rewind. If only ghost poses are available, we can estimate the line and pace. Such a recording cannot tell us the exact brake input.
+- **Control.** The bot targets the nearest valid segment of the current branch, considering the level and expected gate. It selects a point ahead and adjusts speed and steering from the current state. Throttle, brake and steering move the car through the same physics as the player’s car. The recording never forces a position or velocity.
+- **Contact.** If the line is occupied, the bot goes around or yields. After an impact it stabilises the car, reverses and turns around if necessary. It finds an accessible path to the next mandatory point without skipping gates. Once back on the line, it resumes from the distance reached, even if the original recording is far ahead.
+- **Fallback.** When the reference lacks a usable section, switch to ordinary road-following control. If trapped, use the same safe recovery conditions and penalties as the player. For validation, compare braking points on a clean lap and test the ability to finish after an impact.
 
-### Подборка дня
+### Daily selection
 
-1. Агент задаёт характер гонки. Алгоритм поиска предлагает варианты по длине, кривизне, уклонам, ширине, числу прямых и недавним повторам. Агент выбирает и редактирует варианты.
-2. Проверка графа исключает разрывы, закрытые участки, неверные уровни, невозможные развороты, незамкнутые кольца и стартовые решётки в стенах. Проверка геометрии ищет ворота в воздухе, узкие места и срезки.
-3. Бот строит траекторию и профиль скорости по кривизне, тормозному пути и сцеплению, затем едет на общей физике без графики. Попробовать осторожную и быструю манеру, разные позиции старта и небольшие ошибки на входе. Проверить возможность восстановиться после вылета.
-4. Сравнить длительность, долю полного газа, повторяемость поворотов, столкновения, пропущенные ворота и разброс времени. Успешный заезд бота подтверждает проходимость лишь для проверенных условий. Интерес оценивают по добровольным оценкам игроков, рестартам и повторным заездам с учётом сложности.
-5. Публиковать от одной до десяти прошедших проверку гонок, если хватает хороших вариантов. Игрок видит доступные события и отдельно те, что требуют установки региона. Скачанная подборка доступна без сети. Для одинакового задания дня закрепить конкретную версию события.
+1. The agent defines the character of the race. The search algorithm proposes options based on length, curvature, slopes, width, number of straights and recent repeats. The agent selects and edits the options.
+2. Graph validation rules out gaps, closed segments, incorrect levels, impossible U-turns, open-ended circuits and starting grids inside walls. Geometry checks look for floating gates, narrow spots and shortcuts.
+3. The bot plans a line and speed profile based on curvature, braking distance and grip, then drives with the shared physics and no graphics. Try cautious and fast driving styles, different starting positions and small errors on corner entry. Test recovery after leaving the road.
+4. Compare duration, fraction of time at full throttle, repetitive corners, collisions, missed gates and spread of times. A successful bot run establishes passability only for the conditions tested. Assess appeal using voluntary player ratings, restarts and repeat runs, accounting for difficulty.
+5. Publish one to ten validated races if there are enough good options. The player sees available events separately from those that require a region installation. A downloaded selection works offline. Pin a specific event version to give everyone the same daily challenge.
 
-Пример стоимости испытаний. 30 кандидатов × 3 стиля × 2 машины × 3 минуты = 9 часов симуляции. Если без графики получается ускорение в 5 раз на каждом из четырёх параллельных процессов, нижняя оценка около 27 минут плюс подготовка. Реальное ускорение нужно измерить. Обучение нейросети можно рассматривать, если обычный контроллер не справится.
+As an example of test cost, 30 candidates × 3 styles × 2 cars × 3 minutes = 9 hours of simulation. If a headless run achieves a speedup of 5 on each of four parallel processes, the lower bound is about 27 minutes plus preparation. Measure the actual speedup. Consider training a neural network if a conventional controller falls short.
 
-Для агента и редактора одна библиотека операций. Найти участки по условиям, построить варианты, привязать запись к дороге, описать правила, скомпилировать, оценить стоимость загрузки, проверить и локально экспортировать. `racectl` принимает файлы и возвращает также структурированный отчёт с версией мира, ошибками по координатам, временами и метриками. Автоматическую публикацию выделить в самостоятельную авторизованную операцию каталога. Ключ запуска подборки включает день, регион и редакцию задания, чтобы повтор после сбоя не удваивал события. Для запуска игры агент не нужен.
+The agent and editor share one library of operations. They can find segments by criteria, build alternatives, match a recording to a road, define rules, compile, estimate loading cost, validate and export locally. `racectl` accepts files and also returns a structured report with the world version, errors by coordinate, times and metrics. Keep automatic publication as a separate authorised catalogue operation. The daily selection run key includes the day, region and challenge revision so retrying after failure cannot duplicate events. The game runs without an agent.
 
 <a id="android"></a>
-## 12. Графика, ввод и жизненный цикл Android
+## 12. Graphics, input and the Android lifecycle
 
-### Кадр
+### Frame
 
-1. Главный поток обрабатывает события платформы, отправляет ввод и получает пару снимков. Интерполировать только внутри одной непрерывной траектории. Камера обновляется отдельно, при возврате или смене поколения сбрасывается. Не подавать интерполированную позу обратно в физику.
-2. Перевести видимые чанки в базис камеры, отсечь за пределами обзора, подобрать уровень детализации по размерам на экране с разными порогами переключения. Дальние здания объединить в кварталы. Повторные окна, автоматы, деревья и фонари группировать по модели и материалу. Статические границы формируются сборщиком, подвижные машины и накладка события обновляются отдельно.
-3. В пределах бюджета байтов и времени принять подготовленные ресурсы. Сначала дорожная поверхность, знаки, ворота и барьеры, затем детали. Использовать общие атласы и наборы материалов. Новые варианты графических конвейеров, обязательные для трассы, создавать до старта. Выгрузка модели не инвалидирует кадр, который уже отправлен на GPU.
-4. Базовый вариант — прямое освещение с ограниченным числом источников, запечённые локальные тени, отдельное небо и туман, светящиеся вывески. Непрозрачные поверхности рисуются перед стеклом и эффектами, затем интерфейс. Тени возле машины и отражения повышать только после измерения. На мобильном профиле контролировать повторную закраску пикселей и размеры промежуточных буферов.
-5. После отправки команд хранить ссылки до завершения последней использующей их работы. В [wgpu Queue](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.on_submitted_work_done) сигнал завершения только помечает готовность к повторному использованию. Продвигать обработку через submit или неблокирующий poll. При потере устройства остановить выдачу старых ресурсов, перевыпустить из кэша обязательные объекты и только затем продолжить отображение.
+1. The main thread handles platform events, sends input and receives a pair of snapshots. Interpolate only within a single continuous trajectory. Update the camera separately and reset it on recovery or a generation change. Never feed an interpolated pose back into physics.
+2. Transform visible chunks into the camera basis, cull outside the view and choose the level of detail by screen size with separate thresholds for switching in each direction. Combine distant buildings into city blocks. Group repeated windows, vending machines, trees and streetlights by model and material. The builder generates static bounds. Moving cars and the event overlay update separately.
+3. Accept prepared resources within the byte and time budgets. Prioritise the road surface, signs, gates and barriers, then details. Use shared atlases and material sets. Create new graphics pipeline variants required for the course before the start. Unloading a model must preserve the validity of frames already submitted to the GPU.
+4. The baseline uses direct lighting with a limited number of lights, baked local shadows, separate sky and fog, and emissive signs. Draw opaque surfaces before glass and effects, then draw the UI. Improve shadows near the car and reflections only after measuring. On the mobile profile, monitor overdraw and intermediate buffer sizes.
+5. After submitting commands, retain references until the last work using them completes. In [wgpu Queue](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.on_submitted_work_done), the completion signal only marks resources as ready for reuse. Drive processing through submit or a non-blocking poll. On device loss, stop handing out old resources, recreate mandatory objects from the cache and only then resume presentation.
 
-### Платформа
+### Platform
 
-| Событие | Поведение клиента |
+| Event | Client behaviour |
 |---|---|
-| Первый запуск или возобновление | Создать поверхность после Resumed при ненулевом размере, сверить формат, восстановить критические ресурсы и заново взять начало реального времени |
-| Suspended | Отпустить все поверхности Android до выхода из обработчика, нейтрализовать ввод, приостановить локальную поездку и звук. Повторное уведомление безопасно |
-| Складной экран, поворот, размер ноль | Обновить только зависимые от размера буферы и размещение интерфейса. При нуле не рисовать, состав мира сохраняется |
-| Исчез второй дисплей | Вернуть навигацию и действия на главный экран, не перезапускать сессию |
-| Нехватка памяти или нагрев | Оценить свободный запас, отменить декор, сократить дорогие эффекты и частоту карты, снизить разрешение или перейти на 30 кадров/с. Сохранить физику |
-| Утрата процесса | Загрузить последнее завершённое сохранение и проверить версии, не рассчитывать на последний вызов закрытия |
+| First launch or resume | Create a surface after Resumed once its size is nonzero, check the format, restore critical resources and re-establish the real-time baseline |
+| Suspended | Release all Android surfaces before returning from the handler, neutralise input and pause the local drive and audio. Repeated notifications are safe |
+| Foldable display, rotation, zero size | Update only size-dependent buffers and UI layout. Skip drawing at zero size and keep the world contents intact |
+| Second display disappears | Return navigation and actions to the main display without restarting the session |
+| Low memory or heat | Assess headroom, cancel scenery, reduce expensive effects and map update frequency, lower resolution or switch to 30 fps. Preserve physics |
+| Process loss | Load the last completed save and verify versions. Never rely on a final shutdown callback |
 
-Основания для платформенных адаптеров — [жизненный цикл winit](https://docs.rs/winit/latest/winit/application/trait.ApplicationHandler.html#tymethod.suspended), [Android Presentation](https://developer.android.com/reference/android/app/Presentation) и [мониторинг памяти Android](https://developer.android.com/games/optimize/memory-monitoring). Второй дисплей обнаруживать как возможность устройства. Для Thor проверить фактический доступ. Предпочесть лёгкое представление плоской карты с редким обновлением, без повторного рендера города.
+The platform adapters follow the [winit lifecycle](https://docs.rs/winit/latest/winit/application/trait.ApplicationHandler.html#tymethod.suspended), [Android Presentation](https://developer.android.com/reference/android/app/Presentation) and [Android memory monitoring](https://developer.android.com/games/optimize/memory-monitoring) guidance. Detect a second display as a device capability. Verify actual access on Thor. Prefer a lightweight flat map that updates infrequently without rendering the city again.
 
-Нормализовать контроллеры, клавиатуру и сенсорный экран в единые оси. Проверять независимость аналоговых курков, мёртвую зону и потерю фокуса на реальных устройствах по [рекомендациям Android](https://developer.android.com/games/sdk/game-controller/testing_controller). Сохранять метки времени до приёма команды. Звук двигателя и шин читает параметры из снимков, разовые удары и вибрация запускаются по ID события, чтобы коррекция не повторяла эффект.
+Normalise controllers, keyboard and touchscreen to a common set of axes. Check independent analogue triggers, dead zones and focus loss on real devices following the [Android recommendations](https://developer.android.com/games/sdk/game-controller/testing_controller). Preserve timestamps until command acceptance. Engine and tyre audio read parameters from snapshots. Trigger one-off impacts and vibration by event ID to prevent a correction from repeating the effect.
 
 <a id="online"></a>
-## 13. Совместимость, призраки и будущая сеть
+## 13. Compatibility, ghosts and future networking
 
-### Что должно переживать обновления
+### What must survive updates
 
-| Идентификатор | Для чего нужен |
+| Identifier | Purpose |
 |---|---|
-| `EventId` и неизменяемая редакция | Подписка на гонку и воспроизведение именно выбранного выпуска |
-| `PackHash` и `WorldRevision` | Проверка байтов и совместимого набора установленных блоков |
-| `CompetitionKey` | Разделение таблиц времени по условиям соревнования |
-| `AttemptId + PlayerId` | Однократная запись результата, повторная отправка при восстановлении сети |
-| Версии форматов | Независимая миграция сохранений, событий, призраков и позднее сетевого протокола |
+| `EventId` and immutable revision | Subscribe to a race and replay the exact release selected |
+| `PackHash` and `WorldRevision` | Check bytes and the compatibility of the installed set of blocks |
+| `CompetitionKey` | Separate leaderboards by competition conditions |
+| `AttemptId + PlayerId` | Record a result once and retry submission when the connection returns |
+| Format versions | Migrate saves, events, ghosts and later the network protocol independently |
 
-`CompetitionKey` вычисляется по каноническим значениям маршрута, ворот, доступной области и всех разрешённых срезок, поверхности со сцеплением, препятствий и накладки, физики и помощников, правил допуска машин и их игровых характеристик, трафика, условий, шага, контактов с соперниками, политики перемотки, возвратов и штрафов. Если набор машин общий для класса, фиксировать ревизию списка и параметров класса. Для строгого сравнения отключить случайный трафик или выделять отдельную категорию. Условия, которые нельзя честно сопоставить, не объединять в одной таблице.
+Compute `CompetitionKey` from canonical values for the route, gates, accessible area and all permitted shortcuts, surface and grip, obstacles and overlay, physics and assists, vehicle eligibility rules and gameplay characteristics, traffic, conditions, time step, contact with opponents, and policies for rewind, recovery and penalties. If a class shares a set of cars, pin the revision of the list and the class parameters. For strict comparisons, disable random traffic or give it a separate category. Keep conditions that cannot be compared fairly on separate leaderboards.
 
-Переупаковка, палитра и новая улица вне зоны гонки сохраняют ключ. Перенос невидимого коллайдера внутри зоны меняет ключ. При изменении съезда найти зависимые события по обратному индексу, перекомпилировать и проверить. Недоступные редакции показать в истории без бесшумной подстановки новой трассы.
+Repackaging, palette changes and a new street outside the race area preserve the key. Moving an invisible collider inside the area changes it. When a ramp changes, use a reverse index to find dependent events, recompile them and validate them. Show unavailable revisions in history without silently substituting a new course.
 
-### Три независимых уровня
+### Three independent layers
 
-**Каталог.** Выдаёт список и версии событий, зависимости и небольшие пакеты. Клиент может импортировать их локально. Функции установки, записи своего заезда и свободной езды работают без службы. Сетевые сбои не уничтожают локальный рекорд.
+**Catalogue.** Provides the list and versions of events, dependencies and small packages. The client can import them locally. Installation, recording a run and free roam all work without the service. Network failures leave local records intact.
 
-**Результаты и призраки.** Записывать время, позицию с адресом чанка, ориентацию, разрывы траектории и ключ условий. В заголовке хранить параметры исходных сеток, включая шаг, глобальную привязку и версию преобразования. При переразбиении карты восстановить позиции через глобальные координаты. При 20 образцах/с и условных 32 байтах за 180 секунд это 115 200 байт без заголовка. Интерполировать по времени, на разрыве переставлять. Призрак не имеет массы, не нажимает триггеры, не создаёт окно физики. Несовместимая версия доступна как историческая запись, без зачёта в текущей таблице. Локальный результат, присланное время и подтверждённый сервером результат различаются. Присланная траектория сама по себе не доказывает честность. Для отладки отдельно писать ввод и контрольные состояния.
+**Results and ghosts.** Record time, position with chunk address, orientation, trajectory discontinuities and the conditions key. In the header, store the source grid parameters, including spacing, global reference and transform version. After repartitioning the map, restore positions through global coordinates. At 20 samples/s and an assumed 32 bytes per sample, 180 seconds takes 115,200 bytes excluding the header. Interpolate by time and jump at discontinuities. Ghosts have no mass, never activate triggers and create no physics window. An incompatible version remains available as a historical recording without counting on the current leaderboard. Distinguish local results, submitted times and server-confirmed results. A submitted trajectory alone cannot establish fair play. For debugging, record input and reference states separately.
 
-**Совместная поездка в реальном времени, в дальней перспективе.** Клиент и сервер договариваются о протоколе, области сессии, доступных игровых пакетах и параметрах машин. Сервер имеет граф и физические формы, принимает только разрешённые действия и подтверждает прогресс. Для свободного мира доступность региона проверяется до входа. Первая сетевая проверка может ограничиваться группой на одной трассе без контакта между участниками. Сетевой транспорт, серверный парк и подбор участников пока не создаются.
+**Real-time shared driving, a longer-term goal.** The client and server agree on the protocol, session area, available gameplay packages and vehicle parameters. The server holds the graph and physics shapes, accepts only permitted actions and confirms progress. For free roam, check region availability before entry. The first network test may be limited to a group on a single course with contact between participants disabled. Network transport, a server fleet and matchmaking remain future work.
 
-- Ввод с номером и целевым шагом, проверка владельца и разумного диапазона. Просроченные и повторные команды обрабатываются явно. Смена сессии, запуск гонки и финиш доставляются с подтверждением. Устаревшие снимки можно отбросить.
-- Локальный водитель немедленно видит прогноз своей машины. Сервер возвращает шаг, подтверждённый номер команды и полное состояние для коррекции. Клиент восстанавливает базу и пересчитывает короткий хвост неподтверждённых команд при наличии нужной геометрии. Плавно корректировать визуальную ошибку, не подделывать физику и зачёт. При большом расхождении запросить полный снимок. См. [предсказание и согласование с сервером](https://www.gabrielgambetta.com/client-side-prediction-server-reconciliation.html).
-- Других участников показывать по небольшому буферу снимков. Для дальних групп передавать только существенные изменения и ближайшие объекты. При отсутствии обязательных данных остановить локальный прогноз и синхронизироваться. Сервер не ждёт восстановления окна одного игрока.
-- После разрыва возобновлять с полной синхронизации. Последнее нажатие газа не может действовать бесконечно. При потере управления сервер включает безопасное поведение. Конкретные тайм-ауты и правила сетевого зачёта определяются перед реализацией сети.
+- Include a sequence number and target step with input. Check ownership and reasonable ranges. Handle late and duplicate commands explicitly. Deliver session changes, race starts and finishes with acknowledgement. Stale snapshots can be discarded.
+- The local driver immediately sees a prediction for their car. The server returns the step, acknowledged command number and full state for correction. The client restores the baseline and replays a short sequence of unacknowledged commands if the necessary geometry is present. Smooth out visual errors while preserving actual physics and scoring. Request a full snapshot if the divergence is large. See [client-side prediction and server reconciliation](https://www.gabrielgambetta.com/client-side-prediction-server-reconciliation.html).
+- Display other participants using a small snapshot buffer. For distant groups, transmit only significant changes and nearby objects. If mandatory data is missing, stop local prediction and synchronise. The server continues without waiting for one player’s window to recover.
+- After a disconnect, resume with full synchronisation. The last throttle input cannot remain active indefinitely. When control is lost, the server activates safe behaviour. Define specific timeouts and network scoring rules before implementing networking.
 
-**Детерминизм сетевой физики не требуется.** Одинаковый шаг облегчает настройку и сравнение, но игра не обменивается только вводом в расчёте на побитовое совпадение машин. Различия компенсирует подтверждённое состояние. В тестах физики сравнивать измеримые величины с согласованными допусками.
+**Network physics does not require determinism.** A shared step size makes tuning and comparison easier, but the game never relies on exchanging input alone to produce bit-for-bit agreement between machines. Confirmed state corrects discrepancies. In physics tests, compare measurable quantities within agreed tolerances.
 
 <a id="budgets"></a>
-## 14. Бюджеты и измерения
+## 14. Budgets and measurements
 
-Все числа ниже — проверяемые гипотезы. МБ и ГБ десятичные. Архивы исходной картографии не равны игровым пакетам. Примем ячейку 250 × 250 м, то есть 16 ячеек на км². Цифры включают локальные данные дорог, зданий, окружения и упрощений после упаковки. Общие модели, звук, текстуры, интерфейс, временное место обновлений и сама игра считаются отдельно.
+All figures below are hypotheses to test. MB and GB are decimal units. Source map archives and game packages differ in size. Assume a 250 × 250 m cell, giving 16 cells per km². The figures include packaged local data for roads, buildings, surroundings and simplified representations. Account separately for shared models, audio, textures, UI, temporary update space and the game itself.
 
-Пример происхождения средней оценки на км². Допустим, 1 000 зданий × 4 КБ локальных форм и описаний фасадов, 20 000 повторных объектов × 32 байта, 4 МБ на дороги с коллизиями и 3,36 МБ на остальное. Получится 12 МБ. Это условная раскладка для проверки идеи. Если каждый дом содержит 50 КБ уникальной геометрии, только здания займут 50 МБ. Потому так важны общие модули фасадов и измерения.
+To see how the middle estimate per km² is derived, assume 1,000 buildings × 4 KB of local shapes and façade descriptions, 20,000 repeated objects × 32 bytes, 4 MB for roads with collision data and 3.36 MB for everything else. This totals 12 MB. The breakdown is illustrative and serves to test the idea. If each house contains 50 KB of unique geometry, buildings alone will take 50 MB. This is why shared façade modules and measurements matter.
 
-| Территория | 0,25 МБ/ячейку | 0,75 МБ/ячейку | 2 МБ/ячейку |
+| Area | 0.25 MB/cell | 0.75 MB/cell | 2 MB/cell |
 |---|---:|---:|---:|
-| 1 км² | 4 МБ | 12 МБ | 32 МБ |
-| Три участка по 500 × 500 м | 3 МБ | 9 МБ | 24 МБ |
-| 10 км² | 40 МБ | 120 МБ | 320 МБ |
-| [23 района Токио, около 628 км²](https://www.english.metro.tokyo.lg.jp/w/000-101-007591) | 2,51 ГБ | 7,54 ГБ | 20,10 ГБ |
-| [Хонсю, около 228 тыс. км²](https://www.gsi.go.jp/KOKUJYOHO/MENCHO/backnumber/GSI-menseki20260101.pdf#page=95) при одинаковой плотности | 0,91 ТБ | 2,74 ТБ | 7,30 ТБ |
+| 1 km² | 4 MB | 12 MB | 32 MB |
+| Three sites of 500 × 500 m each | 3 MB | 9 MB | 24 MB |
+| 10 km² | 40 MB | 120 MB | 320 MB |
+| [Tokyo’s 23 wards, about 628 km²](https://www.english.metro.tokyo.lg.jp/w/000-101-007591) | 2.51 GB | 7.54 GB | 20.10 GB |
+| [Honshu, about 228,000 km²](https://www.gsi.go.jp/KOKUJYOHO/MENCHO/backnumber/GSI-menseki20260101.pdf#page=95) at uniform density | 0.91 TB | 2.74 TB | 7.30 TB |
 
-Показательный расчёт для неоднородного Хонсю. Пусть 85% территории требуют 0,25 МБ/км² для рельефа и редкого декора, 12% требуют 2 МБ/км², а оставшиеся 3% требуют 12 МБ/км². Это выдуманное распределение для проверки чувствительности, без оценки реальной доли городов. Получится около 185 ГБ. При удвоении плотности данных на всех участках выйдет уже 370 ГБ. Единица установки — интересующий игрока район, агломерация или путь между ними.
+Consider an illustrative calculation for Honshu with varying density. Suppose 85% of the area needs 0.25 MB/km² for terrain and sparse scenery, 12% needs 2 MB/km² and the remaining 3% needs 12 MB/km². This hypothetical distribution tests sensitivity without estimating the actual urban share. It gives about 185 GB. Doubling the data density everywhere brings the total to 370 GB. The unit of installation is a district, metropolitan area or connecting route of interest to the player.
 
-### Что требуется на скорости
+### Requirements at speed
 
-250 км/ч ≈ 69,4 м/с. Машина проходит 250 м за 3,6 с. Если вокруг неё квадрат из 7 × 7 ячеек, при движении вдоль сетки за это время добавляется полоса из семи ячеек. На диагонали средний поток возрастает примерно в 1,41 раза. При среднем сценарии это около 1,46 МБ/с вдоль сетки, при тяжёлом по диагонали около 5,5 МБ/с. На скорости 300 км/ч запас в 500 м даёт шесть секунд.
+250 km/h ≈ 69.4 m/s. The car travels 250 m in 3.6 s. With a 7 × 7 square of cells around it, moving along the grid adds a strip of seven cells in that time. On a diagonal, average throughput rises by a factor of about 1.41. The middle scenario requires about 1.46 MB/s along the grid, and the heavy scenario about 5.5 MB/s on a diagonal. At 300 km/h, a 500 m margin gives six seconds.
 
-В среднем сценарии окно из 49 ячеек — 36,75 МБ на диске. При условном расширении в 5 раз это уже 184 МБ без дополнительных копий. Измерять пиковую распаковку и передачу на GPU при смене нескольких ячеек сразу. Нужен стенд с выходом из тоннеля в плотный квартал, резким разворотом и быстрым переездом. Одной средней скорости чтения недостаточно.
+In the middle scenario, a 49-cell window takes 36.75 MB on disk. Assuming an expansion factor of 5, this already takes 184 MB before extra copies. Measure peak decompression and GPU transfer loads when several cells change at once. The test setup needs a tunnel exit into a dense city block, a sharp U-turn and fast travel. Average read speed alone is insufficient.
 
-### Бюджет портативки
+### Handheld budget
 
-Предположение об основном устройстве — [AYN Thor Max, Snapdragon 8 Gen 2, 16 ГБ](https://www.ayntec.com/products/ayn-thor). Сравнить с Galaxy S23 Ultra и Z Fold7. Начать с цели 60 кадров/с при внутреннем разрешении 1280 × 720 с выводом интерфейса в разрешении дисплея. Это 44% пикселей от 1920 × 1080. Профиль на 30 кадров/с оставляет ту же физику. На втором экране при наличии доступа через Android — редкое обновление плоской карты и событий. Игра полностью работает с одним экраном.
+The assumed primary device is the [AYN Thor Max, Snapdragon 8 Gen 2, 16 GB](https://www.ayntec.com/products/ayn-thor). Compare it with Galaxy S23 Ultra and Z Fold7. Start with a target of 60 fps at an internal resolution of 1280 × 720, drawing the UI at display resolution. This is 44% of the pixel count of 1920 × 1080. The 30 fps profile keeps the same physics. If Android grants access to a second display, use it for a flat map and events with infrequent updates. The game is fully functional with one display.
 
-- При 60 кадрах/с на кадр есть 16,67 мс. Предварительные независимые потолки для перекрывающихся работ — 10 мс на критическом пути CPU, 14 мс на GPU. Из них на CPU попробовать уложить два шага машины игрока и ближайшую физику в 3 мс. Замерять также задержки синхронизации.
-- Проверочный предел памяти игры — 2,5 ГБ с учётом общих CPU/GPU-ресурсов без двойного счёта. Ориентиры в МБ — 700 на материалы и текстуры, 500 на геометрию, 300 на симуляцию и карту, 250 на буферы кадра, 250 на звук, интерфейс и прочее, 500 на загрузку и резерв. Пересматривать по фактическому потреблению.
-- Сравнивать одну запись поездки после 30 минут игры, фиксировать времена кадров p50/p95/p99, длинные задержки, нагрев, расход батареи и пик памяти. Проверить паузу, потерю поверхности, смену экрана и восстановление. См. [рекомендации Android по энергопотреблению](https://developer.android.com/games/optimize/power).
+- At 60 fps, each frame has 16.67 ms. Preliminary independent limits for overlapping work are 10 ms on the CPU critical path and 14 ms on the GPU. Within the CPU allowance, try to fit two steps for the player’s car and nearby physics into 3 ms. Measure synchronisation delays too.
+- Test a game memory limit of 2.5 GB, including shared CPU/GPU resources without double counting. The initial allowances in MB are 700 for materials and textures, 500 for geometry, 300 for simulation and the map, 250 for frame buffers, 250 for audio, UI and miscellaneous costs, and 500 for loading and reserve. Revise these based on actual usage.
+- Compare runs of the same drive recording after 30 minutes of play. Record p50/p95/p99 frame times, long stalls, heat, battery drain and peak memory. Test pause, surface loss, display changes and recovery. See [Android power recommendations](https://developer.android.com/games/optimize/power).
 
-Главные неизвестные для уточнения оценок — байты на км² после сборки трёх разных улиц, пиковая память при пересечении границы ячеек, время кадра после прогрева и субъективная оценка машины на одном сложном повороте.
+The main unknowns for refining the estimates are bytes per km² after building three different streets, peak memory while crossing cell boundaries, frame time after warm-up and the driver’s subjective assessment of the car in one difficult corner.
 
-### Диагностика
+### Diagnostics
 
-Для каждого кадра и шага фиксировать длительность и накопленный долг. Для каждого запроса — очередь, чтение, декодирование, активацию физики, готовность GPU, прогнозируемый срок и число байтов. Для попытки — время подготовки, режим, максимум одновременных удержаний, критические промахи, восстановление и причины отказа. Связать записи по поколению, ID попытки и ключу блока. В обычной сборке держать ограниченный кольцевой журнал. Предусмотреть локальный экспорт отчёта. Передачу телеметрии наружу по умолчанию не включать.
+For each frame and step, record duration and accumulated backlog. For each request, record queue time, read, decode, physics activation, GPU readiness, predicted deadline and byte count. For each attempt, record preparation time, mode, peak simultaneous holds, critical misses, recovery and reasons for rejection. Correlate records by generation, attempt ID and block key. Keep a bounded ring log in the standard build. Support local report export. Leave external telemetry transmission disabled by default.
 
-На каждой сравниваемой записи указывать устройство, версию ОС, графический профиль, версии мира и машины, холодный или тёплый кэш. Сравнивать время до первой возможности ехать, задержку ввода, p99 времени кадра и число остановок. Обязательные критерии — ни одного шага без опорной поверхности, ни одного фальшивого зачёта и отсутствие накопления удержаний. Производительность оценивать отдельно от функциональной корректности.
+For each recording under comparison, specify the device, OS version, graphics profile, world and vehicle versions, and whether the cache was cold or warm. Compare time until the player can first drive, input latency, p99 frame time and number of stops. Require zero steps without a supporting surface, zero false scoring events and no accumulation of retained references. Assess performance separately from functional correctness.
 
 <a id="tests"></a>
-## 15. Как доказать работоспособность до расширения мира
+## 15. Validating the design before expanding the world
 
-**Минимальный собственный мир для репозитория** — восьмёрка с мостом над другой улицей, общим участком, боковым съездом через парковку, стыком чанков на повороте, уклоном и временной границей района. Рядом в тестах синтетический длинный коридор с повторным использованием нескольких типов блоков. Проверки не требуют загрузки карт Японии.
+**The smallest in-house world for the repository** is a figure eight with a bridge over another street, a shared segment, a side exit through a car park, a chunk boundary on a bend, a slope and a temporary district boundary. Tests also include a long synthetic corridor that reuses several types of blocks. The checks require no downloads of Japanese maps.
 
-| Испытание | Условие приёмки |
+| Test | Acceptance criterion |
 |---|---|
-| Зависимости | Запуск без экрана не использует графику, звуковой движок и Android. Клиент не собирает GIS-импортёр |
-| Генерация | Переменный порядок заданий, чистая и частичная сборка дают одинаковые артефакты при одинаковых входах |
-| Две машины в одном процессе | Две независимые команды, прогресс и возвраты. Смена камеры не влияет на столкновения и результаты |
-| Шаг и ввод | При 30, 60 и 120 кадрах/с сравнимое движение в пределах допуска для одного потока команд по шагам. Одиночное нажатие не пропало |
-| Физика | Шпилька, бордюр, тонкий барьер, торможение на стыке, смена локального начала в воротах. Нет пробоя, скачка позы или ложного круга |
-| Шесть сочетаний гонок | Спринт и кольцо по каждому способу ограничения. Проверены обратный ход, две арки за шаг, пропуск, проезд снизу, выход за границу и финиш за один шаг в обоих порядках, возврат |
-| Пропущенная арка | Предупреждение не переставляет машину. Разворот и возврат кнопкой позволяют пройти ту же арку без лишнего зачёта. В Mixed проверить закрытый подход к воротам |
-| Срезка угла | Одна траектория проходит в Closed и требует возврата к арке в Mixed. Невидимая проверка не запрещает допустимую срезку |
-| Перемотка | Откат через арку, удар, границу чанка и смену круга. Сохранились скорость и состояние участников, пропало отброшенное будущее. Отмена не меняет исход попытки |
-| Контактный соперник | Вытолкнуть с линии, перекрыть траекторию, развернуть на 180°. Бот возвращается без скачка к записанной позе и без пропуска ворот |
-| Ошибка перекрытия | Конфликт на повторном участке и лазейка через парковку обнаружены до публикации |
-| Full и Windowed | Идентичные правила и ключ. Дальний объезд между арками с возвратом к последней безопасной точке и отрыв бота не оставляют их без поверхности. Круги и рестарты не растят память |
-| Контроль нагрузки | Медленное чтение, пауза декодера, заполнение очереди и нехватка памяти дают штатную деградацию или явную остановку до опасного шага |
-| Отмена и переезд | Отменить на каждой стадии, затем запустить другую гонку. Старые данные не вернулись, нет дублей барьеров и утечки ссылок |
-| Сбои поставки | Обрыв, испорченный блок, неизвестная схема, конфликт модов, перезапуск при установке. Предыдущая версия доступна |
-| Совместимость | Смена рекламы сохраняет зачёт. После переразбиения чанков призрак проходит ту же линию. Новое сцепление на объезде создаёт новый ключ. Дубли финиша дают одну запись |
-| Android | Поворот, потеря контроллера, сворачивание, повторное возобновление, исчезновение второго экрана. Нет старого газа и гигантского шага |
-| Будущий сетевой порт | Локальный тестовый посредник задерживает, дублирует и переставляет сообщения. Просроченные состояния не переписывают новый результат |
+| Dependencies | Headless execution uses no graphics, audio engine or Android. The client build excludes the GIS importer |
+| Generation | Varying task order, clean builds and incremental builds produce identical artefacts for identical inputs |
+| Two cars in one process | Independent commands, progress and recovery for both cars. Switching cameras leaves collisions and results unchanged |
+| Step and input | At 30, 60 and 120 fps, the same stream of commands by step produces comparable motion within tolerance. A single button press is preserved |
+| Physics | Test a hairpin, kerb, thin barrier, braking on a seam and shifting the local origin inside a gate. No tunnelling, pose jumps or false laps |
+| Six race combinations | Sprint and circuit with each restriction mode. Test reversing, two gates in one step, a missed gate, passing underneath, leaving the boundary and crossing the finish in one step in both orders, and recovery |
+| Missed gate | The warning leaves the car in place. Both turning around and pressing the recovery button let the driver pass the same gate without extra credit. In Mixed, test a blocked approach to a gate |
+| Cutting a corner | The same line is valid in Closed and requires returning to a gate in Mixed. An invisible check must allow a legal shortcut |
+| Rewind | Rewind across a gate, an impact, a chunk boundary and a lap change. Speed and participant state are preserved. The discarded future disappears. Cancelling leaves the attempt outcome unchanged |
+| Rival with physical contact | Push the bot off its line, block its path and spin it 180°. The bot recovers without snapping to the recorded pose or skipping gates |
+| Closure error | Detect a conflict on a repeated segment and a loophole through a car park before publication |
+| Full and Windowed | Identical rules and key. Retain a supporting surface during a long detour between gates with recovery to the last safe point and when a bot pulls away. Laps and restarts cause no memory growth |
+| Load control | Slow reads, a stalled decoder, a full queue and low memory lead to graceful degradation or an explicit stop before an unsafe step |
+| Cancellation and fast travel | Cancel at each stage, then start another race. Old data never reappears. No barriers are duplicated and no references leak |
+| Delivery failures | Interrupted transfer, corrupt block, unknown schema, mod conflict, restart during installation. The previous version remains available |
+| Compatibility | Changing an advert preserves scoring. A ghost follows the same line after chunk repartitioning. A grip change on a detour creates a new key. Duplicate finishes produce one record |
+| Android | Rotation, controller loss, backgrounding, repeated resume and loss of the second display. No stale throttle input or oversized time step |
+| Future network port | A local test proxy delays, duplicates and reorders messages. Stale states never overwrite a newer result |
 
-Автоматически проверять форматы, сборку, граф, симуляцию, ошибочные данные и контракты очередей. На устройствах гонять отдельный профиль производительности. Управляемость и узнаваемость районов требуют живого сравнения с участием игрока. Проход бота не заменяет это решение.
+Automate checks for formats, builds, the graph, simulation, invalid data and queue contracts. Run a separate performance profile on devices. Handling and district recognisability require a live comparison with a player. A successful bot run cannot settle those questions.
 
 <a id="decisions"></a>
-## 16. Решения, подлежащие проверке
+## 16. Decisions to validate
 
-| Решение | Когда пересмотреть |
+| Decision | When to revisit |
 |---|---|
-| Один процесс, локальный host, единый контракт сессии | При добавлении совместной езды вынести ведущую сторону в серверное приложение, сохранить модель команд |
-| Одна физическая область и один писатель | Если участники разъезжаются дальше допустимого радиуса точности или измерено превышение бюджета шага |
-| 250 м, окно 7 × 7 как базовый эксперимент | Сравнить 125, 250 и 500 м на одной записи по пикам памяти, числу чтений и задержкам активации |
-| Собственный рендерер на wgpu | Дальнейшее усложнение обосновывать профилем конкретного кадра |
-| Данные модов без исполняемого кода | Если реальные сценарии редактора нельзя выразить расширением схемы, отдельно проектировать изоляцию |
-| Отдельные сервисы позже | Офлайн-клиент проверяет весь игровой цикл с локальными файлами. Сначала каталог, затем результаты и только затем совместная сессия |
+| One process, local host, common session contract | When adding shared driving, move the authority to a server application and keep the command model |
+| One physics region and one writer | If participants move beyond the radius of acceptable precision or measurements show the step budget is exceeded |
+| 250 m, 7 × 7 window as the baseline experiment | Compare 125, 250 and 500 m on the same recording by peak memory, read count and activation delays |
+| Custom renderer using wgpu | Justify further complexity by profiling a specific frame |
+| Mod data without executable code | If a schema extension cannot express real editor use cases, design isolation separately |
+| Separate services later | The offline client tests the complete gameplay loop using local files. Add the catalogue first, then results and only then a shared session |
 
-### Порядок проверки после согласования
+### Test sequence after approval
 
-Последовательность игровых сборок и условия перехода описаны в [плане разработки](PLAN.md). Первая возможность сесть за руль появляется до реализации гонок и сборки реальных районов.
+The [development plan](PLAN.md) describes the sequence of playable builds and the conditions for moving forward. The first opportunity to drive comes before implementing races and building real districts.
 
-1. Подготовить правила работы участников, Git и Rust workspace. Показать на ПК и Android одну сцену с управлением и корректным восстановлением после паузы.
-2. На собственном тестовом участке проверить одну машину, локальный host, независимое управление двумя участниками и запуск бота без окна. Сравнить ощущение поворота с заданными критериями.
-3. На том же участке реализовать шесть комбинаций гонок, проверку перекрытий, план загрузки, аварийные сценарии и запись призрака. Это проверяет границы до дорогой подготовки города.
-4. На трёх разных участках Японии измерить плотность данных, качество генерации, пропускную способность и нагрев. Зафиксировать фактические бюджеты, затем расширять районы и каталог.
+1. Prepare contributor guidelines, Git and the Rust workspace. Demonstrate the same scene on PC and Android with working controls and correct recovery after a pause.
+2. On our own test section, check one car, a local host, independent control for two participants and a headless bot run. Compare cornering feel with the agreed criteria.
+3. On the same section, implement the six race combinations, closure validation, the loading plan, failure scenarios and ghost recording. This tests the boundaries before costly city preparation.
+4. On three different sites in Japan, measure data density, generation quality, throughput and heat. Record actual budgets, then expand the districts and catalogue.
 
-Открытый репозиторий должен содержать исходники, схемы, проверки и крошечный собственный тестовый участок со съездом, мостом и перекрёстком. Полные выгрузки, производные картографические базы и выпуски районов вести отдельно, указывать лицензии по источникам. Для вклада в проект достаточно проверить небольшой участок и пересобрать его соседей. Код опубликован на GitHub под GPL-3.0-only. Условия распространения моделей и геоданных выбираем отдельно.
+The open repository should contain source code, schemas, checks and a tiny in-house test section with an exit ramp, bridge and intersection. Manage full extracts, derived map databases and district releases separately and list licences by source. To contribute, it is enough to check a small section and rebuild its neighbours. The code is published on GitHub under GPL-3.0-only. We choose distribution terms for models and geodata separately.
 
-Решения о поставщике сетевого транспорта, конечных числах штрафов и допустимых расхождениях физики можно принять при появлении соответствующей измеримой задачи. Они не блокируют проверку основного устройства кода.
+Decisions about the network transport provider, final penalty values and acceptable physics discrepancies can wait until we have a concrete, measurable task for each. They do not block validation of the core code structure.

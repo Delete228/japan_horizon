@@ -1,91 +1,91 @@
-# Japan Horizon · План разработки
+# Japan Horizon · Development plan
 
-[Концепция](CONCEPT.md) · [Архитектура](ARCHITECTURE.md)
+[Concept](CONCEPT.md) · [Architecture](ARCHITECTURE.md)
 
-**Первый результат — на AYN Thor можно проехать восьмёрку и сразу повторить неудачный поворот.** Критерий перехода к большому миру — водитель может предсказуемо тормозить, ловить занос и хочет пройти ещё круг. Силу помощи выбираем на геймпаде. Настройки любимой игры пригодятся для сравнения, начать можно и без них.
+**The first milestone is to drive a figure eight on AYN Thor and immediately retry a corner that went wrong.** We’ll move on to a larger world once the driver can brake predictably and catch a slide, and still wants another lap. We’ll choose the level of assistance on a gamepad. Settings from a favourite game are useful for comparison, but we can start without them.
 
-Текущая сборка и управление описаны в [README](README.md). Сроки и стоимость контента оценим после первых замеров. Каждый следующий шаг сохраняет возможность запустить предыдущий тест.
+The [README](README.md) covers the current build and controls. We’ll estimate the schedule and cost of producing content after the first measurements. Each step keeps the preceding test runnable.
 
-## Что появится в первых сборках
+## What to expect in the first builds
 
-| Сборка | Что можно попробовать | Что проверяем до перехода дальше |
+| Build | What you can try | What to check before moving on |
 |---|---|---|
-| 0.0 · Запуск | Открыть одну простую сцену на компьютере и нативно на Android. Подвигать стиками и курками, свернуть игру и вернуться | Сборки воспроизводятся, оси работают независимо, после паузы не застревает газ. Видны время кадра и задержка управления |
-| 0.1 · Первый круг | Одно заднеприводное купе, автомат, камера сзади, спидометр, ограждения, восьмёрка и быстрый рестарт | Машина проезжает мост и нижнюю дорогу, не цепляется за швы. Можно разогнаться, затормозить, потерять и вернуть сцепление. Уже здесь даём сборку водителю |
-| 0.2 · Повтор поворота | В тренировке отмотать несколько секунд, отменить или продолжить. Выбрать два инженерных варианта поведения одной машины | При продолжении сохраняются скорость, передача и скольжение. История имеет предел памяти. Сравнить варианты на одинаковом входе и выбрать ощущение машины |
-| 0.3 · Гонка с собой | Спринт и кольцо на той же площадке. Ограждения, арки или оба варианта. Таймер, возврат к пропущенной точке, запись призрака | Проверить шесть сочетаний. Срезка в пределах ограждений допустима, пропустить обязательную арку нельзя. Откат через финишную линию круга не дублирует зачёт |
-| 0.4 · Соперник | Сначала обычный бот. Затем бот на основе записанного круга игрока. С обоими возможен контакт | Бот умеет закончить гонку без подсказок записи. После удара самостоятельно возвращается в борьбу. При перемотке восстанавливаем обоих участников и ход гонки |
-| 0.5 · Мир больше памяти | Длинный искусственный маршрут, смена чанков, свободный съезд, быстрый переезд, полная и поэтапная загрузка трассы | После получаса на портативке измерить время кадров, нагрев, память и задержки. Рестарт, разворот и перемотка через границу чанка не оставляют машину без дороги |
-| 0.6 · Три улицы | Сравнить на одной машине торговую Акихабару, тихие улицы Асакусы и пригород в Тибе | Измерить размер данных и время сборки. Узнаётся ли район без подписи? Сохранился ли авторский дом при повторной сборке? |
-| 0.7 · Первая поездка по Японии | Связать готовые участки Акихабары и Асакусы автомобильным маршрутом. Проехать свободно и сохранить путь как гонку | Весь путь доступен офлайн, без разрыва на стыке районов. Финиш на мосту не засчитывается снизу. Трассу можно передать другому игроку отдельным файлом |
+| 0.0 · Launch | Open one simple scene on a computer and natively on Android. Move the sticks and triggers, put the game in the background and return | Builds are reproducible, axes work independently and the throttle doesn’t stick after a pause. Frame time and input latency are visible |
+| 0.1 · First lap | One rear-wheel-drive coupé, automatic transmission, chase camera, speedometer, barriers, a figure eight and quick restart | The car crosses the bridge and drives underneath without catching on seams. You can accelerate, brake, lose grip and regain it. Give the driver a build at this stage |
+| 0.2 · Retry a corner | Rewind a few seconds in practice, then cancel or resume. Choose between two development setups for the same car | Resuming preserves speed, gear and slip. History has a memory limit. Compare the setups with identical inputs and choose how the car should feel |
+| 0.3 · Race yourself | Sprint and circuit on the same test grounds. Barriers, gates or both. Timer, recovery at a missed checkpoint and ghost recording | Check all six combinations. Drivers can cut corners within the barriers but must pass through every mandatory gate. Rewinding across the finish line must never count a lap twice |
+| 0.4 · Opponent | Start with a conventional bot, then try one based on a player’s recorded lap. Both can make contact | The bot can finish a race without guidance from the recording. After a collision it rejoins the race on its own. Rewinding restores both participants and race progress |
+| 0.5 · A world larger than memory | A long synthetic route, chunk transitions, leaving the route freely, fast travel, full and staged track loading | After half an hour on the handheld, measure frame times, heat, memory use and latency. The road stays under the car when restarting, turning around or rewinding across a chunk boundary |
+| 0.6 · Three streets | Drive the same car through Akihabara’s shopping district, Asakusa’s quiet streets and a suburb in Chiba | Measure data size and build time. Can you recognise the district without a label? Did the custom building survive a rebuild? |
+| 0.7 · First drive through Japan | Link the completed sections of Akihabara and Asakusa with a driving route. Explore freely and save the route as a race | The whole route works offline with no gap at the district boundary. Driving under a bridge cannot trigger a finish on top. You can share the course with another player as a standalone file |
 
-## С чего начнём в коде
+## Where to start in the code
 
-**0.1.4.** Полноприводный профиль B600 работает в клиенте. Внутренние параметры и ограничения собраны в [модели автомобиля](docs/HANDLING.md). Проверить на Thor с геймпадом дозирование газа, отклик на частичное отклонение стика и выравнивание после ручника. Дополнить проверку независимой поездкой по сухой дороге. Игровой редактор и обмен тюнингами отложены. Перемотка остаётся целью 0.2.
+**0.1.4.** The all-wheel-drive B600 profile works in the client. The [vehicle model](docs/HANDLING.md) covers its internal parameters and limits. On Thor with a gamepad, check throttle modulation, response to partial stick deflection and how the car straightens up after using the handbrake. Follow up with an independent drive on a dry road. The in-game editor and tune sharing are on hold. Rewind remains a goal for 0.2.
 
-**0.1.5.** На прямой проверяем скорость через одну, три и пять секунд после начала торможения. При боковом контакте на дуге измеряем время до зазора в полметра между кузовом и бортом. На геймпаде ещё нужно оценить дозирование тормоза на входе в поворот и выезд от внешнего ограждения при частичном газе.
+**0.1.5.** On the straight, check speed one, three and five seconds after braking begins. After side contact on a bend, measure how long it takes to open a half-metre gap between the body and the barrier. We still need to assess brake modulation on corner entry and pulling away from the outside barrier at partial throttle on a gamepad.
 
-**0.1.6.** Сравниваем отклик B600 при половинном и полном ходе стика на 60, 90 и 130 км/ч. В повороте проверяем, насколько меняется траектория за первые 0,3 с, и отдельно измеряем вращение кузова. На Thor нужно оценить вход в обе дуги с частичным газом и выход из заноса после короткого нажатия ручника.
+**0.1.6.** Compare B600 response at half and full stick travel at 60, 90 and 130 km/h. In a corner, check how much the car’s path changes in the first 0.3 s and measure body rotation separately. On Thor, assess entry into both bends at partial throttle and recovery from a slide after a brief tap of the handbrake.
 
-**0.1.7.** Четыре машины, ручник на малой скорости и нижний экран Thor. При ручной проверке сравнить повторные нажатия ручника на 19 км/ч и удержание заноса на площадке с разным газом. На двухэкранном устройстве проверить переключение крестовиной, паузу, возврат в игру и сохранение фокуса на верхнем экране.
+**0.1.7.** Four cars, the handbrake at low speed and Thor’s lower screen. In manual tests, compare repeated handbrake taps at 19 km/h and sustained slides on the skidpad at different throttle settings. On a dual-screen device, check switching with the D-pad, pausing, resuming and keeping focus on the upper screen.
 
-**0.1.8.** Проверяем быстрый старт B600, разгон и торможение Supercar, запас тяги Drift RWD. На той же восьмёрке оцениваем, помогают ли камера и отражатели видеть скорость. [Сценарии сравнения](docs/HANDLING.md#как-сравнивать-версии).
+**0.1.8.** Check the B600’s quick launch, the Supercar’s acceleration and braking, and how much power the Drift RWD has in reserve. On the same figure eight, assess whether the camera and reflectors help the driver judge speed. See the [comparison scenarios](docs/HANDLING.md#how-to-compare-versions).
 
-**0.1.9.** Восьмёрку соединили с районом через площадку. Прямая с размеченной милей, торговые улицы, старый город, загородная дуга и гравийная дорога доступны по Y. Сравниваем отклик руля по LB на одной машине. Записываем отдельно подхват Drift, выход из контакта с бортом, переход на заднюю передачу и нарастание звука шин. Следующая проверка — длительная езда по району на мобильном устройстве и оценка ощущения скорости на разных улицах.
+**0.1.9.** The skidpad now connects the figure eight to the district. Use Y to reach the straight with a marked mile, shopping streets, Old Town, a rural bend and the gravel road. Use LB to compare steering response in the same car. Record the Drift’s power delivery, recovery from barrier contact, the shift into reverse and the rise in tyre noise separately. Next, drive around the district for an extended period on a mobile device and judge the sense of speed on different streets.
 
-**0.1.10–0.1.11.** На городских улицах и за городом появился рельеф. Через дворы можно объехать квартал, на загородной развилке уйти в горы. Гравий меняет сцепление каждого колеса в зависимости от шин. В 0.1.11 уплотнили застройку, добавили витрины на боковых стенах и несколько планов дальних гор. При следующей поездке сравнить B600 и Supercar на гравии и проверить, насколько легко дозировать тормоз перед поворотом на спуске.
+**0.1.10–0.1.11.** City streets and country roads now have elevation changes. You can take a detour through courtyards around a block or head into the mountains at the rural fork. Gravel changes grip at each wheel according to tyre type. In 0.1.11 we increased building density, added shop windows to side walls and introduced several layers of distant mountains. On the next drive, compare the B600 and Supercar on gravel and check how easy it is to modulate the brakes before a downhill corner.
 
-**Целевой путь через код после выделения сессии**
+**Target flow through the code once the session is a separate module**
 
 ```text
-Стик и курки
+Stick and triggers
     ↓
-apps/client     читает устройство и передаёт команды водителя
+apps/client     reads the device and passes on driver commands
     ↓
-session         задаёт формат ввода, снимков и событий
+session         defines the input, snapshot and event formats
     ↓
-host            принимает ввод участника и запускает шаг по часам
+host            accepts participant input and schedules steps by the clock
     ↓
-simulation      считает подвеску, шины, двигатель и движение кузова
+simulation      computes suspension, tyre and engine behaviour and body motion
     │    ↕
-    │  world    даёт поверхность трассы, покрытие и препятствия
+    │  world    supplies track geometry, surface material and obstacles
     ↓
-результат шага  host публикует положение, скорость и события
+step result     host publishes position, speed and events
     ↓
-presentation    рисует машину и дорогу, обновляет камеру и звук
+presentation    draws the car and road and updates the camera and audio
 ```
 
-Это порядок работы. Список зависимостей библиотек приведён в [§ 1 архитектуры](ARCHITECTURE.md#modules). Компьютер и Android запускают одно ядро с разными адаптерами ввода и окна. Для автоматической проверки тот же host получает сценарий управления без окна. Графический кадр может идти с переменной частотой. Пробуем 120 шагов физики в секунду, 60 кадров/с — цель на портативке.
+This shows the order of operations. [Architecture § 1](ARCHITECTURE.md#modules) lists library dependencies. Desktop and Android run the same core with different input and window adapters. For automated checks, the same host takes a scripted sequence of inputs without opening a window. Rendering can run at a variable frame rate. We’re testing 120 physics steps per second and targeting 60 fps on the handheld.
 
-**Что это даёт при разработке.** Допустим, в шпильке машина слишком резко поворачивает. Сначала проигрываем одну запись команд без графики и смотрим на угол руля и скольжение шин. Если угол уже на входе скачет, проверяем обработку стика. Если руль работает плавно, а сцепление пропадает мгновенно, смотрим модель шин. Если траектория плавная и рывок виден только на экране, проверяем камеру. Так исправляем причину и не меняем удачную физику из-за поведения камеры.
+**How this helps during development.** Suppose the car turns in too sharply at a hairpin. First replay a single input recording without graphics and inspect the steering angle and tyre slip. If the angle already jumps on input, check stick processing. If steering is smooth but grip disappears instantly, inspect the tyre model. If the path is smooth and the jerk is visible only on screen, check the camera. This lets us address the cause and keep good physics intact when the camera is at fault.
 
-**Первый полигон.** Две петли с разными радиусами, прямая для торможения, плавный подъём на мост и пересечение снизу. Бордюр и стык двух чанков помогают поймать ошибки подвески. Широкий выезд нужен, чтобы позже сравнить срезку с обязательной аркой. Ориентиры перед поворотом позволяют повторить торможение без подсказки интерфейса.
+**The first test track.** Two loops of different radii, a braking straight, a gradual climb onto a bridge and a crossing underneath. A kerb and the seam between two chunks help expose suspension errors. A wide exit will let us compare cutting a corner with passing through a mandatory gate. Landmarks before the bend help drivers repeat a braking point without a UI prompt.
 
-**Сразу закладываем** ID участника и машины, отдельный ввод, фиксированный шаг, игровое состояние для восстановления и снимки для картинки. Новый игрок или бот получает свой ввод. В первой сборке достаточно локальной сессии. Системы каталогов, сервер, импорт города и редактор появятся по мере надобности.
+**From the start**, include participant and vehicle IDs, independent input, a fixed time step, restorable game state and snapshots for display. Each new player or bot gets a separate input stream. A local session is enough for the first build. Catalogue systems, the server, city import and the editor can follow as needed.
 
-**0.1.12.** [Мастерская графики](ART_GUIDE.md), общая библиотека поверхностей, стили трёх районов, модели автомата и заготовки кузовов. Следующий эксперимент дизайнера — сравнить одну и ту же улицу на двух скоростях, проверить повторяемость фасадов, мерцание окон и читаемость края дороги на Thor.
+**0.1.12.** [Art Workshop](ART_GUIDE.md), a shared surface library, styles for three districts, a vending machine model and initial car body shapes. In the next design experiment, compare the same street at two speeds and check for repetitive façades, window shimmer and road edge visibility on Thor.
 
-**0.1.13.** Пауза, перенос меню на нижний экран и выбор фильтрации во время игры. Для проверки на Thor открыть меню на ходу в Electric, сравнить края фасадов и рисунок дороги, вернуться с прежней скоростью. Отдельно сравнить нагрев и время кадра на длинном заезде с MSAA 4× и без него.
+**0.1.13.** Pause support, the menu on the lower screen and a choice of filtering settings during play. To test on Thor, open the menu while driving in Electric, compare façade edges and road texture, then resume at the same speed. Separately compare heat and frame time on a long drive with and without 4× MSAA.
 
-## Как будем доводить машину
+## How we’ll tune the car
 
-1. Проехать несколько кругов на одной настройке. Сохранить скорость входа, точку торможения и положение стика. Оставить заметку о том, где поведение расходится с ожиданием.
-2. Выбрать один симптом. Например, задняя ось резко срывается, машина слишком медленно распрямляется или камера запаздывает. Убедиться, что причина не в задержке ввода.
-3. Вернуться перемоткой к тому же моменту перед поворотом. Сравнить два варианта с одним изменением. Настройка из инженерного меню применяется в тренировочной ветке после восстановления состояния.
-4. Оставить лучший вариант, перепроверить его на другом повороте и при другом темпе. Выбрать базовый профиль после живого заезда. Если он не нравится, продолжаем работу здесь.
+1. Drive several laps with one setup. Record entry speed, braking point and stick position. Note where the car behaves differently from what you expect.
+2. Pick one symptom. The rear may break away abruptly, the car may take too long to straighten up or the camera may lag. Rule out input latency.
+3. Rewind to the same instant before the corner. Compare two variants that differ by one change. Apply the development menu setting to the practice branch after restoring state.
+4. Keep the better variant and test it again on another corner at a different pace. Choose a baseline profile after a hands-on drive. If it still doesn’t feel right, keep working on this step.
 
-## Что можно делать параллельно
+## What can run in parallel
 
-После первого запуска можно независимо проверять доступность геоданных трёх районов и собирать визуальные образцы. Для физики достаточно тестовой дороги. После проверки управляемости разработку правил и подготовку пакетов можно вести параллельно, опираясь на один тестовый мир. Изменение общих форматов требует совместимой проверки всех потребителей.
+After the first launch we can independently check the availability of geodata for the three districts and collect visual references. The test road is enough for physics. Once handling has been tested, work on rules and package preparation can proceed in parallel using one test world. Changes to shared formats require compatibility checks across all consumers.
 
-После первой городской поездки появляются три направления.
+After the first city drive, work splits into three areas.
 
-- **Мир.** Новые районы, региональные генераторы, достопримечательности, Харуна и Фудзи. Расширяем сеть связных дорог в масштабе 1:1.
-- **События.** Редактор маршрутов, проверка ботом без экрана, импорт чужой гонки, каталог и подборка дня. Затем обмен призраками и таблицы результатов.
-- **Совместная езда.** Сначала два участника в одном процессе и проверки задержек ввода. Позже отдельный сервер, подтверждение состояния машин и синхронизация клиентов. Сетевой контакт проверяем отдельно от локальной гонки с ботом.
+- **World.** New districts, regional generators, landmarks, Haruna and Fuji. Expand the connected road network at 1:1 scale.
+- **Events.** Route editor, headless bot validation, importing another player’s race, a catalogue and daily picks. Ghost sharing and leaderboards follow.
+- **Driving together.** Start with two participants in one process and input latency checks. Later, add a dedicated server that confirms vehicle states and synchronises clients. Test networked contact separately from local races with a bot.
 
-## Что пока открыто
+## Open questions
 
-- Сила помощи при заносе определяется на восьмёрке. Привязки кнопок для перемотки и возврата выберем на самом контроллере.
-- Примерно десять секунд истории — отправная точка для измерения памяти и удобства тренировки.
-- Для личной тренировки перемотка разрешена. Отдельный зачёт для перемотанных попыток — предложение к моменту появления таблиц времени.
+- Choose the level of slide assistance on the figure eight. Decide on rewind and recovery button assignments with the controller in hand.
+- About ten seconds of history is a starting point for measuring memory use and ease of practice.
+- Rewind is allowed in personal practice. Once leaderboards arrive, consider a separate category for runs that use rewind.

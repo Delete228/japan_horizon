@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<title>Japan Horizon · Мастерская</title>
+<title>Japan Horizon · Art Workshop</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--red:#ff765a;--ink:#10151c;--panel:#171d26;--line:#303945;--muted:#a6b2c2}
@@ -66,51 +66,51 @@ aside:last-child{order:-1;border-bottom:1px solid var(--line)}
  <path d="M3 27L20 10H25L34 18L27 16L24 18L19 16Z" fill="#ffead1"/>
  <path d="M4 29H43M12 33H37" stroke="#ff765a" stroke-width="2"/>
 </svg>
-<b>JAPAN HORIZON</b><span>Мастерская</span>
-<small style="margin-left:auto">Локальный просмотр · изменения в памяти</small>
+<b>JAPAN HORIZON</b><span>Art Workshop</span>
+<small style="margin-left:auto">Local preview · Changes are temporary</small>
 <input id="glb" type="file" accept=".glb" hidden>
-<button id="import" style="margin-inline-start:auto">Открыть GLB</button>
+<button id="import" style="margin-inline-start:auto">Open GLB</button>
 </header>
 <main>
 <aside>
-<h2>Библиотека <small id="count"></small></h2>
-<input type="search" id="search" placeholder="Найти материал" aria-label="Поиск текстур">
+<h2>Library <small id="count"></small></h2>
+<input type="search" id="search" placeholder="Find a material" aria-label="Search textures">
 <div id="library"></div>
 </aside>
 <section>
 <nav>
-<div class="row" id="tabs"><button data-view="street">Улица</button><button data-view="texture">Текстура</button><button data-view="model">Модель</button></div>
-<div class="row"><button id="original" title="Сравнить с исходными файлами">A · Исходник</button><button id="edited">B · Макет</button></div>
+<div class="row" id="tabs"><button data-view="street">Street</button><button data-view="texture">Texture</button><button data-view="model">Model</button></div>
+<div class="row"><button id="original" title="Compare with the original files">A · Original</button><button id="edited">B · Preview</button></div>
 </nav>
-<div id="stage"><canvas id="screen" tabindex="0" aria-label="Просмотр. Для перемещения или вращения тяните мышью, для масштаба используйте колесо."></canvas><span id="stamp"></span></div>
+<div id="stage"><canvas id="screen" tabindex="0" aria-label="Preview. Drag to pan or rotate. Scroll to zoom."></canvas><span id="stamp"></span></div>
 <footer>
 <small id="hint"></small>
-<div class="row"><button id="less" aria-label="Уменьшить">−</button><button id="fit" title="Сбросить ракурс и масштаб">100%</button><button id="more" aria-label="Увеличить">+</button></div>
+<div class="row"><button id="less" aria-label="Zoom out">−</button><button id="fit" title="Reset view and zoom">100%</button><button id="more" aria-label="Zoom in">+</button></div>
 </footer>
 </section>
 <aside>
-<div id="streets"><h2>Район</h2><select id="district" aria-label="Район"></select></div>
-<div id="objects"><h2>Модель</h2><select id="model" aria-label="Модель"></select><p><small id="stats"></small></p></div>
-<h3>Свет</h3>
-<label for="light">Яркость <output id="exposure"></output></label>
+<div id="streets"><h2>District</h2><select id="district" aria-label="District"></select></div>
+<div id="objects"><h2>Model</h2><select id="model" aria-label="Model"></select><p><small id="stats"></small></p></div>
+<h3>Lighting</h3>
+<label for="light">Brightness <output id="exposure"></output></label>
 <input type="range" id="light" min="30" max="145" value="100">
 <hr>
-<h2 id="title">Текстура</h2>
+<h2 id="title">Texture</h2>
 <span id="filePath"></span>
 <small id="dimensions"></small>
 <div id="tiling">
-<h3>Раскладка</h3>
-<label for="repeat">Повторы <output id="copies"></output></label>
+<h3>Tiling</h3>
+<label for="repeat">Repeats <output id="copies"></output></label>
 <input type="range" id="repeat" min="1" max="8" value="1">
 </div>
-<h3>Тонировка макета</h3>
-<label><input type="color" id="tint" value="#ffffff"><output id="hex"></output><button id="clearTint">Без тона</button></label>
+<h3>Preview tint</h3>
+<label><input type="color" id="tint" value="#ffffff"><output id="hex"></output><button id="clearTint">Clear tint</button></label>
 <div id="palette"></div>
 <input id="file" type="file" accept="image/png" hidden>
-<button id="pick">Примерить PNG</button>
-<button id="undo" style="width:100%">Вернуть оригинал</button>
+<button id="pick">Try PNG</button>
+<button id="undo" style="width:100%">Restore original</button>
 <p id="notice" role="status"></p>
-<small>Перетащите PNG или GLB на сцену. Для игры экспортируйте файл из редактора в проект и заново создайте страницу просмотра.</small>
+<small>Drop a PNG or GLB onto the scene. To use it in the game, export it from your editor into the project and regenerate the viewer.</small>
 </aside>
 </main>
 <script>
@@ -121,14 +121,14 @@ const canvas = $("screen"), c = canvas.getContext("2d");
 const {textures, styles, models} = starter || {textures:[],styles:[],models:[]};
 const byName = new Map(textures.map(t=>[t.name,t]));
 const names = {
- ASPHALT:"Асфальт", GRAVEL:"Гравий", CONCRETE:"Бетон", GLASS:"Стекло", WOOD:"Доски",
- ROOF:"Черепица", GRASS:"Трава", METAL:"Металл", RUBBER:"Протектор", SIDEWALK:"Тротуар",
- BARK:"Кора", FOLIAGE:"Листва", PAINT:"Эмаль", MOUNTAINS:"Горы",
+ ASPHALT:"Asphalt", GRAVEL:"Gravel", CONCRETE:"Concrete", GLASS:"Glass", WOOD:"Planks",
+ ROOF:"Roof tiles", GRASS:"Grass", METAL:"Metal", RUBBER:"Tyre tread", SIDEWALK:"Pavement",
+ BARK:"Bark", FOLIAGE:"Foliage", PAINT:"Paint", MOUNTAINS:"Mountains",
  VENDING_ELECTRIC:"Sora Soda", VENDING_OLD:"Hana Tea"
 };
-const zones={electric:"Электроника",old_town:"Старый город",rural:"Деревня"};
-const groups={materials:"Материалы",props:"Автоматы",vegetation:"Растения",vehicles:"Автомобили",environment:"Окружение"};
-const parts={"wall.png":"Стена","window.png":"Окно","sign.png":"Вывеска"};
+const zones={electric:"Electric",old_town:"Old Town",rural:"Rural"};
+const groups={materials:"Materials",props:"Vending machines",vegetation:"Vegetation",vehicles:"Vehicles",environment:"Environment"};
+const parts={"wall.png":"Wall","window.png":"Window","sign.png":"Sign"};
 let selected = byName.get("ELECTRIC_SIGN") || textures[0];
 let view="street", edited=true, zoom=1, panX=0, panY=0, yaw=-0.4, pitch=.17, drag=null;
 const style = ()=>styles[$("district").selectedIndex];
@@ -214,7 +214,7 @@ function library(){
      if(window.innerWidth<=760)canvas.scrollIntoView({block:"center"});
    };
  }
- if(!sections.size) elem("p","Нет совпадений",$("library"));
+ if(!sections.size) elem("p","No matches",$("library"));
 }
 function update(){
  const t=selected, img=source(t);
@@ -231,8 +231,8 @@ function update(){
  $("tint").value=t.tint || "#ffffff";
  $("hex").textContent=$("tint").value;
  $("undo").disabled=!t.replacement && !t.tint;
- $("stamp").textContent=view==="street"?"Эскиз фасадов":view==="texture"?t.name:"3D · "+model().name;
- $("hint").textContent=view==="model"?"Тяните для вращения · колесо для масштаба":"Перемещайте мышью · колесо для масштаба";
+ $("stamp").textContent=view==="street"?"Facade preview":view==="texture"?t.name:"3D · "+model().name;
+ $("hint").textContent=view==="model"?"Drag to rotate · Scroll to zoom":"Drag to pan · Scroll to zoom";
  pressed($("original"),!edited); pressed($("edited"),edited);
  for(const b of $("tabs").children) pressed(b,view===b.dataset.view);
  $("palette").replaceChildren();
@@ -328,7 +328,7 @@ function drawModel(){
  }
  const center=max.map((x,d)=>(x+min[d])/2);
  const size=max.map((x,d)=>x-min[d]);
- $("stats").textContent=(p.length/27).toLocaleString("ru")+" треуг. · "+size.map(x=>x.toFixed(2)).join(" × ")+" м";
+ $("stats").textContent=(p.length/27).toLocaleString("en")+" triangles · "+size.map(x=>x.toFixed(2)).join(" × ")+" m";
  const w=Math.min(1280,canvas.width), h=Math.min(1280,canvas.height);
  const dest=offscreen(w,h), g=dest.getContext("2d");
  const fb=g.createImageData(w,h), zBuffer=new Float32Array(w*h).fill(-Infinity);
@@ -352,7 +352,7 @@ function drawModel(){
    if(x0>x1 || y0>y1)continue;
    work+=(x1-x0+1)*(y1-y0+1);
    if(work>32000000){
-     $("stats").textContent+=" · Слишком много перекрытий. Уменьшите масштаб.";
+     $("stats").textContent+=" · Too many overlapping faces. Zoom out.";
      return;
    }
    const m=p[i+8];
@@ -428,7 +428,7 @@ function compare(value){
 }
 // Local preview only. The Rust importer remains the authority for game assets.
 // All matrices use column-major glTF ordering. Walk the tree iteratively.
-function requireGLB(ok,reason="Повреждённый GLB. Проверьте экспорт.") {
+function requireGLB(ok,reason="Invalid GLB. Check your export settings.") {
  if(!ok)throw Error(reason);
 }
 function vector(values,n){
@@ -443,7 +443,7 @@ function transform(node,parent){
  }else{
    const [x,y,z,w]=vector(node.rotation??[0,0,0,1],4);
    const [a,b,c]=vector(node.scale??[1,1,1],3);
-   requireGLB(Math.abs(Math.hypot(x,y,z,w)-1)<.001,"Неверное вращение узла.");
+   requireGLB(Math.abs(Math.hypot(x,y,z,w)-1)<.001,"Invalid node rotation.");
    local=[
      a*(1-2*y*y-2*z*z),a*2*(x*y+z*w),a*2*(x*z-y*w),0,
      b*2*(x*y-z*w),b*(1-2*x*x-2*z*z),b*2*(y*z+x*w),0,
@@ -461,26 +461,26 @@ function transform(node,parent){
 function parseGLB(buffer){
  const bin=new DataView(buffer), len=bin.byteLength, u32=i=>bin.getUint32(i,true);
  requireGLB(len>=32 && len<=16*1024*1024 && u32(0)===0x46546c67 && u32(4)===2 &&
-            u32(8)===len && u32(16)===0x4e4f534a,"Нужен бинарный GLB 2.0 до 16 МБ.");
+            u32(8)===len && u32(16)===0x4e4f534a,"Use a GLB 2.0 file up to 16 MiB.");
  const size=u32(12), offset=28+size;
  requireGLB(size<=2*1024*1024 && size%4===0 && offset<=len && u32(offset-4)===0x004e4942 &&
-            offset+u32(offset-8)===len,"Нужны один блок JSON до 2 МБ и один блок BIN.");
+            offset+u32(offset-8)===len,"Use one JSON chunk up to 2 MiB and one BIN chunk.");
  const doc=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(buffer,20,size)));
  const list=(a,limit=4096)=>{
-   requireGLB(Array.isArray(a) && a.length<=limit,"Превышен лимит элементов сцены GLB.");
+   requireGLB(Array.isArray(a) && a.length<=limit,"The GLB scene has too many elements.");
    return a;
  };
  const nat=(i,max)=>Number.isSafeInteger(i) && i>=0 && i<=max;
- const at=(a,i)=>{requireGLB(nat(i,a.length-1),"Неверная ссылка в GLB.");return a[i]};
+ const at=(a,i)=>{requireGLB(nat(i,a.length-1),"Invalid reference in the GLB file.");return a[i]};
  const blob=list(doc.buffers,1)[0];
  requireGLB(doc.asset?.version==="2.0" && blob && blob.uri===undefined && nat(blob.byteLength,len-offset) &&
    ["skins","animations","images","extensionsRequired"].every(k=>!list(doc[k]??[]).length),
-   "Нужна статическая модель без изображений, анимации, скелета и обязательных расширений.");
+   "Use a static model without images, animations, skins or required extensions.");
  const views=list(doc.bufferViews);
  for(const v of views){
    const start=v.byteOffset??0;
    requireGLB(v.buffer===0 && nat(start,blob.byteLength) && nat(v.byteLength,blob.byteLength-start),
-              "Данные выходят за пределы блока BIN.");
+              "Data extends beyond the BIN chunk.");
  }
  const accessors=list(doc.accessors).map(a=>{
    const v=at(views,a.bufferView);
@@ -491,7 +491,7 @@ function parseGLB(buffer){
    requireGLB(!a.sparse && Number.isInteger(dim) && Number.isInteger(bytes) &&
      nat(a.count,96000) && a.count>0 && nat(stride,252) && stride>=dim*bytes &&
      nat(start,v.byteLength) && start+stride*(a.count-1)+dim*bytes<=v.byteLength,
-     "Неверный диапазон вершин или индексов. Разреженные данные не поддерживаются.");
+     "Invalid vertex or index range. Sparse accessors are unsupported.");
    const base=offset+(v.byteOffset??0)+start;
    function read(i,d=0){
      const j=base+stride*i+d*bytes;
@@ -504,10 +504,10 @@ function parseGLB(buffer){
  const materials=list(doc.materials??[]).map(mat=>{
    const name=mat.name??"SOLID";
    requireGLB(typeof name==="string" && name.length<128 && (mat.alphaMode??"OPAQUE")==="OPAQUE",
-              "Для GLB нужны непрозрачные материалы.");
+              "Use opaque materials in the GLB file.");
    const key=name.toUpperCase().replace(/\.\d{3,}$/,"");
    const slot=key==="BRAKE_LIGHT"?4294967295:1+textures.findIndex(t=>t.name===key);
-   requireGLB(slot || key==="SOLID","Материал «"+name+"» не найден. Назовите его SOLID или укажите имя слота текстуры.");
+   requireGLB(slot || key==="SOLID","Unknown material “"+name+"”. Use SOLID or a texture slot name.");
    const color=vector(mat.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1],4);
    requireGLB(color.every(v=>v>=0 && v<=1));
    return {slot,rgb:color.slice(0,3).map(v=>v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)};
@@ -519,44 +519,44 @@ function parseGLB(buffer){
    const {id,parent,depth}=todo.pop();
    const node=at(nodes,id);
    requireGLB(!visited.has(id) && depth<=64 && todo.length+list(node.children??[],2048).length<=2048,
-              "Сцена содержит повтор узла или более 64 уровней.");
+              "The scene reuses a node or exceeds 64 levels.");
    visited.add(id);
    const m=transform(node,parent);
    for(const child of node.children??[])todo.push({id:child,parent:m,depth:depth+1});
    if(node.mesh===undefined)continue;
    for(const prim of list(at(meshes,node.mesh).primitives)){
-     requireGLB((prim.mode??4)===4 && !list(prim.targets??[]).length,"Экспортируйте статичные треугольники.");
+     requireGLB((prim.mode??4)===4 && !list(prim.targets??[]).length,"Export a static mesh made of triangles.");
      const {slot,rgb}=prim.material===undefined?{slot:0,rgb:[1,1,1]}:at(materials,prim.material);
      const pos=at(accessors,prim.attributes.POSITION);
      const uv=prim.attributes.TEXCOORD_0===undefined?null:at(accessors,prim.attributes.TEXCOORD_0);
      const ids=prim.indices===undefined?null:at(accessors,prim.indices);
-     requireGLB(pos.dim===3 && pos.a.componentType===5126 && !pos.a.normalized,"Нужны позиции VEC3 float.");
+     requireGLB(pos.dim===3 && pos.a.componentType===5126 && !pos.a.normalized,"Use floating-point VEC3 positions.");
      requireGLB(uv ? uv.dim===2 && uv.a.count===pos.a.count &&
        (uv.a.componentType===5126 || ([5121,5123].includes(uv.a.componentType) && uv.a.normalized===true))
-       : slot===0 || slot===4294967295,"Для текстуры нужна UV-развёртка TEXCOORD_0.");
+       : slot===0 || slot===4294967295,"Textured materials require TEXCOORD_0 UV coordinates.");
      const count=ids?ids.a.count:pos.a.count;
      requireGLB(!ids || (ids.dim===1 && !ids.a.normalized && [5121,5123,5125].includes(ids.a.componentType)));
-     requireGLB(count%3===0 && out.length/9+count<=96000,"Лимит модели — 32 000 треугольников.");
+     requireGLB(count%3===0 && out.length/9+count<=96000,"The model can have up to 32,000 triangles.");
      for(let i=0;i<count;i++){
        const j=ids?ids.read(i):i;
-       requireGLB(nat(j,pos.a.count-1),"Индекс за пределами меша.");
+       requireGLB(nat(j,pos.a.count-1),"Mesh index out of range.");
        const x=pos.read(j),y=pos.read(j,1),z=pos.read(j,2);
        const xyz=[0,1,2].map(d=>m[d]*x+m[d+4]*y+m[d+8]*z+m[d+12]);
        const u=uv?uv.read(j):0, v=uv?uv.read(j,1):0;
        requireGLB(xyz.every(k=>Math.abs(k)<=8) && Math.abs(u)<=1024 && Math.abs(v)<=1024,
-                  "Координаты должны быть в пределах ±8 м, UV в пределах ±1024.");
+                  "Keep coordinates within ±8 m and UVs within ±1024.");
        out.push(...xyz,u,v,...rgb,slot);
      }
    }
  }
- requireGLB(out.length,"В сцене нет треугольников.");
+ requireGLB(out.length,"The scene contains no triangles.");
  return out;
 }
 const importedSlot=models.length;
 async function importModel(file){
  if(!file)return;
  try{
-   requireGLB(file.size<=16*1024*1024,"Файл GLB должен быть до 16 МБ.");
+   requireGLB(file.size<=16*1024*1024,"The GLB file must be 16 MiB or smaller.");
    const points=parseGLB(await file.arrayBuffer());
    const menu=$("model");
    if(models.length===importedSlot)elem("option","",menu);
@@ -567,7 +567,7 @@ async function importModel(file){
    menu.selectedIndex=importedSlot;
    selectView("model");
  }catch(e){
-   $("notice").textContent=e.constructor===Error?e.message:"Не удалось прочитать GLB. Проверьте структуру файла.";
+   $("notice").textContent=e.constructor===Error?e.message:"Could not read the GLB. Check the file structure.";
  }
 }
 async function replace(file){
@@ -575,12 +575,12 @@ async function replace(file){
  if(/\.glb$/i.test(file.name))return importModel(file);
  const target=selected;
  try{
-   if(file.size>20*1024*1024 || file.size<33)throw Error("Нужен PNG до 20 МБ.");
+   if(file.size>20*1024*1024 || file.size<33)throw Error("Use a PNG file up to 20 MiB.");
    const bytes=new DataView(await file.slice(0,33).arrayBuffer());
    if(bytes.getUint32(0)!==0x89504e47 || bytes.getUint32(4)!==0x0d0a1a0a ||
       bytes.getUint8(24)!==8 || ![2,6].includes(bytes.getUint8(25)))
-     throw Error("Подходит PNG с 8-битным RGB или RGBA.");
-   if(bytes.getUint32(16)>2048 || bytes.getUint32(20)>2048)throw Error("Максимум 2048 × 2048 пикселей.");
+     throw Error("Use an 8-bit RGB or RGBA PNG.");
+   if(bytes.getUint32(16)>2048 || bytes.getUint32(20)>2048)throw Error("Maximum size is 2048 × 2048 pixels.");
    const img=new Image();
    img.src=URL.createObjectURL(file);
    try{
@@ -588,21 +588,21 @@ async function replace(file){
      const g=offscreen(img.width,img.height).getContext("2d");
      g.drawImage(img,0,0);
      const data=g.getImageData(0,0,img.width,img.height).data;
-     for(let i=3;i<data.length;i+=4)if(data[i]!==255)throw Error("Экспортируйте PNG без прозрачности.");
+     for(let i=3;i<data.length;i+=4)if(data[i]!==255)throw Error("Export the PNG without transparency.");
    }catch(e){URL.revokeObjectURL(img.src);throw e}
    if(target.replacement)URL.revokeObjectURL(target.replacement.src);
    target.replacement=img; selected=target;
-   $("notice").textContent="Загружен "+file.name+". Для сравнения нажмите A.";
+   $("notice").textContent="Loaded "+file.name+". Select A to compare.";
    compare(true);
  }catch(e){$("notice").textContent=e.message}
 }
 async function openLibrary(){
  if(!starter){
-   $("notice").textContent="Откройте target/art-viewer.html после команды jh-art view. Этот файл служит шаблоном.";
+   $("notice").textContent="This file is a template. Run jh-art view and open target/art-viewer.html.";
    return;
  }
  for(const s of styles)elem("option",zones[s.name],$("district")).value=s.name;
- for(const m of models)elem("option",m.name==="vending"?"Автомат":m.name,$("model"));
+ for(const m of models)elem("option",m.name==="vending"?"Vending machine":m.name,$("model"));
  if(models[0].name==="preview")view="model";
  await Promise.all(textures.map(async t=>{
    const path=t.path.split("/");
@@ -662,6 +662,6 @@ async function openLibrary(){
  }).observe(stage);
  selectView(view);
 }
-openLibrary().catch(e=>$("notice").textContent="Не удалось загрузить библиотеку. "+e.message);
+openLibrary().catch(e=>$("notice").textContent="Could not load the library. "+e.message);
 </script>
 </html>
