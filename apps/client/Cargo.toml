@@ -32,4 +32,5 @@ name = "japan-horizon"
 path = "src/main.rs"
 
 [features]
+art-dev = ["presentation/art-dev"]
 debug-api = ["dep:debug-api", "presentation/debug-api"]

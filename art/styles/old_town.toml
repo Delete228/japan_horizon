@@ -1,0 +1,10 @@
+# RGB-множители для тонируемых поверхностей. Цвета выбираются по номеру участка.
+walls = ["#986755", "#85635A", "#A57862", "#64484B", "#DECAA8", "#EADAC5"]
+accents = ["#B03931", "#396E71", "#4B537A", "#D97D33", "#A35868"]
+
+# Имена слоёв из ART_GUIDE.md.
+wall = "OLD_WALL"
+window = "OLD_WINDOW"
+sign = "OLD_SIGN"
+vending = "VENDING_OLD"
+sign_every = 2

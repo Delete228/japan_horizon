@@ -25,7 +25,7 @@ impl Trail {
     pub fn draw(&self, m: &mut Mesh, sim: &Simulation, vp: Mat4, deck: Mat4, w: f32, h: f32) {
         let screen = |p: Vec3| {
             let q = vp * p.extend(1.);
-            (q.w > 0.15 && q.z > 0.)
+            (q.w > 0. && q.z >= 0. && q.z <= q.w)
                 .then(|| Vec2::new(w * (1. + q.x / q.w), h * (1. - q.y / q.w)) * 0.5)
         };
         let mut line = |a, b, tint: u32, thickness: f32| {

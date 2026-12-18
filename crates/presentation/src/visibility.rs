@@ -91,6 +91,8 @@ mod tests {
             p,
             layer,
             color: [0.; 3],
+            uv: [0.; 2],
+            material: 0,
         }; 3]
     }
 
@@ -155,7 +157,7 @@ mod tests {
             (-1800., -1.),
             (-1800., 1.),
         ] {
-            let vp = Mat4::perspective_rh(1., 16. / 9., 0.16, 1600.)
+            let vp = crate::camera::reversed_perspective(1., 16. / 9.)
                 * Mat4::look_to_rh(Vec3::new(x, 4., 0.), Vec3::X * dx, Vec3::Y);
             let spans: Vec<_> = visibility.visible(vp).collect();
             let count: usize = spans.iter().map(|s| s.len()).sum();

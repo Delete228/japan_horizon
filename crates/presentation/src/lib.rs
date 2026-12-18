@@ -1,4 +1,4 @@
-//! Renderer for the figure eight. The GPU owns one immutable scene.
+//! The GPU owns one immutable scene. The optional desktop preview can replace it between frames.
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use model::Input;
@@ -9,11 +9,21 @@ pub use camera::{DriverCamera, View};
 mod capture;
 #[cfg(feature = "debug-api")]
 mod diagnostic;
-use wgpu::util::DeviceExt;
 mod hud;
 mod mesh;
+#[cfg(all(feature = "art-dev", not(target_os = "android")))]
+mod reload;
+mod scene;
 mod street;
 mod visibility;
+
+// The low bits identify a texture array layer. Decals use edge clamping instead of tiling.
+const CLAMP: u32 = 1 << 31;
+
+fn baked() -> jh_art::Pack {
+    jh_art::unpack(include_bytes!(concat!(env!("OUT_DIR"), "/starter.jha")))
+        .expect("validated art pack")
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -21,6 +31,8 @@ struct Vertex {
     p: [f32; 3],
     color: [f32; 3],
     layer: u32,
+    uv: [f32; 2],
+    material: u32,
 }
 
 // Matches Frame in scene.wgsl. Every field starts on a vec4 boundary.
@@ -93,18 +105,21 @@ pub struct Renderer {
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
-    bind: wgpu::BindGroup,
+    scene: scene::Scene,
+    materials: scene::Materials,
+    #[cfg(all(feature = "art-dev", not(target_os = "android")))]
+    preview: Option<reload::Watcher>,
     depth: wgpu::TextureView,
-    vertices: wgpu::Buffer,
-    visibility: visibility::Visibility,
     street: street::Street,
-    vehicles: mesh::Vehicles,
     overlay: wgpu::Buffer,
     hud: mesh::Mesh,
 }
 
 type Error = Box<dyn std::error::Error>;
-const HUD_BYTES: u64 = 1024 * 1024;
+const HUD_BYTES: u64 = 40_000 * size_of::<Vertex>() as u64;
+// Reversed depth needs floating-point precision near zero. Depth24Plus can
+// resolve to an integer format on mobile, losing that precision at distance.
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 impl Renderer {
     pub async fn new(
         target: impl Into<wgpu::SurfaceTarget<'static>>,
@@ -152,14 +167,16 @@ impl Renderer {
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: size_of::<Vertex>() as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Uint32],
+                    attributes: &wgpu::vertex_attr_array![
+                        0=>Float32x3, 1=>Float32x3, 2=>Uint32, 3=>Float32x2, 4=>Uint32
+                    ],
                 })],
             },
             primitive: Default::default(),
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24Plus,
+                format: DEPTH_FORMAT,
                 depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -179,20 +196,9 @@ impl Renderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            }],
-        });
-        let (scene, split, vehicles) = mesh::build(track);
-        let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Sky, coupe and highway"),
-            contents: bytemuck::cast_slice(&scene.verts),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
+        let art = baked();
+        let materials = scene::Materials::new(&art, &device, &queue, &pipeline, &uniform);
+        let scene = scene::Prepared::new(track, &art).upload(&device);
         let overlay = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Telemetry"),
             size: HUD_BYTES,
@@ -214,12 +220,12 @@ impl Renderer {
             queue,
             pipeline,
             uniform,
-            bind,
+            scene,
+            materials,
+            #[cfg(all(feature = "art-dev", not(target_os = "android")))]
+            preview: reload::Watcher::start(track, art)?,
             depth,
-            vertices,
-            visibility: visibility::Visibility::new(&scene.verts[..split as usize]),
             street: street::Street::default(),
-            vehicles,
             overlay,
             hud: mesh::Mesh::default(),
         })
@@ -243,6 +249,14 @@ impl Renderer {
     /// Only Lost requires the platform to re-create the surface.
     pub fn draw(&mut self, sim: &Simulation, input: Input, stats: &Stats) -> FrameResult {
         use wgpu::CurrentSurfaceTexture::*;
+        #[cfg(all(feature = "art-dev", not(target_os = "android")))]
+        if let Some(ready) = self.preview.as_ref().and_then(reload::Watcher::next) {
+            if let Some(geometry) = ready.geometry {
+                self.scene = geometry.upload(&self.device);
+            }
+            scene::Materials::write(&self.materials.texture, &self.queue, &ready.mips);
+            eprintln!("Japan Horizon | Updated artwork");
+        }
         let (frame, suboptimal) = match self.surface.get_current_texture() {
             Success(f) => (f, false),
             Suboptimal(f) => (f, true),
@@ -294,7 +308,7 @@ impl Renderer {
         // A hood camera can see the bonnet. Hide the exterior when looking into the cab.
         let show_car =
             self.view.camera != 5 && (self.view.camera != 1 || self.view.look[0].abs() < 1.1);
-        let selected = self.vehicles.range(sim.setup().base);
+        let selected = self.scene.vehicles.range(sim.setup().base);
         let hud_vertices = self.hud.verts.len() as u32;
         let mut calls = 1 + u32::from(show_car);
         let mut submitted = if show_car { selected.len() as u32 } else { 0 };
@@ -313,7 +327,7 @@ impl Renderer {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.),
+                        load: wgpu::LoadOp::Clear(0.),
                         store: wgpu::StoreOp::Discard,
                     }),
                     stencil_ops: None,
@@ -321,9 +335,9 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bind, &[]);
-            pass.set_vertex_buffer(0, self.vertices.slice(..));
-            for visible in self.visibility.visible(vp) {
+            pass.set_bind_group(0, &self.materials.bind, &[]);
+            pass.set_vertex_buffer(0, self.scene.vertices.slice(..));
+            for visible in self.scene.visibility.visible(vp) {
                 submitted += visible.len() as u32;
                 calls += 1;
                 pass.draw(visible, 0..1);
@@ -360,7 +374,7 @@ fn depth_view(d: &wgpu::Device, c: &wgpu::SurfaceConfiguration) -> wgpu::Texture
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Depth24Plus,
+        format: DEPTH_FORMAT,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     })
@@ -471,6 +485,16 @@ mod tests {
                 .iter()
                 .all(|v| v.p.into_iter().all(f32::is_finite))
         );
+        assert!(scene.verts.iter().any(|v| v.material & !CLAMP != 0));
+        for triangle in scene.verts.as_chunks::<3>().0 {
+            let material = triangle[0].material;
+            assert!(material & !CLAMP < jh_art::LAYERS);
+            assert!(
+                triangle
+                    .iter()
+                    .all(|v| { v.material == material && v.uv.into_iter().all(f32::is_finite) })
+            );
+        }
     }
 
     #[test]
@@ -497,7 +521,7 @@ mod tests {
             );
             hud::agent_banner(&mut mesh, 1920., 1080.);
             assert!(!mesh.verts.is_empty());
-            assert!(mesh.verts.iter().all(|v| v.layer == 5));
+            assert!(mesh.verts.iter().all(|v| v.layer == 5 && v.material == 0));
             assert!(size_of_val(mesh.verts.as_slice()) as u64 <= HUD_BYTES);
         }
     }

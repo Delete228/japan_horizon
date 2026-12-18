@@ -1,0 +1,26 @@
+[package]
+name = "jh-art"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+authoring = ["dep:glam", "dep:gltf", "dep:png", "dep:serde", "dep:toml", "dep:serde_json", "dep:base64"]
+
+[[bin]]
+name = "jh-art"
+path = "src/main.rs"
+required-features = ["authoring"]
+
+[dependencies]
+miniz_oxide = "0.8"
+base64 = { version = "0.22", optional = true }
+serde_json = { workspace = true, optional = true }
+bytemuck = { version = "1", features = ["derive"] }
+glam = { version = "0.30", optional = true }
+gltf = { version = "1.4", default-features = false, features = ["utils", "names"], optional = true }
+png = { version = "0.18", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"], optional = true }

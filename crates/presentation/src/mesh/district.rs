@@ -1,6 +1,7 @@
 //! The practice district is generated once from the same road union as driving.
 use super::{CREAM, DARK, HOT, Mesh, terrain};
 use glam::Vec3;
+use jh_art::Pack;
 use simulation::{District, RoadKind, Track};
 use std::f32::consts::TAU;
 
@@ -114,8 +115,16 @@ fn balcony(m: &mut Mesh, at: Vec3, facing: Vec3, half: f32, light: u32) {
     }
 }
 
-fn backstreet(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, floors: usize, style: usize) {
-    let rear = centre - facing * (0.5 * w + 0.035);
+fn backstreet(
+    m: &mut Mesh,
+    centre: Vec3,
+    facing: Vec3,
+    w: f32,
+    floors: usize,
+    style: usize,
+    window: u32,
+) {
+    let rear = centre - facing * (0.5 * w + 0.09);
     let u = Vec3::Y.cross(facing);
     let up = Vec3::Y;
     quad(
@@ -127,7 +136,7 @@ fn backstreet(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, floors: usize, s
     );
     quad(
         m,
-        rear + up * 2.26 - u * (w * 0.21 + 0.49) - facing * 0.02,
+        rear + up * 2.26 - u * (w * 0.21 + 0.49) - facing * 0.07,
         u * 0.36,
         up * 0.35,
         0x91a4a9,
@@ -140,12 +149,11 @@ fn backstreet(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, floors: usize, s
             }
             let centre = rear + u * (side * w * 0.22) + up * y;
             let tint = if (j + style).is_multiple_of(5) {
-                0xf0c38a
+                0xffead1
             } else {
-                0x364859
+                0xb6c5d4
             };
-            quad(m, centre, u * (w * 0.15), up * 0.79, tint);
-            quad(m, centre - facing * 0.035, u * 0.082, up * 0.8, 0x272736);
+            m.decal(centre, -u * (w * 0.15), up * 0.79, window, tint);
         }
         if j > 0 && style.is_multiple_of(3) {
             balcony(m, rear + up * (y - 1.), -facing, w * 0.38, 0x849499);
@@ -183,28 +191,39 @@ fn lettering(m: &mut Mesh, at: Vec3, across: Vec3, text: &str, size: f32, tint: 
     }
 }
 
-fn vending_machine(m: &mut Mesh, at: Vec3, across: Vec3, paint: u32) {
+/// The authored mesh has its origin on the ground at the back of the cabinet.
+/// Replace just the front art, keeping the same GLB in both shopping districts.
+fn vending_machine(m: &mut Mesh, at: Vec3, across: Vec3, front: u32, prop: &[jh_art::Point]) {
     let up = Vec3::Y;
     let out = across.cross(up);
-    let p = |x: f32, y: f32, z: f32| at + across * x + up * y + out * z;
-    let mut panel = |x, y, z, w, h, c| quad(m, p(x, y, z), across * w, up * h, c);
-    panel(0., 1.03, 0.02, 0.72, 1.03, paint);
-    panel(0., 1.45, 0.04, 0.63, 0.48, 0xe8f5ef);
-    for i in 0..3 {
-        let y = 1.10 + i as f32 * 0.288;
-        panel(0., y, 0.055, 0.61, 0.035, DARK);
-        for j in 0..6 {
-            let tint = [0x1986bd, 0xef523b, 0xe2a032, 0x68a469][(j + 2 * i) % 4];
-            panel((j as f32 - 2.5) * 0.20, y + 0.135, 0.065, 0.061, 0.09, tint);
-        }
+    if prop.is_empty() {
+        m.decal(
+            at + up * 1.03 + out * 0.02,
+            across * 0.72,
+            up * 1.03,
+            front,
+            0xffffff,
+        );
     }
-    panel(0.4, 0.73, 0.055, 0.15, 0.16, 0x26273a);
-    panel(0.4, 0.78, 0.07, 0.10, 0.032, 0x8df3df);
-    panel(0., 0.31, 0.05, 0.44, 0.13, DARK);
+    for p in prop {
+        let [x, y, z] = p.position;
+        let material = match p.material {
+            jh_art::VENDING_ELECTRIC => front | crate::CLAMP,
+            id => id,
+        };
+        m.verts.push(super::Vertex {
+            p: (at + across * x + up * y + out * z).to_array(),
+            color: p.color,
+            layer: m.layer,
+            uv: p.uv,
+            material,
+        });
+    }
 }
 
 // Local front is +Z. Street corners and through-lanes expose both sides.
-fn side_walls(m: &mut Mesh, w: f32, id: usize, high: bool, floors: usize) {
+fn side_walls(m: &mut Mesh, w: f32, id: usize, high: bool, floors: usize, art: &Pack) {
+    let style = &art.styles[usize::from(!high)];
     let up = Vec3::Y;
     for side in [-1., 1.] {
         let out = Vec3::X * side;
@@ -212,30 +231,25 @@ fn side_walls(m: &mut Mesh, w: f32, id: usize, high: bool, floors: usize) {
         let origin = out * (w * 0.5 + 0.035);
         let at = |z: f32, y: f32, d: f32| origin + Vec3::Z * z + up * y + out * d;
         let design = id / 17 + usize::from(side > 0.) * 3;
-        let color = [0xc9332d, 0x246b87, 0x493579, 0x356244, 0xe15a35, 0xaf3053][design % 6];
+        let color = style.accents[design % style.accents.len()];
         let timber = if high { 0x303855 } else { 0x40292a };
         let full = !(high && matches!((id / 13) % 7, 0 | 3));
         let bay = w * if full { 0.20 } else { 0.10 };
         let z = if full { w * 0.21 } else { 0. };
         let lit = if design.is_multiple_of(3) {
-            0xffc580
+            0xffecce
         } else {
-            0x69828b
+            0xdfe4fc
         };
-        quad(m, at(z, 1.97, 0.028), u * bay, up * 0.82, timber);
-        quad(m, at(z, 1.97, 0.041), u * (bay - 0.11), up * 0.68, lit);
-        for j in -3..=3 {
-            quad(
-                m,
-                at(z + bay * 0.25 * j as f32, 1.96, 0.071),
-                u * 0.045,
-                up * 0.74,
-                timber,
-            );
-        }
-        for y in [1.48, 2.36] {
-            quad(m, at(z, y, 0.072), u * bay, up * 0.038, timber);
-        }
+        // Window textures include the frame and mullions. Extra parallel
+        // planes in front of or behind the glass fight at driving distances.
+        m.decal(
+            at(z, 1.97, 0.055),
+            u * (bay - 0.11),
+            up * 0.68,
+            style.window,
+            lit,
+        );
         quad(
             m,
             at(z, 2.93, 0.16),
@@ -246,19 +260,18 @@ fn side_walls(m: &mut Mesh, w: f32, id: usize, high: bool, floors: usize) {
         if !high {
             for level in 0..=floors {
                 let y = 1.7 + level as f32 * 3.18;
-                for j in [-0.47, -0.09, 0.47] {
+                for j in [-0.47, 0.47] {
                     quad(m, at(w * j, y, 0.021), u * 0.12, up * 1.72, timber);
                 }
                 quad(m, at(0., y + 1.5, 0.011), u * w * 0.5, up * 0.11, timber);
                 if level > 0 {
-                    quad(m, at(0., y, 0.038), u * (w * 0.29), up * 0.65, 0x35404c);
-                    for j in -3..=3 {
-                        quad(
-                            m,
-                            at(w * 0.078 * j as f32, y, 0.067),
-                            u * 0.059,
-                            up * 0.66,
-                            0x9d795d,
+                    for j in [-1., 1.] {
+                        m.decal(
+                            at(w * 0.15 * j, y, 0.055),
+                            u * (w * 0.14),
+                            up * 0.65,
+                            style.window,
+                            lit,
                         );
                     }
                 }
@@ -282,15 +295,15 @@ fn side_walls(m: &mut Mesh, w: f32, id: usize, high: bool, floors: usize) {
                 let y = 5.5 + 3.1 * level as f32;
                 for j in [-1., 1.] {
                     let x = w * j * 0.155;
-                    quad(
-                        m,
-                        at(x, y, 0.028),
+                    m.decal(
+                        at(x, y, 0.055),
                         u * (w * 0.142),
                         up * 0.65,
+                        style.window,
                         if (level + design).is_multiple_of(7) {
-                            0xffcd92
+                            0xffe5b5
                         } else {
-                            0x628098
+                            0xddeeff
                         },
                     );
                 }
@@ -298,7 +311,7 @@ fn side_walls(m: &mut Mesh, w: f32, id: usize, high: bool, floors: usize) {
         }
         let slot = at(-w * 0.31, 0., 0.036);
         if design.is_multiple_of(3) || high && side < 0. {
-            vending_machine(m, slot, u, color);
+            vending_machine(m, slot, u, style.vending, &art.prop);
         } else {
             // Enamel poster showing a setting sun above layered peaks.
             let poster = slot + up * 1.37;
@@ -344,7 +357,10 @@ fn side_walls(m: &mut Mesh, w: f32, id: usize, high: bool, floors: usize) {
     }
 }
 
-fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool) {
+fn shop(m: &mut Mesh, w: f32, id: usize, high: bool, art: &Pack) {
+    let look = &art.styles[usize::from(!high)];
+    let centre = Vec3::ZERO;
+    let facing = Vec3::Z;
     let u = Vec3::Y.cross(facing);
     let style = (id / 13) % 7;
     let floors = if high {
@@ -353,40 +369,57 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
         usize::from(!id.is_multiple_of(3))
     };
     let h = 3.9 + floors as f32 * 3.1;
-    let wall = if high {
-        [0xc8af98, 0xafbac3, 0xe4c8a1, 0xb88770, 0x788598, 0xeadbc3][id % 6]
-    } else {
-        [
-            0x865345, 0x67423c, 0x81513e, 0x472f33, 0xd2bb92, 0xe0cebb, 0x444759,
-        ][style]
-    };
-    let accent = [0xe33d37, 0x137a8d, 0x4244ae, 0xe06629, 0xc83b72][id % 5];
+    let wall = look.walls[id % look.walls.len()];
+    let accent = look.accents[id % look.accents.len()];
     let front = centre + facing * (w * 0.5);
     let at = |x: f32, y: f32, d: f32| front + u * x + Vec3::Y * y + facing * d;
-    m.block(
+    m.tiled_block(
         (centre + Vec3::Y * (h * 0.5 - 0.1)).to_array(),
         [w, h + 0.2, w],
         wall,
+        look.wall,
+        3.1,
     );
-    backstreet(m, centre, facing, w, floors, style);
-    side_walls(m, w, id, high, floors);
+    backstreet(m, centre, facing, w, floors, style, look.window);
+    side_walls(m, w, id, high, floors, art);
+
+    // A 4:1 hanging sign, just outside the awning. Leave existing vertical
+    // signs and names in place so not every store is the same business.
+    if id.is_multiple_of(look.sign_every as usize) {
+        let (y, offset, width) = if high {
+            (
+                3.42,
+                if matches!(style, 0 | 3) { 1.9 } else { 0.24 },
+                (w * 0.48).min(6.0),
+            )
+        } else {
+            (2.84, 1.91, 3.4)
+        };
+        m.decal(
+            at(0., y, offset),
+            u * (width * 0.5),
+            Vec3::Y * (width * 0.125),
+            look.sign,
+            0xffffff,
+        );
+    }
 
     if high {
         // Reflective glass, glowing displays and occasional closed metal shutters.
         let glow = [0xffbd77, 0x75f0ea, 0x9fb1ee, 0xff7ba1, 0xf7eb9c][(id / 9) % 5];
         let closed = id.is_multiple_of(6) && style != 0;
-        quad(
-            m,
-            at(0., 1.85, 0.03),
-            u * (w * 0.48),
-            Vec3::Y * 1.69,
-            if closed { 0x718093 } else { DARK },
-        );
         if closed {
+            quad(
+                m,
+                at(0., 1.85, 0.07),
+                u * (w * 0.48),
+                Vec3::Y * 1.69,
+                0x718093,
+            );
             for j in 0..9 {
                 quad(
                     m,
-                    at(0., 0.28 + 0.32 * j as f32, 0.08),
+                    at(0., 0.28 + 0.32 * j as f32, 0.14),
                     u * (w * 0.48),
                     Vec3::Y * 0.038,
                     0x39455b,
@@ -395,13 +428,19 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
         } else {
             for j in -2..=2 {
                 let x = j as f32 * w * 0.178;
-                let glass = if j + 1 == (id % 3) as i32 {
-                    0x263954
+                let tint = if j + 1 == (id % 3) as i32 {
+                    0x8092ae
                 } else {
-                    glow
+                    0xffffff
                 };
-                quad(m, at(x, 1.6, 0.07), u * (w * 0.08), Vec3::Y * 1.23, glass);
-                quad(m, at(x, 0.90, 0.09), u * (w * 0.08), Vec3::Y * 0.16, accent);
+                m.decal(
+                    at(x, 1.6, 0.09),
+                    u * (w * 0.08),
+                    Vec3::Y * 1.23,
+                    look.window,
+                    tint,
+                );
+                quad(m, at(x, 0.22, 0.09), u * (w * 0.08), Vec3::Y * 0.12, accent);
             }
         }
         if style == 0 || style == 3 {
@@ -423,14 +462,12 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
                 );
             }
             for side in [-1., 1.] {
-                let glass = at(side * (w * 0.50 + 0.03), 1.58, -w * 0.19);
-                quad(m, glass, facing * (w * 0.16), Vec3::Y * 1.23, glow);
-                quad(
-                    m,
-                    glass + u * (side * 0.04),
-                    facing * 0.14,
+                m.decal(
+                    at(side * (w * 0.50 + 0.09), 1.58, -w * 0.19),
+                    -facing * side * (w * 0.16),
                     Vec3::Y * 1.23,
-                    DARK,
+                    look.window,
+                    0xffffff,
                 );
             }
         }
@@ -448,21 +485,8 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
         let panes = if style == 1 { 2 } else { 3 + (id / 5) % 5 };
         for j in 0..floors {
             let y = 5.5 + 3.1 * j as f32;
-            quad(
-                m,
-                at(0., y, 0.025),
-                u * (w * 0.45),
-                Vec3::Y * 1.02,
-                0x344667,
-            );
-            for s in [-1_f32, 1.] {
-                quad(
-                    m,
-                    at(s * (w * 0.5 + 0.02), y, -w * 0.5),
-                    facing * (w * 0.34),
-                    Vec3::Y * 0.8,
-                    0x36455a,
-                );
+            if j == 0 && matches!(style, 0 | 4) {
+                continue; // This storey is covered by the marquee.
             }
             if style == 1 || (style == 5 && j % 2 == 0) {
                 balcony(
@@ -476,16 +500,16 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
             let pitch = w * 0.87 / panes as f32;
             for k in 0..panes {
                 let tint = if (id + j * 11 + k * 3).is_multiple_of(7) {
-                    0xffcd91
+                    0xffddae
                 } else {
-                    [0x6e91a9, 0x567187, 0x415269][id % 3]
+                    [0xdfeeff, 0xacc1da, 0x96aac9][id % 3]
                 };
                 let dx = (k as f32 + 0.5 - panes as f32 * 0.5) * pitch;
-                quad(
-                    m,
-                    at(dx, y + 0.10, 0.05),
+                m.decal(
+                    at(dx, y + 0.10, 0.09),
                     u * (pitch * 0.44),
                     Vec3::Y * 0.73,
+                    look.window,
                     tint,
                 );
             }
@@ -503,7 +527,13 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
         if style == 1 || style == 6 {
             // Penthouse setback with an overhanging cornice and rooftop service mast.
             let core = centre + Vec3::Y * (h + 2.55) - facing * (w * 0.10);
-            m.block(core.to_array(), [w * 0.67, 5.2, w * 0.71], wall);
+            m.tiled_block(
+                core.to_array(),
+                [w * 0.67, 5.2, w * 0.71],
+                wall,
+                look.wall,
+                3.1,
+            );
             m.block(
                 (core + Vec3::Y * 2.68).to_array(),
                 [w * 0.74, 0.32, w * 0.77],
@@ -578,32 +608,22 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
         }
     } else {
         // Timber lattice over shoji, a split noren and red paper lanterns.
-        let fabric = [0x293965, 0x8e2433, 0x145c59, 0x492851][(id / 4) % 4];
-        let bars = 5 + (id / 7) % 4;
+        let fabric = look.accents[(id / 4) % look.accents.len()];
         for level in 0..=floors {
             let y = 1.62 + level as f32 * 3.15;
-            let glow = if (id + level).is_multiple_of(4) {
-                0x593942
+            let tint = if (id + level).is_multiple_of(4) {
+                0x806569
             } else {
-                0xffcb86
+                0xffffff
             };
-            quad(m, at(0., y, 0.05), u * (w * 0.44), Vec3::Y * 1.10, glow);
-            for k in -(bars as i32)..=bars as i32 {
-                quad(
-                    m,
-                    at(w * 0.44 * k as f32 / bars as f32, y, 0.11),
-                    u * 0.12,
-                    Vec3::Y * 1.25,
-                    0x58342b,
-                );
-            }
-            for offset in [-0.42, 0.42] {
-                quad(
-                    m,
-                    at(0., y + offset, 0.12),
-                    u * (w * 0.45),
-                    Vec3::Y * 0.065,
-                    wall,
+            for bay in -1..=1 {
+                let dx = w * 0.88 / 3.;
+                m.decal(
+                    at(bay as f32 * dx, y, 0.09),
+                    u * (dx * 0.5),
+                    Vec3::Y * 1.10,
+                    look.window,
+                    tint,
                 );
             }
         }
@@ -665,7 +685,7 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
         for side in [-1., 1.] {
             let e = centre + Vec3::Y * h + facing * (eave * side);
             let ridge = centre + Vec3::Y * peak;
-            m.quad(
+            m.tiled_quad(
                 [
                     e - u * eave,
                     e + u * eave,
@@ -678,6 +698,8 @@ fn shop(m: &mut Mesh, centre: Vec3, facing: Vec3, w: f32, id: usize, high: bool)
                 } else {
                     0x394059
                 },
+                jh_art::ROOF,
+                2.,
             );
             m.tri(
                 (centre + Vec3::Y * h + u * (side * eave) + facing * eave).to_array(),
@@ -739,12 +761,13 @@ fn roads(m: &mut Mesh, d: &District) {
     };
     for (index, road) in d.roads.iter().enumerate() {
         // Keep asphalt above dirt at junctions, without raising the tyre contact plane.
+        let surface = m.verts.len();
         let lift = if road.kind == Gravel { 0. } else { 0.016 };
         let mut a = point(road.a) + up * lift;
         let b = point(road.b) + up * lift;
         let r = road.half_width;
         let gravel = road.kind == Gravel;
-        let color = if gravel { 0xc28f61 } else { 0x484f62 };
+        let color = if gravel { 0xdbac7a } else { 0x545b70 };
         if road.kind == Mile && a.x > -254. {
             a.x = -254.;
         } else if let Some(prev) = index
@@ -770,6 +793,12 @@ fn roads(m: &mut Mesh, d: &District) {
         {
             cap(m, b, r, color);
         }
+        let (material, scale) = if gravel {
+            (jh_art::GRAVEL, 3.)
+        } else {
+            (jh_art::ASPHALT, 5.)
+        };
+        m.tile(surface, material, scale);
         let v = b - a;
         let f = v.normalize();
         let u = f.cross(up);
@@ -777,12 +806,16 @@ fn roads(m: &mut Mesh, d: &District) {
         let half = v / (2. * n as f32);
         for i in 0..n {
             let at = a + half * (2. * i as f32 + 1.);
+            let section = m.verts.len();
             quad(m, at, u * r, half, color);
             if gravel {
                 // Parallel wheel ruts and scattered angular stones, flat against the surface.
                 for s in [-1_f32, 1.] {
-                    quad(m, at + u * (s * 1.1) + up * 0.006, u * 0.47, half, 0xd6a775);
+                    quad(m, at + u * (s * 1.1) + up * 0.006, u * 0.47, half, 0xf7cc93);
                 }
+            }
+            m.tile(section, material, scale);
+            if gravel {
                 for _ in 0..(half.length() * 10.) as usize {
                     let w = rand() * 0.10 + 0.032;
                     let depth = rand() * 0.16 + 0.045;
@@ -914,7 +947,17 @@ fn curbs(m: &mut Mesh, d: &District) {
             p
         };
         let [c, e] = [corner(b), corner(a)];
-        m.quad([a, b, c, e].map(|p| (p + up * h).to_array()), color);
+        let material = if city {
+            jh_art::SIDEWALK
+        } else {
+            jh_art::CONCRETE
+        };
+        m.tiled_quad(
+            [a, b, c, e].map(|p| (p + up * h).to_array()),
+            color,
+            material,
+            2.,
+        );
         if !city {
             m.quad(
                 [e - up * 0.16, c - up * 0.16, c + up * h, e + up * h].map(|p| p.to_array()),
@@ -964,25 +1007,50 @@ fn curbs(m: &mut Mesh, d: &District) {
     }
 }
 
-fn farmhouse(m: &mut Mesh, w: f32, id: usize) {
+fn farmhouse(m: &mut Mesh, w: f32, id: usize, art: &Pack) {
+    let style = &art.styles[2];
     let up = Vec3::Y;
     let z = Vec3::Z;
     let x = Vec3::X;
     let h = if id.is_multiple_of(3) { 3.6 } else { 6.1 };
     let eave = w * 0.59;
-    let cedar = [0x79503c, 0x4c3d38, 0x6c4836][(id / 5) % 3];
+    let cedar = style.accents[(id / 5) % style.accents.len()];
     let tile = [0x304457, 0x514853, 0x674439, 0x40545a][id % 4];
-    let plaster = [0xffe3af, 0xd7c7af, 0xc4b192][(id / 4) % 3];
-    m.block([0., h * 0.5 - 0.1, 0.], [w, h + 0.2, w], plaster);
-    m.block([0., 0.55, 0.], [w + 0.11, 1.3, w + 0.11], cedar);
+    let plaster = style.walls[(id / 4) % style.walls.len()];
+    m.tiled_block(
+        [0., h * 0.5 - 0.1, 0.],
+        [w, h + 0.2, w],
+        plaster,
+        style.wall,
+        2.5,
+    );
+    m.tiled_block(
+        [0., 0.55, 0.],
+        [w + 0.11, 1.3, w + 0.11],
+        cedar,
+        jh_art::WOOD,
+        2.,
+    );
+    let shop = id.is_multiple_of(style.sign_every as usize);
+    if shop {
+        m.decal(
+            z * (w * 0.5 + 0.14) + up * 2.65,
+            x * 1.6,
+            up * 0.4,
+            style.sign,
+            0xffffff,
+        );
+    }
     let roof = up * h;
     let peak = roof + up * (0.24 * w);
     let ridge = x * (if id.is_multiple_of(2) { eave } else { w * 0.27 });
     for side in [-1., 1.] {
         let edge = roof + z * (eave * side);
-        m.quad(
+        m.tiled_quad(
             [edge - x * eave, edge + x * eave, peak + ridge, peak - ridge].map(|p| p.to_array()),
             tile,
+            jh_art::ROOF,
+            2.,
         );
         m.tri(
             (roof + x * (side * eave) - z * eave).to_array(),
@@ -998,23 +1066,22 @@ fn farmhouse(m: &mut Mesh, w: f32, id: usize) {
         for v in [z, x] {
             let u = v.cross(up);
             let face = v * (side * (w * 0.5 + 0.07));
-            let tint = if side < 0. { 0x384755 } else { 0xffc581 };
+            let tint = if side < 0. { 0xbac8da } else { 0xffffff };
             for i in -1..=1 {
                 let bay = face + u * (i as f32 * w * 0.30);
-                quad(
-                    m,
-                    bay + up * 1.85,
-                    u * (w * 0.12),
-                    up * 0.82,
-                    if i == 0 { cedar } else { tint },
-                );
-                quad(
-                    m,
-                    bay + v * (side * 0.03) + up * 1.78,
-                    u * 0.059,
-                    up * 1.28,
-                    cedar,
-                );
+                if shop && i == 0 && v == x && side < 0. {
+                    vending_machine(m, bay, z, style.vending, &art.prop);
+                    continue;
+                }
+                let centre = bay + up * 2.05;
+                let right = u * (-side * w * 0.12);
+                if i == 0 {
+                    let start = m.verts.len();
+                    quad(m, centre, right, up * 0.82, cedar);
+                    m.tile(start, jh_art::WOOD, 2.);
+                } else {
+                    m.decal(centre, right, up * 0.82, style.window, tint);
+                }
             }
             if h > 4. {
                 quad(
@@ -1024,14 +1091,13 @@ fn farmhouse(m: &mut Mesh, w: f32, id: usize) {
                     v * (side * 0.85) - up * 0.32,
                     tile,
                 );
-                quad(m, face + up * 4.70, u * (w * 0.38), up * 0.8, 0x344154);
-                for i in -2..=2 {
-                    quad(
-                        m,
-                        face + v * (side * 0.03) + up * 4.70 + u * (i as f32 * w * 0.14),
-                        u * 0.075,
-                        up * 0.81,
-                        cedar,
+                for i in -1..=1 {
+                    m.decal(
+                        face + up * 4.70 + u * (i as f32 * w * 0.26),
+                        u * (-side * w * 0.12),
+                        up * 0.8,
+                        style.window,
+                        tint,
                     );
                 }
             }
@@ -1043,7 +1109,7 @@ fn farmhouse(m: &mut Mesh, w: f32, id: usize) {
     }
 }
 
-fn building(m: &mut Mesh, plot: &simulation::Plot) {
+fn building(m: &mut Mesh, plot: &simulation::Plot, art: &Pack) {
     let mut centre = point(plot.centre);
     let w = plot.width;
     let facing = point(plot.facing);
@@ -1062,18 +1128,20 @@ fn building(m: &mut Mesh, plot: &simulation::Plot) {
     centre.y = high;
     let start = m.verts.len();
     if high - low > 0.02 {
-        m.block(
+        m.tiled_block(
             [0., (low - high) * 0.5 - 0.12, 0.],
             [w + 0.06, high - low + 0.26, w + 0.06],
             0x736955,
+            jh_art::CONCRETE,
+            2.,
         );
     }
     match plot.kind {
-        RoadKind::Rural | RoadKind::Gravel | RoadKind::Hill => farmhouse(m, w, plot.id),
+        RoadKind::Rural | RoadKind::Gravel | RoadKind::Hill => farmhouse(m, w, plot.id, art),
         _ => {
             let high =
                 plot.kind == RoadKind::Electric || plot.kind == RoadKind::Mile && centre.x > -730.;
-            shop(m, Vec3::ZERO, Vec3::Z, w, plot.id, high);
+            shop(m, w, plot.id, high, art);
         }
     }
     // Bake a local +Z storefront into the same oriented plot as collision.
@@ -1086,6 +1154,7 @@ fn building(m: &mut Mesh, plot: &simulation::Plot) {
 
 fn courtyards(m: &mut Mesh, d: &District) {
     // Plazas, lanes and paved rear parking aprons sit beneath the street markings.
+    let paving = m.verts.len();
     for i in 0..24 {
         for j in 0..18 {
             let x = -980. + i as f32 * 27.4;
@@ -1098,6 +1167,7 @@ fn courtyards(m: &mut Mesh, d: &District) {
             m.slab(x, -0.06, z + 26.7, 27.4, 26.7, tint);
         }
     }
+    m.tile(paving, jh_art::CONCRETE, 3.);
     for plot in &d.plots {
         let centre = point(plot.centre);
         if !District::in_town(centre.x, centre.z) {
@@ -1122,7 +1192,9 @@ fn courtyards(m: &mut Mesh, d: &District) {
             })
         {
             let at = lot - Vec3::Y * 0.029;
+            let start = m.verts.len();
             quad(m, at, u * 5.8, v * 2.95, 0x656774);
+            m.tile(start, jh_art::ASPHALT, 5.);
             for i in -2..=2 {
                 quad(
                     m,
@@ -1269,7 +1341,13 @@ fn foundation(m: &mut Mesh, (x, z, w): (f32, f32, f32)) -> Vec3 {
             low = low.min(y - 0.26);
         }
     }
-    m.block([x, (high + low) * 0.5, z], [w, high - low, w], 0x796e65);
+    m.tiled_block(
+        [x, (high + low) * 0.5, z],
+        [w, high - low, w],
+        0x796e65,
+        jh_art::CONCRETE,
+        3.,
+    );
     Vec3::new(x, high, z)
 }
 
@@ -1281,7 +1359,13 @@ fn landmarks(m: &mut Mesh) {
         let w = 13. - n as f32 * 1.3;
         let floor = pagoda + up * (n as f32 * 7.7);
         let roof = floor + up * 5.2;
-        m.block((floor + up * 2.7).to_array(), [w, 5.6, w], 0xba3624);
+        m.tiled_block(
+            (floor + up * 2.7).to_array(),
+            [w, 5.6, w],
+            0xba3624,
+            jh_art::WOOD,
+            3.,
+        );
         m.block(
             (floor + up * 3.4).to_array(),
             [w + 0.2, 2.5, w + 0.2],
@@ -1292,7 +1376,7 @@ fn landmarks(m: &mut Mesh) {
                 let b = a.cross(up);
                 let edge = roof + a * s * w * 0.90;
                 let peak = roof + a * s * w * 0.38 + up * 3.;
-                m.quad(
+                m.tiled_quad(
                     [
                         edge - b * w * 0.90,
                         edge + b * w * 0.90,
@@ -1301,6 +1385,8 @@ fn landmarks(m: &mut Mesh) {
                     ]
                     .map(|p| p.to_array()),
                     if s < 0. { 0x344055 } else { 0x495876 },
+                    jh_art::ROOF,
+                    2.,
                 );
                 quad(m, edge - up * 0.27, b * w * 0.9, up * 0.28, 0xa03225);
                 for i in -2..=2 {
@@ -1317,6 +1403,7 @@ fn landmarks(m: &mut Mesh) {
     }
     m.block((pagoda + up * 42.).to_array(), [0.7, 11., 0.7], 0xffbb51);
 
+    let mast = m.verts.len();
     // Tapering radio mast with open lattice, two observation decks and striped aerial.
     for n in 0..14 {
         let tint = if n < 5 || n % 4 < 2 { 0xf54b26 } else { CREAM };
@@ -1335,12 +1422,15 @@ fn landmarks(m: &mut Mesh) {
             }
         }
     }
+    m.tile(mast, jh_art::METAL, 4.);
     for (y, w) in [(46., 18.), (84., 9.)] {
         m.block((tower + up * y).to_array(), [w, 5., w], CREAM);
-        m.block(
+        m.tiled_block(
             (tower + up * y).to_array(),
             [w + 0.3, 3., w + 0.3],
             0x395270,
+            jh_art::GLASS,
+            3.,
         );
     }
     for i in 0..6 {
@@ -1386,6 +1476,7 @@ fn paddies(m: &mut Mesh, d: &District) {
             let half = if along == Vec3::Z { 15. } else { 16.025 };
             let centre = Vec3::new(x - 15., y, z - 16.775);
             let width = span / 15.;
+            let field = m.verts.len();
             for row in -7..=7 {
                 let at = centre + along * (width * row as f32);
                 quad(
@@ -1396,6 +1487,7 @@ fn paddies(m: &mut Mesh, d: &District) {
                     if row % 2 == 0 { crop } else { tint },
                 );
             }
+            m.tile(field, jh_art::GRASS, 4.);
         }
     }
     // Low bunds and canals alongside the roadside settlements.
@@ -1508,10 +1600,12 @@ fn roadside_planting(m: &mut Mesh, d: &District) {
                 [0x759b65, 0x528061, 0x34504e]
             };
             let h = 2.2 + 0.31 * (id % 8) as f32;
-            m.block(
+            m.tiled_block(
                 (p + up * (h * 0.5)).to_array(),
                 [0.45, h + 0.34, 0.45],
                 0x574646,
+                jh_art::BARK,
+                1.4,
             );
             quad(m, p + u * 0.84 - up * 0.025, u * 2.7, v * 1.44, 0x637345);
             for j in -1..=1 {
@@ -1523,6 +1617,7 @@ fn roadside_planting(m: &mut Mesh, d: &District) {
                     let angle = k as f32 * TAU / 6.;
                     (b + Vec3::new(angle.sin(), 0., angle.cos()) * 2.06).to_array()
                 };
+                let crown = m.verts.len();
                 for k in 0..6 {
                     m.tri(
                         ring(k),
@@ -1532,6 +1627,7 @@ fn roadside_planting(m: &mut Mesh, d: &District) {
                     );
                     m.tri(ring(k), ring(k + 1), (b - up * 1.22).to_array(), tints[2]);
                 }
+                m.tile(crown, jh_art::FOLIAGE, 3.);
             }
         }
     }
@@ -1568,11 +1664,14 @@ fn mountain_forest(m: &mut Mesh, d: &District) {
             let up = Vec3::Y;
             let p = Vec3::new(x, 0., z);
             // Two overlapping cedar whorls over a narrow trunk.
-            m.block(
+            m.tiled_block(
                 (p + up * (h * 0.20)).to_array(),
                 [0.45, h * 0.49, 0.45],
                 0x523f3a,
+                jh_art::BARK,
+                1.4,
             );
+            let crown = m.verts.len();
             for (bottom, top, scale) in [(0.29, 0.83, 1.), (0.54, 1., 0.75)] {
                 let ring = |k: usize| {
                     let a = k as f32 * TAU / 5.;
@@ -1589,6 +1688,7 @@ fn mountain_forest(m: &mut Mesh, d: &District) {
                     m.tri(ring(0), ring(i), ring(i + 1), 0x263e3e);
                 }
             }
+            m.tile(crown, jh_art::FOLIAGE, 3.);
         }
     }
 }
@@ -1629,7 +1729,14 @@ fn greenery(m: &mut Mesh, d: &District) {
             radius * 1.3,
             0x637f4d,
         );
-        m.block([x, height * 0.18, z], [0.52, height * 0.44, 0.52], 0x4a3445);
+        m.tiled_block(
+            [x, height * 0.18, z],
+            [0.52, height * 0.44, 0.52],
+            0x4a3445,
+            jh_art::BARK,
+            1.4,
+        );
+        let crown = m.verts.len();
         let shades = if rand() < 0.16 {
             [0xf0adbb, 0xce788f]
         } else if rand() < 0.5 {
@@ -1641,10 +1748,11 @@ fn greenery(m: &mut Mesh, d: &District) {
             m.tri(ring(i), ring(i + 1), [x, height, z], shades[i % 2]);
             m.tri(ring(i), ring(i + 1), [x, height * 0.25, z], 0x394d50);
         }
+        m.tile(crown, jh_art::FOLIAGE, 3.);
     }
 }
 
-pub(super) fn build(m: &mut Mesh, track: &Track) {
+pub(super) fn build(m: &mut Mesh, track: &Track, art: &Pack) {
     let d = &track.district;
     let start = m.verts.len();
     roads(m, d);
@@ -1657,7 +1765,7 @@ pub(super) fn build(m: &mut Mesh, track: &Track) {
     terrain::drape(m, start, 0.014);
     mile(m);
     for plot in &d.plots {
-        building(m, plot);
+        building(m, plot, art);
     }
     landmarks(m);
     let start = m.verts.len();
@@ -1697,9 +1805,10 @@ fn district_leaves_a_clear_exit_and_stays_within_scene_budget() {
 fn every_building_has_four_grounded_collision_corners() {
     let track = Track::default();
     let mut mesh = Mesh::default();
+    let art = crate::baked();
     for plot in &track.district.plots {
         mesh.verts.clear();
-        building(&mut mesh, plot);
+        building(&mut mesh, plot, &art);
         let normal = point(plot.facing);
         let tangent = Vec3::Y.cross(normal);
         let mut corners = [false; 4];
@@ -1734,6 +1843,7 @@ fn asphalt_and_paint_follow_the_driving_surface() {
     roads(&mut mesh, &track.district);
     terrain::drape(&mut mesh, 0, 0.006);
     let mut error = 0_f32;
+    let mut surfaces = [false; 2];
     // In particular, catch flat faces cutting through the mountain outside
     // a hairpin even when their three vertices are correctly elevated.
     for face in mesh.verts.as_chunks::<3>().0 {
@@ -1741,12 +1851,105 @@ fn asphalt_and_paint_follow_the_driving_surface() {
         let mut lift = 0.;
         for v in face {
             let [x, y, z] = v.p;
+            let metres = match v.material {
+                jh_art::ASPHALT => {
+                    surfaces[0] = true;
+                    5.
+                }
+                jh_art::GRAVEL => {
+                    surfaces[1] = true;
+                    3.
+                }
+                _ => 0.,
+            };
+            if metres > 0. {
+                assert!((v.uv[0] - x / metres).abs() < 0.0002);
+                assert!((v.uv[1] - z / metres).abs() < 0.0002);
+            }
             centre += Vec3::from(v.p) / 3.;
             lift += (y - District::height(x, z)) / 3.;
         }
         error = error.max((centre.y - lift - District::height(centre.x, centre.z)).abs());
     }
     assert!(error < 0.009, "road height error {error} m");
+    assert_eq!(surfaces, [true; 2]);
+}
+
+#[test]
+fn framed_windows_clear_the_wall_and_have_no_close_backing_planes() {
+    let art = crate::baked();
+    let mut mesh = Mesh::default();
+    let width = 12.;
+    for (district, style) in art.styles.iter().enumerate() {
+        for id in [1, 14, 27, 41, 55, 68, 80] {
+            mesh.verts.clear();
+            if district == 2 {
+                farmhouse(&mut mesh, width, id, &art);
+            } else {
+                shop(&mut mesh, width, id, district == 0, &art);
+            }
+            let triangles = mesh.verts.as_chunks::<3>().0;
+            let window = style.window | crate::CLAMP;
+            let mut count = 0;
+            for pane in triangles.iter().filter(|f| f[0].material == window) {
+                count += 1;
+                let axis = if pane.iter().all(|v| v.p[0] == pane[0].p[0]) {
+                    0
+                } else {
+                    2
+                };
+                let depth = pane[0].p[axis];
+                assert!(depth.abs() - width * 0.5 >= 0.06);
+                // Depth conflicts also occur between panes and decorative strips.
+                // Probe the centre of each rectangular pane in local space.
+                let [a, b, c] = pane.map(|v| Vec3::from(v.p));
+                let centre = (a.min(b).min(c) + a.max(b).max(c)) * 0.5;
+                let covers = triangles
+                    .iter()
+                    .filter(|face| {
+                        face.iter().all(|v| (v.p[axis] - depth).abs() < 0.04)
+                            && [1, 2 - axis].into_iter().all(|i| {
+                                face.iter().any(|v| v.p[i] < centre[i])
+                                    && face.iter().any(|v| v.p[i] > centre[i])
+                            })
+                    })
+                    .count();
+                // Exactly two bounding boxes, corresponding to the pane's two triangles.
+                assert_eq!(
+                    covers, 2,
+                    "overlap in district {district}, style {id} at {centre:?}"
+                );
+            }
+            assert!(count >= 8);
+        }
+    }
+}
+
+#[test]
+fn district_style_replaces_shop_sign_and_vending_front_in_place() {
+    let mut art = crate::baked();
+    let mut mesh = Mesh::default();
+    let mut style = art.styles[0];
+    style.sign = jh_art::OLD_SIGN;
+    style.sign_every = 1;
+    style.window = jh_art::OLD_WINDOW;
+    style.wall = jh_art::OLD_WALL;
+    style.vending = jh_art::VENDING_OLD;
+    art.styles[0] = style;
+    shop(&mut mesh, 14., 5, true, &art);
+    for id in [style.sign, style.window, style.vending] {
+        assert!(mesh.verts.iter().any(|v| v.material == id | crate::CLAMP));
+    }
+    assert!(mesh.verts.iter().any(|v| v.material == style.wall));
+    art.styles[0].sign_every = 2;
+    mesh.verts.clear();
+    shop(&mut mesh, 14., 5, true, &art);
+    assert!(
+        !mesh
+            .verts
+            .iter()
+            .any(|v| v.material == style.sign | crate::CLAMP)
+    );
 }
 
 #[test]

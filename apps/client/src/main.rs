@@ -1,4 +1,7 @@
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+#![cfg_attr(
+    all(target_os = "windows", not(feature = "art-dev")),
+    windows_subsystem = "windows"
+)]
 
 fn main() {
     #[cfg(not(target_os = "android"))]
