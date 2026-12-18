@@ -5,6 +5,9 @@ const HALF_LENGTH: f32 = 2.1;
 const HALF_WIDTH: f32 = 0.89;
 const IMPACT_SPEED: f32 = 0.5; // m/s into the rail
 const IMPACT_YAW_LIMIT: f32 = 1.05; // rad/s (about 60°/s)
+// Sliding bodywork on a rail. Dimensionless Coulomb coefficient.
+const SLIDE_FRICTION: f32 = 0.45;
+
 #[derive(Default, Clone, Copy)]
 struct Contact {
     // Outward unit normal in the car's forward/right frame.
@@ -12,6 +15,9 @@ struct Contact {
     r: f32,
     arm: f32,
     impulse: f32,
+    tangent_arm: f32,
+    friction: f32,
+    mu: f32,
     depth: f32,
 }
 
@@ -36,7 +42,18 @@ fn solve(car: &mut Car, contacts: &mut [Contact]) {
             car.speed -= delta * p.f;
             car.side_speed -= delta * p.r;
             car.yaw_rate -= delta * ratio * p.arm;
-            change = change.max(delta.abs());
+            // The rail also opposes motion along its surface. Constrain
+            // the total friction impulse by the normal impulse, using
+            // the actual velocity of the point (including chassis yaw).
+            let sliding = -p.r * car.speed + p.f * car.side_speed + p.tangent_arm * car.yaw_rate;
+            let max = p.mu * p.impulse;
+            let demand = sliding / (1. + ratio * p.tangent_arm * p.tangent_arm);
+            let friction = (p.friction + demand).clamp(-max, max) - p.friction;
+            p.friction += friction;
+            car.speed += friction * p.r;
+            car.side_speed -= friction * p.f;
+            car.yaw_rate -= friction * ratio * p.tangent_arm;
+            change = change.max(delta.abs()).max(friction.abs());
         }
         if change < 0.00001 {
             break;
@@ -102,11 +119,19 @@ pub(super) fn resolve(
             let f = nx * sin - nz * cos;
             let r = nx * cos + nz * sin;
             let arm = along * r - across * f;
+            let tangent_arm = along * f + across * r;
+            let speed = -r * c.speed + f * c.side_speed + tangent_arm * c.yaw_rate;
+            // Model scraping without static sticking. At parking speeds
+            // the corner must still be able to slide away from the rail.
+            let mu = SLIDE_FRICTION * (speed / 15.).powi(2).min(1.);
             contacts[count] = Contact {
                 f,
                 r,
                 arm,
                 impulse: 0.,
+                tangent_arm,
+                mu,
+                friction: 0.,
                 depth: depth * scale,
             };
             count += 1;
@@ -145,4 +170,71 @@ pub(super) fn resolve(
     c.x -= sin * u + cos * v;
     c.z -= -cos * u + sin * v;
     (track.project(c.x, c.z, point.distance).0, impact)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Setup, Simulation};
+    use model::Input;
+
+    #[test]
+    fn b600_can_leave_a_curved_rail_after_a_broadside_hit() {
+        for (side, speed, gas, brake, limit) in [
+            // At 35 m/s the outer rail requires more lateral force
+            // than the tyres alone can supply. Scrubbing must slow us.
+            (-1., 35., 0., 0., 5.5),
+            (-1., 35., 0., 1., 2.5),
+            (-1., 16., 1., 0., 1.5),
+            (1., 35., 0., 0., 1.),
+            (1., 35., 0., 1., 1.),
+            (1., 35., 1., 0., 1.),
+        ] {
+            let mut sim = Simulation::with_setup(Setup::b600()).unwrap();
+            sim.teleport(310., speed);
+            let p = sim.track.sample(310.);
+            let offset = side * (p.half_width - HALF_WIDTH - 0.03);
+            sim.car.x += offset * p.yaw.cos();
+            sim.car.z += offset * p.yaw.sin();
+            sim.car.side_speed = side * 3.;
+            let mut free = false;
+            for _ in 0..(limit / model::STEP) as usize {
+                sim.tick(Input {
+                    steer: -side,
+                    gas,
+                    brake,
+                    ..Input::default()
+                });
+                let car = &sim.car;
+                let (at, offset) = sim.track.project(car.x, car.z, car.distance);
+                let (s, c) = (car.yaw - at.yaw).sin_cos();
+                let extent = HALF_LENGTH * s.abs() + HALF_WIDTH * c.abs();
+                if at.half_width - offset * side - extent > 0.5 {
+                    free = true;
+                    break;
+                }
+            }
+            assert!(free, "side {side}, speed {speed}, gas {gas}, brake {brake}");
+            assert_eq!(sim.contacts, 1);
+            assert!(sim.car.speed > 5.);
+        }
+    }
+
+    #[test]
+    fn scraping_is_dissipative_and_cannot_reverse_a_tangential_slide() {
+        let track = Track::default();
+        let p = track.sample(720.);
+        for side in [-1., 1.] {
+            for speed in [-30., -4., 4., 30.] {
+                let mut c = Car::with_setup(p, speed, &Setup::b600());
+                c.x += side * (p.half_width - HALF_WIDTH) * p.yaw.cos();
+                c.z += side * (p.half_width - HALF_WIDTH) * p.yaw.sin();
+                c.side_speed = side * 5.;
+                let (_, impact) = resolve(&mut c, &track, p.distance, &mut false);
+                assert!(impact);
+                assert!(c.speed * speed > 0. && c.speed.abs() < speed.abs());
+                assert!(c.side_speed.abs() < 0.001 && c.yaw_rate.abs() < 0.001);
+            }
+        }
+    }
 }

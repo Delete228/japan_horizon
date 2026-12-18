@@ -6,7 +6,7 @@
 
 ## Выбор профиля для проверки
 
-Клиент 0.1.4 запускается с B600. Для такого же профиля без окна доступны `jh-mcp --headless --b600`, `python3 scripts/mcp-smoke.py --b600` и `python3 scripts/drift-check.py --b600`. Без флага эти проверки по-прежнему используют заднеприводное купе. Подключение к живому клиенту использует уже загруженную машину. Поле `setup` в `vehicle_state` показывает базу, массу, долю тяги спереди, колёсную базу и красную зону. `vehicle_tune` меняет только диагностические множители и помощников. Подробности в [описании модели](HANDLING.md).
+Клиент 0.1.5 запускается с B600. Для такого же профиля без окна доступны `jh-mcp --headless --b600`, `python3 scripts/mcp-smoke.py --b600` и `python3 scripts/drift-check.py --b600`. Без флага эти проверки по-прежнему используют заднеприводное купе. Подключение к живому клиенту использует уже загруженную машину. Поле `setup` в `vehicle_state` показывает базу, массу, долю тяги спереди, колёсную базу и красную зону. `vehicle_tune` меняет только диагностические множители и помощников. Подробности в [описании модели](HANDLING.md).
 
 ## Быстрый старт без устройства
 
@@ -45,7 +45,7 @@ target/debug/jh-mcp
 
 ```sh
 JH_DEBUG=1 ./scripts/android.sh
-adb install -r dist/japan-horizon-0.1.4-universal-debug.apk
+adb install -r dist/japan-horizon-0.1.5-universal-debug.apk
 adb shell am start -W -n org.japanhorizon.engine/android.app.NativeActivity
 adb forward --no-rebind tcp:37422 tcp:37421
 target/debug/jh-mcp --port 37422

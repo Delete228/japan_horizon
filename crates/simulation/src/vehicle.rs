@@ -356,6 +356,10 @@ impl Car {
         let mut moment = 0.;
         let (s, c) = (self.yaw - road.yaw).sin_cos();
         let gravity = G * road.pitch.sin();
+        // Split total service torque over both wheels of each axle. Only
+        // service pedal travel changes the braking side of the tyre ellipse.
+        let service = cmd.brake * (0.5 * setup.brake_torque_nm);
+        let braking_grip = 1. + cmd.brake * (setup.braking_grip - 1.);
         let axles = [
             Axle::new(setup, true, &self.wheels[..2]),
             Axle::new(setup, false, &self.wheels[2..]),
@@ -383,7 +387,7 @@ impl Car {
             let forward = u * cos + v * sin;
             let side = v * cos - u * sin;
             let drive = 0.5 * torque * axle.fraction - sign * axle.differential;
-            let brake = cmd.brake * (2500. * axle.brake_bias) + drag * (0.5 * axle.fraction);
+            let brake = service * axle.brake_bias + drag * (0.5 * axle.fraction);
             let handbrake = if front { 0. } else { cmd.handbrake };
             // Negative camber helps the loaded outside tyre in a turn. Excess
             // static camber reduces contact on straights. Caster adds camber
@@ -394,7 +398,12 @@ impl Car {
                 0.
             };
             let camber = setup.camber_deg.to_radians() + sign * caster;
-            let wheel = ContactPatch { axle, camber, sign };
+            let wheel = ContactPatch {
+                axle,
+                camber,
+                sign,
+                braking_grip,
+            };
             let (traction, cornering) =
                 w.forces((forward, side), drive, brake, handbrake, tire_tune, wheel);
             let f = traction * cos - cornering * sin;
@@ -450,6 +459,7 @@ struct ContactPatch<'a> {
     axle: &'a Axle,
     camber: f32,
     sign: f32,
+    braking_grip: f32,
 }
 
 fn axle_weight(front: bool, setup: &Setup) -> f32 {
@@ -515,7 +525,7 @@ impl Wheel {
             drive
         };
         let brake = if tune.abs {
-            brake.min(longitudinal * patch.axle.radius * 0.94)
+            brake.min(longitudinal * patch.braking_grip * patch.axle.radius * 0.94)
         } else {
             brake
         };
@@ -525,7 +535,14 @@ impl Wheel {
         const SUB: f32 = DT / 4.;
         for _ in 0..4 {
             self.longitudinal_slip = (self.omega * patch.axle.radius - forward) / scale;
-            let f = longitudinal * (self.longitudinal_slip * 11.).tanh();
+            // Only expand the axis opposing travel, including in reverse.
+            // Preserve the small-slip slope when changing its peak force.
+            let axis = if forward * self.longitudinal_slip < 0. {
+                patch.braking_grip
+            } else {
+                1.
+            };
+            let f = longitudinal * axis * (self.longitudinal_slip * 11. / axis).tanh();
             force += f * 0.25;
             let omega = self.omega + (drive - f * patch.axle.radius) * SUB / 1.65;
             let start = self.omega;
@@ -544,7 +561,14 @@ impl Wheel {
         } else {
             side_demand
         };
-        let remaining = (grip * grip - force * force).max(0.).sqrt();
+        // Project the signed longitudinal force back onto the base circle.
+        // Lateral capacity at zero longitudinal force stays unchanged.
+        let used = if forward * force < 0. {
+            force / patch.braking_grip
+        } else {
+            force
+        };
+        let remaining = (grip * grip - used * used).max(0.).sqrt();
         (force, (grip * side_demand).clamp(-remaining, remaining))
     }
 }
@@ -558,6 +582,34 @@ mod tests {
             axle,
             camber: 0.,
             sign: -1.,
+            braking_grip: 1.,
+        }
+    }
+
+    #[test]
+    fn brake_axis_only_changes_opposing_force_and_keeps_the_ellipse_bounded() {
+        let wheel = Wheel {
+            load: 3000.,
+            ..Wheel::default()
+        };
+        let axle = Axle::new(&Setup::stock(), true, &[wheel; 2]);
+        for speed in [-20., 20.] {
+            let forces = |spin, braking_grip| {
+                let mut tire = Wheel {
+                    omega: speed * spin / RADIUS,
+                    ..wheel
+                };
+                let patch = ContactPatch {
+                    braking_grip,
+                    ..stock_front(&axle)
+                };
+                tire.forces((speed, 3.), 0., 100., 0., Tune::default(), patch)
+            };
+            // Pressing the brake during wheelspin cannot grant extra traction.
+            assert_eq!(forces(1.5, 1.), forces(1.5, 1.3));
+            let (fx, fy) = forces(0.75, 1.3);
+            assert!(fx * speed < 0. && fx.abs() > forces(0.75, 1.).0.abs());
+            assert!((fx / 1.3).hypot(fy) <= wheel.load * FRONT.friction + 0.01);
         }
     }
 
@@ -644,6 +696,98 @@ mod setup_tests {
             c.integrate_setup(input, Tune::default(), road, &s);
         }
         c
+    }
+
+    #[test]
+    fn b600_abs_tracks_straight_line_braking_down_to_walking_speed() {
+        let setup = Setup::b600();
+        let road = Track::default().sample(720.);
+        let mut car = Car::with_setup(road, 69., &setup);
+        let input = Input {
+            brake: 1.,
+            ..Input::default()
+        };
+        // Sustained full-pedal targets on level ground in m/s and m/s².
+        let mut bands = [(50., 11.4), (25., 10.5), (12.5, 10.)]
+            .into_iter()
+            .peekable();
+        for _ in 0..840 {
+            let initial = car.speed;
+            car.integrate_setup(input, Tune::default(), road, &setup);
+            assert!(car.speed <= initial && car.yaw_rate.abs() < 0.001);
+            if let Some(&(speed, target)) = bands.peek()
+                && car.speed <= speed
+            {
+                assert!((car.forward_accel + target).abs() < 0.7);
+                assert!(car.wheels.iter().all(|w| w.omega > 0.));
+                bands.next();
+            }
+            if car.speed == 0. {
+                break;
+            }
+        }
+        assert_eq!(bands.len(), 0);
+        assert_eq!(car.speed, 0.);
+    }
+
+    #[test]
+    fn pedal_modulates_torque_and_retains_steering_while_braking() {
+        let s = Setup::b600();
+        let brake = |setup, brake, steer| {
+            run(
+                setup,
+                25.,
+                Input {
+                    brake,
+                    steer,
+                    ..Input::default()
+                },
+                60,
+            )
+        };
+        let speeds = [0., 0.2, 0.5, 0.8, 1.].map(|pedal| brake(s, pedal, 0.).speed);
+        assert!(
+            speeds.windows(2).all(|pair| pair[0] > pair[1] + 0.1),
+            "{speeds:?}"
+        );
+        let weak = Setup {
+            brake_torque_nm: 2500.,
+            ..s
+        };
+        assert!(brake(weak, 0.5, 0.).speed > speeds[2] + 0.5);
+        let baseline = Setup {
+            braking_grip: 1.,
+            ..s
+        };
+        assert!(brake(baseline, 1., 0.).speed > speeds[4] + 0.5);
+        for steer in [-0.5, 0.5] {
+            let car = brake(s, 0.7, steer);
+            assert!(car.speed < speeds[1] && car.yaw_rate * steer > 0.01);
+        }
+    }
+
+    #[test]
+    fn brake_upgrade_cannot_boost_drive_coasting_or_handbrake() {
+        let setup = Setup::b600();
+        let upgraded = Setup {
+            brake_torque_nm: 6500.,
+            braking_grip: 1.3,
+            ..setup
+        };
+        for (gas, handbrake) in [(1., 0.), (0., 0.), (0., 1.)] {
+            let input = Input {
+                gas,
+                handbrake,
+                steer: 0.4,
+                ..Input::default()
+            };
+            let a = run(setup, 20., input, 60);
+            let b = run(upgraded, 20., input, 60);
+            assert_eq!(
+                (a.speed, a.side_speed, a.yaw_rate),
+                (b.speed, b.side_speed, b.yaw_rate)
+            );
+        }
     }
 
     #[test]

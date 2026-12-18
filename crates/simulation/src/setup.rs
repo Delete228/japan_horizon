@@ -61,6 +61,10 @@ pub struct Setup {
     pub rear_diff: f32,
     /// Front fraction of service braking.
     pub brake_bias: f32,
+    /// Total service brake torque at full pedal before axle bias.
+    pub brake_torque_nm: f32,
+    /// Longitudinal braking grip relative to rolling tyre grip.
+    pub braking_grip: f32,
     /// Spring rates in N/m, damping rates in N·s/m per wheel.
     pub front_spring: f32,
     pub rear_spring: f32,
@@ -111,6 +115,8 @@ impl Setup {
             front_diff: 0.35,
             rear_diff: 0.5,
             brake_bias: 0.6,
+            brake_torque_nm: 5000.,
+            braking_grip: 1.,
             front_spring: 34000.,
             rear_spring: 34000.,
             front_damping: 3000.,
@@ -148,6 +154,7 @@ impl Setup {
             steering: 1.25,
             front_grip: 0.84,
             rear_grip: 0.85,
+            braking_grip: 1.21,
             rear_diff: 0.6,
             front_spring: 36000.,
             rear_spring: 36000.,
@@ -215,6 +222,8 @@ impl Setup {
             front_diff: 0.0..=1.,
             rear_diff: 0.0..=1.,
             brake_bias: 0.45..=0.8,
+            brake_torque_nm: 2500.0..=8000.,
+            braking_grip: 0.8..=1.35,
             front_spring: 22000.0..=80000.,
             rear_spring: 22000.0..=80000.,
             front_damping: 1500.0..=6500.,
@@ -267,9 +276,9 @@ impl Setup {
         })
     }
 
-    /// Power, torque and grip each cost two points per percent of improvement.
-    /// Faster shifts and lower resistance cost one per percent. Downgrades
-    /// never refund points, and chassis balance adjustments are free.
+    /// Power, engine torque and grip cost two points per percent of improvement.
+    /// Brake torque, faster shifts and lower resistance cost one per percent.
+    /// Downgrades never refund points, and chassis balance adjustments are free.
     pub fn cost_against(&self, original: &Self) -> u32 {
         let gain = |new: f32, old: f32| (new / old - 1.).max(0.);
         let reduction = |new: f32, old: f32| (1. - new / old).max(0.);
@@ -280,12 +289,14 @@ impl Setup {
         };
         let parts = gain(self.peak_power_kw, original.peak_power_kw)
             + gain(self.peak_torque_nm, original.peak_torque_nm)
+            + gain(self.braking_grip, original.braking_grip)
             + gain(self.front_grip, original.front_grip)
             + gain(self.rear_grip, original.rear_grip);
         let efficiency = reduction(self.shift_time_s, original.shift_time_s)
             + reduction(self.drag, original.drag)
             + reduction(self.rolling_n, original.rolling_n);
-        (awd + 200. * parts + 100. * efficiency).round() as u32
+        let brakes = gain(self.brake_torque_nm, original.brake_torque_nm);
+        (awd + 200. * parts + 100. * (efficiency + brakes)).round() as u32
     }
 
     /// Compare to the original car on every change, never the last accepted
@@ -470,6 +481,48 @@ mod tests {
                 engine_drag_base_nm: -10.,
                 engine_drag_nm_per_rpm: 0.001,
                 ..stock
+            },
+        ] {
+            assert!(bad.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn brake_upgrades_are_bounded_and_compete_for_points() {
+        let base = Setup::stock();
+        let stronger = Setup {
+            brake_torque_nm: 6000.,
+            ..base
+        };
+        assert_eq!(stronger.cost(), 20);
+        let grippier = Setup {
+            braking_grip: 1.25,
+            ..stronger
+        };
+        assert_eq!(grippier.cost(), 70);
+        grippier.validate_tune(&base).unwrap();
+        let excess = Setup {
+            brake_torque_nm: 8000.,
+            ..grippier
+        };
+        assert_eq!(excess.cost(), 110);
+        assert!(excess.validate_tune(&base).is_err());
+        for bad in [
+            Setup {
+                braking_grip: f32::NAN,
+                ..base
+            },
+            Setup {
+                brake_torque_nm: f32::INFINITY,
+                ..base
+            },
+            Setup {
+                braking_grip: 1.36,
+                ..base
+            },
+            Setup {
+                brake_torque_nm: 2499.,
+                ..base
             },
         ] {
             assert!(bad.validate().is_err());
