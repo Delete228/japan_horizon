@@ -1,10 +1,10 @@
-//! Loopback-only receiver for the 324-byte Horizon 6 Data Out format.
+//! Loopback by default, opt-in LAN receiver for the 324-byte Horizon 6 Data Out format.
 //! https://support.forza.net/hc/en-us/articles/51744149102611
 use std::{
     env,
     fs::File,
     io::{self, BufRead, IsTerminal, Write},
-    net::UdpSocket,
+    net::{Ipv4Addr, SocketAddr, UdpSocket},
     path::PathBuf,
     process::ExitCode,
     sync::mpsc::{self, Receiver},
@@ -12,8 +12,65 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const ADDRESS: &str = "127.0.0.1:49000";
+const PORT: u16 = 49000;
+const MAX_ROWS: u64 = 450_000; // 15 minutes at 500 samples per second.
 const HEADER: &str = "t_ms,speed_mps,rpm,ax_mps2,az_mps2,vx_mps,vz_mps,yaw_rate_rad_s,slip_rl,slip_rr,throttle,brake,handbrake,gear,steer";
+
+struct Config {
+    bind: Ipv4Addr,
+    seconds: u64,
+}
+
+impl Config {
+    fn parse(mut args: impl Iterator<Item = String>) -> Option<Self> {
+        let mut bind = None;
+        let mut seconds = None;
+        while let Some(flag) = args.next() {
+            let value = args.next()?;
+            match flag.as_str() {
+                "--bind" if bind.is_none() => {
+                    let ip = value.parse::<Ipv4Addr>().ok()?;
+                    if !ip.is_private() {
+                        return None;
+                    }
+                    bind = Some(ip);
+                }
+                "--seconds" if seconds.is_none() => seconds = Some(value.parse().ok()?),
+                _ => return None,
+            }
+        }
+        let seconds = seconds.unwrap_or(120);
+        let limit = if bind.is_some() { 900 } else { 120 };
+        (1..=limit).contains(&seconds).then_some(Self {
+            bind: bind.unwrap_or(Ipv4Addr::LOCALHOST),
+            seconds,
+        })
+    }
+
+    fn receive(
+        &self,
+        peer: &mut Option<Ipv4Addr>,
+        from: SocketAddr,
+        data: &[u8],
+    ) -> Option<Sample> {
+        let SocketAddr::V4(from) = from else {
+            return None;
+        };
+        let ip = *from.ip();
+        let allowed = if self.bind.is_loopback() {
+            ip.is_loopback()
+        } else {
+            ip.is_private()
+        };
+        if !allowed || peer.is_some_and(|p| p != ip) {
+            return None;
+        }
+        // A malformed datagram must not select the source for the session.
+        let sample = Sample::parse(data)?;
+        *peer = Some(ip);
+        Some(sample)
+    }
+}
 
 struct Sample {
     timestamp: u32,
@@ -94,19 +151,39 @@ impl Recording {
     }
 }
 
-fn record(seconds: u64, enter: &Receiver<()>) -> io::Result<()> {
-    let socket = UdpSocket::bind(ADDRESS)?;
+fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
+    let socket = UdpSocket::bind((config.bind, PORT))?;
     socket.set_read_timeout(Some(Duration::from_millis(150)))?;
-    println!("Включи Data Out в Forza Horizon 6 на этом ПК. IP 127.0.0.1, порт 49000.");
-    println!("Жду начала езды до 5 минут. Запишу {seconds} с. Enter остановит запись.");
-    let mut deadline = Instant::now() + Duration::from_secs(300);
-    let mut recording = None;
+    let wait = if config.bind.is_loopback() { 5 } else { 10 };
+    println!(
+        "Включи Data Out в Forza Horizon 6. IP {}, порт {PORT}.",
+        config.bind
+    );
+    println!(
+        "Жду начала езды до {wait} мин. Запишу до {} с. Enter остановит запись.",
+        config.seconds
+    );
+    let mut deadline = Instant::now() + Duration::from_secs(wait * 60);
+    let mut recording: Option<Recording> = None;
+    let mut peer = None;
+    let mut last_flush = Instant::now();
+    let mut last_report = Instant::now();
     // Receive the whole datagram even on Windows so an oversized packet is
     // discarded cleanly rather than truncated to the expected packet size.
     let mut packet = [0; 65536];
     while Instant::now() < deadline && enter.try_recv().is_err() {
-        let n = match socket.recv(&mut packet) {
-            Ok(n) => n,
+        if let Some(log) = &mut recording {
+            if last_flush.elapsed() >= Duration::from_millis(500) {
+                log.out.flush()?;
+                last_flush = Instant::now();
+            }
+            if last_report.elapsed() >= Duration::from_secs(10) {
+                println!("Записано строк — {}.", log.rows);
+                last_report = Instant::now();
+            }
+        }
+        let (n, from) = match socket.recv_from(&mut packet) {
+            Ok(result) => result,
             Err(e)
                 if matches!(
                     e.kind(),
@@ -119,18 +196,23 @@ fn record(seconds: u64, enter: &Receiver<()>) -> io::Result<()> {
             }
             Err(e) => return Err(e),
         };
-        let Some(sample) = Sample::parse(&packet[..n]) else {
+        let Some(sample) = config.receive(&mut peer, from, &packet[..n]) else {
             continue;
         };
         let log = match &mut recording {
             Some(log) => log,
             None => {
-                deadline = Instant::now() + Duration::from_secs(seconds);
+                last_report = Instant::now();
+                deadline = last_report + Duration::from_secs(config.seconds);
                 recording.insert(Recording::create(sample.timestamp)?)
             }
         };
         sample.write(&mut log.out, log.first)?;
         log.rows += 1;
+        if log.rows >= MAX_ROWS {
+            println!("Достигнут предел записи в {MAX_ROWS} строк.");
+            break;
+        }
     }
     if let Some(mut log) = recording {
         log.out.flush()?;
@@ -146,19 +228,10 @@ fn record(seconds: u64, enter: &Receiver<()>) -> io::Result<()> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<_> = env::args().skip(1).collect();
-    let seconds = match args.as_slice() {
-        [] => 120,
-        [flag, value]
-            if flag == "--seconds"
-                && let Ok(n @ 1..=120) = value.parse::<u64>() =>
-        {
-            n
-        }
-        _ => {
-            eprintln!("jh-drive-log [--seconds 1..120]");
-            return ExitCode::from(2);
-        }
+    let Some(config) = Config::parse(env::args().skip(1)) else {
+        eprintln!("jh-drive-log [--seconds 1..120]");
+        eprintln!("jh-drive-log --bind <частный IPv4> [--seconds 1..900]");
+        return ExitCode::from(2);
     };
     let interactive = io::stdin().is_terminal();
     let (send, enter) = mpsc::sync_channel(1);
@@ -169,10 +242,10 @@ fn main() -> ExitCode {
             }
         }
     });
-    let status = match record(seconds, &enter) {
+    let status = match record(&config, &enter) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("Не удалось записать поездку ({ADDRESS}). {e}");
+            eprintln!("Не удалось записать поездку ({}:{PORT}). {e}", config.bind);
             ExitCode::FAILURE
         }
     };
@@ -186,6 +259,62 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn config(args: &str) -> Option<Config> {
+        Config::parse(args.split_whitespace().map(str::to_owned))
+    }
+
+    #[test]
+    fn lan_requires_an_explicit_private_address_and_bounded_duration() {
+        let local = config("").unwrap();
+        assert_eq!(local.bind, Ipv4Addr::LOCALHOST);
+        assert_eq!(local.seconds, 120);
+        let lan = config("--seconds 900 --bind 192.168.1.42").unwrap();
+        assert_eq!(lan.bind, Ipv4Addr::new(192, 168, 1, 42));
+        assert_eq!(lan.seconds, 900);
+        for args in [
+            "--seconds 0",
+            "--seconds 121",
+            "--bind 0.0.0.0",
+            "--bind 8.8.8.8",
+            "--bind ::",
+            "--bind 10.1.2.3 --seconds 901",
+            "--bind 10.1.2.3 --bind 10.1.2.4",
+            "--bind",
+        ] {
+            assert!(config(args).is_none(), "{args}");
+        }
+    }
+
+    #[test]
+    fn only_first_valid_private_sender_is_recorded_across_port_changes() {
+        let lan = config("--bind 10.1.2.3").unwrap();
+        let mut peer = None;
+        let mut packet = [0; 324];
+        packet[0] = 1;
+        let first = "10.1.2.4:2000".parse().unwrap();
+        let second = "10.1.2.5:2000".parse().unwrap();
+        for source in ["127.0.0.1:5000", "1.2.3.4:5000", "[::1]:5000"] {
+            assert!(
+                lan.receive(&mut peer, source.parse().unwrap(), &packet)
+                    .is_none()
+            );
+        }
+        assert!(lan.receive(&mut peer, second, &packet[..323]).is_none());
+        assert!(
+            config("")
+                .unwrap()
+                .receive(&mut peer, first, &packet)
+                .is_none()
+        );
+        assert_eq!(peer, None);
+        assert!(lan.receive(&mut peer, first, &packet).is_some());
+        assert!(lan.receive(&mut peer, second, &packet).is_none());
+        assert!(
+            lan.receive(&mut peer, "10.1.2.4:2001".parse().unwrap(), &packet)
+                .is_some()
+        );
+    }
 
     #[test]
     fn decodes_signed_steering_and_wraps_elapsed_milliseconds() {
