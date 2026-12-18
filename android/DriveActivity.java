@@ -10,6 +10,7 @@ import android.graphics.Typeface;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.view.Display;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -23,6 +24,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
     static { System.loadLibrary("jh_client"); }
     private static native float[] route();
     private static native boolean readPanel(float[] out);
+    private static native void menuTap(int row, int delta);
 
     private DisplayManager manager;
     private Presentation panel;
@@ -89,8 +91,9 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             Presentation p = new Presentation(this, target, android.R.style.Theme_Material_NoActionBar_Fullscreen);
             Window w = p.getWindow();
             if (w == null) return;
-            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            // Keep gamepad focus on NativeActivity. Only the pause menu
+            // accepts touch events on this display.
+            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
             w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                     | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -108,7 +111,9 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int BG = 0xff090f19, TILE = 0xff131f30, TEXT = 0xfff3f7fc;
         private static final int SOFT = 0xffa4b8cf, MINT = 0xff54ead0, ORANGE = 0xffff794f;
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[] data = new float[13];
+        private final float[] data = new float[19];
+        // Same layout as panel.rs. MENU = 0 shows the map, 1..5 selects a row.
+        private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, RESET = 17, AGENT = 18;
         // Palette and packed geometry come from panel.rs. Build paths once;
         // a map frame only changes the world-to-screen transform.
         private static final int[] ROAD = {
@@ -330,21 +335,143 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             c.drawLine(110 + bar, bottom - 40, 110 + bar, bottom - 29, ink);
         }
 
+        private static final String[] ACTIONS = {
+            "Продолжить", "Сглаживание", "Анизотропия", "Звук", "Вернуться на старт"
+        };
+        private static final String[] HINTS = {
+            "", "MSAA · края объектов", "Текстуры под углом", "Двигатель и шины", ""
+        };
+        private static final int AMBER = 0xffffcc6a;
+        private static final float MENU_TOP = 0.17f, PITCH = 0.143f;
+        private int pressedRow = -1, pressedDelta;
+
+        private int hitRow(float x, float y) {
+            if (x < 26 || x >= 874 || y < 0) return -1;
+            float pitch = panelHeight() * PITCH;
+            int row = (int) (y / pitch);
+            return row < ACTIONS.length && y - row * pitch < pitch - 10 ? row : -1;
+        }
+
+        private float panelScale() {
+            return Math.min(getWidth() / 900f, getHeight() / 640f);
+        }
+
+        private float panelHeight() {
+            return Math.min(1060, getHeight() / panelScale());
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (data[MENU] == 0 || data[AGENT] != 0) return false;
+            float scale = panelScale(), h = panelHeight();
+            float x = (e.getX() - getWidth() * .5f) / scale + 450;
+            float y = (e.getY() - getHeight() * .5f) / scale + h * (.5f - MENU_TOP);
+            int row = hitRow(x, y);
+            int delta = row > 0 && row < 4 && x >= 554 ? (x < 655 ? -1 : x >= 762 ? 1 : 0) : 0;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    pressedRow = row;
+                    pressedDelta = delta;
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (row >= 0 && row == pressedRow && delta == pressedDelta
+                            && !(row == 1 && data[MSAA] == 0 || row == 2 && data[AF] == 0)) {
+                        menuTap(row, delta);
+                    }
+                    pressedRow = -1;
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    pressedRow = -1;
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        }
+
+        private void chevron(Canvas c, float x, float y, int direction, int color) {
+            ink.setColor(color);
+            ink.setStrokeWidth(5);
+            c.drawLine(x - direction * 6, y - 11, x + direction * 5, y, ink);
+            c.drawLine(x - direction * 6, y + 11, x + direction * 5, y, ink);
+        }
+
+        private void drawPause(Canvas c, float h) {
+            int area = (int) data[12];
+            float header = h * MENU_TOP / 2;
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(MINT);
+            c.drawRect(40, header - 21, 51, header + 21, ink);
+            c.drawRect(61, header - 21, 72, header + 21, ink);
+            label(c, "Пауза", 98, header + 17, 49, TEXT);
+            ink.setTextAlign(Paint.Align.RIGHT);
+            label(c, AREA[area], 864, header + 8, 24, ROAD[area]);
+            float pitch = h * PITCH;
+            for (int i = 0; i < ACTIONS.length; i++) {
+                float top = h * MENU_TOP + i * pitch;
+                float mid = top + (pitch - 10) / 2;
+                boolean selected = i + 1 == data[MENU];
+                boolean reset = i == 4 && data[RESET] != 0;
+                boolean enabled = !(i == 1 && data[MSAA] == 0 || i == 2 && data[AF] == 0);
+                int accent = reset ? AMBER : MINT;
+                int fg = selected ? BG : i == 4 ? AMBER : TEXT;
+                int sub = selected ? 0xff204b50 : SOFT;
+                ink.setColor(selected ? accent : TILE);
+                c.drawRoundRect(26, top, 874, top + pitch - 10, 15, 15, ink);
+                ink.setTextAlign(Paint.Align.LEFT);
+                if (i == 0 || i == 4) {
+                    label(c, reset ? "Подтвердить возврат" : ACTIONS[i], 60, mid + 11, 32, fg);
+                    if (reset) {
+                        ink.setTextAlign(Paint.Align.RIGHT);
+                        label(c, "Ещё раз", 838, mid + 9, 24, fg);
+                    } else {
+                        chevron(c, 820, mid, 1, fg);
+                    }
+                    continue;
+                }
+                label(c, ACTIONS[i], 60, mid - 3, 30, fg);
+                label(c, HINTS[i], 60, mid + 24, 21, sub);
+                ink.setTextAlign(Paint.Align.CENTER);
+                if (!enabled) {
+                    label(c, "Недоступно", 708, mid + 9, 24, sub);
+                    continue;
+                }
+                chevron(c, 605, mid, -1, fg);
+                chevron(c, 812, mid, 1, fg);
+                float value = data[MSAA + i - 1];
+                String setting = i == 3 ? (data[AUDIO] == 1 ? "Вкл" : "Выкл")
+                        : value == 4 ? "4×" : value == 2 ? "2×" : "Выкл";
+                label(c, setting, 708, mid + 11, 32, selected ? BG : MINT);
+            }
+            ink.setTextAlign(Paint.Align.CENTER);
+            if (data[AGENT] != 0) {
+                label(c, "УПРАВЛЯЕТ ИИ-АГЕНТ", 450, .95f * h, 24, AMBER);
+            } else {
+                label(c, "Крестовина   ·   A  Выбрать   ·   B / START  Назад", 450, .95f * h, 23, SOFT);
+            }
+            ink.setTextAlign(Paint.Align.LEFT);
+        }
+
         @Override protected void onDraw(Canvas c) {
             if (!isShown() || getWindowVisibility() != VISIBLE) return;
             postInvalidateDelayed(33);
             c.drawColor(BG);
             if (!readPanel(data)) return;
-            if (circuit.isEmpty()) {
+            if (data[MENU] == 0 || data[AGENT] != 0) pressedRow = -1;
+            if (data[MENU] == 0 && circuit.isEmpty()) {
                 float[] points = route();
                 if (points == null || points.length < 6) return;
                 buildMap(points);
             }
-            float scale = Math.min(getWidth() / 900f, getHeight() / 640f);
-            float h = Math.min(1060, getHeight() / scale);
+            float scale = panelScale(), h = panelHeight();
             c.save();
             c.translate((getWidth() - 900 * scale) / 2, (getHeight() - h * scale) / 2);
             c.scale(scale, scale);
+            if (data[MENU] > 0) {
+                drawPause(c, h);
+                c.restore();
+                return;
+            }
             ink.setColor(ORANGE);
             c.drawRect(28, 30, 36, 71, ink);
             label(c, "JAPAN HORIZON", 52, 61, 32, TEXT);

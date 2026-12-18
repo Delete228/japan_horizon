@@ -1,7 +1,7 @@
 //! Debug-only controls shared by the rendered client and the MCP test bench.
 mod scenario;
 pub mod wire;
-use model::Input;
+use model::{Input, MenuButton};
 use serde_json::{Value, json};
 use simulation::{Base, Simulation};
 use std::{
@@ -12,7 +12,20 @@ use wire::{Reply, Server};
 
 type Result<T> = std::result::Result<T, &'static str>;
 
+#[derive(Default)]
+pub struct MenuState {
+    pub row: Option<u8>,
+    pub local: bool,
+    pub confirming: bool,
+    pub lower_panel: bool,
+    pub msaa: u8,
+    pub af: u8,
+    pub sound: bool,
+}
+
 pub struct Debug {
+    pub menu: MenuState,
+    menu_button: Option<MenuButton>,
     server: Option<Server>,
     lease: Option<Instant>,
     first_frame: bool,
@@ -56,6 +69,8 @@ impl Default for Debug {
 impl Debug {
     pub fn headless() -> Self {
         Self {
+            menu: MenuState::default(),
+            menu_button: None,
             server: None,
             lease: None,
             first_frame: false,
@@ -89,6 +104,7 @@ impl Debug {
         self.lease = Some(Instant::now() + Duration::from_secs(15));
     }
     pub fn release(&mut self) {
+        self.menu_button = None;
         self.lease = None;
         self.paused = false;
         self.scale = 1.;
@@ -128,6 +144,9 @@ impl Debug {
     }
     pub fn take_screenshot(&mut self) -> Option<Sender<Vec<u8>>> {
         self.capture.take()
+    }
+    pub fn take_menu_button(&mut self) -> Option<MenuButton> {
+        self.menu_button.take()
     }
     pub fn physics_stats(&mut self, hz: f32, step_ms: Option<f32>) {
         self.physics_hz = hz;
@@ -195,7 +214,31 @@ impl Debug {
             return Err("Expected an object");
         }
         let realtime = self.server.is_some();
+        if realtime
+            && self.menu.row.is_some()
+            && !matches!(
+                name,
+                "vehicle_state" | "agent_claim" | "agent_release" | "agent_status" | "menu_button"
+            )
+        {
+            return Err("Close the pause menu before changing the drive");
+        }
         match name {
+            "menu_button" if realtime => {
+                if !self.agent_active() || self.menu.local {
+                    return Err("Claim the game and leave the player's menu untouched");
+                }
+                self.menu_button = Some(match args["button"].as_str() {
+                    Some("start") => MenuButton::Start,
+                    Some("back") => MenuButton::Back,
+                    Some("up") => MenuButton::Up,
+                    Some("down") => MenuButton::Down,
+                    Some("left") => MenuButton::Left,
+                    Some("right") => MenuButton::Right,
+                    Some("accept") => MenuButton::Accept,
+                    _ => return Err("Invalid menu button"),
+                });
+            }
             "vehicle_state" => {}
             "agent_claim" | "agent_status" if realtime => {}
             "agent_release" if realtime => self.release(),
@@ -358,8 +401,11 @@ impl Debug {
         v["loose"] = json!(sim.track.district.wheel_surfaces(c));
         v["off_road"] =
             json!(sim.road_kind().is_some() && sim.track.district.clearance(c.x, c.z) > 0.);
-        v["paused"] = json!(self.paused);
+        v["paused"] = json!(self.paused || self.menu.row.is_some());
         if self.server.is_some() {
+            v["menu"] = json!({"row":self.menu.row, "confirm":self.menu.confirming,
+                "lower_panel":self.menu.lower_panel, "msaa":self.menu.msaa,
+                "af":self.menu.af, "sound":self.menu.sound});
             v["local_input"] = axes(self.local);
             v["audio"] = json!({"active": self.audio.0, "skid": self.audio.1});
             v["display"] = json!({
@@ -436,6 +482,31 @@ fn controls(args: &Value) -> Result<Input> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_requires_claim_and_guards_against_advancing_a_paused_car() {
+        let mut debug = Debug {
+            server: Some(Server::disconnected()),
+            ..Debug::headless()
+        };
+        let mut sim = Simulation::default();
+        let press = json!({"button":"start"});
+        assert!(debug.execute(&mut sim, "menu_button", &press).is_err());
+        debug.acquire();
+        debug.execute(&mut sim, "menu_button", &press).unwrap();
+        assert_eq!(debug.take_menu_button(), Some(MenuButton::Start));
+        assert!(debug.take_menu_button().is_none());
+        debug.menu.row = Some(0);
+        assert!(
+            debug
+                .execute(&mut sim, "simulation_step", &json!({"ticks":1}))
+                .is_err()
+        );
+        debug.menu.local = true;
+        assert!(debug.execute(&mut sim, "menu_button", &press).is_err());
+        debug.release();
+        assert!(debug.take_menu_button().is_none());
+    }
 
     #[test]
     fn travel_requires_claim_and_preserves_the_comparison_until_car_change() {

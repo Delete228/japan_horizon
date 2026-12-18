@@ -1,6 +1,18 @@
 //! Platform-independent driving commands. All axes are independent.
 pub const STEP: f64 = 1.0 / 120.0;
 
+/// Edge-triggered actions shared by local adapters and the opt-in test driver.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum MenuButton {
+    Start,
+    Back,
+    Up,
+    Down,
+    Left,
+    Right,
+    Accept,
+}
+
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Input {
     /// Right is positive.

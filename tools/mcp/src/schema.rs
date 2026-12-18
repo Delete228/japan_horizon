@@ -107,6 +107,12 @@ pub fn tools(headless: bool) -> Value {
         );
         add("screenshot", "Capture the next game frame as PNG.");
         list.push(tool(
+            "menu_button",
+            "Press one pause-menu button after agent_claim. Read vehicle_state on the next frame. Settings revert on agent_release.",
+            json!({"button":{"type":"string","enum":["start","back","up","down","left","right","accept"]}}),
+            &["button"],
+        ));
+        list.push(tool(
             "vehicle_control",
             "Resume and override the local driver for N ticks, max 20 seconds of simulation.",
             live,

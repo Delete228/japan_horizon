@@ -23,14 +23,16 @@ fn palette(kind: RoadKind) -> u8 {
 #[derive(Default)]
 struct Panel {
     track: Option<Arc<Track>>,
-    data: [f32; 13],
+    data: [f32; 19],
     last_draw: Option<Instant>,
+    tap: Option<(u8, i8)>,
 }
 
 static PANEL: Mutex<Panel> = Mutex::new(Panel {
     track: None,
-    data: [0.; 13],
+    data: [0.; 19],
     last_draw: None,
+    tap: None,
 });
 
 pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
@@ -41,6 +43,10 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
     // instead of rebuilding track geometry on the Android UI thread.
     panel.track.get_or_insert_with(|| Arc::clone(&sim.track));
     let car = &sim.car;
+    let menu = stats.menu;
+    if menu.is_none() || stats.agent_control {
+        panel.tap = None;
+    }
     panel.data = [
         car.x,
         car.z,
@@ -55,10 +61,44 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         car.side_speed.atan2(car.speed.abs().max(0.1)).to_degrees(),
         car.steering.to_degrees(),
         sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
+        // Dashboard menu snapshot. Row is one-based (zero shows the map).
+        // Zero quality means unavailable, one is the unfiltered setting.
+        menu.map_or(0., |m| f32::from(m.row) + 1.),
+        menu.filter(|m| m.msaa_supported)
+            .map_or(0., |m| f32::from(m.graphics.msaa)),
+        menu.filter(|m| m.af_supported)
+            .map_or(0., |m| f32::from(m.graphics.af)),
+        f32::from(u8::from(menu.is_some_and(|m| m.sound))),
+        f32::from(u8::from(menu.is_some_and(|m| m.confirm_reset))),
+        f32::from(u8::from(stats.agent_control)),
     ];
     panel
         .last_draw
         .is_some_and(|last| now.saturating_duration_since(last) < Duration::from_millis(500))
+}
+
+// The lower display never owns the game state. Consume at most one
+// completed tap each frame, rechecking pause and ownership in the client.
+pub(super) fn take_tap() -> Option<(u8, i8)> {
+    PANEL.try_lock().ok()?.tap.take()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_menuTap(
+    _: JNIEnv,
+    _: JClass,
+    row: i32,
+    delta: i32,
+) {
+    if !(0..=4).contains(&row) || !(-1..=1).contains(&delta) {
+        return;
+    }
+    if let Ok(mut panel) = PANEL.lock()
+        && panel.data[13] > 0.
+        && panel.data[18] == 0.
+    {
+        panel.tap = Some((row as u8, delta as i8));
+    }
 }
 
 #[unsafe(no_mangle)]

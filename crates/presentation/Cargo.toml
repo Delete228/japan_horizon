@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+pollster = "0.4"
 jh-art.workspace = true
 model.workspace = true
 simulation.workspace = true

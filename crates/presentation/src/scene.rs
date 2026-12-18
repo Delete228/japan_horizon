@@ -17,7 +17,7 @@ pub(super) struct Scene {
 }
 
 pub(super) struct Materials {
-    pub bind: wgpu::BindGroup,
+    bindings: [wgpu::BindGroup; 3],
     #[cfg(all(feature = "art-dev", not(target_os = "android")))]
     pub texture: wgpu::Texture,
 }
@@ -47,12 +47,59 @@ impl Prepared {
 }
 
 impl Materials {
+    // Implicit bind group layouts are private to their pipeline. Both sample
+    // counts need to share the very same texture array, samplers and uniform.
+    pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+        use wgpu::{BindingType, ShaderStages};
+        let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility,
+            ty,
+            count: None,
+        };
+        let filtering = BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Frame and material layout"),
+            entries: &[
+                entry(
+                    0,
+                    ShaderStages::VERTEX_FRAGMENT,
+                    BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(size_of::<super::Frame>() as u64),
+                    },
+                ),
+                entry(
+                    1,
+                    ShaderStages::FRAGMENT,
+                    BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                ),
+                entry(2, ShaderStages::FRAGMENT, filtering),
+                entry(3, ShaderStages::FRAGMENT, filtering),
+            ],
+        })
+    }
+
+    pub fn binding(&self, af: u8) -> &wgpu::BindGroup {
+        &self.bindings[match af {
+            2 => 1,
+            4 => 2,
+            _ => 0,
+        }]
+    }
+
     pub fn new(
         art: &Pack,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        pipeline: &wgpu::RenderPipeline,
+        layout: &wgpu::BindGroupLayout,
         uniform: &wgpu::Buffer,
+        af_supported: bool,
     ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("World and vehicle materials"),
@@ -73,42 +120,51 @@ impl Materials {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let sampler = |mode| {
-            device.create_sampler(&wgpu::SamplerDescriptor {
-                address_mode_u: mode,
-                address_mode_v: mode,
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                mipmap_filter: wgpu::MipmapFilterMode::Linear,
-                ..Default::default()
+        let bind = |anisotropy_clamp| {
+            let sampler = |mode| {
+                device.create_sampler(&wgpu::SamplerDescriptor {
+                    address_mode_u: mode,
+                    address_mode_v: mode,
+                    anisotropy_clamp,
+                    mag_filter: wgpu::FilterMode::Linear,
+                    min_filter: wgpu::FilterMode::Linear,
+                    mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                    ..Default::default()
+                })
+            };
+            let repeat = sampler(wgpu::AddressMode::Repeat);
+            let clamp = sampler(wgpu::AddressMode::ClampToEdge);
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Frame and materials"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&repeat),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::Sampler(&clamp),
+                    },
+                ],
             })
         };
-        let repeat = sampler(wgpu::AddressMode::Repeat);
-        let clamp = sampler(wgpu::AddressMode::ClampToEdge);
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Frame and materials"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&repeat),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::Sampler(&clamp),
-                },
-            ],
-        });
+        let basic = bind(1);
+        let bindings = if af_supported {
+            [basic, bind(2), bind(4)]
+        } else {
+            [basic.clone(), basic.clone(), basic]
+        };
         Self {
-            bind,
+            bindings,
             #[cfg(all(feature = "art-dev", not(target_os = "android")))]
             texture,
         }
