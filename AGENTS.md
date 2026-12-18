@@ -16,6 +16,8 @@ Read PLAN.md for milestones, CONCEPT.md for play intent and the relevant section
 
 ## Design
 
+- Before visual work, read [Art Direction](ART_DIRECTION.md). Keep current visual rules there, experiments in [Research](docs/art/RESEARCH.md) and the reasons for changes in [Decisions](docs/art/DECISIONS.md).
+
 - For visual work, read [the design agent brief](art/AGENTS.md) and [the artist guide](ART_GUIDE.md) first. Designers and their agents can change rendering code, shaders, generators, asset formats and tooling. Treat the memory estimates as starting points for experiments. Compare the same view and drive before and after.
 
 - model contains platform-independent values. simulation owns vehicle dynamics and the connected test track. Keep wgpu, window events, OS handles and wall clock out of simulation.

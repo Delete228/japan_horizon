@@ -1,5 +1,7 @@
 # Графика Japan Horizon · 0.1.12
 
+[Художественное направление](ART_DIRECTION.md) · [Исследования](docs/art/RESEARCH.md) · [История решений](docs/art/DECISIONS.md)
+
 [Задача агента, приёмы и бюджет памяти](art/AGENTS.md) · [Права на графику](art/CREDITS.md) · [Сборка игры](README.md)
 
 ![Улица Electric с игровыми материалами](docs/electric.png)
