@@ -1,0 +1,22 @@
+[workspace]
+members = ["apps/client", "crates/model", "crates/presentation"]
+resolver = "3"
+default-members = ["apps/client"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+model = { path = "crates/model" }
+presentation = { path = "crates/presentation" }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+
+[profile.dev]
+debug = 1
+
+[profile.release]
+strip = "debuginfo"

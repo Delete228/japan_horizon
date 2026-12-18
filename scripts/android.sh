@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Build one native, universal development APK. No Java/Kotlin app or Gradle daemon.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+sdk=${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}
+ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/28.2.13676358"}
+case "$(uname -s)" in
+  Darwin) host=darwin-x86_64 ;;
+  Linux) host=linux-x86_64 ;;
+  *) echo "Use a macOS or Linux host" >&2; exit 1 ;;
+esac
+bin="$ndk/toolchains/llvm/prebuilt/$host/bin"
+bt="$sdk/build-tools/36.0.0"
+export CARGO_TARGET_DIR="$root/target"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android26-clang"
+export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android26-clang"
+export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$bin/armv7a-linux-androideabi26-clang"
+export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$bin/i686-linux-android26-clang"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+export CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+mkdir -p target dist
+work=$(mktemp -d "$root/target/apk.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+build_abi() {
+  local triple=$1 abi=$2
+  cargo rustc --locked --release -p client --lib --crate-type cdylib --target "$triple" "${@:3}"
+  mkdir -p "$work/lib/$abi"
+  "$bin/llvm-strip" --strip-unneeded "target/$triple/release/libjh_client.so" -o "$work/lib/$abi/libjh_client.so"
+  "$bin/llvm-nm" -D "$work/lib/$abi/libjh_client.so" | grep ' T ANativeActivity_onCreate$'
+}
+build_abi aarch64-linux-android arm64-v8a "$@"
+build_abi armv7-linux-androideabi armeabi-v7a "$@"
+build_abi x86_64-linux-android x86_64 "$@"
+build_abi i686-linux-android x86 "$@"
+"$bt/aapt2" compile --dir android/res -o "$work/res.zip"
+"$bt/aapt2" link --manifest android/AndroidManifest.xml -I "$sdk/platforms/android-36/android.jar" \
+    -o "$work/base.apk" "$work/res.zip"
+(cd "$work" && zip -q -0 base.apk lib/*/libjh_client.so)
+"$bt/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
+key="$root/.tools/android-dev.keystore"
+if [[ ! -f "$key" ]]; then
+  mkdir -p "$root/.tools"
+  keytool -genkeypair -keystore "$key" -alias debug -storepass android -keypass android \
+    -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Japan Horizon Local Development"
+fi
+out="$root/dist/japan-horizon-0.0.0-universal.apk"
+"$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" "$work/aligned.apk"
+"$bt/apksigner" verify --verbose "$out"
+"$bt/zipalign" -c -P 16 4 "$out"
+echo "$out"

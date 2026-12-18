@@ -1,0 +1,15 @@
+/target/
+/.tools/
+/tmp/
+/output/
+/dist/
+.DS_Store
+.idea/
+.vscode/
+*.keystore
+*.jks
+*.apk
+*.aab
+.env
+.env.*
+local.properties
