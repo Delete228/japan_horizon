@@ -58,7 +58,7 @@ if [[ ! -f "$key" ]]; then
   keytool -genkeypair -keystore "$key" -alias debug -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Japan Horizon Local Development"
 fi
-out="$root/dist/japan-horizon-0.1.5-universal${suffix}.apk"
+out="$root/dist/japan-horizon-0.1.6-universal${suffix}.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" "$work/aligned.apk"
 "$bt/apksigner" verify --verbose "$out"
 "$bt/zipalign" -c -P 16 4 "$out"

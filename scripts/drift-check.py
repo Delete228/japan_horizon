@@ -57,6 +57,43 @@ def rail_push(call):
               f"  peak {peak:5.1f} deg/s  reversals {reversals:3d}")
 
 
+def response(call):
+    """Measure the direction of travel separately from body rotation at 120 Hz."""
+    start = call("vehicle_state")["skidpad_distance"]
+    print("Skidpad response (+ right). Course change since entry, signed values at sample time.")
+    print("km/h in | input                  | time  | course deg | yaw deg/s | slip deg | km/h out")
+
+    def run(kph, phases):
+        # Teleport starts with zero lateral velocity, so initial course equals yaw.
+        previous = call("vehicle_teleport", distance=start, speed=kph / 3.6)["yaw"]
+        change = 0.
+        elapsed = 0
+        for label, ticks, axes in phases:
+            for _ in range(ticks):
+                state = call("simulation_step", ticks=1, **axes)
+                car = state["vehicle"]
+                speed = math.hypot(car["side_speed"], state["speed"])
+                if state["contacts"] or speed < 0.1:
+                    raise RuntimeError(f"Contact or stop invalidated {kph} km/h {label}")
+                slip = math.atan2(car["side_speed"], state["speed"])
+                course = state["yaw"] + slip
+                change += math.remainder(course - previous, math.tau)
+                previous = course
+            elapsed += ticks
+            print(f"{kph:7d} | {label:22} | {elapsed / 120:4.2f}s | {math.degrees(change):+10.2f} |"
+                  f" {math.degrees(car['yaw_rate']):+9.2f} | {math.degrees(slip):+8.2f} | {speed * 3.6:8.1f}")
+
+    for kph in (60, 90, 130):
+        for steer in (0.5, 1.0):
+            # Two samples on one uninterrupted steering input.
+            run(kph, [(f"R {steer:.0%}, 35% gas", 36, dict(steer=steer, gas=0.35))] * 2)
+    for ticks in (24, 84):
+        run(60, [
+            (f"L 50%, handbrake {ticks / 120:.1f}s", ticks, dict(steer=-0.5, handbrake=1)),
+            ("  > R 35%, 40% gas", 72, dict(steer=0.35, gas=0.4)),
+        ])
+
+
 def compare(call):
     print("17 m/s entry on the skidpad, sampled at 120 Hz")
     start = call("vehicle_state")["skidpad_distance"] - 12
@@ -135,5 +172,6 @@ if __name__ == "__main__":
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as bridge:
         call = connect(bridge, "drift-check")
         coast(call)
+        response(call)
         compare(call)
         rail_push(call)

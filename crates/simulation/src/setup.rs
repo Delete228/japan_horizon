@@ -55,6 +55,16 @@ pub struct Setup {
     pub gears: [f32; 5],
     pub engine_brake: f32,
     pub steering: f32,
+    /// Multiplier for steering rack response rates, including unwinding.
+    pub steering_response: f32,
+    /// Unitless stick curve. One is linear, lower values boost partial inputs.
+    pub steering_curve: f32,
+    /// Extra steering lock per radian of sideslip when the driver steers into it.
+    pub countersteer_gain: f32,
+    /// Multiplier on available lock at high road speed.
+    pub high_speed_steering: f32,
+    /// Transverse tyre force multiplier, independent of straight-line grip.
+    pub cornering_grip: f32,
     pub front_grip: f32,
     pub rear_grip: f32,
     pub front_diff: f32,
@@ -110,6 +120,11 @@ impl Setup {
             gears: [3.05, 2.07, 1.52, 1.17, 0.94],
             engine_brake: 1.,
             steering: 1.,
+            steering_response: 1.,
+            steering_curve: 1.,
+            countersteer_gain: 0.,
+            high_speed_steering: 1.,
+            cornering_grip: 1.,
             front_grip: 1.,
             rear_grip: 1.,
             front_diff: 0.35,
@@ -151,7 +166,12 @@ impl Setup {
             final_drive: 3.9,
             // At radius 0.31 m these give 66.3, 47.82, 39.13, 34.8 and 31.8 rpm per km/h.
             gears: [1.98674, 1.43297, 1.17257, 1.04282, 0.95292],
-            steering: 1.25,
+            steering: 1.05,
+            steering_response: 1.65,
+            steering_curve: 0.78,
+            countersteer_gain: 0.85,
+            high_speed_steering: 2.6,
+            cornering_grip: 1.10,
             front_grip: 0.84,
             rear_grip: 0.85,
             braking_grip: 1.21,
@@ -217,6 +237,11 @@ impl Setup {
             final_drive: 2.5..=5.5,
             engine_brake: 0.3..=1.8,
             steering: 0.65..=1.5,
+            steering_response: 0.7..=1.8,
+            steering_curve: 0.6..=1.4,
+            countersteer_gain: 0.0..=2.,
+            high_speed_steering: 0.7..=3.,
+            cornering_grip: 0.8..=1.35,
             front_grip: 0.75..=1.35,
             rear_grip: 0.75..=1.35,
             front_diff: 0.0..=1.,
@@ -290,6 +315,7 @@ impl Setup {
         let parts = gain(self.peak_power_kw, original.peak_power_kw)
             + gain(self.peak_torque_nm, original.peak_torque_nm)
             + gain(self.braking_grip, original.braking_grip)
+            + gain(self.cornering_grip, original.cornering_grip)
             + gain(self.front_grip, original.front_grip)
             + gain(self.rear_grip, original.rear_grip);
         let efficiency = reduction(self.shift_time_s, original.shift_time_s)
@@ -481,6 +507,48 @@ mod tests {
                 engine_drag_base_nm: -10.,
                 engine_drag_nm_per_rpm: 0.001,
                 ..stock
+            },
+        ] {
+            assert!(bad.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn steering_adjustments_are_bounded_and_lateral_grip_uses_the_parts_budget() {
+        let base = Setup::stock();
+        let tune = Setup {
+            steering_response: 1.4,
+            steering_curve: 0.7,
+            cornering_grip: 1.2,
+            ..base
+        };
+        tune.validate_tune(&base).unwrap();
+        assert_eq!(tune.cost(), 40);
+        let excess = Setup {
+            braking_grip: 1.35,
+            ..tune
+        };
+        assert!(excess.validate_tune(&base).is_err());
+        for bad in [
+            Setup {
+                steering_response: f32::NAN,
+                ..base
+            },
+            Setup {
+                steering_curve: 0.,
+                ..base
+            },
+            Setup {
+                countersteer_gain: -0.1,
+                ..base
+            },
+            Setup {
+                high_speed_steering: 3.1,
+                ..base
+            },
+            Setup {
+                cornering_grip: 1.36,
+                ..base
             },
         ] {
             assert!(bad.validate().is_err());

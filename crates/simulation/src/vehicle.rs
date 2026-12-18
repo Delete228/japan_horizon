@@ -37,6 +37,7 @@ struct Axle {
     roll_force: f32,
     brake_bias: f32,
     grip: f32,
+    cornering_grip: f32,
     radius: f32,
 }
 
@@ -70,6 +71,7 @@ impl Axle {
             },
             radius: s.wheel_radius_m,
             grip: if front { s.front_grip } else { s.rear_grip },
+            cornering_grip: s.cornering_grip,
         }
     }
 }
@@ -292,10 +294,49 @@ impl Car {
         (drive * f32::from(self.gear.signum()), drag)
     }
 
-    pub(crate) fn steer_limit(&self, tune: Tune, setup: &Setup) -> f32 {
-        (0.56 / (1. + 0.0105 * self.speed.powi(2)) + 0.010)
+    // Steering travel in radians. Blend in the extra high-speed range between
+    // 17 and 37 m/s. A sliding tyre already has slip angle, so adding more
+    // lock in that direction would make it scrub instead of changing course.
+    fn steering_range(&self, tune: Tune, setup: &Setup, authority: f32) -> f32 {
+        let speed = ((self.speed.abs() - 17.) / 20.).clamp(0., 1.);
+        let blend = speed * speed * (3. - 2. * speed);
+        let base = (0.56 / (1. + 0.0105 * self.speed.powi(2)) + 0.010)
             * tune.steer_gain.clamp(0.5, 1.5)
-            * setup.steering
+            * setup.steering;
+        let high = base * (1. + blend * (setup.high_speed_steering - 1.));
+        base + (high - base) * authority
+    }
+
+    pub(crate) fn steer_limit(&self, tune: Tune, setup: &Setup) -> f32 {
+        self.steering_range(tune, setup, 1.)
+    }
+
+    fn steer(&mut self, cmd: Input, tune: Tune, setup: &Setup) {
+        let stick = cmd.steer * (1. + (1. - setup.steering_curve) * (1. - cmd.steer.abs()));
+        let slip = self.side_speed.atan2(self.speed.max(6.));
+        // At about four degrees of sideslip, halve the extra high-speed
+        // travel and make half the countersteering range available.
+        let aligned = 1. / (1. + (slip * 14.).powi(2));
+        let limit = self.steering_range(tune, setup, aligned * (1. - cmd.handbrake));
+        // Let the driver steer along a slide. No extra angle at centre, in
+        // reverse or when steering further into the turn.
+        let extra = if stick * self.side_speed > 0. && self.speed > 0. && self.gear > 0 {
+            slip.abs() * setup.countersteer_gain * (1. - aligned) * (self.speed / 6.).min(1.)
+        } else {
+            0.
+        };
+        let full_lock = 0.57 * tune.steer_gain.clamp(0.5, 1.5) * setup.steering;
+        let desired = (limit + extra).min(full_lock) * stick;
+        // Unwind quickly even when the driver crosses centre in one tick.
+        let rate = if desired.abs() < self.steering.abs() || self.steering * desired < 0. {
+            12.
+        } else {
+            7.5
+        };
+        let speed = ((self.speed - 17.) / 16.).clamp(0., 1.);
+        let response =
+            1. + (setup.steering_response - 1.) * (0.3 + speed * 0.7) * (1. - cmd.handbrake);
+        self.steering += (desired - self.steering) * rate * response * DT;
     }
 
     // Brake to a stop before engaging reverse. In reverse, the accelerator
@@ -335,14 +376,7 @@ impl Car {
     pub(crate) fn integrate_setup(&mut self, cmd: Input, tune: Tune, road: Point, setup: &Setup) {
         let mass = setup.mass_kg;
         let cmd = self.automatic(cmd);
-        let desired = self.steer_limit(tune, setup) * cmd.steer;
-        // Unwind quickly even when the driver crosses centre in one tick.
-        let rate = if desired.abs() < self.steering.abs() || self.steering * desired < 0. {
-            12.
-        } else {
-            7.5
-        };
-        self.steering += (desired - self.steering) * rate * DT;
+        self.steer(cmd, tune, setup);
         let (torque, drag) = self.axle_torques(cmd.gas, tune.power, setup);
         // Launch control caps torque while the clutch engages, leaving TCS
         // independent once the car has accelerated beyond walking speed.
@@ -386,9 +420,12 @@ impl Car {
             let v = self.side_speed + self.yaw_rate * along;
             let forward = u * cos + v * sin;
             let side = v * cos - u * sin;
-            let drive = 0.5 * torque * axle.fraction - sign * axle.differential;
-            let brake = service * axle.brake_bias + drag * (0.5 * axle.fraction);
             let handbrake = if front { 0. } else { cmd.handbrake };
+            // Decouple the driven rear axle progressively under handbrake.
+            // The front axle of an AWD car can still pull it out of the slide.
+            let coupled = 0.5 * axle.fraction * (1. - handbrake);
+            let drive = torque * coupled - sign * axle.differential;
+            let brake = service * axle.brake_bias + drag * coupled;
             // Negative camber helps the loaded outside tyre in a turn. Excess
             // static camber reduces contact on straights. Caster adds camber
             // as the front wheels turn, relative to the standard 5° geometry.
@@ -516,9 +553,19 @@ impl Wheel {
             -((self.slip - camber_slip) * stiffness).tanh() * falloff * (1. - lock)
                 - self.slip.sin() * lock
         };
-        // Budget for 84% of free-rolling lateral demand before solving wheelspin.
+        // A locked tyre slides along its velocity vector. Reserve its full
+        // transverse component so longitudinal drag cannot consume it.
         let side_demand = lateral(tyre.cornering_stiffness);
-        let longitudinal = grip * (1. - (0.84 * side_demand).powi(2)).sqrt();
+        // Reserve more lateral capacity as rear drive torque increases.
+        // Fade the extra reserve out when the tyre locks.
+        let rear_reserve = if !patch.axle.front && drive * forward > 0. {
+            let demand = drive.abs() / (patch.axle.radius * grip).max(1.);
+            (patch.axle.cornering_grip - 1.).clamp(0., 0.16) * 0.5 * demand.min(1.)
+        } else {
+            0.
+        };
+        let reserve = 0.84 + 0.16 * lock + rear_reserve * (1. - lock);
+        let longitudinal = grip * (1. - (reserve * side_demand).powi(2)).max(0.).sqrt();
         let drive = if tune.tcs {
             drive.signum() * drive.abs().min(longitudinal * patch.axle.radius * 0.87)
         } else {
@@ -569,7 +616,8 @@ impl Wheel {
             force
         };
         let remaining = (grip * grip - used * used).max(0.).sqrt();
-        (force, (grip * side_demand).clamp(-remaining, remaining))
+        let lateral = (grip * side_demand).clamp(-remaining, remaining);
+        (force, lateral * patch.axle.cornering_grip)
     }
 }
 
@@ -583,6 +631,35 @@ mod tests {
             camber: 0.,
             sign: -1.,
             braking_grip: 1.,
+        }
+    }
+
+    #[test]
+    fn locked_tire_resists_both_components_of_a_diagonal_slide() {
+        let mut wheel = Wheel {
+            load: 3000.,
+            ..Wheel::default()
+        };
+        let axle = Axle::new(&Setup::stock(), false, &[wheel; 2]);
+        let grip = wheel.load * REAR.friction;
+        for speed in [-12., 12.] {
+            let (fx, fy) = wheel.forces(
+                (speed, 9.),
+                0.,
+                0.,
+                1.,
+                Tune::default(),
+                ContactPatch {
+                    axle: &axle,
+                    camber: 0.,
+                    sign: 1.,
+                    braking_grip: 1.,
+                },
+            );
+            assert_eq!(wheel.omega, 0.);
+            // The opposing vector has the same 4:3 ratio as the velocity.
+            assert!((fx / grip + 0.8 * speed.signum()).abs() < 0.001);
+            assert!((fy / grip + 0.6).abs() < 0.001);
         }
     }
 
@@ -696,6 +773,124 @@ mod setup_tests {
             c.integrate_setup(input, Tune::default(), road, &s);
         }
         c
+    }
+
+    #[test]
+    fn partial_steer_turns_the_trajectory_at_speed_and_full_lock_stays_controllable() {
+        let setup = Setup::b600();
+        for speed in [90., 120., 180.] {
+            let speed = speed / 3.6;
+            for steer in [-1., -0.5, 0.5, 1.] {
+                let input = Input {
+                    steer,
+                    gas: 0.25,
+                    ..Input::default()
+                };
+                let c = run(setup, speed, input, 120);
+                // Actual course includes sideslip. Spinning the body in place
+                // must not satisfy this turn-in check.
+                let initial = Track::default().sample(720.).yaw;
+                let course = wrap(c.yaw - initial + c.side_speed.atan2(c.speed));
+                assert!(course * steer.signum() * speed > 5.);
+                assert!(c.lateral_accel * steer.signum() > 7.);
+                let end = run(setup, speed, input, 240);
+                assert!(end.side_speed.atan2(end.speed).abs() < 0.15);
+                assert!(end.lateral_accel * steer.signum() > 6.);
+            }
+        }
+    }
+
+    #[test]
+    fn countersteering_needs_driver_input_and_forward_motion() {
+        let setup = Setup::b600();
+        let plain = Setup {
+            countersteer_gain: 0.,
+            ..setup
+        };
+        let wheel = |speed, steer, setup: Setup| {
+            let mut c = run(setup, speed, Input::default(), 0);
+            c.side_speed = 9.;
+            c.steer(
+                Input {
+                    steer,
+                    ..Input::default()
+                },
+                Tune::default(),
+                &setup,
+            );
+            c.steering
+        };
+        assert_eq!(wheel(30., 0., setup), 0.);
+        assert_eq!(wheel(30., -0.5, setup), wheel(30., -0.5, plain));
+        assert!(wheel(30., 0.5, setup) > wheel(30., 0.5, plain));
+        for speed in [-10., 0.] {
+            assert_eq!(wheel(speed, 0.5, setup), wheel(speed, 0.5, plain));
+        }
+    }
+
+    #[test]
+    fn extreme_steering_and_load_keep_contact_forces_finite() {
+        let setup = Setup {
+            cornering_grip: 1.35,
+            steering: 1.5,
+            steering_response: 1.8,
+            countersteer_gain: 2.,
+            high_speed_steering: 3.,
+            ..Setup::b600()
+        };
+        let road = Track::default().sample(720.);
+        let tune = Tune {
+            steer_gain: 1.5,
+            grip: 1.5,
+            ..Tune::default()
+        };
+        for steer in [-1., 1.] {
+            let mut c = Car::with_setup(road, 40., &setup);
+            c.side_speed = 35. * steer;
+            let input = Input {
+                steer,
+                gas: 1.,
+                brake: 0.,
+                handbrake: 1.,
+            };
+            for _ in 0..240 {
+                c.integrate_setup(input, tune, road, &setup);
+                assert!(c.steering.abs() < 1.3 && c.yaw_rate.is_finite());
+                for w in &c.wheels {
+                    assert!(w.longitudinal_force.is_finite() && w.lateral_force.is_finite());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn awd_handbrake_locks_only_the_rear_and_countersteering_catches_the_slide() {
+        let setup = Setup::b600();
+        let road = Track::default().sample(720.);
+        for gas in [0., 1.] {
+            let input = Input {
+                gas,
+                steer: 0.45,
+                handbrake: 1.,
+                brake: 0.,
+            };
+            let slip = |c: &Car| c.side_speed.atan2(c.speed).abs().to_degrees();
+            let short = run(setup, 17., input, 44);
+            let mut slide = run(setup, 17., input, 66);
+            assert!(slip(&slide) > slip(&short) + 3.);
+            assert!(slide.wheels[..2].iter().all(|w| w.omega > 0.));
+            assert!(slide.wheels[2..].iter().all(|w| w.omega == 0.));
+            let exit = Input {
+                gas: 0.4,
+                steer: -0.35,
+                ..Input::default()
+            };
+            for _ in 0..120 {
+                slide.integrate_setup(exit, Tune::default(), road, &setup);
+            }
+            assert!(slide.wheels.iter().all(|w| w.omega > 0.));
+            assert!(slip(&slide) < 5.);
+        }
     }
 
     #[test]
