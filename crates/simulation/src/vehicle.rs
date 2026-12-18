@@ -10,6 +10,11 @@ pub(crate) const YAW_INERTIA: f32 = Setup::stock().yaw_inertia_kg_m2;
 const RADIUS: f32 = Setup::stock().wheel_radius_m;
 const G: f32 = 9.81;
 
+fn transition(value: f32, low: f32, high: f32) -> f32 {
+    let t = ((value - low) / (high - low)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
 // Base tyre parameters. Axle grip and alignment come from the car setup.
 struct Tyre {
     friction: f32,
@@ -152,6 +157,7 @@ pub struct Car {
     pub(crate) roll_bias: f32,
     shift_time: f32,
     reverse_hold: f32,
+    parking_hold: f32,
     redline: f32,
     toe: f32,
     geometry: Geometry,
@@ -163,6 +169,11 @@ impl Car {
     /// Stock wheel centres for the fixed body mesh.
     pub fn wheel_offset(i: usize) -> [f32; 2] {
         Geometry::default().hub(i)
+    }
+
+    /// Mounts for prebuilding the bodywork around a vehicle's wheel wells.
+    pub fn setup_hub_offset(setup: &Setup, i: usize) -> [f32; 2] {
+        Geometry::new(setup).hub(i)
     }
 
     /// `[right, forward]` from the centre of mass in metres.
@@ -191,6 +202,11 @@ impl Car {
 
     pub fn redline_rpm(&self) -> f32 {
         self.redline
+    }
+
+    /// A light pull on the lever must not abruptly bypass launch control.
+    pub fn launch_active(&self, handbrake: f32) -> bool {
+        self.gear == 1 && self.speed.abs() < 7. && handbrake < 1.
     }
 
     #[cfg(test)]
@@ -298,8 +314,7 @@ impl Car {
     // 17 and 37 m/s. A sliding tyre already has slip angle, so adding more
     // lock in that direction would make it scrub instead of changing course.
     fn steering_range(&self, tune: Tune, setup: &Setup, authority: f32) -> f32 {
-        let speed = ((self.speed.abs() - 17.) / 20.).clamp(0., 1.);
-        let blend = speed * speed * (3. - 2. * speed);
+        let blend = transition(self.speed.abs(), 17., 37.);
         let base = (0.56 / (1. + 0.0105 * self.speed.powi(2)) + 0.010)
             * tune.steer_gain.clamp(0.5, 1.5)
             * setup.steering;
@@ -375,12 +390,18 @@ impl Car {
 
     pub(crate) fn integrate_setup(&mut self, cmd: Input, tune: Tune, road: Point, setup: &Setup) {
         let mass = setup.mass_kg;
-        let cmd = self.automatic(cmd);
+        let mut cmd = self.automatic(cmd);
+        // At parking speed, give the rear brake priority over all driven
+        // wheels. Restore throttle over 350 ms so repeated button taps do
+        // not relaunch the car. At speed the front axle can pull through.
+        let parking = 1. - transition(self.speed.hypot(self.side_speed), 8.5, 14.);
+        self.parking_hold = (cmd.handbrake * parking).max(self.parking_hold - DT / 0.35);
+        cmd.gas *= (1. - self.parking_hold).powi(2);
         self.steer(cmd, tune, setup);
         let (torque, drag) = self.axle_torques(cmd.gas, tune.power, setup);
         // Launch control caps torque while the clutch engages, leaving TCS
         // independent once the car has accelerated beyond walking speed.
-        let launch = self.gear == 1 && self.speed.abs() < 7. && cmd.handbrake == 0.;
+        let launch = self.launch_active(cmd.handbrake);
         let tire_tune = Tune {
             tcs: launch || tune.tcs,
             ..tune
@@ -544,8 +565,13 @@ impl Wheel {
         // been released. Magnitudes work in reverse and exclude a spinning rim.
         // The same 4 m/s floor as slip suppresses false lock near a standstill.
         let deficit = (forward.abs() - self.omega.abs() * patch.axle.radius) / scale;
-        let t = ((deficit - 0.3) / 0.7).clamp(0., 1.);
-        let lock = t * t * (3. - 2. * t);
+        // Blend back to static lateral support for a tyre nearly at rest.
+        // Use the patch speed so a fast sideways slide still scrubs.
+        let lock = if deficit > 0.3 {
+            transition(deficit, 0.3, 1.) * transition(forward.hypot(side), 4., 12.)
+        } else {
+            0.
+        };
         // Camber thrust points towards the leaning side of a rolling tyre.
         // Suppress the static bias at zero speed, especially with toe-in.
         let camber_slip = patch.sign * patch.camber * 0.14 * (forward.abs() / scale);
@@ -631,6 +657,33 @@ mod tests {
             camber: 0.,
             sign: -1.,
             braking_grip: 1.,
+        }
+    }
+
+    #[test]
+    fn slow_locked_wheel_resists_sideways_creep_in_both_directions() {
+        let mut wheel = Wheel {
+            load: 3000.,
+            ..Wheel::default()
+        };
+        let axle = Axle::new(&Setup::stock(), false, &[wheel; 2]);
+        for forward in [-5., 5.] {
+            let (drag, lateral) = wheel.forces(
+                (forward, 0.5),
+                0.,
+                0.,
+                1.,
+                Tune::default(),
+                ContactPatch {
+                    axle: &axle,
+                    camber: 0.,
+                    sign: 1.,
+                    braking_grip: 1.,
+                },
+            );
+            assert_eq!(wheel.omega, 0.);
+            assert!(drag * forward < 0. && lateral < -1500.);
+            assert!(drag.hypot(lateral) <= wheel.load * REAR.friction + 0.01);
         }
     }
 
@@ -861,6 +914,76 @@ mod setup_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn low_speed_handbrake_stops_even_with_throttle_and_repeated_taps() {
+        let s = Setup::b600();
+        let road = Track::default().sample(720.);
+        for (kmh, turn_limit) in [(5., 10.), (19., 70.), (30., 125.)] {
+            for direction in [-1., 1.] {
+                for ramp in [false, true] {
+                    // Continuous hold and alternating 50/100/200 ms pulses.
+                    for period in [0, 6, 12, 24] {
+                        let mut car = Car::with_setup(road, kmh / 3.6, &s);
+                        let mut turn = 0.;
+                        for tick in 0..360 {
+                            let held = period == 0 || tick / period % 2 == 0;
+                            let input = Input {
+                                gas: 1.,
+                                brake: 0.,
+                                handbrake: if held { 1. } else { 0. },
+                                steer: direction
+                                    * if ramp {
+                                        (tick as f32 / 30.).min(1.)
+                                    } else {
+                                        1.
+                                    },
+                            };
+                            car.integrate_setup(input, Tune::default(), road, &s);
+                            turn += car.yaw_rate.abs().to_degrees() * DT;
+                        }
+                        let speed = car.speed.hypot(car.side_speed);
+                        assert!(
+                            turn < turn_limit && speed < 0.6,
+                            "{kmh} km/h, period {period}, turn {turn}, speed {speed}"
+                        );
+                        if period == 0 {
+                            assert_eq!(speed, 0.);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn parking_hold_releases_progressively_and_never_cuts_power_at_speed() {
+        let s = Setup::b600();
+        let road = Track::default().sample(720.);
+        let gas = Input {
+            gas: 1.,
+            ..Input::default()
+        };
+        let held = Input {
+            handbrake: 1.,
+            ..gas
+        };
+        let mut car = run(s, 0., held, 60);
+        assert_eq!(car.speed, 0.);
+        assert!(!car.launch_active(1.) && car.launch_active(0.5));
+        car.integrate_setup(gas, Tune::default(), road, &s);
+        assert!(car.parking_hold > 0.9 && car.speed < 0.01);
+        for _ in 0..120 {
+            car.integrate_setup(gas, Tune::default(), road, &s);
+        }
+        assert_eq!(car.parking_hold, 0.);
+        assert!(car.speed > 4.);
+
+        let fast = run(s, 60. / 3.6, held, 24);
+        assert_eq!(fast.parking_hold, 0.);
+        assert!(fast.wheels[..2].iter().all(|w| w.longitudinal_force > 100.));
+        assert!(fast.wheels[2..].iter().all(|w| w.omega == 0.));
     }
 
     #[test]

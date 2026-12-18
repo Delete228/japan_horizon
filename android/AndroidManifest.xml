@@ -1,12 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.japanhorizon.engine" android:versionCode="8" android:versionName="0.1.6">
+    package="org.japanhorizon.engine" android:versionCode="9" android:versionName="0.1.7">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000" android:required="true"/>
     <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
-    <application android:label="Japan Horizon" android:icon="@drawable/icon" android:hasCode="false"
+    <application android:label="Japan Horizon" android:icon="@drawable/icon"
         android:extractNativeLibs="false" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
-        <activity android:name="android.app.NativeActivity" android:screenOrientation="sensorLandscape"
+        <activity android:name=".DriveActivity" android:screenOrientation="sensorLandscape"
             android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|screenLayout|smallestScreenSize|uiMode">
             <meta-data android:name="android.app.lib_name" android:value="jh_client"/>
             <intent-filter>

@@ -21,6 +21,19 @@ struct Desktop {
     reset_held: bool,
     skidpad_held: bool,
 }
+
+fn vehicle_buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> (bool, bool, f32) {
+    let mut left = keys.contains(&K::ArrowLeft);
+    let mut right = keys.contains(&K::ArrowRight);
+    let mut hat = 0.;
+    if let Some((_, pad)) = pads.and_then(|p| p.gamepads().next()) {
+        left |= pad.is_pressed(Button::DPadLeft);
+        right |= pad.is_pressed(Button::DPadRight);
+        hat = pad.value(Axis::DPadX);
+    }
+    (left, right, hat)
+}
+
 impl Desktop {
     fn controls(&mut self) {
         let mut input = Input::default();
@@ -29,7 +42,11 @@ impl Desktop {
         let mut reset = false;
         let mut skidpad = false;
         if let Some(pads) = &mut self.pads {
-            while pads.next_event().is_some() {}
+            // Catch taps whose press and release arrive between two frames.
+            while pads.next_event().is_some() {
+                let (left, right, hat) = vehicle_buttons(&self.keys, Some(pads));
+                self.game.vehicle_buttons(left, right, hat);
+            }
             if let Some((_, pad)) = pads.gamepads().next() {
                 let value = |b| pad.button_data(b).map_or(0., |d| d.value());
                 input = controls::gamepad(
@@ -44,6 +61,8 @@ impl Desktop {
                 look = (pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
             }
         }
+        let (left, right, hat) = vehicle_buttons(&self.keys, self.pads.as_ref());
+        self.game.vehicle_buttons(left, right, hat);
         if !self.game.stats.agent_control && reset && !self.reset_held {
             self.game.sim.reset();
         }
@@ -74,7 +93,7 @@ impl Desktop {
         if self.keys.contains(&K::Space) {
             input.handbrake = 1.;
         }
-        let direction = down(K::KeyD, K::ArrowRight) as i8 - down(K::KeyA, K::ArrowLeft) as i8;
+        let direction = self.keys.contains(&K::KeyD) as i8 - self.keys.contains(&K::KeyA) as i8;
         if direction != 0 {
             input.steer = direction as f32;
         }
@@ -110,6 +129,15 @@ impl ApplicationHandler for Desktop {
                     self.keys.clear();
                     self.game.suspend();
                 }
+                if !self.active
+                    && active
+                    && let Some(pads) = &mut self.pads
+                {
+                    // Ignore background taps and wait for a held pad to centre.
+                    while pads.next_event().is_some() {}
+                    let (left, right, hat) = vehicle_buttons(&self.keys, Some(pads));
+                    self.game.selector.edge(left, right, hat);
+                }
                 self.active = active;
                 if active {
                     win.request_redraw();
@@ -121,11 +149,16 @@ impl ApplicationHandler for Desktop {
                 }
                 win.request_redraw();
             }
-            WindowEvent::KeyboardInput { event, .. } => {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic,
+                ..
+            } if self.active => {
                 if let PhysicalKey::Code(key) = event.physical_key {
                     if event.state == ElementState::Pressed {
                         match key {
                             K::Escape => events.exit(),
+                            K::ArrowLeft | K::ArrowRight if event.repeat || is_synthetic => return,
                             K::KeyC if !self.game.stats.agent_control && !event.repeat => {
                                 self.game.camera.cycle()
                             }
@@ -175,6 +208,7 @@ impl ApplicationHandler for Desktop {
         }
     }
 }
+
 pub fn run() {
     let mut app = Desktop {
         pads: GilrsBuilder::new().with_default_filters(false).build().ok(),
@@ -184,4 +218,32 @@ pub fn run() {
         .unwrap()
         .run_app(&mut app)
         .expect("Event loop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use simulation::Base;
+
+    #[test]
+    fn arrows_cycle_without_steering_and_wasd_still_drives() {
+        let mut app = Desktop::default();
+        app.keys.insert(K::ArrowLeft);
+        app.controls();
+        app.controls();
+        assert_eq!(app.game.sim.setup().base, Base::Drift);
+        assert_eq!(app.game.input.steer, 0.);
+        app.keys.clear();
+        app.controls();
+        app.keys.extend([K::ArrowRight, K::KeyA, K::KeyW]);
+        app.controls();
+        assert_eq!(app.game.sim.setup().base, Base::B600);
+        assert_eq!(app.game.input.steer, -1.);
+        assert_eq!(app.game.input.gas, 1.);
+        app.keys.clear();
+        app.keys.extend([K::KeyD, K::KeyS]);
+        app.controls();
+        assert_eq!(app.game.input.steer, 1.);
+        assert_eq!(app.game.input.brake, 1.);
+    }
 }

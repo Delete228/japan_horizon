@@ -57,7 +57,7 @@ impl Default for Simulation {
 }
 
 impl Simulation {
-    /// Load an engine-authored car. Only this path establishes the parts budget baseline.
+    /// Load an engine-authored car with its own parts budget baseline.
     pub fn with_setup(setup: Setup) -> Result<Self, &'static str> {
         setup.validate()?;
         let track = Arc::new(Track::default());
@@ -77,6 +77,14 @@ impl Simulation {
 
     pub fn setup(&self) -> &Setup {
         &self.setup
+    }
+
+    /// Start a fresh run on the same stretch of road with the selected factory setup.
+    pub fn select_vehicle(&mut self, base: Base) {
+        self.original = base.setup();
+        self.setup = self.original;
+        self.tune = Tune::default();
+        self.teleport(self.car.distance, 0.);
     }
 
     /// Compare every change to the original chassis, never to the last upgrade.
@@ -151,5 +159,7 @@ impl Simulation {
     }
 }
 
+#[cfg(test)]
+mod profiles;
 #[cfg(test)]
 mod tests;

@@ -42,6 +42,7 @@ fn input(
             let Some(p) = m.pointers().next() else {
                 return InputStatus::Unhandled;
             };
+            state.hat_x = p.axis_value(Axis::HatX);
             if local {
                 // Android maps the right stick to Z/RZ, positive down.
                 game.camera
@@ -83,8 +84,16 @@ fn input(
             let pressed = k.action() == KeyAction::Down;
             let tap = local && pressed && k.repeat_count() == 0;
             match k.key_code() {
-                Keycode::DpadLeft => state.left = pressed,
-                Keycode::DpadRight => state.right = pressed,
+                Keycode::DpadLeft | Keycode::DpadRight => {
+                    if pressed && k.repeat_count() != 0 {
+                        return InputStatus::Handled;
+                    }
+                    if k.key_code() == Keycode::DpadLeft {
+                        state.vehicle_left = pressed;
+                    } else {
+                        state.vehicle_right = pressed;
+                    }
+                }
                 Keycode::DpadUp => state.up = pressed,
                 Keycode::DpadDown => state.down = pressed,
                 Keycode::ButtonR2 => state.gas.down = pressed,
@@ -116,6 +125,7 @@ fn input(
         }
         _ => return InputStatus::Unhandled,
     }
+    game.vehicle_buttons(state.vehicle_left, state.vehicle_right, state.hat_x);
     game.set_input(state.input());
     InputStatus::Handled
 }

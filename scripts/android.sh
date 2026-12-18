@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build one native, universal development APK. No Java/Kotlin app or Gradle daemon.
+# Universal native APK and a small secondary display adapter. No Gradle daemon.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -50,7 +50,11 @@ build_abi i686-linux-android x86 "$@"
 "$bt/aapt2" compile --dir android/res -o "$work/res.zip"
 "$bt/aapt2" link --manifest "$manifest" -I "$sdk/platforms/android-36/android.jar" \
     -o "$work/base.apk" "$work/res.zip"
-(cd "$work" && zip -q -0 base.apk lib/*/libjh_client.so)
+mkdir -p "$work/classes"
+platform="$sdk/platforms/android-36/android.jar"
+javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform" -d "$work/classes" android/DriveActivity.java
+"$bt/d8" --min-api 26 --lib "$platform" --output "$work" "$work"/classes/org/japanhorizon/engine/*.class
+(cd "$work" && zip -q -0 base.apk classes.dex lib/*/libjh_client.so)
 "$bt/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
 key="$root/.tools/android-dev.keystore"
 if [[ ! -f "$key" ]]; then
@@ -58,7 +62,7 @@ if [[ ! -f "$key" ]]; then
   keytool -genkeypair -keystore "$key" -alias debug -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Japan Horizon Local Development"
 fi
-out="$root/dist/japan-horizon-0.1.6-universal${suffix}.apk"
+out="$root/dist/japan-horizon-0.1.7-universal${suffix}.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" "$work/aligned.apk"
 "$bt/apksigner" verify --verbose "$out"
 "$bt/zipalign" -c -P 16 4 "$out"

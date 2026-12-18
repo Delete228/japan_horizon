@@ -3,7 +3,7 @@ mod scenario;
 pub mod wire;
 use model::Input;
 use serde_json::{Value, json};
-use simulation::Simulation;
+use simulation::{Base, Simulation};
 use std::{
     sync::mpsc::{self, Sender},
     time::{Duration, Instant},
@@ -209,6 +209,18 @@ impl Debug {
                 self.controls = None;
                 sim.reset();
             }
+            "vehicle_select" => {
+                if realtime && !self.agent_active() {
+                    return Err("Claim the game before switching cars");
+                }
+                let id = args["base"].as_str().ok_or("Missing vehicle base")?;
+                let base = Base::PLAYABLE
+                    .into_iter()
+                    .find(|base| base.id() == id)
+                    .ok_or("Unknown playable vehicle")?;
+                self.controls = None;
+                sim.select_vehicle(base);
+            }
             "vehicle_teleport" => {
                 let distance = number(args, "distance", 0., sim.track.length)?;
                 let speed = optional(args, "speed", 0., 70., 0.)?;
@@ -308,7 +320,8 @@ impl Debug {
         let mut v = summary(sim);
         let setup = sim.setup();
         v["setup"] = json!({
-            "base": if setup.is_b600() { "b600" } else { "stock" },
+            "base": setup.base.id(),
+            "peak_power_kw": setup.peak_power_kw,
             "mass_kg":setup.mass_kg, "front_fraction":setup.front_fraction(),
             "wheelbase_m":setup.wheelbase_m, "redline_rpm":setup.redline_rpm
         });
@@ -322,8 +335,7 @@ impl Debug {
                 "angle_rad":w.angle_rad,"steer_rad":c.wheel_steer(i)})
         })});
         v["tune"] = json!({"grip":t.grip,"power":t.power,"steer_gain":t.steer_gain,"abs":t.abs,"tcs":t.tcs,"stability":t.stability});
-        v["launch_active"] =
-            json!(c.gear == 1 && c.speed.abs() < 7. && self.peek(self.local).handbrake == 0.);
+        v["launch_active"] = json!(c.launch_active(self.peek(self.local).handbrake));
         v["skidpad_distance"] = json!(sim.track.skidpad_distance());
         v["track_length"] = json!(sim.track.length);
         v["paused"] = json!(self.paused);
@@ -427,6 +439,45 @@ mod tests {
                 .is_err()
         );
         assert_eq!(debugger.state(&sim), initial);
+    }
+
+    #[test]
+    fn selecting_a_car_requires_a_live_claim_and_preserves_the_snapshot() {
+        let mut debug = Debug {
+            server: Some(Server::disconnected()),
+            ..Debug::headless()
+        };
+        let mut sim = Simulation::with_setup(Base::B600.setup()).unwrap();
+        let request = json!({"base":"drift"});
+        assert!(debug.execute(&mut sim, "vehicle_select", &request).is_err());
+        assert!(!debug.agent_active());
+        debug.acquire();
+        sim.teleport(670., 19.);
+        debug
+            .execute(&mut sim, "simulation_snapshot", &json!({}))
+            .unwrap();
+        debug.controls = Some((Input::default(), 10));
+        assert!(
+            debug
+                .execute(&mut sim, "vehicle_select", &json!({"base":"bogus"}))
+                .is_err()
+        );
+        assert!(debug.controls.is_some());
+        assert_eq!(sim.car.speed, 19.);
+        for base in Base::PLAYABLE {
+            let state = debug
+                .execute(&mut sim, "vehicle_select", &json!({"base":base.id()}))
+                .unwrap();
+            assert_eq!(state["setup"]["base"], base.id());
+            assert_eq!(state["override_ticks"], 0);
+            assert_eq!(sim.car.speed, 0.);
+            assert_eq!(sim.car.distance, 670.);
+        }
+        debug
+            .execute(&mut sim, "simulation_restore", &json!({}))
+            .unwrap();
+        assert_eq!(sim.setup().base, Base::B600);
+        assert_eq!(sim.car.speed, 19.);
     }
 
     #[test]

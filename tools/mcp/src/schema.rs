@@ -40,6 +40,12 @@ pub fn tools(headless: bool) -> Value {
             &["distance"],
         ),
         tool(
+            "vehicle_select",
+            "Select a car and stop at the current track distance. Clears tuning and lap progress. Claim first in live mode.",
+            json!({"base":{"type":"string","enum":simulation::Base::PLAYABLE.map(simulation::Base::id)}}),
+            &["base"],
+        ),
+        tool(
             "vehicle_tune",
             "Set session-local multipliers or assists. Unspecified settings persist.",
             json!({

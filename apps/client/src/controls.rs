@@ -20,6 +20,27 @@ pub fn skidpad(sim: &mut Simulation) {
     sim.teleport(sim.track.skidpad_distance(), 0.);
 }
 
+/// D-pad buttons and the horizontal hat may both report the same press.
+/// Re-arm only after all sources return to neutral, even during an MCP lease.
+#[derive(Default)]
+pub struct VehicleSelector {
+    held: bool,
+}
+
+impl VehicleSelector {
+    pub fn edge(&mut self, left: bool, right: bool, hat: f32) -> i8 {
+        let hat = if hat.is_finite() { hat } else { 0. };
+        if self.held {
+            self.held = left || right || hat.abs() > 0.25;
+            return 0;
+        }
+        let left = left || hat <= -0.5;
+        let right = right || hat >= 0.5;
+        self.held = left || right;
+        right as i8 - left as i8
+    }
+}
+
 #[cfg(any(target_os = "android", test))]
 pub mod mobile {
     use super::*;
@@ -53,8 +74,9 @@ pub mod mobile {
         pub gas: Trigger,
         pub brake: Trigger,
         pub handbrake: bool,
-        pub left: bool,
-        pub right: bool,
+        pub vehicle_left: bool,
+        pub vehicle_right: bool,
+        pub hat_x: f32,
         pub up: bool,
         pub down: bool,
         pub touch: Input,
@@ -97,10 +119,6 @@ pub mod mobile {
                 self.brake.read(),
                 self.handbrake as u8 as f32,
             );
-            let dpad = self.right as i8 - self.left as i8;
-            if dpad != 0 {
-                input.steer = dpad as f32;
-            }
             if self.touch.steer.abs() > input.steer.abs() {
                 input.steer = self.touch.steer;
             }
@@ -118,6 +136,49 @@ pub mod mobile {
 #[cfg(test)]
 mod tests {
     use super::{mobile::*, *};
+
+    #[test]
+    fn vehicle_button_and_hat_share_one_press_in_either_order() {
+        let mut selector = VehicleSelector::default();
+        for (left, right, hat, expected) in [
+            (true, false, 0., -1),
+            (true, false, -1., 0),
+            (false, false, -1., 0),
+            (false, false, 0., 0),
+            (false, false, 1., 1),
+            (false, true, 1., 0),
+            (false, true, 0., 0),
+            (false, true, 0., 0),
+            (false, false, 0., 0),
+            (false, false, -1., -1),
+            (false, false, 0.3, 0),
+            (false, false, 1., 0),
+            (false, false, 0., 0),
+            (true, true, 0., 0),
+            (true, false, 0., 0),
+            (false, false, 0., 0),
+            (false, true, 0., 1),
+        ] {
+            assert_eq!(selector.edge(left, right, hat), expected);
+        }
+    }
+
+    #[test]
+    fn vehicle_buttons_leave_mobile_steering_to_the_stick() {
+        let state = Controls {
+            vehicle_left: true,
+            vehicle_right: false,
+            hat_x: -1.,
+            x: 0.5,
+            ..Controls::default()
+        };
+        let mut selector = VehicleSelector::default();
+        assert_eq!(
+            selector.edge(state.vehicle_left, state.vehicle_right, state.hat_x),
+            -1
+        );
+        assert!((state.input().steer - 0.5).abs() < 1e-5);
+    }
 
     #[test]
     fn linear_dead_zones_are_independent() {

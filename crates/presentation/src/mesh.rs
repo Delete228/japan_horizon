@@ -1,6 +1,7 @@
 use super::Vertex;
 use glam::Vec3;
-use simulation::{Car, Track};
+use simulation::{Base, Car, Track};
+use std::ops::Range;
 type Point = [f32; 3];
 const DARK: u32 = 0x182139;
 const CREAM: u32 = 0xfff2d8;
@@ -71,7 +72,17 @@ impl Mesh {
     }
 }
 
-pub(super) fn build(track: &Track) -> (Mesh, u32) {
+pub(super) struct Vehicles([Range<u32>; Base::PLAYABLE.len()]);
+
+impl Vehicles {
+    pub fn range(&self, base: Base) -> Range<u32> {
+        // The stock reference and B600 share the original coupe body.
+        let index = Base::PLAYABLE.iter().position(|&b| b == base).unwrap_or(0);
+        self.0[index].clone()
+    }
+}
+
+pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
     let mut m = Mesh::default();
     // Sky gradient in clip space.
     let a = ([-1., 1., 0.], 0x6587af);
@@ -133,19 +144,28 @@ pub(super) fn build(track: &Track) -> (Mesh, u32) {
     landscape(&mut m, track);
     circuit(&mut m, track);
     let split = m.verts.len() as u32;
-    coupe(&mut m);
-    (m, split)
+    let vehicles = Vehicles(Base::PLAYABLE.map(|base| {
+        let start = m.verts.len() as u32;
+        vehicle(&mut m, base);
+        start..m.verts.len() as u32
+    }));
+    (m, split, vehicles)
 }
 
-fn coupe(m: &mut Mesh) {
-    m.layer = 2;
+fn vehicle(m: &mut Mesh, base: Base) {
+    let setup = base.setup();
     let black = 0x10182a;
-    let paint = 0xf3e6d0;
+    let (paint, plate) = match base {
+        Base::Supercar => (0xff3338, "06-10"),
+        Base::Suv => (0x23b199, "20-50"),
+        Base::Drift => (0xb259f4, "03-45"),
+        _ => (0xf3e6d0, "13-86"),
+    };
     m.layer = 6;
     m.slab(-1.01, 0.045, 2.08, 2.28, 4.16, 0x27283c);
     // Separate hub-local pieces share the scene draw. The vertex layer indexes
     // the wheel poses in FL, FR, RL, RR order.
-    let r = Car::WHEEL_RADIUS;
+    let r = setup.wheel_radius_m;
     for wheel in 0..4 {
         m.layer = 7 + wheel;
         let side = if wheel % 2 == 0 { -1. } else { 1. };
@@ -175,14 +195,15 @@ fn coupe(m: &mut Mesh) {
         }
     }
     m.layer = 2;
+    let body_start = m.verts.len();
     for s in [-1., 1.] {
         m.block([s * 1.04, 0.99, -0.31], [0.25, 0.11, 0.14], black);
         m.block([s * 1.08, 1.035, -0.31], [0.2, 0.11, 0.15], paint);
     }
     // Leave clearance for the steering arc, including the inside front tire
     // at full lock. Keep the original roof, bumpers and outer panel dimensions.
-    let front = -Car::wheel_offset(0)[1];
-    let rear = -Car::wheel_offset(2)[1];
+    let front = -Car::setup_hub_offset(&setup, 0)[1];
+    let rear = -Car::setup_hub_offset(&setup, 2)[1];
     let gap = r + 0.06;
     for z in [front, rear] {
         m.block([0., 0.47, z], [0.80, 0.45, gap * 2.], black);
@@ -208,6 +229,42 @@ fn coupe(m: &mut Mesh) {
     }
     m.block([0., 0.60, 1.97], [1.91, 0.31, 0.1], black);
     m.block([0., 0.45, 2.02], [1.96, 0.07, 0.08], paint);
+    if base == Base::Suv {
+        // Flat tailgate, wraparound glass, vertical running lights and roof rails.
+        m.block([0., 0.94, 0.40], [1.94, 0.42, 3.20], paint);
+        m.block([0., 1.40, 0.52], [1.82, 0.52, 2.88], 0x22354a);
+        m.block([0., 1.70, 0.52], [1.90, 0.10, 3.03], CREAM);
+        m.panel(-0.78, 1.50, 1.97, 1.56, 0.12, 0x37576a);
+        for s in [-1., 1.] {
+            for z in [-0.86, 0.36, 1.89] {
+                m.block([s * 0.86, 1.4, z], [0.14, 0.52, 0.16], paint);
+            }
+            m.block([s * 0.74, 1.79, 0.52], [0.07, 0.09, 2.68], black);
+            m.block([s * 0.80, 0.90, 2.015], [0.24, 0.64, 0.05], black);
+            m.layer = 3;
+            m.panel(s * 0.80 - 0.08, 0.64, 2.05, 0.16, 0.51, HOT);
+            m.layer = 2;
+        }
+    } else {
+        cabin(m, base, paint, black);
+    }
+    m.block([0., 0.542, 2.068], [0.44, 0.213, 0.01], CREAM);
+    super::hud::label(m, plate, [-0.164, 0.588, 2.078], 0.017, -1., DARK);
+    m.block([0.60, 0.24, 2.011], [0.19, 0.102, 0.12], 0x89889a);
+    m.panel(0.52, 0.205, 2.08, 0.16, 0.07, black);
+    if base == Base::Supercar {
+        // Lower the beltline and roof while keeping the wheel openings intact.
+        for vertex in &mut m.verts[body_start..] {
+            vertex.p[1] -= (vertex.p[1] - 0.69).max(0.) * 0.40;
+        }
+        m.block([0., 0.24, 2.028], [1.94, 0.13, 0.12], black);
+        for x in [-0.45, -0.15, 0.15, 0.45] {
+            m.block([x, 0.23, 2.09], [0.045, 0.18, 0.08], 0x495065);
+        }
+    }
+}
+
+fn cabin(m: &mut Mesh, base: Base, paint: u32, black: u32) {
     m.quad(
         [
             [-0.9, 0.91, 1.38],
@@ -255,7 +312,18 @@ fn coupe(m: &mut Mesh) {
             ],
             DARK,
         );
-        m.block([s * 0.69, 0.953, 1.7], [0.07, 0.10, 0.12], black);
+        if base == Base::Supercar {
+            m.layer = 3;
+            m.panel(s * 0.53 - 0.41, 0.64, 2.04, 0.82, 0.06, 0xff7961);
+            m.layer = 2;
+            continue;
+        }
+        let height = if base == Base::Drift { 0.38 } else { 0.10 };
+        m.block(
+            [s * 0.69, 0.903 + height / 2., 1.7],
+            [0.07, height, 0.12],
+            black,
+        );
         m.block([s * 0.593, 0.63, 2.035], [0.61, 0.19, 0.04], 0x7f293b);
         m.layer = 3;
         for j in 0..3 {
@@ -270,11 +338,20 @@ fn coupe(m: &mut Mesh) {
         }
         m.layer = 2;
     }
-    m.block([0., 1.017, 1.71], [1.9, 0.054, 0.23], DARK);
-    m.block([0., 0.542, 2.068], [0.44, 0.213, 0.01], CREAM);
-    super::hud::label(m, "13-86", [-0.164, 0.588, 2.078], 0.017, -1., DARK);
-    m.block([0.60, 0.24, 2.011], [0.19, 0.102, 0.12], 0x89889a);
-    m.panel(0.52, 0.205, 2.08, 0.16, 0.07, black);
+    match base {
+        Base::Drift => {
+            m.block([0., 1.31, 1.71], [2.16, 0.075, 0.34], DARK);
+            for s in [-1., 1.] {
+                m.block([s * 1.08, 1.31, 1.71], [0.045, 0.20, 0.42], 0xffba44);
+            }
+        }
+        Base::Supercar => {
+            for z in [1.43, 1.58, 1.73] {
+                m.block([0., 0.95, z], [1.22, 0.045, 0.09], black);
+            }
+        }
+        _ => m.block([0., 1.017, 1.71], [1.9, 0.054, 0.23], DARK),
+    }
 }
 
 // Preserve the sampled driving surface, including the second deck at the crossover.

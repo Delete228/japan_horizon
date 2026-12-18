@@ -5,6 +5,58 @@
 pub enum Base {
     Stock,
     B600,
+    Supercar,
+    Suv,
+    Drift,
+}
+
+impl Base {
+    /// Stock remains available as the development reference outside the player carousel.
+    pub const PLAYABLE: [Self; 4] = [Self::B600, Self::Supercar, Self::Suv, Self::Drift];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Stock => "stock",
+            Self::B600 => "b600",
+            Self::Supercar => "supercar",
+            Self::Suv => "suv",
+            Self::Drift => "drift",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Stock => "STOCK",
+            Self::B600 => "B600 AWD",
+            Self::Supercar => "SUPERCAR",
+            Self::Suv => "SUV",
+            Self::Drift => "DRIFT RWD",
+        }
+    }
+
+    pub const fn setup(self) -> Setup {
+        match self {
+            Self::Stock => Setup::stock(),
+            Self::B600 => Setup::b600(),
+            Self::Supercar => Setup::supercar(),
+            Self::Suv => Setup::suv(),
+            Self::Drift => Setup::drift(),
+        }
+    }
+
+    pub fn cycle(self, direction: i8) -> Self {
+        if direction == 0 {
+            return self;
+        }
+        let n = Self::PLAYABLE.len();
+        let i = Self::PLAYABLE.iter().position(|&base| base == self);
+        let next = if direction > 0 {
+            i.map_or(0, |index| (index + 1) % n)
+        } else {
+            (i.unwrap_or(0) + n - 1) % n
+        };
+        Self::PLAYABLE[next]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,7 +209,7 @@ impl Setup {
             engine_drag_base_nm: -6.,
             engine_drag_nm_per_rpm: 0.008,
             drive: Drive::Awd,
-            front_share: 0.32,
+            front_share: 0.33,
             peak_torque_nm: 533.,
             peak_power_kw: 440.,
             shift_up_rpm: 8100.,
@@ -169,11 +221,12 @@ impl Setup {
             steering: 1.05,
             steering_response: 1.65,
             steering_curve: 0.78,
-            countersteer_gain: 0.85,
+            countersteer_gain: 0.87,
             high_speed_steering: 2.6,
             cornering_grip: 1.10,
             front_grip: 0.84,
-            rear_grip: 0.85,
+            rear_grip: 0.84,
+            brake_bias: 0.58,
             braking_grip: 1.21,
             rear_diff: 0.6,
             front_spring: 36000.,
@@ -184,6 +237,117 @@ impl Setup {
             anti_roll: 5000.,
             drag: 0.455,
             rolling_n: 235.,
+            ..Self::stock()
+        }
+    }
+
+    /// Low AWD chassis with a rearward static weight bias.
+    pub const fn supercar() -> Self {
+        Self {
+            base: Base::Supercar,
+            mass_kg: 1320.,
+            front_weight: 0.44,
+            cg_height_m: 0.34,
+            yaw_inertia_kg_m2: 1640.,
+            redline_rpm: 8700.,
+            idle_rpm: 1000.,
+            launch_rpm: 4700.,
+            torque_curve: TorqueCurve::Plateau,
+            drive: Drive::Awd,
+            front_share: 0.32,
+            peak_torque_nm: 770.,
+            peak_power_kw: 610.,
+            shift_up_rpm: 8200.,
+            shift_down_rpm: 4050.,
+            shift_time_s: 0.085,
+            final_drive: 3.1,
+            gears: [2.7, 1.82, 1.37, 1.09, 0.94],
+            steering_response: 1.6,
+            high_speed_steering: 1.8,
+            countersteer_gain: 0.55,
+            cornering_grip: 1.12,
+            front_grip: 1.19,
+            rear_grip: 1.26,
+            rear_diff: 0.72,
+            brake_bias: 0.56,
+            brake_torque_nm: 7200.,
+            braking_grip: 1.12,
+            front_spring: 61000.,
+            rear_spring: 73000.,
+            front_damping: 4700.,
+            rear_damping: 5300.,
+            anti_roll: 16500.,
+            drag: 0.38,
+            rolling_n: 205.,
+            ..Self::stock()
+        }
+    }
+
+    /// Heavy AWD wagon with soft suspension and high load transfer.
+    pub const fn suv() -> Self {
+        Self {
+            base: Base::Suv,
+            mass_kg: 2050.,
+            front_weight: 0.55,
+            cg_height_m: 0.72,
+            yaw_inertia_kg_m2: 3900.,
+            redline_rpm: 6500.,
+            idle_rpm: 700.,
+            launch_rpm: 2250.,
+            drive: Drive::Awd,
+            front_share: 0.46,
+            peak_torque_nm: 465.,
+            peak_power_kw: 245.,
+            shift_up_rpm: 6000.,
+            shift_down_rpm: 2700.,
+            shift_time_s: 0.32,
+            final_drive: 3.55,
+            gears: [3.15, 2.05, 1.48, 1.11, 0.91],
+            steering: 0.93,
+            steering_response: 0.83,
+            steering_curve: 1.12,
+            high_speed_steering: 1.42,
+            front_grip: 0.82,
+            rear_grip: 0.89,
+            brake_bias: 0.64,
+            brake_torque_nm: 7950.,
+            front_spring: 43000.,
+            rear_spring: 37000.,
+            front_damping: 3950.,
+            rear_damping: 3650.,
+            anti_roll: 4200.,
+            drag: 0.68,
+            rolling_n: 335.,
+            ..Self::stock()
+        }
+    }
+
+    /// Rear-drive coupe with more steering travel in a slide and a tighter differential.
+    pub const fn drift() -> Self {
+        Self {
+            base: Base::Drift,
+            mass_kg: 1190.,
+            yaw_inertia_kg_m2: 1730.,
+            front_weight: 0.51,
+            cg_height_m: 0.43,
+            peak_torque_nm: 345.,
+            peak_power_kw: 255.,
+            engine_brake: 0.65,
+            shift_time_s: 0.16,
+            final_drive: 3.8,
+            gears: [2.50, 1.77, 1.36, 1.12, 0.95],
+            steering: 1.1,
+            steering_response: 1.5,
+            high_speed_steering: 1.55,
+            countersteer_gain: 1.4,
+            front_grip: 0.90,
+            rear_grip: 0.90,
+            rear_diff: 0.85,
+            front_spring: 42000.,
+            rear_spring: 40000.,
+            front_damping: 3600.,
+            rear_damping: 3500.,
+            anti_roll: 7000.,
             ..Self::stock()
         }
     }
@@ -294,11 +458,7 @@ impl Setup {
 
     /// Compare against the canonical preset. Custom chassis use cost_against.
     pub fn cost(&self) -> u32 {
-        self.cost_against(&if self.is_b600() {
-            Self::b600()
-        } else {
-            Self::stock()
-        })
+        self.cost_against(&self.base.setup())
     }
 
     /// Power, engine torque and grip cost two points per percent of improvement.

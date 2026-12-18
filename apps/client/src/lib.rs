@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 mod android;
 #[cfg(not(target_os = "android"))]
 mod desktop;
+#[cfg(target_os = "android")]
+mod panel;
 #[cfg(not(target_os = "android"))]
 pub use desktop::run;
 
@@ -46,6 +48,7 @@ struct Client {
     #[cfg(feature = "debug-api")]
     debug: debug_api::Debug,
     input: Input,
+    selector: controls::VehicleSelector,
     previous: Option<Instant>,
     pending: Option<Instant>,
     accumulator: f64,
@@ -64,6 +67,7 @@ impl Default for Client {
             #[cfg(feature = "debug-api")]
             debug: Default::default(),
             input: Default::default(),
+            selector: Default::default(),
             previous: None,
             pending: None,
             accumulator: 0.,
@@ -87,6 +91,7 @@ impl Client {
         self.audio.suspend();
         self.camera.center();
         self.input = Input::default();
+        self.selector = Default::default();
         #[cfg(feature = "debug-api")]
         self.debug.release();
         self.previous = None;
@@ -102,6 +107,24 @@ impl Client {
             self.pending = Some(Instant::now());
             self.input = input;
         }
+    }
+    fn vehicle_buttons(&mut self, left: bool, right: bool, hat: f32) {
+        let direction = self.selector.edge(left, right, hat);
+        if direction == 0 || self.stats.agent_control {
+            return;
+        }
+        #[cfg(feature = "debug-api")]
+        if self.debug.agent_active() {
+            return;
+        }
+        self.sim
+            .select_vehicle(self.sim.setup().base.cycle(direction));
+        self.camera.center();
+        // Start the first frame at rest, without stepping the new car for
+        // time that belonged to the previous one.
+        self.previous = None;
+        self.pending = None;
+        self.accumulator = 0.;
     }
     fn frame(&mut self, foreground: bool) {
         let Some(renderer) = &mut self.renderer else {
@@ -153,6 +176,10 @@ impl Client {
             }
         }
         self.physics.finish_frame(dt, &mut self.stats);
+        #[cfg(target_os = "android")]
+        {
+            self.stats.lower_panel = panel::publish(&self.sim, &self.stats, now);
+        }
         #[cfg(feature = "debug-api")]
         let render_start = Instant::now();
         self.audio.update(&self.sim, input, foreground && rate > 0.);
@@ -200,6 +227,30 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use simulation::Base;
+
+    #[test]
+    fn switching_cars_stops_at_the_same_track_distance_and_respects_ownership() {
+        let mut game = Client::default();
+        game.sim.teleport(720., 18.);
+        game.previous = Some(Instant::now());
+        game.accumulator = STEP / 2.;
+        game.stats.agent_control = true;
+        game.vehicle_buttons(false, true, 0.);
+        game.stats.agent_control = false;
+        game.vehicle_buttons(false, true, 1.);
+        assert_eq!(game.sim.setup().base, Base::B600);
+        assert_eq!(game.sim.car.speed, 18.);
+        game.vehicle_buttons(false, false, 0.);
+        game.vehicle_buttons(false, true, 0.);
+        assert_eq!(game.sim.setup().base, Base::Supercar);
+        assert_eq!(game.sim.car.distance, 720.);
+        assert_eq!(game.sim.car.speed, 0.);
+        assert!(game.previous.is_none() && game.accumulator == 0.);
+        game.suspend();
+        game.vehicle_buttons(false, false, -1.);
+        assert_eq!(game.sim.setup().base, Base::B600);
+    }
 
     #[test]
     fn physics_counts_steps_not_frames_and_weights_cost_per_step() {

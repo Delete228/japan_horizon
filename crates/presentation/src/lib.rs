@@ -59,6 +59,7 @@ fn wheel_pose(car: &Car, deck: Mat4, i: usize) -> Mat4 {
 #[derive(Default)]
 pub struct Stats {
     pub agent_control: bool,
+    pub lower_panel: bool,
     pub fps: f32,
     pub frame_ms: f32,
     /// Measured fixed steps per wall-clock second.
@@ -94,7 +95,7 @@ pub struct Renderer {
     depth: wgpu::TextureView,
     vertices: wgpu::Buffer,
     split: u32,
-    end: u32,
+    vehicles: mesh::Vehicles,
     overlay: wgpu::Buffer,
     hud: mesh::Mesh,
 }
@@ -183,7 +184,7 @@ impl Renderer {
                 resource: uniform.as_entire_binding(),
             }],
         });
-        let (scene, split) = mesh::build(track);
+        let (scene, split, vehicles) = mesh::build(track);
         let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Sky, coupe and highway"),
             contents: bytemuck::cast_slice(&scene.verts),
@@ -214,7 +215,7 @@ impl Renderer {
             depth,
             vertices,
             split,
-            end: scene.verts.len() as u32,
+            vehicles,
             overlay,
             hud: mesh::Mesh::default(),
         })
@@ -288,6 +289,7 @@ impl Renderer {
         // A hood camera can see the bonnet. Hide the exterior when looking into the cab.
         let show_car =
             self.view.camera != 5 && (self.view.camera != 1 || self.view.look[0].abs() < 1.1);
+        let selected = self.vehicles.range(sim.setup().base);
         let hud_vertices = self.hud.verts.len() as u32;
         let mut enc = self.device.create_command_encoder(&Default::default());
         {
@@ -316,7 +318,7 @@ impl Renderer {
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             pass.draw(0..self.split, 0..1);
             if show_car {
-                pass.draw(self.split..self.end, 0..1);
+                pass.draw(selected.clone(), 0..1);
             }
             pass.set_vertex_buffer(0, self.overlay.slice(..));
             pass.draw(0..hud_vertices, 0..1);
@@ -325,7 +327,7 @@ impl Renderer {
         let staging = self.copy_frame(&mut enc, &frame.texture);
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
-        let scene_vertices = if show_car { self.end } else { self.split };
+        let scene_vertices = self.split + if show_car { selected.len() as u32 } else { 0 };
         self.last_geometry = (2 + u32::from(show_car), (scene_vertices + hud_vertices) / 3);
         #[cfg(feature = "debug-api")]
         if let Some(tx) = self.capture.take() {
@@ -405,11 +407,14 @@ mod tests {
     #[test]
     fn tires_clear_the_wells_at_full_lock_on_level_ground_and_slopes() {
         check_clearance(Simulation::default());
-        check_clearance(Simulation::with_setup(Setup::b600()).unwrap());
+        for base in simulation::Base::PLAYABLE {
+            check_clearance(Simulation::with_setup(base.setup()).unwrap());
+        }
     }
 
     fn check_clearance(mut sim: Simulation) {
-        let (scene, split) = mesh::build(&sim.track);
+        let (scene, _, vehicles) = mesh::build(&sim.track);
+        let range = vehicles.range(sim.setup().base);
         for distance in [0., 64., 176.] {
             sim.teleport(distance, 0.);
             let deck = contact_plane(&sim);
@@ -418,10 +423,9 @@ mod tests {
                 sim.car.steering = steer;
                 for i in 0..4 {
                     let wheel = body.inverse() * wheel_pose(&sim.car, deck, i);
-                    // Wheel wells are baked into the body at the stock offsets.
-                    let z = -Car::wheel_offset(i)[1];
+                    let z = -sim.car.hub_offset(i)[1];
                     let mut found = false;
-                    for v in &scene.verts[split as usize..] {
+                    for v in &scene.verts[range.start as usize..range.end as usize] {
                         if v.layer == 7 + i as u32 {
                             let p = wheel.transform_point3(v.p.into());
                             assert!(p.y < 0.69 && p.x.abs() > 0.40 && (p.z - z).abs() < 0.37);
@@ -436,7 +440,15 @@ mod tests {
 
     #[test]
     fn world_and_car_have_separate_draw_ranges() {
-        let (scene, split) = mesh::build(&Track::default());
+        let (scene, split, vehicles) = mesh::build(&Track::default());
+        let mut cursor = split;
+        for base in simulation::Base::PLAYABLE {
+            let range = vehicles.range(base);
+            assert_eq!(range.start, cursor);
+            assert!(!range.is_empty() && range.len() % 3 == 0);
+            cursor = range.end;
+        }
+        assert_eq!(cursor as usize, scene.verts.len());
         let (fixed, repeated) = scene.verts.split_at(split as usize);
         assert!(!fixed.is_empty() && !repeated.is_empty());
         assert_eq!(fixed.len() % 3, 0);
@@ -456,6 +468,7 @@ mod tests {
         let mut mesh = mesh::Mesh::default();
         let stats = Stats {
             agent_control: true,
+            lower_panel: false,
             fps: 888.,
             frame_ms: 88.8,
             physics_hz: 888.,

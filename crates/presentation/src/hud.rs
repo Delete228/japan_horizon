@@ -41,6 +41,8 @@ fn glyph(c: char) -> u16 {
         'Z' => 0o71247,
         '/' => 0o11244,
         '-' => 0o00700,
+        '<' => 0o12421,
+        '>' => 0o42124,
         '.' => 0o00002,
         _ => 0,
     }
@@ -97,7 +99,18 @@ pub fn draw(
     let mut bar = |x: f32, y: f32, w: f32, h: f32, t| m.panel(x * s, y * s, 0., w * s, h * s, t);
     bar(24., 24., 258., 40., ink);
     bar(24., 24., 6., 40., 0xff4c36);
-    bar(r - 337., 24., 337., 64., ink);
+    if !stats.lower_panel {
+        bar(r - 337., 24., 337., 64., ink);
+        bar(24., b - 100., 244., 100., ink);
+    }
+    // Keep both pedal traces with the speedometer on every display layout.
+    bar(r - 254., b - 44., 254., 44., ink);
+    for (row, value, tint) in [(0., input.gas, mint), (1., input.brake, 0xff533e)] {
+        let y = b - 37. + row * 19.;
+        bar(r - 170., y, 158., 9., 0x41516b);
+        bar(r - 170., y, 158. * value.clamp(0., 1.), 9., tint);
+    }
+    let b = b - 44.;
     bar(r - 254., b - 70., 254., 70., ink);
     bar(r - 244., b - 60., 49., 49., mint);
     bar(r - 254., b - 80., 254., 7., ink);
@@ -109,16 +122,9 @@ pub fn draw(
         7.,
         if revs >= 0.90 { 0xff493c } else { mint },
     );
-    bar(24., b - 176., 244., 100., ink);
-    bar(24., 64., 110., 36., ink);
+    bar(24., 64., 258., 36., ink);
     if overlay {
         bar(24., 105., 315., 144., ink);
-    }
-    bar(24., b - 70., 244., 70., ink);
-    for (i, value, color) in [(0., input.brake, 0xff533e), (1., input.gas, mint)] {
-        let x = 39. + i * 112.;
-        bar(x, b - 30., 100., 12., 0x41516b);
-        bar(x, b - 30., 100. * value.clamp(0., 1.), 12., color);
     }
     let unit = 3.;
     let mut text = |x: f32, y: f32, t: &str, scale: f32, tint| {
@@ -139,6 +145,10 @@ pub fn draw(
     );
     let lap = format!("LAP {:02}", sim.laps + 1);
     text(45., 73., &lap, unit, mint);
+    let name = sim.setup().base.label();
+    text(126., 73., "<", unit, mint);
+    text(200. - (name.len() * 6) as f32, 73., name, unit, light);
+    text(264., 73., ">", unit, mint);
     if overlay {
         text(
             42.,
@@ -163,16 +173,19 @@ pub fn draw(
             );
         }
     }
-    text(39., b - 54., "LT BRAKE", unit, light);
-    text(151., b - 54., "RT GAS", unit, light);
+    text(r - 244., b + 6., "RT GAS", 2.2, mint);
+    text(r - 244., b + 25., "LT BRAKE", 2.2, 0xff7058);
     text(
         r - 180.,
         b - 55.,
-        &format!("{:03}", (p.speed.abs() * 3.6).round() as u32),
+        &format!("{:03}", (p.speed.hypot(p.side_speed) * 3.6).round() as u32),
         8.,
         light,
     );
     text(r - 75., b - 33., "KM/H", unit, mint);
+    if stats.lower_panel {
+        return;
+    }
     let delay = stats
         .input_ms
         .map_or("--".to_string(), |n| format!("{:02.0}", n.min(99.)));
@@ -191,7 +204,7 @@ pub fn draw(
 
     text(r - 322., 60., &physics_line(stats), unit, mint);
 
-    let map = |x: f32, z: f32| [(135. + x * 0.434) * s, (b - 126. + z * 0.434) * s, 0.];
+    let map = |x: f32, z: f32| [(135. + x * 0.434) * s, (b - 6. + z * 0.434) * s, 0.];
     for (i, t) in sim.track.points.iter().enumerate().step_by(4) {
         let next = sim.track.points.get(i + 4).unwrap_or(&sim.track.points[0]);
         let east = t.yaw.cos() * 4.8;
@@ -274,6 +287,14 @@ pub fn agent_banner(m: &mut Mesh, w: f32, h: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn car_names_fit_between_the_arrows() {
+        for base in simulation::Base::PLAYABLE {
+            assert!(base.label().len() <= 10);
+            assert!(base.label().chars().all(|ch| ch == ' ' || glyph(ch) != 0));
+        }
+    }
 
     #[test]
     fn rev_bar_tracks_each_engine_limit() {
