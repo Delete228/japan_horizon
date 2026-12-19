@@ -89,7 +89,7 @@ fn sign(m: &mut Mesh, at: Vec3, across: Vec3, glyphs: &[[u8; 7]], size: f32, col
 }
 
 // A thin, closed balcony with a tinted glass guard and solid end panels.
-// The local axes also serve rear façades, visible from the courtyards.
+// The local axes also serve rear facades, visible from the courtyards.
 fn balcony(m: &mut Mesh, at: Vec3, facing: Vec3, half: f32, light: u32) {
     let u = Vec3::Y.cross(facing) * half;
     let up = Vec3::Y;
@@ -486,7 +486,7 @@ fn shop(m: &mut Mesh, w: f32, id: usize, high: bool, art: &Pack) {
         for j in 0..floors {
             let y = 5.5 + 3.1 * j as f32;
             if j == 0 && matches!(style, 0 | 4) {
-                continue; // This storey is covered by the marquee.
+                continue; // This floor is covered by the marquee.
             }
             if style == 1 || (style == 5 && j % 2 == 0) {
                 balcony(
@@ -760,7 +760,7 @@ fn roads(m: &mut Mesh, d: &District) {
         seed as f32 / u32::MAX as f32
     };
     for (index, road) in d.roads.iter().enumerate() {
-        // Keep asphalt above dirt at junctions, without raising the tyre contact plane.
+        // Keep asphalt above dirt at junctions, without raising the tire contact plane.
         let surface = m.verts.len();
         let lift = if road.kind == Gravel { 0. } else { 0.016 };
         let mut a = point(road.a) + up * lift;
@@ -846,7 +846,7 @@ fn roads(m: &mut Mesh, d: &District) {
             continue;
         }
         if road.kind == Hill {
-            // A solid orange centre line, with bands of coloured anti-skid
+            // A solid orange centerline, with bands of colored anti-skid
             // surfacing before the sharpest bends. Leave both junctions open.
             let first = index == 0 || d.roads[index - 1].kind != Hill;
             let last = d.roads.get(index + 1).is_none_or(|next| next.kind != Hill);
@@ -1901,7 +1901,7 @@ fn framed_windows_clear_the_wall_and_have_no_close_backing_planes() {
                 let depth = pane[0].p[axis];
                 assert!(depth.abs() - width * 0.5 >= 0.06);
                 // Depth conflicts also occur between panes and decorative strips.
-                // Probe the centre of each rectangular pane in local space.
+                // Probe the center of each rectangular pane in local space.
                 let [a, b, c] = pane.map(|v| Vec3::from(v.p));
                 let centre = (a.min(b).min(c) + a.max(b).max(c)) * 0.5;
                 let covers = triangles

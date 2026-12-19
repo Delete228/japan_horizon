@@ -339,7 +339,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             "Resume", "Anti-aliasing", "Anisotropy", "Sound", "Return to start"
         };
         private static final String[] HINTS = {
-            "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tyres", ""
+            "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tires", ""
         };
         private static final int AMBER = 0xffffcc6a;
         private static final float MENU_TOP = 0.17f, PITCH = 0.143f;

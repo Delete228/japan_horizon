@@ -16,7 +16,7 @@ fn transition(value: f32, low: f32, high: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-// Base tyre parameters. Axle grip and alignment come from the car setup.
+// Base tire parameters. Axle grip and alignment come from the car setup.
 struct Tyre {
     friction: f32,
     cornering_stiffness: f32,
@@ -94,7 +94,7 @@ pub struct Wheel {
     /// Wheel phase, wrapped to ±π. Positive rotation rolls the car forward.
     pub angle_rad: f32,
     pub longitudinal_slip: f32,
-    /// Tyre force on the chassis in its forward and right directions, in newtons.
+    /// Tire force on the chassis in its forward and right directions, in newtons.
     pub longitudinal_force: f32,
     pub lateral_force: f32,
     spring_speed: f32,
@@ -170,7 +170,7 @@ pub struct Car {
 impl Car {
     pub const WHEEL_RADIUS: f32 = RADIUS;
 
-    /// Stock wheel centres for the fixed body mesh.
+    /// Stock wheel centers for the fixed body mesh.
     pub fn wheel_offset(i: usize) -> [f32; 2] {
         Geometry::default().hub(i)
     }
@@ -180,7 +180,7 @@ impl Car {
         Geometry::new(setup).hub(i)
     }
 
-    /// `[right, forward]` from the centre of mass in metres.
+    /// `[right, forward]` from the center of mass in meters.
     pub fn hub_offset(&self, i: usize) -> [f32; 2] {
         self.geometry.hub(i)
     }
@@ -316,7 +316,7 @@ impl Car {
             * engagement
             * (1. + 0.18 * stall);
         // Fade drag over the first 20% of pedal travel. The clutch releases
-        // progressively below 3 m/s so idle RPM cannot drive the car backwards.
+        // progressively below 3 m/s so idle RPM cannot drive the car backward.
         let lift = (1. - gas * 5.).max(0.);
         let engaged = (self.speed.abs() / 3.).min(1.);
         let rpm = self.rpm.min(self.redline);
@@ -326,7 +326,7 @@ impl Car {
     }
 
     // Steering travel in radians. Blend in the extra high-speed range between
-    // 17 and 37 m/s. A sliding tyre already has slip angle, so adding more
+    // 17 and 37 m/s. A sliding tire already has slip angle, so adding more
     // lock in that direction would make it scrub instead of changing course.
     fn steering_range(&self, tune: Tune, setup: &Setup, authority: f32) -> f32 {
         let blend = transition(self.speed.abs(), 17., 37.);
@@ -348,7 +348,7 @@ impl Car {
         // travel and make half the countersteering range available.
         let aligned = 1. / (1. + (slip * 14.).powi(2));
         let limit = self.steering_range(tune, setup, aligned * (1. - cmd.handbrake));
-        // Let the driver steer along a slide. No extra angle at centre, in
+        // Let the driver steer along a slide. No extra angle at center, in
         // reverse or when steering further into the turn.
         let countersteering = stick * self.side_speed > 0. && self.speed > 0. && self.gear > 0;
         let extra = if countersteering {
@@ -358,7 +358,7 @@ impl Car {
         };
         let full_lock = 0.57 * tune.steer_gain.clamp(0.5, 1.5) * setup.steering;
         let desired = (limit + extra).min(full_lock) * stick;
-        // Unwind quickly even when the driver crosses centre in one tick.
+        // Unwind quickly even when the driver crosses center in one tick.
         let crossing = self.steering * desired < 0.;
         let unwinding = desired.abs() < self.steering.abs() || crossing;
         let rate = if unwinding { 12. } else { 7.5 };
@@ -367,7 +367,7 @@ impl Car {
             1. + (setup.steering_response - 1.) * (0.3 + speed * 0.7) * (1. - cmd.handbrake);
         let delta = (desired - self.steering) * rate * response * DT;
         let mut next = self.steering + delta;
-        // Soften only the part of rack travel away from centre. On a
+        // Soften only the part of rack travel away from center. On a
         // reversal the wheel can cross zero within this step. Return to
         // full response when the driver is catching a developed slide.
         if tune.smooth_steering && (!unwinding || crossing && next * desired > 0.) {
@@ -429,7 +429,7 @@ impl Car {
         self.integrate_surface(cmd, tune, road, setup, [0.; 4]);
     }
 
-    /// Loose surface coverage of each tyre in FL, FR, RL, RR order (0–1).
+    /// Loose surface coverage of each tire in FL, FR, RL, RR order (0–1).
     pub(crate) fn integrate_surface(
         &mut self,
         cmd: Input,
@@ -484,7 +484,7 @@ impl Car {
         let (s, c) = (self.yaw - road.yaw).sin_cos();
         let gravity = G * road.pitch.sin();
         // Split total service torque over both wheels of each axle. Only
-        // service pedal travel changes the braking side of the tyre ellipse.
+        // service pedal travel changes the braking side of the tire ellipse.
         // Progressive hydraulic assist, with travel left for modulation.
         let pressure = cmd.brake * (1. + 0.55 * (1. - cmd.brake));
         let service = pressure * (0.5 * setup.brake_torque_nm);
@@ -494,7 +494,7 @@ impl Car {
             Axle::new(setup, false, &self.wheels[2..]),
         ];
         let [fl, fr, rl, rr] = &self.wheels;
-        // A limited-slip centre coupling transfers equal and opposite
+        // A limited-slip center coupling transfers equal and opposite
         // torque between axles to spin both pairs under load.
         let centre = if setup.drive == Drive::Awd {
             ((rl.omega + rr.omega - fl.omega - fr.omega) * 7.).clamp(-200., 200.) * self.launch_slip
@@ -530,7 +530,7 @@ impl Car {
             let coupled = 0.5 * axle.fraction * (1. - handbrake);
             let drive = torque * coupled - sign * axle.differential + drive_transfer;
             let brake = service * axle.brake_bias + drag * coupled;
-            // Negative camber helps the loaded outside tyre in a turn. Excess
+            // Negative camber helps the loaded outside tire in a turn. Excess
             // static camber reduces contact on straights. Caster adds camber
             // as the front wheels turn, relative to the standard 5° geometry.
             let caster = if front {
@@ -647,7 +647,7 @@ impl Wheel {
         let gravel = patch.axle.gravel;
         let churn = loose * (1. - gravel.bite);
         // Soft ground shears before it transmits the full tread load. A
-        // slick needs much more slip to reach its lower peak than a lugged tyre.
+        // slick needs much more slip to reach its lower peak than a lugged tire.
         let stiffness = 1. - 0.12 * loose - 0.32 * churn;
         let cornering = tyre.cornering_stiffness * stiffness;
         let grip = self.load
@@ -659,30 +659,30 @@ impl Wheel {
         let beyond = (self.slip.abs() - 0.16 - loose * 0.04).max(0.);
         let loss = tyre.post_peak_loss + churn * 0.12;
         let falloff = 1. - loss * (beyond * 3.).tanh();
-        // A locked tyre drags against its travel direction. Blend according to
+        // A locked tire drags against its travel direction. Blend according to
         // tread speed at the start of this tick, including when a brake has just
         // been released. Magnitudes work in reverse and exclude a spinning rim.
         // The same 4 m/s floor as slip suppresses false lock near a standstill.
         let deficit = (forward.abs() - self.omega.abs() * patch.axle.radius) / scale;
-        // Blend back to static lateral support for a tyre nearly at rest.
+        // Blend back to static lateral support for a tire nearly at rest.
         // Use the patch speed so a fast sideways slide still scrubs.
         let lock = if deficit > 0.3 {
             transition(deficit, 0.3, 1.) * transition(forward.hypot(side), 4., 12.)
         } else {
             0.
         };
-        // Camber thrust points towards the leaning side of a rolling tyre.
+        // Camber thrust points toward the leaning side of a rolling tire.
         // Suppress the static bias at zero speed, especially with toe-in.
         let camber_slip = patch.sign * patch.camber * 0.14 * (forward.abs() / scale);
         let lateral = |stiffness: f32| {
             -((self.slip - camber_slip) * stiffness).tanh() * falloff * (1. - lock)
                 - self.slip.sin() * lock
         };
-        // A locked tyre slides along its velocity vector. Reserve its full
+        // A locked tire slides along its velocity vector. Reserve its full
         // transverse component so longitudinal drag cannot consume it.
         let side_demand = lateral(cornering);
         // Reserve more lateral capacity as rear drive torque increases.
-        // Fade the extra reserve out when the tyre locks.
+        // Fade the extra reserve out when the tire locks.
         let rear_reserve = if !patch.axle.front && drive * forward > 0. {
             let demand = drive.abs() / (patch.axle.radius * grip).max(1.);
             (patch.axle.cornering_grip - 1.).clamp(0., 0.16) * 0.5 * demand.min(1.)
@@ -718,7 +718,7 @@ impl Wheel {
         };
         let mut force = 0.;
         // Angular dynamics are stiffer than chassis dynamics. Four substeps
-        // resolve brake locking and spinning tyres without a low-speed flip.
+        // resolve brake locking and spinning tires without a low-speed flip.
         const SUB: f32 = DT / 4.;
         for _ in 0..4 {
             self.longitudinal_slip = (self.omega * patch.axle.radius - forward) / scale;
@@ -729,8 +729,8 @@ impl Wheel {
             } else {
                 1.
             };
-            // A tyre spinning through gravel excavates the contact patch.
-            // Locked tyres meet the same loss when sliding over loose stones.
+            // A tire spinning through gravel excavates the contact patch.
+            // Locked tires meet the same loss when sliding over loose stones.
             let shear = if loose > 0. {
                 1. - (0.06 * loose + 0.21 * churn)
                     * transition(self.longitudinal_slip.abs(), 0.38, 1.)
@@ -750,7 +750,7 @@ impl Wheel {
         }
         self.angle_rad = wrap(self.angle_rad);
         // Power slip softens lateral response progressively. Keep some
-        // cornering stiffness at full spin and restore it as the tyre hooks up.
+        // cornering stiffness at full spin and restore it as the tire hooks up.
         // In reverse, driven slip and forward speed are both negative.
         let side_demand = if patch.axle.fraction > 0. && forward * self.longitudinal_slip > 0. {
             let spin = (self.longitudinal_slip * 6.1).tanh();
@@ -1069,7 +1069,7 @@ mod setup_tests {
         };
         for setup in [Setup::b600(), Setup::drift()] {
             let mut car = Car::with_setup(road, 25., &setup);
-            // Isolate the rack from changing vehicle speed and tyre slip.
+            // Isolate the rack from changing vehicle speed and tire slip.
             for _ in 0..360 {
                 car.steer(
                     Input {

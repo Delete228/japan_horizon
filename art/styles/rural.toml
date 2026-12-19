@@ -1,4 +1,4 @@
-# RGB multipliers for tintable surfaces. The plot number selects the colour.
+# RGB multipliers for tintable surfaces. The plot number selects the color.
 walls = ["#FFE3AF", "#D7C7AF", "#C4B192", "#F1DCC2", "#E7CBD2", "#E4DAC0"]
 accents = ["#79503C", "#4C3D38", "#6C4836", "#637365", "#C95837"]
 

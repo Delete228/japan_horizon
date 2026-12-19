@@ -12,11 +12,11 @@ Set the `base` field of `vehicle_select` to `b600`, `supercar`, `suv` or `drift`
 
 In `vehicle_state`, `road` is `circuit` on the figure eight and the road segment ID in the district. In the district, use `position` and `yaw`. The `distance` field shows the point where you leave the skidpad, and `track_length` remains the lap length. The autopilot is designed for the figure eight. To test the mile, select `supercar`, call `vehicle_travel` with `{"road":"mile"}` and apply full throttle for 1,800 steps, then another 836. Check that the car crosses x = −1,919 m without hitting anything. After the finish, brake until the car stops. Holding the brake longer engages R.
 
-In a courtyard, `road` identifies the nearest street. The `off_road` field tells you whether the car’s centre has left the road surface in the district. The second coordinate in `position` is elevation in metres. The `loose` array holds gravel fractions from 0 to 1 under the wheels in FL, FR, RL, RR order. `vehicle.forward_accel` reflects longitudinal forces before adding the component of gravity along the slope. To measure speed changes on a slope, compare `speed` values a known number of steps apart.
+In a courtyard, `road` identifies the nearest street. The `off_road` field tells you whether the car’s center has left the road surface in the district. The second coordinate in `position` is elevation in meters. The `loose` array holds gravel fractions from 0 to 1 under the wheels in FL, FR, RL, RR order. `vehicle.forward_accel` reflects longitudinal forces before adding the component of gravity along the slope. To measure speed changes on a slope, compare `speed` values a known number of steps apart.
 
-To test a courtyard, choose the B600 and start on `electric` at 21 m/s. Apply `steer=-1` and `gas=0.3` for 180 steps. One bollard should be down (`posts_down=1`), the car’s centre should be beyond the road edge and `contacts=0`. Save a snapshot. Another 90 steps with the same inputs should bring the car into contact with a building. Restoring the snapshot also restores the bollards’ state. A fresh drive sets them upright again.
+To test a courtyard, choose the B600 and start on `electric` at 21 m/s. Apply `steer=-1` and `gas=0.3` for 180 steps. One bollard should be down (`posts_down=1`), the car’s center should be beyond the road edge and `contacts=0`. Save a snapshot. Another 90 steps with the same inputs should bring the car into contact with a building. Restoring the snapshot also restores the bollards’ state. A fresh drive sets them upright again.
 
-In the `drift-check.py` report, compare the change in direction of travel (`course deg`) with the body’s yaw rate (`yaw deg/s`) and sideslip angle (`slip deg`). Positive values indicate a right turn. The test uses half and full stick travel at 35% throttle at 60, 90 and 130 km/h. Samples at 0.3 and 0.6 s come from one continuous manoeuvre. Two more runs compare applying the handbrake for 0.2 and 0.7 s, followed by countersteering. Hitting a wall or stopping on the skidpad invalidates the measurement.
+In the `drift-check.py` report, compare the change in direction of travel (`course deg`) with the body’s yaw rate (`yaw deg/s`) and sideslip angle (`slip deg`). Positive values indicate a right turn. The test uses half and full stick travel at 35% throttle at 60, 90 and 130 km/h. Samples at 0.3 and 0.6 s come from one continuous maneuver. Two more runs compare applying the handbrake for 0.2 and 0.7 s, followed by countersteering. Hitting a wall or stopping on the skidpad invalidates the measurement.
 
 ## Quick start without a device
 
@@ -76,7 +76,7 @@ The server listens only on `127.0.0.1:37421`. Use it on a trusted device. The to
 
 ## Tools
 
-The units are metres, seconds, radians and newtons. Speed is in m/s and is negative in reverse. The `skidpad_distance` field in `vehicle_state` gives the distance along the track to the centre of the wide skidpad. Wheel order is front left, front right, rear left, rear right. One step lasts 1/120 s.
+The units are meters, seconds, radians and newtons. Speed is in m/s and is negative in reverse. The `skidpad_distance` field in `vehicle_state` gives the distance along the track to the center of the wide skidpad. Wheel order is front left, front right, rear left, rear right. One step lasts 1/120 s.
 
 | Tool | Action |
 |---|---|
@@ -109,12 +109,12 @@ After the debug server starts successfully, the agent gets control for 15 second
 - `vehicle_control` resumes driving with the specified axes for `ticks` steps, up to 2,400 within the control lease. `vehicle_release` zeroes the agent’s inputs for the rest of the session.
 - `camera_set` selects a view by number. Use 0 for chase, 1 for hood, 2 for overhead, 3 for far chase, 4 for a custom viewpoint and 5 for bumper. Mode 4 requires `eye` and `target` arrays of three XYZ coordinates each, with Y pointing up. The `overlay` flag shows the car outline, path and wheel forces.
 - In modes 0, 1, 3 and 5, set `yaw_deg` from −180 to 180 (positive right) and `pitch_deg` from −12 to 18 (positive down). Omitted angles default to zero. `agent_release` restores the player’s view.
-- Check the next frame with `vehicle_state`. The `display.last_camera` and `display.last_look_rad` fields show the applied view and angles in radians. `audio.active` indicates an open audio stream, even when muted on pause. `audio.skid` gives the requested tyre squeal intensity from 0 to 1. Neither field measures speaker volume.
+- Check the next frame with `vehicle_state`. The `display.last_camera` and `display.last_look_rad` fields show the applied view and angles in radians. `audio.active` indicates an open audio stream, even when muted on pause. `audio.skid` gives the requested tire squeal intensity from 0 to 1. Neither field measures speaker volume.
 - `screenshot` returns the next game frame as a Base64-encoded PNG in `result.content[0].data` if the device supports capture. The PNG size limit is 16 MiB and capture times out after 8 seconds.
 
 ### Headless only
 
-`benchmark` takes a scenario name in the `test` argument. Each scenario runs on a copy of the simulation with the current settings and returns the duration, horizontal distance travelled, peak loads and final state. The `completed` field indicates whether the goal was reached or the scenario ran to completion. Check `end.contacts` for the number of barrier contacts.
+`benchmark` takes a scenario name in the `test` argument. Each scenario runs on a copy of the simulation with the current settings and returns the duration, horizontal distance traveled, peak loads and final state. The `completed` field indicates whether the goal was reached or the scenario ran to completion. Check `end.contacts` for the number of barrier contacts.
 
 | Scenario | Test |
 |---|---|
@@ -129,7 +129,7 @@ Use these runs to compare versions and settings. The bridge section tests change
 
 ### Comparing power oversteer and handbrake slides
 
-Run `python3 scripts/drift-check.py` after building `jh-mcp`. To compare with an older version, pass its binary via `--binary`. The test runs in a separate headless process. First it measures coasting from 60 km/h on the lower straight until speed drops below 0.05 m/s or the car reaches the end of the 240 m test section. It then tests steering at rest and mirrored manoeuvres on the skidpad. The report lists wheelspin separately for the rear wheel with the most slip and the load-weighted rear pair. In the skidpad comparison, each row marked `>` shows one second of driving from the same snapshot taken at handbrake release.
+Run `python3 scripts/drift-check.py` after building `jh-mcp`. To compare with an older version, pass its binary via `--binary`. The test runs in a separate headless process. First it measures coasting from 60 km/h on the lower straight until speed drops below 0.05 m/s or the car reaches the end of the 240 m test section. It then tests steering at rest and mirrored maneuvers on the skidpad. The report lists wheelspin separately for the rear wheel with the most slip and the load-weighted rear pair. In the skidpad comparison, each row marked `>` shows one second of driving from the same snapshot taken at handbrake release.
 
 The test ends with five eight-second runs holding throttle and steering against a barrier. In 0.1.3, the `contacts` counter records an impact at a closing speed above 0.5 m/s. It can count another impact once every contact point has moved more than 8 cm away from the barrier along the road’s lateral axis. When comparing versions, also look at the motion of the body itself. `peak` shows the highest absolute yaw rate since the first impact. `reversals` counts sign changes in successive yaw rate increments after the first 0.5 s of contact. The test samples at 60 Hz and both adjacent increments must exceed 0.5°/s in magnitude. This count helps detect repeated jolts. Assess the severity of the first impact and camera comfort separately.
 

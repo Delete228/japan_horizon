@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare tyre and body slip through the headless MCP bridge on the skidpad."""
+"""Compare tire and body slip through the headless MCP bridge on the skidpad."""
 import argparse
 import math
 from pathlib import Path
@@ -147,7 +147,7 @@ def compare(call):
         call("vehicle_teleport", distance=start, speed=17)
         phase(side + " handbrake 0.55s", 66, steer=sign * 0.45, handbrake=1)
         call("simulation_snapshot")
-        # Isolate pedal response with centred steering, then change only the stick.
+        # Isolate pedal response with centered steering, then change only the stick.
         for label, axes in [
             ("coast", {}),
             ("40% gas", dict(gas=0.4)),

@@ -50,7 +50,7 @@ struct Frame {
 }
 
 // Contact plane in car coordinates. Tires stay on the road while the sprung
-// body pitches and rolls independently about its centre of mass.
+// body pitches and rolls independently about its center of mass.
 fn contact_plane(sim: &Simulation) -> Mat4 {
     let c = &sim.car;
     let road = sim.ground();
@@ -380,7 +380,7 @@ impl Renderer {
         let bytes = bytemuck::cast_slice(&self.hud.verts);
         assert!(bytes.len() as u64 <= HUD_BYTES);
         self.queue.write_buffer(&self.overlay, 0, bytes);
-        // A hood camera can see the bonnet. Hide the exterior when looking into the cab.
+        // In hood view, hide the car's exterior when looking into the cab.
         let show_car =
             self.view.camera != 5 && (self.view.camera != 1 || self.view.look[0].abs() < 1.1);
         let selected = self.scene.vehicles.range(sim.setup().base);

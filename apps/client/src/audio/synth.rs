@@ -44,8 +44,8 @@ impl Tread {
         self.seed ^= self.seed >> 17;
         self.seed ^= self.seed << 5;
         let noise = self.seed as i32 as f32 / 2147483648.;
-        // Irregular asphalt patches change the pressure and colour slowly.
-        // Fine stick-slip chatter is faster and rougher on a locked tyre.
+        // Irregular asphalt patches change the pressure and color slowly.
+        // Fine stick-slip chatter is faster and rougher on a locked tire.
         let texture = noise * self.gain;
         self.patch += (texture - self.patch) * dt * 39.;
         self.grit += (texture - self.grit) * dt * 750.;
@@ -69,7 +69,7 @@ impl Tread {
             * (body * 0.084
                 + rub * (0.024 + 0.05 * skid + spin * 0.009)
                 + hiss * (0.054 - 0.025 * skid));
-        // Sparse bipolar impacts suggest stones even with freely rolling tyres.
+        // Sparse bipolar impacts suggest stones even with freely rolling tires.
         let strikes = if noise.abs() > 0.988 { texture } else { 0. };
         let crunch = self
             .stones

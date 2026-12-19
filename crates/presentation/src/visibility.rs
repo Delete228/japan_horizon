@@ -8,7 +8,7 @@ const BATCH_TRIANGLES: usize = 384;
 
 struct Batch {
     vertices: Range<u32>,
-    // Homogeneous AABB centre and half-size. A zero half-size is a point.
+    // Homogeneous AABB center and half-size. A zero half-size is a point.
     bounds: Option<(Vec4, Vec4)>,
 }
 

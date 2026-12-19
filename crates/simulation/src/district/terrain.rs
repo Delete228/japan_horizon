@@ -1,4 +1,4 @@
-//! Analytic elevation and gradient shared by terrain baking, tyre contacts
+//! Analytic elevation and gradient shared by terrain baking, tire contacts
 //! and the camera. Compact supports keep the measured mile and bridge level
 //! at their junction, without a discontinuity in slope at a hill's foot.
 use super::{District, Point};
@@ -33,7 +33,7 @@ impl District {
         [y, dx, dz]
     }
 
-    /// Metres above the test strip at world X/Z.
+    /// Meters above the test strip at world X/Z.
     pub fn height(x: f32, z: f32) -> f32 {
         Self::relief(x, z)[0]
     }

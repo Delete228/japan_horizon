@@ -183,7 +183,7 @@ impl ApplicationHandler for Desktop {
                     && active
                     && let Some(pads) = &mut self.pads
                 {
-                    // Ignore background taps and wait for a held pad to centre.
+                    // Ignore background taps and wait for a held pad to center.
                     while pads.next_event().is_some() {}
                     self.menu
                         .route(&mut self.game, buttons(&self.keys, Some(pads)), false);

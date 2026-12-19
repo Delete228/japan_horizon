@@ -147,7 +147,7 @@ fn texture(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
 }
 
 // Integer box filter in approximate linear light. Each layer is reduced separately,
-// including its last 1x1 mip, so a bright sign cannot bleed into a neighbouring wall.
+// including its last 1x1 mip, so a bright sign cannot bleed into a neighboring wall.
 fn resize(src: &[u8], w: u32, h: u32, side: u32) -> Vec<u8> {
     let mut dst = Vec::with_capacity((4 * side * side) as usize);
     for y in 0..side {
