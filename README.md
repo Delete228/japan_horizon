@@ -15,6 +15,8 @@ Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of four ca
 
 **Graphics in 0.1.12** · [Art Workshop and artist guide](ART_GUIDE.md) · [Source assets](art/) · [Design agent brief and texture budget](art/AGENTS.md)
 
+[Art direction](ART_DIRECTION.md) · [Research](docs/art/RESEARCH.md) · [Decision log](docs/art/DECISIONS.md)
+
 The game now has shared materials, facades for three districts and interchangeable car bodies. The image above shows a frame from the game renderer with the interface hidden. [Old Town](docs/old-town.png) · [Starting out on Thor in 0.1](docs/figure-eight.png)
 
 **0.1 · First lap.** The 1.22 km figure-eight practice track has two distinct bends, a 7.5 m high bridge and a wide skidpad for drifting. The track is fictional. Code generates the road, the scenery and the lightweight coupe. Each lap takes you over the crossing first, then under it. [Track from above in 0.1.13](docs/circuit.png) · [Wheel diagnostics under the bridge in 0.1.13](docs/bridge-debug.png)

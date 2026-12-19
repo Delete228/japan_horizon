@@ -6,9 +6,11 @@ You’re shaping the look of an open world for a driving game. Judge the scene f
 
 **Write in clear English for an international audience.** Follow the [project language guidelines](../AGENTS.md#language) in the Art Workshop interface, code comments, documentation, credits and pull requests. Preserve API identifiers, file paths, proper names and intentional in-world lettering such as Japanese text on street banners.
 
+Record hypotheses, test conditions, observations and comparisons in [Research](../docs/art/RESEARCH.md). List outstanding checks. When an accepted rule changes, update the art direction and [decision log](../docs/art/DECISIONS.md) in the same PR.
+
 ## Where to work
 
-1. Read the [project guidelines](../AGENTS.md) and the [artist guide](../ART_GUIDE.md). Confirm the branch and scope for the task and check for other contributors’ local edits. Choose two camera angles and use the same pair for your before and after shots.
+1. Read the [project guidelines](../AGENTS.md), [art direction](../ART_DIRECTION.md) and the [artist guide](../ART_GUIDE.md). Confirm the branch and scope for the task and check for other contributors’ local edits. Choose two camera angles and use the same pair for your before and after shots.
 2. Explore the [palettes](styles), [facades](buildings) and [shared surfaces](materials). Start with one reusable element. Check it up close, from a distance, on a neighboring building and in motion.
 3. Follow the asset through [materials and layers](../crates/art/src/lib.rs) → [import](../crates/art/src/author.rs) → [build](../crates/presentation/build.rs) → [geometry](../crates/presentation/src/mesh) → [shader](../crates/presentation/src/scene.wgsl). Use the [Art Workshop](../tools/art_viewer/index.html) for a quick preview. Check the final result in the game.
 4. Include screenshots or a short video in the pull request. Record sources in [CREDITS.md](CREDITS.md) and report changes in package size and memory use, test results and ideas for further experiments. Before taking control of the game for a test, read [DEBUG.md](../docs/DEBUG.md).

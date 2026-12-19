@@ -1,5 +1,7 @@
 # Japan Horizon artist guide · 0.1.12
 
+[Art direction](ART_DIRECTION.md) · [Research](docs/art/RESEARCH.md) · [Decision log](docs/art/DECISIONS.md)
+
 [Design agent brief, techniques and memory budget](art/AGENTS.md) · [Artwork credits](art/CREDITS.md) · [Building the game](README.md)
 
 ![A street in Electric with in-game materials](docs/electric.png)

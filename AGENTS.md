@@ -20,7 +20,7 @@ Write in clear English for an international audience. Follow the spelling in the
 
 ## Design
 
-- For visual work, read [the design agent brief](art/AGENTS.md) and [the artist guide](ART_GUIDE.md) first. Designers and their agents can change rendering code, shaders, generators, asset formats and tooling. Treat the memory estimates as starting points for experiments. Compare the same view and drive before and after.
+- For visual work, read [the art direction](ART_DIRECTION.md), [the design agent brief](art/AGENTS.md) and [the artist guide](ART_GUIDE.md) first. Designers and their agents can change rendering code, shaders, generators, asset formats and tooling. Treat the memory estimates as starting points for experiments. Compare the same view and drive before and after.
 
 - model contains platform-independent values. simulation owns vehicle dynamics and the connected test track. Keep wgpu, window events, OS handles and wall clock out of simulation.
 - Client adapters normalize input and own platform lifetimes. Drop Android surfaces before the native window is released. Reset continuous inputs on lost focus.
