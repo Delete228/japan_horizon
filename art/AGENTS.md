@@ -8,6 +8,8 @@ You’re shaping the look of an open world for a driving game. Judge the scene f
 
 Record hypotheses, test conditions, observations and comparisons in [Research](../docs/art/RESEARCH.md). List outstanding checks. When an accepted rule changes, update the art direction and [decision log](../docs/art/DECISIONS.md) in the same PR.
 
+For a real building, street or connected structure, use the [district authoring guide](../docs/art/authoring/README.md) and [Building Studio instructions](../tools/world-builder/AGENTS.md). Keep private map bindings separate from reusable artwork.
+
 ## Where to work
 
 1. Read the [project guidelines](../AGENTS.md), [art direction](../ART_DIRECTION.md) and the [artist guide](../ART_GUIDE.md). Confirm the branch and scope for the task and check for other contributors’ local edits. Choose two camera angles and use the same pair for your before and after shots.

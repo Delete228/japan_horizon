@@ -2,6 +2,8 @@
 
 **Offline prototype available.** [Open the studio or run the Python tools](../../tools/world-builder/README.md). Game integration remains separate.
 
+**Next work.** Follow the [district handoff](authoring/README.md) for the file assignments, passage fixtures, transport generators and authored street workflow. The original plan below describes the building foundation.
+
 **Original goals.** The first review should let an artist replace a window texture, rebuild a street and see the same buildings, tenants, entrances and skyline. The final review covers every [building style](WORLD_GENERATOR_SPEC.md#styles), four ways to place a building and four original Tokyo landmarks. The [world generator specification](WORLD_GENERATOR_SPEC.md) defines the formats and dimensions.
 
 ## What the first review will show

@@ -4,6 +4,8 @@ Sketch a footprint, try a different shop or roof and export the result. The same
 
 [Building specification](../../docs/art/WORLD_GENERATOR_SPEC.md) · [Implementation plan](../../docs/art/BUILDING_KIT_PLAN.md) · [Kit](../../art/world/kit/v1) · [Artwork credits](../../art/CREDITS.md) · [Review and measurements](../../docs/art/RESEARCH.md#r-003)
 
+For the next generator tasks, read the [agent instructions](AGENTS.md) and [district authoring guide](../../docs/art/authoring/README.md). The guide includes a runnable building replacement and proposals for connected scenes.
+
 ## Browse the 15 street studies
 
 Build a single offline file from the repository root.

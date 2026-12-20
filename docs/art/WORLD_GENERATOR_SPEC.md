@@ -10,6 +10,8 @@ This document defines the first kit and its input format. The [offline building 
 
 [Building record](#record) · [24 styles](#styles) · [Construction modes](#dispatch) · [Modules](#modules) · [85 appearance settings](#traits) · [Geometry](#geometry) · [Seed](#choices) · [Fixtures](#examples) · [Scene](#scene) · [Transport](#register) · [Landscape](#environment) · [Outputs](#output) · [Checks](#checks)
 
+**Next implementation.** The [district handoff](authoring/README.md) assigns the [building](authoring/BUILDINGS.md) and [transport](authoring/STRUCTURES.md) changes. It defines the proposed [authoring project](authoring/PROJECTS.md) around the existing edit and scene records. The [map handoff](authoring/MAP_HANDOFF.md) identifies generated inputs and private storage. The proposed extensions do not change the current v1 readers.
+
 **First implementation order.** Start with one registry and a local test scene. Build the three building generators against the same input records as the art team. Next, run a street under a rail bridge and a footbridge. Then assemble a multilevel interchange and complete the surrounding terrain and streetscape. An object keeps its ID when its method of construction changes.
 
 | If you are working on… | First deliverable |
@@ -458,6 +460,8 @@ f5f67f6ac038cd70ff039270a7bab713f49a5f53f990322b25fca05e883f2a20
 ```
 
 ### Persist the decision
+
+For a building or a connected area, see the [project layout and precedence rules](authoring/PROJECTS.md). Apply reviewed file edits in their native frame before converting multiple grids to a common assembly frame.
 
 An edit file contains `id`, `base_sha256` of the unedited record bytes, `reason` (nonempty text) and `replacement` (one complete record with the same ID). Store an accepted agent correction the same way as an artist correction. A deleted, split, renamed or changed base requires review. Never attach the old edit to a nearby object. Explicitly rebase a correction before publishing.
 

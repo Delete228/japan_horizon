@@ -1,0 +1,127 @@
+{
+  "id": "s_underpass",
+  "base_sha256": "89f186dcdc404019a2893b10e68418d65ce70e11080726361f1f7c9dffd76589",
+  "reason": "Move the west pier two meters west and include the existing corner shop",
+  "replacement": {
+    "schema": "jh.scene.v1",
+    "id": "s_underpass",
+    "grid": "demo_grid",
+    "ports": [
+      {
+        "id": "south",
+        "network": "road",
+        "level": "ground",
+        "at_m": [0, -20, 4],
+        "heading_deg": 0,
+        "grade": 0,
+        "width_m": 7,
+        "crossfall": 0
+      },
+      {
+        "id": "north",
+        "network": "road",
+        "level": "ground",
+        "at_m": [0, 20, 4],
+        "heading_deg": 0,
+        "grade": 0,
+        "width_m": 7,
+        "crossfall": 0
+      },
+      {
+        "id": "west",
+        "network": "rail",
+        "level": "upper",
+        "at_m": [-20, 0, 13],
+        "heading_deg": 90,
+        "grade": 0,
+        "width_m": 4,
+        "crossfall": 0
+      },
+      {
+        "id": "east",
+        "network": "rail",
+        "level": "upper",
+        "at_m": [20, 0, 13],
+        "heading_deg": 90,
+        "grade": 0,
+        "width_m": 4,
+        "crossfall": 0
+      }
+    ],
+    "runs": [
+      {
+        "id": "r_main",
+        "start": "south",
+        "end": "north",
+        "via": []
+      },
+      {
+        "id": "r_track",
+        "start": "west",
+        "end": "east",
+        "via": []
+      }
+    ],
+    "reserves": [
+      {
+        "id": "free",
+        "owner": "street",
+        "outer_m": [
+          [-4, -20],
+          [4, -20],
+          [4, 20],
+          [-4, 20]
+        ],
+        "bottom_m": 4,
+        "top_m": 9
+      }
+    ],
+    "objects": [
+      {
+        "id": "street",
+        "build": {
+          "mode": "generator",
+          "id": "road_v1",
+          "params": {
+            "run": "r_main",
+            "class": "street",
+            "lanes": 2,
+            "surface": "asphalt"
+          }
+        }
+      },
+      {
+        "id": "track",
+        "build": {
+          "mode": "generator",
+          "id": "rail_v1",
+          "params": {
+            "run": "r_track",
+            "kind": "rail",
+            "gauge_m": 1.067,
+            "bed_m": 0.6
+          }
+        }
+      },
+      {
+        "id": "viaduct",
+        "build": {
+          "mode": "generator",
+          "id": "bridge_v1",
+          "params": {
+            "carrier": "r_track",
+            "form": "girder",
+            "thickness_m": 1.4,
+            "piers": [
+              [8, 0, 3, 1.2, 3],
+              [30, 0, 3, 1.2, 3]
+            ]
+          }
+        }
+      }
+    ],
+    "buildings": [
+      "b_shop_demo"
+    ]
+  }
+}

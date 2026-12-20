@@ -1,0 +1,88 @@
+{
+  "id": "b_shop_demo",
+  "base_sha256": "1cd54da182225b5f180c7dd397ee7d70cb85bf89da5c989bdc8c479c0400dee5",
+  "reason": "Try a different facade variation while retaining the shop footprint and entrance",
+  "replacement": {
+    "anchor_m": [
+      12,
+      6,
+      3
+    ],
+    "appearance": {
+      "accent": "#CF487F",
+      "roof_material": "ROOF",
+      "wall": "tile",
+      "wall_color": "#AFBAC3"
+    },
+    "build": {
+      "id": "facade_v1",
+      "mode": "generator",
+      "params": {
+        "bay_m": 2.4,
+        "entrance_bay": "center",
+        "margin_m": 0.3
+      }
+    },
+    "district": "electric",
+    "era": "unknown",
+    "generation_key": "corner_02",
+    "grid": "demo_grid",
+    "id": "b_shop_demo",
+    "parts": [
+      {
+        "faces": [
+          {
+            "clear_m": 0,
+            "edge": 0,
+            "id": "front",
+            "role": "front"
+          }
+        ],
+        "floors": 6,
+        "height_m": 20.2,
+        "holes_m": [],
+        "id": "main",
+        "occupancy": [
+          {
+            "from": 1,
+            "to": 1,
+            "use": "retail"
+          },
+          {
+            "from": 2,
+            "to": 6,
+            "use": "office"
+          }
+        ],
+        "outer_m": [
+          [
+            0,
+            0
+          ],
+          [
+            10,
+            0
+          ],
+          [
+            10,
+            13
+          ],
+          [
+            0,
+            13
+          ]
+        ],
+        "rise_m": 0.4,
+        "roof": "flat"
+      }
+    ],
+    "schema": "jh.building.v1",
+    "structure": "unknown",
+    "style": "shop_stack",
+    "tags": [
+      "roadside"
+    ],
+    "use": "mixed",
+    "yaw_deg": 0
+  }
+}
