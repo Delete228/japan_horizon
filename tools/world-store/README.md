@@ -19,6 +19,16 @@ The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep 
 5. **Aerial** switches the 2D background to GSI photography and dims the fill. **Photos** marks geotagged Wikimedia Commons files in blue. Select a marker or a nearby photo in an object's card for a credited preview. A photo can look in another direction or show a different year.
 6. Choose **Locate → Hachioji** to compare a hillside with 35 agricultural fragments. Use **Layers → Parcel boundaries** to check lots. Open **Locate → Saved areas** to restore a stored selection with its original object order, profiles and source notices. The retry button rebuilds from source layers. The viewer reopens a recent nonempty Akihabara snapshot on startup.
 
+### Generate the surroundings
+
+Choose **World** in either view to see [the stage 4 preview](../../docs/world/ENVIRONMENT.md). Compare **Source layers** with **Generated** at the same camera position. Select a building style or issue, then choose **Inspect building → View facade**. **Show neighborhood** restores the street view. **Studio JSON** downloads the strict building input. **Appearance** lists the [85 map settings](building_traits.json) and offers a separate download. **Crossings** and **Roads** return to the transport diagnostics.
+
+Rebuild an existing window entirely offline. Use the key from **Layers**. Omit `--save` to leave the saved selection unchanged. An optional `--export` takes a new private directory outside the repository.
+
+```sh
+python3 tools/world-store/environment.py --store STORE --window WINDOW_KEY --save --export NEW_DIRECTORY
+```
+
 ### Check streets and structures
 
 Open [Roads](../../docs/world/ROADS.md) to follow the [third map stage](../../docs/world/ROADMAP.md). **Route → Example** checks a path through the current window. Choose two dots to change the endpoints. **Reverse** checks the opposite direction. **Surface** shows materials, estimated widths and lane counts. Click a road for its sources and profile. **Locate → Edobashi** opens **Levels** for a schematic interchange with 50 crossings. Use **Review** to examine unresolved levels. Switch to **3D scene** to see the separation.
@@ -149,6 +159,7 @@ node tools/world-store/test_scene.js
 node tools/world-store/test_roads.js
 node tools/world-store/test_reconstructed.js
 node tools/world-store/test_terrain.js
+node tools/world-store/test_environment.js
 ```
 
 The tests use synthetic records. Node.js is only needed for the scene tests. The original private pilot contains 13 files and 10,292 records. Its 500 m preview includes 1,077 records, with 15 reference records initially hidden. Buildings whose ground geometry or roof proxy bounds touch the window are included, so the count can exceed the [428 buildings selected by roof center](../../docs/world/AKIHABARA.md).

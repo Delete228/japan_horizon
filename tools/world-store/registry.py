@@ -238,6 +238,23 @@ def save(root, result):
     return window
 
 
+def save_environment(root, result, previous):
+    """Replace the attachment only if the source selection is still the same."""
+    window = result["window"]
+    with closing(sqlite3.connect((root/"world.sqlite3").as_uri()+"?mode=rw", uri=True)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        current = restore(root, window, result["online"])
+        if current.get("environment") != previous:
+            raise ValueError("Environment changed during generation. Retry the selection.")
+        current.pop("environment", None)
+        if current != {k: v for k, v in result.items() if k != "environment"}:
+            raise ValueError("Sources changed during generation. Retry the selection.")
+        metadata = {k: v for k, v in result.items() if k not in ("window", "online", "features", "saved")}
+        data = encode(metadata)
+        db.execute("UPDATE windows SET data=? WHERE id=?", (data, window))
+        db.execute("UPDATE descriptions SET digest=? WHERE id=?", (sha256(data.encode()).hexdigest(), window))
+
+
 def recent(root, limit=50):
     path = root / "world.sqlite3"
     if not path.exists():
@@ -340,6 +357,15 @@ def inspect(root, identity, window=None, full=False, photo=False):
             for key in ("paths", "surfaces", "profile"):
                 f.pop(key, None)
         f.update(window=window, bbox=meta["bbox"], publisher=meta["sources"][f["source"]]["publisher"])
+        draft = meta.get("environment", {})
+        site = next((r for r in draft.get("buildings", []) if r["feature"] == f["index"]), None)
+        if site:
+            record = site.get("record")
+            f["building"] = site if full else dict(
+                style=record and record["style"], build=record and record["build"]["id"],
+                profile=site.get("traits", {}).get("profile"), issues=site["issues"])
+        if full and draft:
+            f["objects"] = [o for o in draft["objects"] if o["feature"] == f["index"]]
         if full:
             f["frame"] = meta["frame"]
             if f.get("network"):
@@ -354,6 +380,8 @@ def inspect(root, identity, window=None, full=False, photo=False):
                 f["spans"] = [span for span in meta.get("viaducts", {}).get("spans", [])
                               if f["index"] in span["features"]]
             keys = {f["source"]}
+            if site:
+                keys.update(v["source"] for evidence in site["evidence"].values() for v in evidence)
             if f.get("network"):
                 keys.add("osm-turns")
             if f.get("outline"):

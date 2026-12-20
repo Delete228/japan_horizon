@@ -11,6 +11,8 @@
 <script defer src="/scene.js"></script>
 <script defer src="/network_panel.js"></script>
 <script defer src="/rail_view.js"></script>
+<script defer src="/environment.js"></script>
+<script defer src="/world_panel.js"></script>
 <script defer src="/atlas.js"></script>
 </head>
 <body>
@@ -45,6 +47,7 @@
       <label><input type="checkbox" id="relief"> Relief</label>
       <label>Z <input type="range" id="stretch" min="1" max="4" value="1" step=".5"><output>1×</output></label>
     </div>
+    <button id="returnArea" hidden>← Show neighborhood</button>
     <div id="help" hidden>Drag to orbit · Shift + drag to pan · Scroll to zoom</div>
     <div id="levelKey" hidden>Level diagram · schematic heights</div>
     <div id="legend"><span id="pierKey"><i class="slab"></i>Proposed spans</span><span id="railKey"><i class="red"></i>Elevated rail</span><span id="bandKey"><i class="band"></i>Airborne band</span><span id="roadKey"><i class="blue"></i>Road Z</span><span><i class="ochre"></i>Bridge</span><span id="lidarKey"><i class="green"></i>LiDAR</span></div>
@@ -67,7 +70,7 @@
       </div>
       <div id="railLegend"></div>
     </div>
-    <nav><button id="check" aria-selected="true">Crossings</button><button id="network">Roads</button><button id="layers">Layers</button><button id="inspect">Inspect</button></nav>
+    <nav><button id="check" aria-selected="true">Crossings</button><button id="network">Roads</button><button id="surroundings" disabled>World</button><button id="layers">Layers</button><button id="inspect">Inspect</button></nav>
     <div id="scroll">
       <details id="warnings" hidden><summary></summary><div></div></details>
       <section id="checks">
@@ -77,6 +80,7 @@
         <div id="section"></div>
       </section>
       <section id="roadPanel" hidden></section>
+      <section id="worldPanel" hidden></section>
       <section id="layerList" hidden></section>
       <section id="details" hidden></section>
     </div>

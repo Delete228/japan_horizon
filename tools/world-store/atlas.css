@@ -202,3 +202,21 @@ nav{gap:6px;justify-content:space-between;padding:0 16px}
  #railModes{display:block}
  #railLegend{justify-content:center;gap:10px}
 }
+
+nav button{font-size:12px}
+#worldPanel .switch button{flex:1;padding:6px 8px}
+#worldPanel select{width:100%}
+#worldPanel .actions{margin-top:8px;gap:6px}
+#worldPanel .visit{flex:1}
+#worldPanel p{font-size:12px}
+#worldPanel .row{padding:7px 0}
+#worldPanel .row i{width:9px;height:9px;border-radius:3px}
+#worldPanel .pair,#details details .pair{font-size:12px}
+#details details .pair>*{max-width:58%}
+#details details details{margin-left:10px}
+.inspectSite{margin:9px 0;width:100%;color:var(--green);padding:7px 9px}
+#worldPanel details[open],#details details[open]{border-left:2px solid var(--line);padding-left:9px}
+#details .actions{flex-wrap:wrap}
+@media(max-width:950px){nav button{font-size:11px}}
+
+#returnArea{position:absolute;bottom:48px;left:18px;background:var(--green);color:white;box-shadow:0 3px 9px #163b3533}

@@ -1,0 +1,43 @@
+# Building sites for the environment preview
+
+[Generator specification](../art/WORLD_GENERATOR_SPEC.md) · [Source check](AKIHABARA.md) · [Map code](../../tools/world-store/building_records.py)
+
+The desktop map produces a resolved **single exterior, single volume** subset of `jh.building.v1` for kit revision 1. A site is a proposed input to the building generator. A generated front does not establish public access. The current selection has local east/north coordinates and source elevations. Check the vertical datum before baking.
+
+## From the map to a site
+
+1. Start with the registry's stable ID. The matched CityGML object owns its OSM tags. Keep ambiguous alternative outlines for inspection only. Prefer the survey shell over a remaining OSM outline with overlapping interior. Adjacent houses can share a wall.
+2. Join triangulated ground surfaces along matching reverse edges. Keep a concave exterior. Reject a split, open, self-intersecting or oversized ring. Source previews contain exterior rings only. Actual courtyards and part boundaries require the fuller survey geometry. The map never invents a courtyard or separate setback.
+3. Use the first exterior vertex as the horizontal anchor. Keep the exterior counterclockwise and omit the closing vertex. Use local meters at millimeter precision, clockwise yaw from north and absolute source height in the selection grid. Recover a rotated rectangle within 1 mm of the measured vertices. For a roof edge used as a proxy, allow up to 3 cm of rectangularization and mark the proxy. Other footprints retain their shape and use a flat roof.
+4. Use the minimum ground-surface elevation or the median of available terrain samples at exterior vertices. Keep a site unresolved without either. Keep the measured height and above-ground count when present. Fill missing dimensions from the [kit presets](../art/WORLD_GENERATOR_SPEC.md#styles). A facade's estimated story count uses height below the roof divided by nominal story height, rounded half up. Adjust an estimated roof before admitting a smaller floor band. Reject incompatible dimensions, including less than 2 m per occupied story. Keep source disagreements in the selection.
+5. Use the 24 art presets and three district palettes independently from occupancy. Select by use, height, footprint area and nearby agricultural context. The rural hint uses the first vertex of a mapped field fragment within 80 m of the anchor or agricultural use. Electric favors taller and commercial buildings. These are initial art choices. Reviewed profiles can refine finishes separately from the site.
+6. Measure each eligible door bay against ground street segments within 32 m. Ignore elevated and underground routes, ramps, motorways and explicit access restrictions. Rank outward-facing approaches by distance, alignment and edge length. Reject approaches crossing indexed buildings or water. Name a front and up to two side faces. A facade without an approach retains its shell and a review issue. No automatic face grants projection clearance.
+7. Design hints include roadside within 12 m, a station on the outward side within 50 m, distinct nonparallel street fronts at a corner and an exact shared edge for a party wall. The entrance point matches the generator's bay subdivision, including the left center of even rows. It remains an estimate until verified.
+
+## Use and provenance
+
+The mapping follows [MLIT Building_usage](https://www.mlit.go.jp/plateaudocument/toc4/toc4_02/toc4_02_04/toc4_02_04_01/_building_usage_xml/) for the pilot. Check the code list before accepting a different release. The mapped use is a game category inferred from the source. Codes 401 and 402 cover wider activities than the office and retail presets.
+
+| Source code | Site use |
+| --- | --- |
+| 401, 402, 403 | Office, retail, lodging respectively |
+| 404, 413, 414, 415 | Mixed |
+| 411, 412 | Home, apartments respectively |
+| 421, 441, 451 | Civic, industrial, agriculture respectively |
+| 422, 431, other or missing | Use an explicit building or activity tag when available. Otherwise keep unknown |
+
+Only a uniquely linked place with an explicit nonnegative integer level contributes a floor assignment. Semicolon-separated levels are supported. Level 0 becomes story 1. Several activities on the same level can yield mixed use. Out-of-range floors raise a review issue. No POI names or contact details enter the record. Unassigned levels follow the overall use under the kit rules. Mixed and unknown buildings leave gaps unresolved. Era and construction material remain unknown.
+
+Each row contains the source feature index, a validated record or an unresolved result, a field-path evidence map, issues and an optional approach. The approach gives the street feature index, exterior edge, estimated entry in three dimensions, street centerline point in plan and horizontal distance in meters. Field evidence records the source, source key or rule, state and confidence. Retain the selection's source manifest with the evidence. Feature indices are local to that selection. The site ID drives persistent edits and variation.
+
+## Specialist and model routes
+
+- The ordinary generator is `facade_v1`. Explicit temple and shrine types may select `hall_v1`. Warehouses, farm sheds, factories and workshops may select `span_v1`. A specialist requires a rectangular single-story site, supported roof, adequate height, door space and a street approach. A site that cannot support its suggested specialist uses a facade with a review issue. An ambiguous religious site never establishes a subtype from nearby POIs.
+- The automatic hall keeps the eave and platform inside the footprint. A declared loading door occupies the center span. The preview checks generator-specific dimensions, bay counts, parameter types, allowed finishes and the kit's complexity limit.
+- Reviewed changes may select a fixed model, an eligible pool or a single landmark from the revision 1 catalog. These modes own their finishes. Exact fit requires checking the actual kit geometry. An inside fit requires a surveyed site envelope, outside the current map subset. The final builder checks model fit, module fit, reservations and actual meshes.
+
+## Verification
+
+Run `python3 -B -m unittest discover -s tools/world-store -p test_building_records.py` from the repository root. These synthetic tests cover orientation, entrances, shared walls, overlap suppression, dimensions, terrain, explicit floors, specialist eligibility and closed catalog fields.
+
+The integration check used the local building kit at `3110fce`, Python 3.13 and world key `japan_horizon`. The kit generated geometry for 501 Akihabara, 773 Edobashi and 268 Hachioji sites with default appearance guidance. The largest difference between a predicted principal entrance and its generated socket was below 0.71 mm. This checks agreement between the two tools. It does not measure the physical accuracy of an inferred door or validate manually substituted models.

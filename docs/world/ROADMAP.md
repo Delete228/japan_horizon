@@ -6,8 +6,13 @@ This checklist tracks the desktop map project. [PLAN.md](../../PLAN.md) covers t
 - [x] **2. Build the local store and tools.** [World Store](../../tools/world-store/README.md), rectangle selection, source cache, stable object identities, saved 2D and 3D views, terrain, photo references and [height checks](PROFILES.md).
 - [x] **3. Reconstruct the street network.** [Roads](ROADS.md), widths, lane counts, surfaces, junctions, directed connections, height profiles, bridges, tunnels, interchange levels, proposed rail spans and pier sites. Compare Akihabara, Edobashi and Hachioji.
   - [x] **3.4. Join rail viaducts.** Compare [screened observations and continuous reconstruction](VIADUCTS.md#continuous-rail-profiles) in plan and in 3D. Keep weak estimates visible for review.
-- [ ] **4. Generate the surroundings.** Use terrain, water, woodland, crops, parcels, building outlines and places. Map these to [generator inputs](../art/WORLD_GENERATOR_SPEC.md) for building forms, ground floors, roofs, landmarks, vegetation, sidewalks, barriers, lights and markings. Keep the separate model and asset work independent. Check entrances and sight lines against reconstructed streets.
-- [ ] **5. Equip review agents.** Provide a compact object and evidence query, relevant licensed images, a prioritized review queue, reproducible field corrections with history and a budget for requests, images and tokens. Retest corrected objects and their neighbors.
+- [x] **4. Generate the surroundings.** [Offline drafts and checks](ENVIRONMENT.md) in the viewer and as private JSON. Verify building records with Building Studio independently of its artwork.
+  - [x] **4.1–4.3.** [Land, water, land use and planting](ENVIRONMENT_LAND.md). Retain unknown cover, elevation gaps and provisional boundaries.
+  - [x] **4.4.** [Building inputs](BUILDING_RECORDS.md), 24 presets, three generator routes and [85 appearance settings](BUILDING_TRAITS.md). Leave future photo studies unassigned until reviewed.
+  - [x] **4.5–4.6.** [Street surroundings and city objects](STREETSCAPE.md), with separate mapped and generated detail.
+  - [x] **4.7.** Reviewed site choices for generators, model pools, fixed models and unique landmarks. Asset fit stays with the builder.
+  - [x] **4.8.** Check ground approaches, site overlaps, street axes, visibility near junctions, rail clearances, supports and wire endpoints. Retain unresolved cases.
+- [ ] **5. Automate production and equip review agents.** Batch windows, reconcile seams, cache accepted corrections, validate changed objects and their neighbors, and prioritize the remaining issues. Provide compact evidence and licensed image queries, correction history and budgets for requests, images and tokens.
 - [ ] **6. Bake the world and integrate it into the game.** Deferred. Validate runtime surfaces, joins, level selection, offline packaging, provenance, driving and device limits before shipping anything.
 - [ ] **7. Expand coverage.** Deferred. Grow contiguous Tokyo districts first, then compare regions across Japan.
 

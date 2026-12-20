@@ -22,6 +22,7 @@ SPECIAL.update(key + ":" + side for key in ACCESS for side in
                ("forward", "backward", "forward:conditional", "backward:conditional"))
 FIELDS = SPECIAL | set(ACCESS + ONEWAY) | set("""
     highway bridge tunnel layer level covered lanes lanes:forward lanes:backward lanes:both_ways
+    lit sidewalk sidewalk:left sidewalk:right
     lane_markings width width:carriageway est_width junction ford location embankment cutting
     surface tracktype smoothness turn:lanes turn:lanes:forward turn:lanes:backward
 """.split())

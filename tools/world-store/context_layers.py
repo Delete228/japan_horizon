@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Local, bounded snapshots of public building tags, places and photo references."""
+"""Local, bounded snapshots of building tags, places, street objects and photo references."""
 
 from contextlib import closing
 from datetime import datetime, timezone
@@ -143,7 +143,9 @@ def photos(bbox, db):
 def sites(bbox, db):
     w, s, e, n = bbox
     query = (f"[out:json][timeout:25][bbox:{s:.7f},{w:.7f},{n:.7f},{e:.7f}];"
-             '(way["building"];node["shop"];node["amenity"];);out geom;')
+             '(way["building"];node["shop"];node["amenity"];'
+             'node["highway"~"^(street_lamp|traffic_signals|crossing|bus_stop)$"];'
+             'node["power"="pole"];node["traffic_sign"];);out geom;')
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "sites.json"
         acquire._Downloads().get(acquire.OVERPASS + "?" + urlencode({"data": query}), path, 16 * acquire.MIB)
@@ -159,9 +161,12 @@ def sites(bbox, db):
             if len(shape) < 4 or shape[0] != shape[-1] or tags["building"] == "no":
                 continue
         else:
-            kind = "place"
+            kind = "place" if "amenity" in tags or "shop" in tags else "furniture"
             shape = [[item["lon"], item["lat"]]]
-        keys = {"building", "building:levels", "height", "roof:shape", "amenity", "shop", "level"}
+        keys = {"building", "building:levels", "height", "roof:shape", "historic", "amenity", "shop", "level"}
+        if kind != "outline":
+            keys.update(("highway", "traffic_sign", "power", "crossing", "crossing:markings",
+                         "layer", "location", "indoor"))
         if kind == "place" or tags.get("building") in ("retail", "commercial", "public", "temple"):
             keys.update(("name", "name:en"))
         attrs = {k: v for k, v in tags.items() if k in keys}

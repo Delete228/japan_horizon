@@ -45,8 +45,9 @@ function pair(parent,label,value) {
   add(line,"b",String(value));
 }
 function tab(id) {
+  if (id!==page) WorldPanel.restore();
   page=id;
-  for (const [key,panel] of [["check","checks"],["network","roadPanel"],["layers","layerList"],["inspect","details"]]) {
+  for (const [key,panel] of [["check","checks"],["network","roadPanel"],["surroundings","worldPanel"],["layers","layerList"],["inspect","details"]]) {
     show(panel,key===id);
     el(key).setAttribute("aria-selected",String(key===id));
   }
@@ -56,11 +57,14 @@ function tab(id) {
   paint();
 }
 for (const key of ["check","network","layers","inspect"]) el(key).onclick=()=>tab(key);
+el("surroundings").onclick=()=>{tab("surroundings");WorldPanel.change(true);};
 
 function toggleLayer(key,on) {
+  WorldPanel.restore();
   if (on) active.add(key);
   else active.delete(key);
   el("blocks").checked=active.has("building");
+  if (el("worldBuildings")) el("worldBuildings").checked=active.has("building");
   el("relief").checked=active.has("terrain");
   el("photos").setAttribute("aria-pressed",String(active.has("photo")));
   paint();
@@ -125,6 +129,7 @@ function describe() {
     return;
   }
   if (f.identity_review) add(panel,"p","Check identity against "+f.identity_review,"note");
+  WorldPanel.describe(panel,f);
   Network.describe(panel,f);
   if (f.evidence) longitudinal(panel,f);
   if (f.outline) {
@@ -295,6 +300,7 @@ function install(data) {
   world=prepare(data);
   Network.reset();
   RailView.reset();
+  WorldPanel.reset();
   const measured=world.features.some(f=>f.kind==="street" && f.evidence?.valid);
   toggleLayer("terrain",!!data.terrain?.z_m && !measured);
   el("relief").disabled=!data.terrain?.z_m;
@@ -367,7 +373,7 @@ async function loadArea(bounds,windowId=null) {
       "X-World-Viewer":"1"},body:JSON.stringify(windowId || bounds)});
     install(data);
   } catch (error) {
-    if (windowId) message("Saved area unavailable. Retry to rebuild from source layers.");
+    if (windowId) message("Saved area unavailable. "+error.message);
     else message(error.message);
   }
   finally {
@@ -463,6 +469,8 @@ function linePath(points,close=false) {
 }
 function visible(key) {
   if (Network.levels()) return key==="roadGuide";
+  const override=WorldPanel.visibility(key);
+  if (override!=null) return override;
   if (RailView.hide(key)) return false;
   if (page==="network" && ["heights","bands","candidate","street"].includes(key)) return false;
   return active.has(key) && (!spatial || el("guides").checked ||
@@ -478,7 +486,7 @@ function diagram(ctx) {
   show("levelKey",schematic);
   show("sceneTools",spatial && !schematic);
   show("mapTools",!spatial && !selecting && !schematic);
-  show("legend",page!=="network");
+  show("legend",page!=="network" && !WorldPanel.activeDraft());
   show("pierKey",visible("viaduct") && world.transport.spans.length>0);
   show("railKey",visible("elevated"));
   show("lidarKey",!visible("rebuilt") && visible("candidate") && group.some(p=>p.lidar));
@@ -507,7 +515,12 @@ function diagram(ctx) {
   targets=[];
   for (const layer of ["vegetation","field","water","road","building","furniture","street","bridge","corridor","tunnel",
                        "railway","elevated","outline","parcel","tree","station","place","photo"]) {
-    if (layer==="bridge") Network.plan(ctx);
+    if (layer==="vegetation") WorldPanel.plan(ctx,"landscape");
+    if (layer==="building") WorldPanel.plan(ctx,"architecture");
+    if (layer==="bridge") {
+      Network.plan(ctx);
+      for (const key of ["streetscape","planting","props"]) WorldPanel.plan(ctx,key);
+    }
     if (layer==="elevated") RailView.plan(ctx);
     if (!visible(layer)) continue;
     const area=["water","road","building","furniture","bridge","vegetation","field"].includes(layer);
@@ -683,7 +696,8 @@ function draw() {
   diagram(context(el("paper")));
   if (spatial) {
     if (!meshes.length) meshes=mesh(world);
-    const groups=meshes.filter(g=>visible(g.layer));
+    WorldPanel.extend();
+    const groups=WorldPanel.groups();
     if (renderer) renderer.render(world,groups,cam,chosen);
     else software(glCanvas,world,groups,cam,chosen);
   }
@@ -701,6 +715,7 @@ function paint() {
   if (!frame) frame=requestAnimationFrame(draw);
 }
 function fit() {
+  WorldPanel.restore();
   if (!world) return;
   camera.x=camera.y=0;
   camera.yaw=spatial ? radians(26) : 0;
@@ -722,6 +737,7 @@ function focusPoint() {
 }
 function mode(enable) {
   if (enable===spatial) return;
+  WorldPanel.restore();
   const full=!camera.x && !camera.y;
   spatial=enable;
   if (world) layerControls();
@@ -827,7 +843,7 @@ canvas.onpointerup=e=>{
     const distance=m=>Math.hypot(m.x-u,m.y-v);
     const point=markers.filter(m=>distance(m)<=6).sort((a,b)=>distance(a)-distance(b))[0];
     if (point && page==="check" && visible("candidate")) { choose(point.p,false);return; }
-    if (spatial) inspect(pick(meshes.filter(g=>visible(g.layer)),cam,world,[u,v]));
+    if (spatial) inspect(pick(WorldPanel.groups(),cam,world,[u,v]));
     else {
       const [east,north]=cam.ground(u,v);
       const ctx=el("paper").getContext("2d");

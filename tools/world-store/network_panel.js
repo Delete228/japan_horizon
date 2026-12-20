@@ -202,7 +202,7 @@ const Network=(()=>{
       ctx.strokeStyle=chosen.includes(e.feature)?"#0b8b73":diagram?e.color:Roads.materials[d.surface];
       ctx.stroke(path);
       ctx.setLineDash([]);
-      if (!diagram && d.lanes>1 && width/d.lanes>=5) {
+      if (!diagram && visible("laneGuide") && d.lanes>1 && width/d.lanes>=5) {
         ctx.save();
         ctx.strokeStyle="#fffcee";ctx.lineWidth=.75;ctx.setLineDash([3*cam.scale,3*cam.scale]);
         for (let k=1;k<d.lanes;k++) ctx.stroke(linePath(Roads.offsetLine(e.xy,width*(k/d.lanes-.5)/cam.scale)));

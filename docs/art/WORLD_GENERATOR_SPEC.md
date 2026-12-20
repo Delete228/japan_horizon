@@ -61,6 +61,8 @@ tools/world-builder/fixtures/{buildings,scenes}/<case>.json
 
 The private `build.json` fixes `schema = "jh.build.v1"`, `world_key` (variation key), `kit_revision`, `builder_version`, `target`, `grid_revision` and `inputs`. Versions and target are nonempty ASCII strings except integer `kit_revision`. `inputs` maps logical input names to lowercase SHA-256 hex digests of exact bytes, including source snapshots, grid transforms, algorithms, catalog, referenced assets, presets, site records and accepted edits. Freeze tool versions and rounding policy. Keep clocks and logs outside reproducible files. Changes invalidate only dependent work.
 
+The desktop [map preview](../world/ENVIRONMENT.md) exports a subset of these site inputs. Its [appearance settings and approved reference profiles](../world/BUILDING_TRAITS.md) travel beside the site. Keep the preview manifest `draft.json` separate from the release manifest `build.json`. Only fields listed in section 5 can enter the kit's `appearance` object.
+
 The existing `jh-art check`, `view`, `bake` and hot reload do not discover these paths. The current [GLB loader](../../crates/art/src/author/glb.rs) has prop and car bounds. Use a dedicated building importer for full-size models. Do not shrink a temple to fit the car preview.
 
 <a id="record"></a>

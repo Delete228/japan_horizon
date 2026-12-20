@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+import context_layers
 import sections
 import serve
 import world_store
@@ -90,6 +91,31 @@ class ViewerTests(unittest.TestCase):
         head, body = output.getvalue().split(b"\r\n\r\n", 1)
         return int(head.split()[1]), body
 
+    def test_site_extract_keeps_only_street_context_tags_and_replays_offline(self):
+        captured = []
+
+        def download(url, path, limit):
+            captured.append(url)
+            rows = [dict(type="node", id=i, lon=139.001, lat=35.002, tags=tags)
+                    for i, tags in enumerate([{"highway": "bus_stop", "phone": "private"},
+                                              {"power": "pole", "operator": "utility"},
+                                              {"highway": "crossing", "crossing:markings": "no"},
+                                              {"amenity": "vending_machine", "level": "2"}], 1)]
+            path.write_text(json.dumps(dict(elements=rows, osm3s=dict(timestamp_osm_base="fixture"))))
+
+        with patch("acquire._Downloads.get", side_effect=download), \
+             patch("context_layers.photos", return_value=([], "fixture")):
+            rows, _, _ = context_layers.load(self.server.root, BOX, Mock(), True)
+        self.assertIn("bus_stop", captured[0])
+        self.assertIn("traffic_signals", captured[0])
+        self.assertEqual([f["kind"] for f in rows], ["furniture"]*3 + ["place"])
+        self.assertEqual(rows[0]["attrs"], {"highway": "bus_stop"})
+        self.assertEqual(rows[1]["attrs"], {"power": "pole"})
+        self.assertEqual(rows[2]["attrs"]["crossing:markings"], "no")
+        self.assertEqual(rows[3]["attrs"]["level"], "2")
+        with patch("acquire._Downloads.get", side_effect=AssertionError("unexpected network")):
+            self.assertEqual(context_layers.load(self.server.root, BOX, Mock(), False)[0], rows)
+
     def test_bad_requests_cannot_fetch(self):
         self.server.online = True
         with patch("acquire.ensure") as ensure:
@@ -120,6 +146,7 @@ class ViewerTests(unittest.TestCase):
             status, data = self.call("/api/window", result["window"])
             self.assertEqual(status, 200)
             self.assertTrue(json.loads(data)["saved"])
+            self.assertEqual(json.loads(data)["environment"], result["environment"])
         self.assertEqual(self.call("/api/photo", "https://example.org/image")[0], 404)
         self.assertEqual(self.call("/api/window", "../")[0], 422)
 
@@ -131,6 +158,9 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         upgraded = json.loads(body)
         self.assertEqual(upgraded["transport_version"], 1)
+        self.assertEqual(upgraded["environment"]["schema"], "jh.environment.v1")
+        self.assertEqual(upgraded["environment"]["objects"], [])
+        self.assertNotIn("environment", serve.registry.restore(self.server.root, key, False))
         self.assertEqual(upgraded["reconstruction"]["runs"], [])
         self.assertEqual(upgraded["graph"]["movements"], [])
         self.assertEqual(upgraded["viaducts"]["stats"]["piers"], 0)
@@ -168,7 +198,8 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn("reconstruction", serve.registry.restore(self.server.root, key, False))
 
     def test_transport_survives_an_unavailable_turn_service_and_restores_in_order(self):
-        ways = [dict(type="way", id=key, nodes=nodes, tags={"highway": "residential"},
+        ways = [dict(type="way", id=key, nodes=nodes,
+                     tags={"highway": "residential", "lit": "no", "sidewalk:left": "yes"},
                      geometry=[dict(lon=x, lat=y) for x, y in path])
                 for key, nodes, path in [(10, [1, 2], [(139, 35.002), (139.002, 35.002)]),
                                          (20, [2, 3], [(139.002, 35.002), (139.002, 35.004)]),
@@ -193,6 +224,8 @@ class ViewerTests(unittest.TestCase):
         full = serve.registry.inspect(self.server.root, "test/way/10", full=True)
         self.assertNotIn("profile", short["design"])
         self.assertTrue(full["design"]["profile"])
+        self.assertEqual(full["attrs"]["lit"], "no")
+        self.assertEqual(full["attrs"]["sidewalk:left"], "yes")
         self.assertEqual(len(full["edges"]), 1)
         self.assertEqual(len(full["movements"]), 1)
 

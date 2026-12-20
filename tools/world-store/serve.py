@@ -22,6 +22,7 @@ import movements
 import roadgraph
 import viaducts
 import context_layers
+import environment
 import heights
 import landscape
 import plots
@@ -38,6 +39,8 @@ PILOT = (139.76824, 35.69535, 139.77376, 35.69985)
 ASSETS = {
     "/": ("atlas.html", "text/html"),
     "/atlas.css": ("atlas.css", "text/css"),
+    "/environment.js": ("environment.js", "text/javascript"),
+    "/world_panel.js": ("world_panel.js", "text/javascript"),
     "/atlas.js": ("atlas.js", "text/javascript"),
     "/rail_view.js": ("rail_view.js", "text/javascript"),
     "/roads.js": ("roads.js", "text/javascript"),
@@ -126,6 +129,7 @@ def area(root, bbox, progress, online):
     reconstruct(root, result, progress, online, references)
     progress("Joining railway elevations")
     rail_profile.build(root, result)
+    environment.ensure(root, result, progress)
     progress("Saving the local selection")
     result["window"] = registry.save(root, result)
     return result
@@ -252,11 +256,14 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if bounds is None:
                     result = registry.restore(self.server.root, value, self.server.online)
-                    if result.get("transport_version") != 1:
+                    rebuild = result.get("transport_version") != 1
+                    if rebuild:
                         reconstruct(self.server.root, result, self.server.progress, False)
-                    if result.get("reconstruction", {}).get("version") != rail_profile.VERSION:
+                    if rebuild or result.get("reconstruction", {}).get("version") != rail_profile.VERSION:
                         self.server.progress("Joining saved railway elevations")
                         rail_profile.build(self.server.root, result)
+                        rebuild = True
+                    environment.ensure(self.server.root, result, self.server.progress, force=rebuild)
                 else:
                     result = area(self.server.root, bounds, self.server.progress, self.server.online)
             except (ValueError, OSError, sqlite3.Error, BadZipFile) as exc:

@@ -287,10 +287,13 @@ const Roads=(()=>{
             }
           }
         } else if (Math.floor(along/3)%2===0) {
+          const previous=buffer;
+          if (lanes>1 && buffer===groups.get("carriage")) start("laneGuide",index);
           for (let lane=1;lane<lanes;lane++) {
             const u=half-width*lane/lanes;
             quad(at(i,u+.06,.035),at(i,u-.06,.035),at(j,u-.06,.035),at(j,u+.06,.035),[.96,.95,.85]);
           }
+          buffer=previous;
         }
         along+=len;
       }
