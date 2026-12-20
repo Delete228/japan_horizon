@@ -83,6 +83,46 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(headers.get_content_type(), "image/png")
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
 
+    def test_project_review_is_read_only_and_rejects_invalid_exports(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        from kit import digest
+
+        self.request("/district.html")
+        self.request("/api/sample/unknown", 404)
+        _, data = self.request("/api/sample/station_corner")
+        _, current = self.request("/api/district", body={**data, "operation": "preview"})
+        _, original = self.request(
+            "/api/district", body={**data, "operation": "preview", "base": True}
+        )
+        self.assertEqual(current["ports"], original["ports"])
+        self.assertEqual(len(current["objects"]), 4)
+        self.assertEqual(current["piers"][0]["at_m"][0], -12)
+        self.assertEqual(original["piers"][0]["at_m"][0], -10)
+        for op, key in (("project", "project.json"), ("build", "build.json")):
+            _, body = self.request(
+                "/api/district", body={**data, "operation": op, "camera": {"yaw": 1}}
+            )
+            with ZipFile(BytesIO(body)) as archive:
+                self.assertIn(key, archive.namelist())
+                if op == "project":
+                    self.assertEqual(json.loads(archive.read("camera.json")), {"yaw": 1})
+                self.assertFalse(any("/sites/" in file for file in archive.namelist()))
+        edits = data["project"]
+        file = "scenes/v1/edits/s_underpass.json"
+        entry = json.loads(edits[file])
+        entry["replacement"]["objects"][2]["build"]["params"]["piers"][0][0] = 20
+        edits[file] = json.dumps(entry)
+        p = json.loads(edits["project.json"])
+        p["scenes"]["s_underpass"]["edit_sha256"] = digest(edits[file].encode())
+        edits["project.json"] = json.dumps(p)
+        for base in (True, False):
+            self.request("/api/district", 422, body={**data, "operation": "project", "base": base})
+        self.request(
+            "/api/district", 422, body={**data, "operation": "build", "output": "forbidden"}
+        )
+
     def test_examples_and_streets(self):
         _, catalog = self.request("/api/catalog")
         streets = catalog["groups"]["Streets"]
@@ -141,7 +181,9 @@ class StudioTests(unittest.TestCase):
 
     def test_http_input_limits(self):
         self.request("/api/generate", 415, body=b"{}", **{"Content-Type": "text/plain"})
-        self.request("/api/generate", 413, body=b"", **{"Content-Length": str(server.MAX_REQUEST + 1)})
+        self.request(
+            "/api/generate", 413, body=b"", **{"Content-Length": str(server.MAX_REQUEST + 1)}
+        )
 
     def test_invalid_input_has_structured_diagnostics(self):
         record = example("b_shop", self.studio.kit)

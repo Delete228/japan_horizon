@@ -2,9 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { passageGap } from "./test/plan.js";
 import {
   area, extent, flattenIrregular, floorCount, footprintArea, movePoint, rectangular,
-  removePoint, replaceFootprint, resizeFloors, scalePlan, setGround, setRole, splitEdge, template
+  removePoint, replaceFootprint, resizeFloors, scalePlan, setGround, setRole, setSpring, splitEdge, template
 } from "./test/model.js";
 
 function fixture(id) {
@@ -113,4 +114,51 @@ test("chase sightline holds the car at a fixed scale and the skyline fits the to
   const skyline = frame([[-50,0,-100],[50,634,0]], {...state,camera:"street",meters:1200},960,600);
   assert(Math.abs(skyline.center[1]-317) < 1e-6);
   assert(skyline.pixels*634 < 420);
+});
+
+test("a spring change survives save and reopen without editing the plan or upper floors", () => {
+  const record = fixture("b_arch_passage");
+  record.parts[0].floors = 2;
+  record.parts[0].floor_heights_m = [2.4,2.6];
+  record.parts[0].faces = [{id:"street",edge:0,role:"front",clear_m:1}];
+  record.parts.reverse();
+  const before = structuredClone(record);
+  assert(setSpring(record,2.305));
+  const saved = JSON.parse(JSON.stringify(record));
+  assert.deepEqual(saved.build.params,{spring_m:2.305});
+  const [lintel,right,left] = saved.parts;
+  assert.equal(lintel.base_m,5.305);
+  assert.equal(lintel.height_m,9);
+  assert.equal(left.height_m,lintel.base_m);
+  assert.equal(right.height_m,lintel.base_m);
+  assert.deepEqual(left.floor_heights_m,[2.4,2.905]);
+  assert.deepEqual(left.faces,before.parts[2].faces);
+  assert.deepEqual(saved.parts.map(p => p.outer_m),before.parts.map(p => p.outer_m));
+  assert(setSpring(saved,2));
+  assert.deepEqual(saved,before);
+  for (const value of [NaN, -1, 0, .003, 2.1234, 10000]) {
+    assert.equal(setSpring(saved,value),false);
+    assert.deepEqual(saved,before);
+  }
+  const passage = fixture("b_passage");
+  assert.equal(setSpring(passage,2),false);
+  assert.deepEqual(passage,fixture("b_passage"));
+});
+
+test("editing one courtyard leaves other rings and face identities intact", () => {
+  const site = fixture("b_courtyards"), part = site.parts[0];
+  const before = structuredClone(part);
+  movePoint(part.holes_m[1],0,[2.1,6.3],false);
+  const restored = JSON.parse(JSON.stringify(site)).parts[0];
+  assert.deepEqual(restored.faces,before.faces);
+  assert.deepEqual(restored.outer_m,before.outer_m);
+  assert.deepEqual(restored.holes_m[0],before.holes_m[0]);
+  assert.deepEqual(restored.holes_m[1][0],[2.1,6.3]);
+  assert(restored.holes_m.every(h => area(h) < 0));
+});
+
+test("the arch plan measures the free opening between the actual side rings",()=>{
+  const parts = fixture("b_arch_passage").parts;
+  const arch = Object.fromEntries(parts.map(p=>[p.id,p]));
+  assert.deepEqual(passageGap(arch),{width:6,center:9});
 });

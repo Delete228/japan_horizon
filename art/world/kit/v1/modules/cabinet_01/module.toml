@@ -1,0 +1,5 @@
+id = "cabinet_01"
+size_m = [0.8, 1.4, 0.5]
+kind = "glb"
+materials = ["METAL"]
+mount = "base"

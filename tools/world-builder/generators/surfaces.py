@@ -58,7 +58,10 @@ class Edge:
     def quad(self, mesh, rect, material, tint="#FFFFFF", out=0, tile=False):
         left, bottom, right, top = rect
         uv = (
-            [(x / 2, -y / 2) for x, y in ((left, bottom), (right, bottom), (right, top), (left, top))]
+            [
+                (x / 2, -y / 2)
+                for x, y in ((left, bottom), (right, bottom), (right, top), (left, top))
+            ]
             if tile
             else None
         )
@@ -123,15 +126,19 @@ def overlaps(a, b):
     return min(a[2], b[2]) > max(a[0], b[0]) + EPS and min(a[3], b[3]) > max(a[1], b[1]) + EPS
 
 
-def top_faces(mesh, part, parts, y, material, tint):
-    """Partition a flat top at every change in edge order.
+def top_faces(mesh, part, parts, y, material, tint, *, underside=False):
+    """Partition a horizontal face at every change in edge order.
 
     Between consecutive right coordinates, every boundary is linear. Each inside
     interval becomes a trapezoid, including those beside a hole or a setback.
     """
-    above = [p for p in parts if abs(p["base_m"] - y) < EPS and p is not part]
+    covered = [
+        p
+        for p in parts
+        if p is not part and abs(p["base_m"] + (p["height_m"] if underside else 0) - y) < EPS
+    ]
     lines, cuts = [], set()
-    for index, shape in enumerate([part, *above]):
+    for index, shape in enumerate([part, *covered]):
         for ring in rings(shape):
             for a, b in edges(ring):
                 cuts.add(a[0])
@@ -163,4 +170,6 @@ def top_faces(mesh, part, parts, y, material, tint):
             e, f = (x1, y, -n * x1 - d), (x0, y, -n * x0 - d)
             for tri in ((a, b, e), (e, f, a)):
                 if abs(tri[2][2] - tri[1][2]) > EPS:
+                    if underside:
+                        tri = tri[::-1]
                     mesh.tri(*tri, material, tint, [(x / 2, z / 2) for x, _, z in tri])

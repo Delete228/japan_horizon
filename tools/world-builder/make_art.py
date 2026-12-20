@@ -19,6 +19,7 @@ from art.world.kit.v1.source.landmarks.tokyo import LANDMARKS, landmark, model_p
 from art.world.kit.v1.source.materials.street import arch, street_paint
 from art.world.kit.v1.source.materials.surfaces import PANELS, REPEATS, panel, repeat
 from art.world.kit.v1.source.modules.fittings import FITTINGS, SHAPES, fitting, pieces
+from art.world.kit.v1.source.modules.streets import STREET_MODULES, street_module
 
 
 def portal():
@@ -61,6 +62,13 @@ def write_kit(path):
             materials.update(token for token, color in model.groups)
             write_glb(path / "modules" / name / f"{level}.glb", model)
         module(name, size, "glb", sorted(materials), "roof" if name == "tank_01" else "wall")
+    for name, size in STREET_MODULES.items():
+        materials = set()
+        for level in ("near", "mid"):
+            model = street_module(name, level)
+            materials.update(token for token, color in model.groups)
+            write_glb(path / "modules" / name / f"{level}.glb", model)
+        module(name, size, "glb", sorted(materials), "base")
     for name, (size, resize, material) in SHAPES.items():
         mount = "base" if name.startswith(("column_", "beam_")) else "roof"
         module(name, size, "shape", [material], mount)
@@ -94,8 +102,12 @@ def write_kit(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("destination", type=Path, help="directory for materials, modules and landmarks")
-    parser.add_argument("--replace", action="store_true", help="overwrite files with matching names")
+    parser.add_argument(
+        "destination", type=Path, help="directory for materials, modules and landmarks"
+    )
+    parser.add_argument(
+        "--replace", action="store_true", help="overwrite files with matching names"
+    )
     args = parser.parse_args()
     with TemporaryDirectory() as scratch:
         root = Path(scratch)

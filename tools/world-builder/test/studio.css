@@ -261,3 +261,7 @@ dialog::backdrop { background:#26374566; backdrop-filter:blur(2px) }
   #stage-tools { top:9px }
   #zoom { bottom:63px }
 }
+
+.district-link { color:#a3432e; text-decoration:none; padding:6px 8px; font-size:13px; font-weight:600; }
+.district-link:hover { text-decoration:underline; }
+@media (max-width:780px) { .district-link { font-size:11px; padding:2px; } }

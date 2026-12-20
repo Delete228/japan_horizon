@@ -1,0 +1,5 @@
+id = "sign_board_01"
+size_m = [1.2, 0.8, 0.08]
+kind = "glb"
+materials = ["METAL", "SOLID"]
+mount = "base"

@@ -24,6 +24,7 @@ from records import (
     planar,
     require,
     resolve_generator,
+    sequence,
     strict_json,
 )
 from traits import TraitUsage
@@ -78,8 +79,8 @@ def example(name, kit=None):
     )
 
 
-def choose(world_key, object_id, variation, purpose, candidates):
-    prefix = f"jh.building.v1|{world_key}|{object_id}|{variation}|{purpose}|".encode("ascii")
+def choose(world_key, object_id, variation, purpose, candidates, *, schema="jh.building.v1"):
+    prefix = f"{schema}|{world_key}|{object_id}|{variation}|{purpose}|".encode("ascii")
     # max retains the first candidate on a tie.
     return max(
         sorted(set(candidates)), key=lambda key: sha256(prefix + key.encode("ascii")).digest()
@@ -125,6 +126,28 @@ def box_corners(bounds):
     return [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
 
 
+def _below(volume, top):
+    """Clip a sloping shoulder to the part below a horizontal test plane."""
+    if "floor_m" not in volume or max(volume["floor_m"]) <= top:
+        return volume
+    a, b = volume["floor_m"]
+    fraction = (top - a) / (b - a)
+
+    def lerp(p, q):
+        return [v + (w - v) * fraction for v, w in zip(p, q)]
+
+    p, q, r, s = volume["outer_m"]
+    left = lerp(p, q)
+    right = lerp(s, r)
+    return {"outer_m": [p, left, right, s] if a < b else [left, q, r, right]}
+
+
+def intersects(a, b):
+    """Positive-volume overlap of two grid prisms, including sloping lower faces."""
+    top = min(a["top_m"], b["top_m"])
+    return top > max(a["bottom_m"], b["bottom_m"]) + EPS and planar(_below(a, top), _below(b, top))
+
+
 class Context(TraitUsage):
     def __init__(self, kit, record, world_key, reserves, traits=None):
         self.begin(record, traits, kit)
@@ -145,6 +168,7 @@ class Context(TraitUsage):
         self.roof_details = []
         self.dependencies = {"code", "catalog.toml"}
         self.reserves = reserves
+        self.opening = None
         self.transform = grid_transform(record)
         self.wall_color = None
         self.explicit_window = "window" in record.get("appearance", {})
@@ -196,17 +220,21 @@ class Context(TraitUsage):
             )
         }
         grid["outer_m"] = grid["outer_m"][0]
-        return not any(
-            min(top + z, v["top_m"]) > max(bottom + z, v["bottom_m"]) + EPS and planar(grid, v)
-            for v in self.reserves
-        )
+        grid.update(bottom_m=bottom + z, top_m=top + z)
+        if "floor_m" in footprint:
+            grid["floor_m"] = [h + z for h in footprint["floor_m"]]
+        return not any(intersects(grid, v) for v in self.reserves)
 
     def allows(self, corners_xyz):
-        if not self.reserves and "site" not in self.r:
+        if not self.reserves and "site" not in self.r and not self.opening:
             return True
         points = hull((x, -z) for x, _, z in corners_xyz)
         heights = [p[1] for p in corners_xyz]
-        return self.allows_volume({"outer_m": points}, min(heights), max(heights))
+        plan = {"outer_m": points}
+        low, high = min(heights), max(heights)
+        if self.opening and self.opening.occupies(plan, low, high):
+            return False
+        return self.allows_volume(plan, low, high)
 
     def reserve(self, corners_xyz):
         points = hull((x, -z) for x, _, z in corners_xyz)
@@ -377,14 +405,24 @@ def generate(
     search_envelope = deepcopy(r["parts"]) if r["build"].get("fit") == "inside" else None
     ctx = Context(kit, r, world_key, tuple(deepcopy(list(reserves))), traits)
     for v in ctx.reserves:
-        closed(v, "reserve", "outer_m bottom_m top_m", "id owner holes_m")
+        closed(v, "reserve", "outer_m bottom_m top_m", "id owner holes_m floor_m")
         outline(v, "reserve", limit=1e9)
         for key in ("bottom_m", "top_m"):
             length(v[key], "reserve." + key, -1e9, 1e9)
         require(v["top_m"] > v["bottom_m"], "reserve", "inverted vertical interval")
+        if "floor_m" in v:
+            floor = sequence(v["floor_m"], "reserve.floor_m", 2, 2)
+            for h in floor:
+                length(h, "reserve.floor_m", v["bottom_m"], v["top_m"])
+            require(
+                len(v["outer_m"]) == 4 and not v["holes_m"] and min(floor) == v["bottom_m"],
+                "reserve.floor_m",
+                "expected a four-corner shoulder starting at the lower bound",
+            )
     style = kit.styles[r["style"]]
     ctx.dependencies.add(f"styles/{r['style']}.toml")
     selected = resolve_model(ctx) if r["build"]["mode"] != "generator" else None
+    shoulders = []
     if selected:
         producer, geometry = selected
         ctx.bind(r, True)
@@ -397,7 +435,10 @@ def generate(
         ctx.wall_color = r["appearance"].get("wall_color") or ctx.palette_color(
             "wall_color", "wall", ctx.palette["walls"]
         )
-        for p in r["parts"]:
+        ctx.opening = params.get("opening")
+        if ctx.opening:
+            shoulders = list(ctx.opening.obstacles())
+        for p in [*r["parts"], *shoulders]:
             require(
                 ctx.allows_volume(p, p["base_m"], p["base_m"] + p["height_m"]),
                 "parts." + p["id"],
@@ -439,7 +480,11 @@ def generate(
         generation_key=r["generation_key"],
         selected_id=producer,
         producer={"id": producer, "revision": kit.revision},
-        builder_version="jh-buildings-3" if ctx.traits else VERSION,
+        builder_version="jh-buildings-4"
+        if shoulders
+        else "jh-buildings-3"
+        if ctx.traits
+        else VERSION,
         parts=r["parts"],
         **({"search_envelope": search_envelope} if search_envelope else {}),
         geometry=geometry,
@@ -448,7 +493,7 @@ def generate(
         yaw_deg=r["yaw_deg"],
         owner=[math.floor(v / 250) for v in r["anchor_m"][:2]],
         sockets=[ctx.sockets[k] for k in sorted(ctx.sockets)],
-        obstacles=obstacles,
+        obstacles=obstacles + shoulders,
         projections=ctx.projected,
         surfaces=[],
         movements=[],

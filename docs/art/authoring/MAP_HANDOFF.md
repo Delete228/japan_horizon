@@ -2,6 +2,8 @@
 
 [Generator handoff](README.md) · [Authored projects](PROJECTS.md) · [Building Studio](../../../tools/world-builder/README.md) · [Spatial precision](../../../ARCHITECTURE.md#world)
 
+A building index supports a building-only study. For street work supply the complete `jh.scene.v1` files, shared outside ports, measured elevations, reserves and prepared terrain openings in the [project layout](PROJECTS.md#project-files). See [source frames](PROJECTS.md#source-frames-for-offline-review) for adjacent windows and [arch obstacles](BUILDINGS.md#obstacle-handoff) before consuming a curved passage. Building Studio never infers a street or station entrance from a nearby building.
+
 ## Generated files
 
 **Use the right checkout.** On main at `ba9f181`, `tools/world-store/` contains the shared trait catalog. The producer, viewer and `docs/world/PRODUCTION.md` are in the separate `codex/world-viewer` checkout (tested at `f72c9a6`). Once combined, the same relative paths apply. The building agent can work from an existing export without running map acquisition, importing the map branch or calling Qwen.

@@ -667,6 +667,10 @@ def generate(record, style, params, ctx, mesh, lod):
             edge = Edge.between(a, b)
             face = faces.get(i, {})
             hidden = list(edge.hidden(part, record["parts"]))
+            if ctx.opening and (joint := ctx.opening.joint(part["id"], edge)):
+                hidden.append(joint)
+                if any(overlaps(rect, joint) for _, rect in details.get(i, [])):
+                    raise ValueError(f"parts.{part['id']}: required detail hits the arch")
             if face.get("role") in ("front", "side"):
                 wall = Wall(
                     mesh,

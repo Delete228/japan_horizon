@@ -16,6 +16,46 @@ from records import LODS, strict_json
 
 def run(args):
     kit = Kit()
+    if args.action == "scene":
+        from kit import digest
+        from scene_builder import generate_scene
+        from scene_package import package_scene, publish
+
+        raw = args.record.read_bytes()
+        group = generate_scene(raw, {"kit": kit, "world_key": args.world_key})
+        group["source_sha256"] = digest(raw)
+        files = package_scene(group)
+        publish(args.output, files)
+        return json.loads(files["resolved.json"])
+    if args.action == "district":
+        from district import build_district
+
+        return build_district(
+            args.project,
+            args.export,
+            args.output,
+            kit,
+            base=args.base,
+            workers=args.workers,
+            html=args.html,
+            focus=args.focus,
+        )
+    if args.action == "compare":
+        from district import compare_sources
+
+        return compare_sources(args.project, args.previous, args.export)
+    if args.action == "demo":
+        from project_inputs import demo
+        from scene_package import publish
+
+        project, export = demo(kit)
+        files = {
+            root + "/" + k: v
+            for root, items in (("project", project), ("export", export))
+            for k, v in items.items()
+        }
+        publish(args.output, files)
+        return {"kit_revision": kit.revision, "directories": ["project", "export"]}
     if args.action == "list":
         return catalog(kit)["groups"]
     if args.action == "check":
@@ -90,13 +130,42 @@ def main():
     )
     sub.add_argument("--world-key", default="world_demo")
     sub.add_argument("--output", type=Path, help="write the model files and resolved.json here")
+    scene = actions.add_parser("scene", help="compile a standalone jh.scene.v1 record")
+    scene.add_argument("--record", type=Path, required=True)
+    scene.add_argument("--world-key", default="world_demo")
+    scene.add_argument("--output", type=Path, required=True)
+    demo = actions.add_parser("demo", help="stage the synthetic shop and underpass")
+    demo.add_argument("--output", type=Path, required=True)
+    district = actions.add_parser("district", help="validate and stage an offline project review")
+    district.add_argument("--project", type=Path, action="append", required=True)
+    district.add_argument("--export", type=Path, required=True)
+    district.add_argument("--output", type=Path, required=True)
+    district.add_argument(
+        "--html", action="store_true", help="include an offline before and after viewer"
+    )
+    district.add_argument("--focus", help="add an isolated building to the offline viewer")
+    district.add_argument("--workers", type=int, default=1)
+    district.add_argument("--base", action="store_true", help="rebuild the original selection")
+    diff = actions.add_parser("compare", help="show old, new and authored records without rebasing")
+    for key in ("project", "previous", "export"):
+        diff.add_argument("--" + key, type=Path, required=True)
+    args = parser.parse_args()
     try:
-        result = run(parser.parse_args())
+        result = run(args)
     except (ValueError, OSError) as exc:
         field, _, reason = str(exc).partition(": ")
         print(
             json.dumps(
-                {"diagnostics": [dict(severity="error", path=field, reason=reason or field)]}
+                {
+                    "diagnostics": [
+                        dict(
+                            severity="error",
+                            object_id=field.split(".")[0],
+                            path=field,
+                            reason=reason or field,
+                        )
+                    ]
+                }
             ),
             file=sys.stderr,
         )

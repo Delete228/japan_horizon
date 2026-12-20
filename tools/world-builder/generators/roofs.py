@@ -64,6 +64,10 @@ def flat(mesh, ctx, part, parts, material, lod):
         else:
             ctx.omitted("The outline or structural rise limits the parapet.", "roof.parapet_m")
     top_faces(mesh, part, parts, top - rise, material, color)
+    # Elevated parts expose a soffit wherever the supporting footprints leave a gap.
+    # The arched lintel instead joins a continuous curved underside.
+    if part["base_m"] > 0 and ctx.r["build"]["id"] != "arch_passage_v1":
+        top_faces(mesh, part, parts, part["base_m"], "CONCRETE", "#807D78", underside=True)
     if not rise:
         return top
     for i in range(4):

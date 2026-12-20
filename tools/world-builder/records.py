@@ -13,6 +13,7 @@ ROOFS = {"flat": 0.4, "mono": 1, "gable": 1.8, "hip": 1.8, "irimoya": 2.4, "sawt
 USES = "unknown mixed home apartments office retail food service lodging entertainment education health civic religious transport parking industrial storage agriculture vacant"
 REPEATS = "plaster tile siding brick slat clad ceramic sheet".split()
 STARTER = "SOLID GLASS CONCRETE METAL WOOD ROOF".split()
+SCENE_STARTER = ["ASPHALT", "GRAVEL", "GRASS", "BARK", "FOLIAGE", "SIDEWALK", "VENDING_ELECTRIC"]
 DISTRICTS = "electric old_town rural".split()
 LODS = ("near", "mid", "far")
 EPS = 1e-8
@@ -402,7 +403,7 @@ def validate_build(b, kit, level=0):
     )
     ident(b["id"], "build.id")
     if mode == "generator":
-        enum(b["id"], [*kit.generators, "default"], "build.id")
+        enum(b["id"], [*kit.building_generators, "default"], "build.id")
         require(isinstance(b.setdefault("params", {}), dict), "build.params", "expected object")
     else:
         enum(
@@ -454,6 +455,9 @@ def generator_params(build, style, kit):
         length(cfg.setdefault("margin_m", 0.3), pkey + ".margin_m", 0, 2)
         if cfg.setdefault("entrance_bay", "center") != "center":
             integer(cfg["entrance_bay"], pkey + ".entrance_bay")
+    elif g == "arch_passage_v1":
+        closed(cfg, pkey, "spring_m")
+        length(cfg["spring_m"], pkey + ".spring_m", 0.001)
     elif g == "hall_v1":
         closed(cfg, pkey, "", "bays_x bays_d post_m eave_m platform_m column")
         require(
@@ -481,7 +485,7 @@ def generator_params(build, style, kit):
 
 def resolve_generator(r, style, kit):
     g, cfg = generator_params(r["build"], style, kit)
-    specialist = g != "facade_v1"
+    specialist = g in ("hall_v1", "span_v1")
     a = r.setdefault("appearance", {})
     closed(
         a,
@@ -528,7 +532,7 @@ def resolve_generator(r, style, kit):
         key = "parts." + p["id"]
         roof = enum(p.setdefault("roof", style["roof"]), kit.generators[g]["roofs"], key + ".roof")
         require(
-            (not specialist and roof == "flat") or rectangular(p),
+            (g == "facade_v1" and roof == "flat") or rectangular(p),
             key + ".outer_m",
             "this roof or generator requires a rectangle without holes",
         )
@@ -568,4 +572,8 @@ def resolve_generator(r, style, kit):
         )
     require(complexity <= 5000, "parts", "too many facade bays for the local builder")
     no_overlap(r["parts"])
+    if g == "arch_passage_v1":
+        from generators.arch_passage_v1 import resolve
+
+        return dict(cfg, opening=resolve(r["parts"], cfg["spring_m"]))
     return cfg

@@ -33,7 +33,7 @@ def volume_list(record):
     def points(ring):
         return [[round(v, 3) for v in to_grid((x, 0, -d))[:2]] for x, d in ring]
 
-    for p in record["parts"] + record["projections"]:
+    for p in record["obstacles"] + record["projections"]:
         bottom = round(record["anchor_m"][2] + p["base_m"], 3)
         yield dict(
             owner=record["id"],
@@ -41,6 +41,11 @@ def volume_list(record):
             holes_m=[points(h) for h in p["holes_m"]],
             bottom_m=bottom,
             top_m=round(bottom + p["height_m"], 3),
+            **(
+                {"floor_m": [round(record["anchor_m"][2] + h, 3) for h in p["floor_m"]]}
+                if "floor_m" in p
+                else {}
+            ),
         )
 
 

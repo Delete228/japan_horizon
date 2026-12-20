@@ -14,7 +14,7 @@
 | `buildings/v1/edits/<id>.json` under the project | A final, full replacement after the map has resolved routine decisions. The existing `generate --edit` command reads one explicitly supplied edit. | `base_sha256` covers **exact bytes** of the exported original site. Whitespace matters. The original `id` must equal the edit and replacement IDs. |
 | `buildings/v1/traits/<id>.json` under the project | Optional full replacement companion, passed using `--traits`. Preserve all fields and identify authored values. | Check the exported companion's own digest independently. Validate the replacement against the effective site and resolve conflicts before packaging. |
 
-Use a fresh copy for the study. An edit contains exactly `id`, `base_sha256`, `reason` and `replacement`. Give the reason in plain text and supply the complete new building record. Studio's Save site and Save traits controls write full inputs. Wrap the saved site in the edit object yourself until the project editor exists. A change to a mirrored finish must agree in both files. If only the companion changes, omit the site edit. See the [working shop example](README.md#run-the-working-example-now).
+Use a fresh copy for the study. An edit contains exactly `id`, `base_sha256`, `reason` and `replacement`. Give the reason in plain text and supply the complete new building record. Studio's Save site and Save traits controls write full inputs. Wrap the saved site in the edit object before first import. The [district editor](README.md#review-a-district) can update an existing edit and its project digest. A change to a mirrored finish must agree in both files. If only the companion changes, omit the site edit. See the [working shop example](README.md#run-the-working-example-now).
 
 For Radio Kaikan, start from the reviewed shopping building, preserve its position and check the entrance facing the station. A dedicated [landmark](BUILDINGS.md#author-one-landmark) can replace its generic assembly after exact fit validation. Tokyo Skytree already has kit artwork. A site binding still needs verified identity and fit. Never bind by nearest name, stretch a mesh or hide unrelated neighbors.
 
@@ -22,7 +22,7 @@ A later edit is applied to the final exported site, even when an earlier map dir
 
 ## Whole area
 
-**Target for stage 5.7.** The maintainer selects one connected place, a boundary with any exclusions, the objects to change and reference views. Collect complete buildings, spans, supporting structures and attached details across intersecting windows. Include read-only context out to the next unchanged connections and all nearby clearance volumes. A boundary selects candidates. The reviewed ID list controls substitution.
+**Offline project review.** The maintainer selects one connected place, a boundary with any exclusions, the objects to change and reference views. Collect complete buildings, spans, supporting structures and attached details across intersecting windows. Include read-only context out to the next unchanged connections and all nearby clearance volumes. A boundary selects candidates. The reviewed ID list controls substitution.
 
 | Place | What to include | What stays independent |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Use the [synthetic project](examples/project.json) as the first parser fixture. 
 
 ```text
 EXPORT/buildings/v1/{grid.json,catalog.json,sites/<id>.json,traits/<id>.json,evidence/<id>.json}
-EXPORT/scenes/v1/sites/<id>.json                 future normalized scene base
+EXPORT/scenes/v1/sites/<id>.json                 normalized scene base supplied by the map owner
 PROJECT/project.json
 PROJECT/brief.md                                references, scope and review notes
 PROJECT/buildings/v1/edits/<id>.json             optional full site replacement
@@ -47,7 +47,7 @@ NEW_DIR/buildings/<id>/{resolved.json,traits.json,near.glb,mid.glb,far.glb}
 NEW_DIR/scenes/<id>/{resolved.json,objects/<child_id>/...}
 ```
 
-The proposed `jh.district_edit.v1` manifest is a separate index. Keep `jh.building.v1`, `jh.traits.v1` and `jh.scene.v1` closed. Require every top-level field shown below. Use the [identifier and JSON rules](../WORLD_GENERATOR_SPEC.md#files), UTF-8, lowercase SHA-256 hex of the exact named bytes and fixed paths derived from IDs. Reject duplicate keys, unexpected fields, path escapes, conflicting IDs and unlisted files in edit directories. Notes and references never become executable inputs.
+The `jh.district_edit.v1` manifest is a separate index. Keep `jh.building.v1`, `jh.traits.v1` and `jh.scene.v1` closed. Require every top-level field shown below. Use the [identifier and JSON rules](../WORLD_GENERATOR_SPEC.md#files), UTF-8, lowercase SHA-256 hex of the exact named bytes and fixed paths derived from IDs. Reject duplicate keys, unexpected fields, path escapes, conflicting IDs and unlisted files in edit directories. Notes and references never become executable inputs.
 
 | Field | Meaning and validation |
 | --- | --- |
@@ -67,17 +67,35 @@ Allow an empty collection on either side. Require at least one edit or replaceme
 4. Resolve transport and reserved openings, terrain, buildings, props and vegetation in [assembly order](../WORLD_GENERATOR_SPEC.md#output). Recheck neighbors, approaches, both sides of seams and all three levels of detail. A changed passage or physical surface requires route and clearance checks. Keep evidence separate from design choices.
 5. Stage one complete revision in a fresh folder. Only switch the active project set after all affected windows pass and the designated reviewer accepts the change. Retain the previous pointer for rollback. A missing, split, renamed or changed base blocks that replacement. Show a three-way comparison of old base, new base and authored version. Require explicit rebase and new hashes. Keep the last accepted result visible through failure or interruption.
 
-## Files for the generator agent to implement
+## Review builds
 
-Under `tools/world-builder/` add `district.py` for membership, validation, transforms and dispatch, and `test_district.py` for the cases below. Extend `world_builder.py` for this **future command**.
+The [district compiler](../../../tools/world-builder/district.py) checks project membership and transforms before dispatch. Use a new directory for every review.
 
 ```sh
 python3 tools/world-builder/world_builder.py district \
   --project PROJECT --export EXPORT --output NEW_DIR
 ```
 
-Reuse `builder.py` and `batch.py` for buildings and [scene_builder.generate_scene](STRUCTURES.md) for scene contents. Add a read-only comparison and separate export controls in `test/server.py`, `test/studio.js` and `test/plan.js`. Keep source paths local. The existing server must not gain arbitrary filesystem writes. The map agent owns selection, preparation of source scenes, integration into the viewer and atomic activation. Marker data and fictional street study geometry are insufficient inputs for a real scene.
+The compiler uses `builder.py` and `batch.py` for buildings and [scene_builder.generate_scene](STRUCTURES.md) for scene contents. [Studio](README.md#review-a-district) accepts uploaded file contents and returns previews or downloads. It never accepts output paths. The map agent owns selection, preparation of source scenes, integration into the viewer and atomic activation. Marker data and fictional street study geometry are insufficient inputs for a real scene.
 
-**Acceptance fixture.** In the parser test, stage the existing [shop](../examples/shop_front.site.json) and [companion](../examples/shop_front.traits.json) verbatim under their export names for `b_shop_demo`. Use the [invented base scene](examples/scenes/v1/sites/s_underpass.json), [scene edit](examples/scenes/v1/edits/s_underpass.json) and [building edit](examples/buildings/v1/edits/b_shop_demo.json). Supply an identity transform for `demo_grid` and the fixture's world key. The fixture pins the existing revision 2 for the building test. For the future scene test, create a temporary project copy targeting the first kit revision that registers all required generators. A revision mismatch must fail in normal use. This is a synthetic unit test with supplied context. A live district requires a real grid index and pinned transforms.
+**Acceptance fixture.** In the parser test, stage the existing [shop](../examples/shop_front.site.json) and [companion](../examples/shop_front.traits.json) verbatim under their export names for `b_shop_demo`. Use the [invented base scene](examples/scenes/v1/sites/s_underpass.json), [scene edit](examples/scenes/v1/edits/s_underpass.json) and [building edit](examples/buildings/v1/edits/b_shop_demo.json). Supply an identity transform for `demo_grid` and the fixture's world key. The fixture pins the existing revision 2 for the building test. The demo stages a temporary copy targeting kit revision 3. A revision mismatch must fail in normal use. This is a synthetic unit test with supplied context. A live district requires a real grid index and pinned transforms.
 
 The edited scene references the shop once and moves the west pier from station 10 to 8 m (east −12 m). The road still has 7 m of vertical clearance and all four ports stay fixed. Reject station 20 m, a changed outer port, a stale companion, a duplicate landmark, wrong grid, unknown child or interrupted transaction. Rebuilding unchanged inputs after reordering independent files must give the same results. Reverting the project must recover the base outputs.
+
+### Source frames for offline review
+
+Every project reads `EXPORT/buildings/v1/grid.json`, even for a scene-only selection. Each entry of `grids` holds a frame directly or under `grid`. Use axes `["east","north","up"]` and a resolved `elevation` reference. A single target grid uses identity. For another window the map owner must supply its frame and a rigid transform in `EXPORT/frames.json`. This optional sidecar belongs to the review export. The example is synthetic.
+
+```json
+{
+  "target": "demo_grid",
+  "datum": "synthetic datum",
+  "transforms": {
+    "east_grid": {"offset_m": [200, 0, 0], "yaw_deg": 90}
+  }
+}
+```
+
+Keys are source grid IDs. Apply the clockwise horizontal rotation first and then add the east, north and up offsets in meters. Both frames must use the stated vertical reference. Bake surveyed reprojection and any vertical datum conversion upstream. Missing, conflicting or unknown frames block assembly. The compiler pins the original file digests and transforms, checks the converted records at millimeter precision and retains the source IDs. Use the standalone `scene` command for a single self-contained scene without a project.
+
+The offline builder stages one complete directory and refuses an existing destination. It performs a fresh assembly on each request. Building work can use 1–32 workers. Scene objects resolve in dependency order. For an interrupted or rejected build, keep the prior directory and its project together. The private brief and reference material stay outside the project download.

@@ -9,10 +9,16 @@ const edgeName = (i,ring) => `${i+1} → ${(i+1)%ring.length + 1}`;
 const options = (items,value) => items.map(([id,text]) =>
   `<option value="${id}" ${id === value ? "selected" : ""}>${text}</option>`).join("");
 
+export function passageGap(arch) {
+  const west = extent(arch.left.outer_m), east = extent(arch.right.outer_m);
+  const width = round(east.left - west.left - west.w);
+  return {width, center: east.left - width / 2};
+}
+
 export function footprint(root, app) {
   const el = id => root.querySelector("#" + id);
   const observer = new ResizeObserver(paint);
-  let part, ring, style, generator, locked, drawing, hover, view, drag;
+  let part, ring, style, generator, locked, drawing, hover, view, drag, arch;
   let ringIndex = 0, selected = 0, snap = .5, scale = 1;
 
   function change(fn) {
@@ -81,7 +87,7 @@ export function footprint(root, app) {
     canvas.height = Math.round(dpi*h);
     const ctx = canvas.getContext("2d");
     ctx.scale(dpi,dpi);
-    const box = extent(part.outer_m);
+    const box = extent((arch?.lintel ?? part).outer_m);
     if (!drag) {
       const s = scale*Math.min((w - 74)/Math.max(.5,box.w),(h - 65)/Math.max(.5,box.h));
       view = {
@@ -105,6 +111,19 @@ export function footprint(root, app) {
     for (let i = Math.floor(-oy/step); oy+i*step < h; i++) {
       const y = oy+i*step;
       line([0,y],[w,y], i%5 ? "#e7ebef" : "#d9dfe5",1);
+    }
+    if (arch) {
+      for (const side of [arch.left, arch.right]) {
+        const bounds = extent(side.outer_m);
+        const [x,y] = toPixel([bounds.left,bounds.top]);
+        ctx.fillStyle = "#dce3ea";
+        ctx.fillRect(x,y,bounds.w*s,bounds.h*s);
+      }
+      const {width:gap,center} = passageGap(arch);
+      const [x,y] = toPixel([center,box.y]);
+      ctx.textBaseline = "middle"; ctx.textAlign = "center";
+      ctx.font = "bold 11px system-ui"; ctx.fillStyle = "#435166";
+      if (gap*s > 44) ctx.fillText(number(gap)+" m",x,y);
     }
     const active = drawing || ring;
     const points = active.map(toPixel);
@@ -236,7 +255,8 @@ export function footprint(root, app) {
     part = record.parts?.[partIndex];
     style = activeStyle;
     generator = style?.generator;
-    locked = record.build?.mode !== "generator";
+    arch = generator === "arch_passage_v1" ? Object.fromEntries(record.parts.map(p => [p.id,p])) : null;
+    locked = record.build?.mode !== "generator" || !!arch;
     drawing = drag = hover = null;
     observer.disconnect();
     if (reset) { scale = 1; ringIndex = selected = 0; }
@@ -265,7 +285,7 @@ export function footprint(root, app) {
         <button data-shape="court" aria-pressed="${rings.length > 1}" title="Add a rectangular courtyard">Court</button>
         <button id="draw" aria-pressed="false" title="Draw a new outline">${app.icon("draw")}Draw</button>
       </div>` : ""}
-      <canvas id="plan" aria-label="Footprint plan in meters. Edit each point in the coordinate table below."></canvas>
+      <canvas id="plan" aria-label="Footprint plan in meters${locked ? "" : ". Edit each point in the coordinate table below."}"></canvas>
       ${!locked ? `<div id="plan-tools" class="tools">
         <label for="snap">Snap</label><select id="snap">${options([[0,"Off"],[.1,"0.1 m"],[.25,"0.25 m"],[.5,"0.5 m"],[1,"1 m"],[2,"2 m"]],snap)}</select>
         <div class="spacer"></div>
@@ -276,7 +296,7 @@ export function footprint(root, app) {
         <button class="outline" id="cancel">Cancel</button>
         <button class="primary" id="finish">Finish</button>
       </div>
-      <p id="hint">${poly ? "Drag points or click + to split an edge. Irregular outlines use a flat roof." : "Drag a corner to resize the rectangle. This generator needs four right angles."}</p>` : `<p>This model has a fixed footprint. Choose a generated style to edit individual points.</p>`}
+      <p id="hint">${poly ? "Drag points or click + to split an edge. Irregular outlines use a flat roof." : "Drag a corner to resize the rectangle. This generator needs four right angles."}</p>` : arch ? `<p>The highlighted part shares its outline with the arch assembly. Adjust Spring height in Shape to move the lintel.</p>` : `<p>This model has a fixed footprint. Choose a generated style to edit individual points.</p>`}
       <div class="row">${field("Width","width",w)}${field("Depth","depth",h)}</div>
     </section>`;
     if (!locked) {

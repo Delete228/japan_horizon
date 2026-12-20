@@ -26,8 +26,13 @@ class Contracts(unittest.TestCase):
                 len(self.kit.catalog[k])
                 for k in ("styles", "materials", "modules", "models", "landmarks", "generators")
             ],
-            [24, 67, 27, 50, 5, 3],
+            [24, 67, 36, 50, 5, 21],
         )
+        self.assertEqual(
+            set(self.kit.building_generators),
+            {"facade_v1", "hall_v1", "span_v1", "arch_passage_v1"},
+        )
+        self.assertEqual(len(self.kit.scene_generators), 17)
         for key in self.kit.styles:
             with self.subTest(style=key):
                 rec = example(key)
@@ -43,11 +48,50 @@ class Contracts(unittest.TestCase):
             for level in generated["geometry"]:
                 p = Path(d) / f"{level}.glb"
                 p.write_bytes(output[p.name])
-                self.assertEqual(len(read_glb(p, self.kit.materials)), len(generated["geometry"][level]))
+                self.assertEqual(
+                    len(read_glb(p, self.kit.materials)), len(generated["geometry"][level])
+                )
                 self.assertEqual(
                     digest(p.read_bytes()),
                     json.loads(output["resolved.json"])["geometry"][level]["sha256"],
                 )
+
+    def test_scene_generators_are_not_building_generators_or_fallbacks(self):
+        for mode in ("generator", "pool"):
+            site = example("b_courtyard")
+            build = {"mode": "generator", "id": "bridge_v1"}
+            site["build"] = (
+                build
+                if mode == "generator"
+                else {"mode": "pool", "id": "temple_small", "on_empty": build}
+            )
+            with self.assertRaisesRegex(ValueError, "build.id"):
+                generate(site, self.kit)
+
+    def test_skytree_requires_an_exact_unique_binding(self):
+        site = example("tokyo_skytree")
+        result = generate(site)
+        self.assertEqual(result["bounds_m"][1][2], 634)
+        self.assertEqual(result["sockets"][0]["grid_m"], [0, 0, 0])
+        with self.assertRaisesRegex(ValueError, "already bound"):
+            Batch().run([site, dict(site, id="duplicate", anchor_m=[500, 0, 0])])
+        with self.assertRaisesRegex(ValueError, "compatible model"):
+            generate(dict(site, style="tile_house"))
+        reserve = {"outer_m": [[-1, 1], [1, 1], [1, 3], [-1, 3]], "bottom_m": 500, "top_m": 505}
+        with self.assertRaisesRegex(ValueError, "compatible model"):
+            generate(site, reserves=[reserve])
+        for changes in (
+            {"id": "wrong"},
+            {"height_m": 488.999},
+            {"holes_m": [[[0, 1], [0, 2], [1, 2], [1, 1]]]},
+        ):
+            site = example("tokyo_skytree")
+            site["parts"][0].update(changes)
+            with (
+                self.subTest(changes=changes),
+                self.assertRaisesRegex(ValueError, "compatible model"),
+            ):
+                generate(site)
 
     def test_reject_invalid_schema_geometry_or_dimensions(self):
         for bad in ('{"x":1,"x":2}', '{"x":NaN}', '{"x":0.0001}'):
@@ -204,7 +248,8 @@ class Contracts(unittest.TestCase):
             shutil.copyfile(root / "materials/window_02/albedo.png", dst)
             new = generate(rec, Kit(root))
             self.assertNotEqual(
-                original["dependencies"]["albedo/window_01"], new["dependencies"]["albedo/window_01"]
+                original["dependencies"]["albedo/window_01"],
+                new["dependencies"]["albedo/window_01"],
             )
             for k in ("choices", "obstacles", "sockets", "bounds_m"):
                 self.assertEqual(original[k], new[k])

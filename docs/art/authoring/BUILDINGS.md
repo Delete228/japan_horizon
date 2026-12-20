@@ -6,12 +6,12 @@
 
 ## Choose the smallest change
 
-| Request | Existing route on main | Work to do |
+| Request | Route in kit revision 3 | Work to do |
 | --- | --- | --- |
 | Ordinary shop, office or apartment | `facade_v1` with a site and optional `jh.traits.v1` companion | Keep a plain record working. Preserve all 85 settings, including values with no current visual treatment. |
 | Courtyard or setback | Flat roof with `holes_m` or stacked `parts` | Exercise the map handoff and Studio round trip. The kit already supports these shapes. |
 | Straight opening under a building | Separate side volumes with a spanning upper part | Add the passage fixture below. Check the underside, entrances and protected volume at all three detail levels. |
-| Curved opening | Proposed `arch_passage_v1` | Implement the specialist and its collision checks together. Keep ordinary buildings on their existing routes. |
+| Curved opening | `arch_passage_v1` | Implement the specialist and its collision checks together. Keep ordinary buildings on their existing routes. |
 | One specific site | Explicit generator and settings, or `landmark` for an exact whole model | Complete the private design and the fit check. Use `fixed` or `pool` for reusable designs. |
 
 The map agent owns identity, the simplified footprint, orientation, base elevation, survey conflicts, nearby routes and one owner per complete building. For ordinary sites prefer a rotated rectangle or a few straight edges. Omit decorative curves. Preserve occupied space, useful courtyards, passages, party walls, street clearance and neighboring sites. When a rectangle would close a gap, retain the simplest valid recess or split. Keep the detailed source privately for later authoring. A tile edge never creates a wall.
@@ -40,13 +40,17 @@ Paths in this table are relative to [tools/world-builder](../../../tools/world-b
 
 ## New specialist for a true arch
 
-This is a proposed additive generator under the [registered generator interface](../WORLD_GENERATOR_SPEC.md#dispatch). It becomes selectable only after implementation and a kit revision. Keep the `jh.building.v1` envelope closed. Existing generator IDs retain their parameter sets and defaults.
+Kit revision 3 adds [arch_passage_v1](../../../tools/world-builder/generators/arch_passage_v1/) under the [registered generator interface](../WORLD_GENERATOR_SPEC.md#dispatch). Try [the fixture](../../../tools/world-builder/fixtures/buildings/b_arch_passage.json) in Studio. Keep the `jh.building.v1` envelope closed. Existing generator IDs retain their parameter sets and defaults.
 
 - Add `generators/arch_passage_v1/__init__.py`, `fixtures/buildings/b_arch_passage.json` and `test_arch_passage.py`. Add the kit descriptor `generators/arch_passage_v1.toml` with `jh.generator.v1`, parameter version 1, rectangle shape, flat roof and the supported module slots. The catalog owner adds the ID to `catalog.toml`. Keep selection explicit. Update the parameter table and tests in the same change.
 - Require exactly three axis-aligned rectangular parts named `left`, `right`, `lintel` without holes, with the placement pattern above, arbitrary positive widths and equal depth intervals. Both side bases are zero and both tops equal the lintel base. The lintel covers their combined outside span. Require flat roofs and zero rise. Reject overlapping or inverted sides. Use the existing floor rules on each part.
 - The only parameter is required `spring_m`, the positive vertical distance from the building base to the start of the curve. The opening width is the clear gap between the sides. Require an even width in millimeters, radius R equal to half the width, and lintel base equal to `spring_m + R`. The fixture uses `{"mode":"generator","id":"arch_passage_v1","params":{"spring_m":2}}` and the same parts as the straight passage.
 - Extrude the upper semicircle through the common depth. With gap midpoint C, sample local right and height at `[C − R cos(t), spring_m + R sin(t)]` for `t = iπ/16`, i from 0 through 16. Round once to millimeters, reject collapsed segments and use identical chords at every detail level. Fill the two shoulders above the curve up to the lintel. Remove shared faces.
 - Use the same extruded chord profile for the solid and clearance tests. A box around the entire opening would block the center. The existing three part prisms alone miss the shoulders. Extend obstacle export and neighbor checks together before publishing this route. Version any incompatible output change. Verify a centered 1 m wide reserve up to 4.8 m passes, a full-width reserve above the spring fails and a reserve above the crown fails. Keep an unobstructed center visible at distance.
+
+### Obstacle handoff
+
+Only the arch uses `jh-buildings-4`. It adds 16 shoulder prisms with an optional `floor_m: [a,b]` on each rectangular obstacle. Interpolate the bottom linearly from height a at corners 0 and 3 to height b at corners 1 and 2. The top remains level. The lowest corner defines the conservative base. These heights are local to the anchor in the resolved building and use grid up in transformed neighbor checks. A reader must support this profile before accepting an arch. The three older routes retain their plain and paired output versions.
 
 ## Author one landmark
 

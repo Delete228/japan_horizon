@@ -4,7 +4,7 @@
 
 **Implementation brief.** Start with a street beneath a static railway viaduct. The opening must remain visible at every detail level. Keep the lanes clear between supports and trace its path on the lower road. Extend the same geometry to a footbridge, tunnel and interchange. Train movement, game loading and driving physics remain separate work.
 
-The current [Building Studio](../../../tools/world-builder/README.md) generates buildings. Its `streets.py` and `street_review.py` compose fictional art studies. The commands and scene files described below are targets for the next implementation. Sections 9–12 of the world generator specification define the fields, legal values, required modules, examples and acceptance cases.
+[Building Studio](../../../tools/world-builder/README.md) and the CLI share the [scene builder](../../../tools/world-builder/scene_builder.py). Kit revision 3 registers 17 scene generators. Try [Districts](README.md#review-a-district) for the underpass and [six more fixtures](../../../tools/world-builder/fixtures/scenes/). The separate `streets.py` and `street_review.py` compose fictional art studies. Sections 9–12 of the world generator specification define the fields, legal values, required modules, examples and acceptance cases.
 
 ## Start with one crossing
 
@@ -18,9 +18,9 @@ Paths in this table are relative to `tools/world-builder/` unless they start wit
 | New `scene_builder.py`, `scene_geometry.py`, `generators/<id>/__init__.py` | Coordinate the scene, resolve sections and shared vertices once, then dispatch the generators below. Reuse `mesh.py` for opaque geometry and `builder.py` for linked buildings. Keep survey matching and height reconstruction upstream. |
 | Existing `builder.py`, `generators/variation.py` | The current choice helpers use the building schema. Follow the [selection rule](../WORLD_GENERATOR_SPEC.md#choices) with `jh.scene.v1` and the stable child ID for scene decisions. Preserve `jh.building.v1` and existing test vectors for building choices. |
 | Existing `world_builder.py`, `gallery.py`, `review/viewer.js`, new `scene_package.py` | Add the standalone command below and package group and child results. Reuse the digest and GLB helpers. Keep the building `generate` command and `batch.py` output compatible. Expose the same resolved meshes, ports and diagnostics in the local preview. |
-| New `test_scene.py`, `test_structures.py`, `fixtures/scenes/`, existing `test_builder.py` | Use invented geometry. Exercise invalid inputs and all three levels. Update inventory assertions to distinguish the three existing building generators from newly registered scene generators. Keep the building examples passing. |
+| New `test_scene.py`, `test_structures.py`, `fixtures/scenes/`, existing `test_builder.py` | Use invented geometry. Exercise invalid inputs and all three levels. Update inventory assertions to distinguish the four building generators from newly registered scene generators. Keep the building examples passing. |
 
-The first three scene generator IDs are `road_v1`, `rail_v1` and `bridge_v1`. Use the [underpass example](examples/scenes/v1/sites/s_underpass.json) as a regression input. The following **future command** should work from the repository root with Python 3.11 or later and a fresh output directory.
+The first three scene generator IDs are `road_v1`, `rail_v1` and `bridge_v1`. Use the [underpass example](examples/scenes/v1/sites/s_underpass.json) as a regression input. Run this command from the repository root with Python 3.11 or later and a fresh output directory.
 
 ```sh
 python3 tools/world-builder/world_builder.py scene \
