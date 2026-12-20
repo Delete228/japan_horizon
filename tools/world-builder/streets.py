@@ -10,6 +10,7 @@ from builder import example, generate
 from mesh import Mesh
 from records import PROFILES
 from street_props import prop
+from traits import companion
 
 # Title, lettering, local time, night mix, street and alternate views (eye, target, vertical FOV).
 VIEWS = {
@@ -177,14 +178,18 @@ class Block:
         sides=0.48,
         lod="near",
         corner=0,
+        lit_ratio=None,
         **appearance,
     ):
         r = example(style, self.kit)
         self.count += 1
         r.update(id=f"{self.key}_{self.count}", use=use or r["use"])
-        r["appearance"] = {"wall_color": color, "streetscape": {"profile": self.key}}
+        r["appearance"] = {"wall_color": color}
         r["appearance"].update(appearance)
         spec = self.kit.styles[style]
+        # On wide shopping streets leave a solid end pier to carry a poster beside the glazing.
+        if self.key in ("ginza", "akihabara") and use == "retail" and w >= 10:
+            r["build"].setdefault("params", {})["margin_m"] = 1.95
         h = spec["floor_m"]
         outline = [[-w / 2, 0], [w / 2, 0], [w / 2, d], [-w / 2, d]]
         if corner:
@@ -218,8 +223,14 @@ class Block:
                 ]
                 if use in ("retail", "entertainment", "food"):
                     for n in range(2, floors + 1):
-                        p["occupancy"].append({"from": n, "to": n, "use": use, "tenant": f"floor_{n}"})
-        result = generate(r, self.kit)
+                        p["occupancy"].append(
+                            {"from": n, "to": n, "use": use, "tenant": f"floor_{n}"}
+                        )
+        pair = companion(r, self.key, self.kit)
+        if lit_ratio is not None:
+            pair["values"]["windows.lit_ratio"] = lit_ratio
+            pair["origins"]["authored"].append("windows.lit_ratio")
+        result = generate(r, self.kit, traits=pair, world_key="japan_horizon")
         self.mesh.add(result["geometry"][lod], (x, 0, z), axis(angle))
 
     def landmark(self, key, x, z):
@@ -295,7 +306,13 @@ class Block:
                 self.box(side * (lane - 0.24), -0.062, z, 0.38, 0.012, 0.66, STEEL)
                 for j in range(5):
                     self.box(
-                        side * (lane - 0.24), -0.055, z + j * 0.12 - 0.24, 0.32, 0.007, 0.04, "#1F2834"
+                        side * (lane - 0.24),
+                        -0.055,
+                        z + j * 0.12 - 0.24,
+                        0.32,
+                        0.007,
+                        0.04,
+                        "#1F2834",
                     )
             if lane > 2:
                 self.box(side * (lane - 0.44), -0.058, -30, 0.1, 0.012, 145, WHITE)
@@ -466,7 +483,7 @@ def city(b):
         10,
         "#97A4AB",
         lod="mid",
-        streetscape={"profile": key, "lights": 24},
+        lit_ratio=0.24,
     )
 
 
@@ -567,7 +584,14 @@ def lanes(b):
         b.wires(-edge + 0.47, 7, 5)
     else:
         b.box(
-            0, -0.09, -24, edge * 2 + 6, 0.18, 85, "#82746E" if key == "omoide" else "#D1B89E", "paving"
+            0,
+            -0.09,
+            -24,
+            edge * 2 + 6,
+            0.18,
+            85,
+            "#82746E" if key == "omoide" else "#D1B89E",
+            "paving",
         )
         for s in (-1, 1):
             for x in (edge * 0.58, edge * 0.63):
@@ -796,7 +820,9 @@ def roadside(b):
         b.put("tree", x, -13)
     b.box(10, 4, 4, 0.35, 8, 0.35, "#E8E3DD")
     b.box(10, 7.25, 4, 4.4, 1.42, 0.48, "#148971")
-    b.mesh.quad((7.84, 6.7, 4.26), (12.16, 6.7, 4.26), (12.16, 7.8, 4.26), (7.84, 7.8, 4.26), "ad_h06")
+    b.mesh.quad(
+        (7.84, 6.7, 4.26), (12.16, 6.7, 4.26), (12.16, 7.8, 4.26), (7.84, 7.8, 4.26), "ad_h06"
+    )
     b.box(10, 5.84, 4, 2.3, 0.78, 0.48, "#E77037")
     for z in (10, 18):
         b.box(0, 0.007, z, 150, 0.01, 0.13, WHITE)
@@ -804,7 +830,9 @@ def roadside(b):
     for side in (-1, 1):
         for j in range(4):
             b.put("tree", side * (38 + j * 4), 5 - j * 7)
-            b.build("siding_house", side * 61, 4 - j * 12, side * 90, 10, 8, 2, "#DDCFBE", lod="mid")
+            b.build(
+                "siding_house", side * 61, 4 - j * 12, side * 90, 10, 8, 2, "#DDCFBE", lod="mid"
+            )
     b.skyline(-75, 17)
 
 

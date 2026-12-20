@@ -14,9 +14,10 @@ STATIC = Path(__file__).resolve().parent
 sys.path.insert(0, str(STATIC.parent))
 
 from gallery import catalog, preview, response
-from kit import Kit
+from kit import Kit, canonical
 from mesh import glb_bytes
-from records import closed, strict_json
+from records import closed, require, sequence, strict_json
+from traits import SCHEMA, companion, ensure_synced, exact
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -25,6 +26,46 @@ MIME = {
     ".svg": "image/svg+xml",
 }
 MAX_REQUEST = 128 * 1024
+# Import carries up to two JSON strings with escaped quotes, plus the current site.
+MAX_IMPORT = 5 * MAX_REQUEST
+
+
+def check_preview_size(pair):
+    # The following preview must fit the normal request limit, even after attaching a file.
+    require(
+        len(canonical({**pair, "lod": "near"})) <= MAX_REQUEST,
+        "request",
+        "combined preview exceeds 128 KiB",
+    )
+
+
+def import_pair(data):
+    closed(data, "request", "files", "record")
+    files = sequence(data["files"], "request.files", 1, 2)
+    pair = {}
+    for index, text in enumerate(files):
+        path = f"request.files[{index}]"
+        require(isinstance(text, str), path, "expected JSON text")
+        require(len(text.encode("utf-8")) <= MAX_REQUEST, path, "file exceeds 128 KiB")
+        doc = strict_json(text, metric_precision=False)
+        require(isinstance(doc, dict), path, "expected a JSON object")
+        if doc.get("schema") == SCHEMA:
+            require("traits" not in pair, path, "select only one companion")
+            pair["traits"] = doc
+        else:
+            require("record" not in pair, path, "select only one site")
+            require(
+                doc.get("schema") == "jh.building.v1" or set(doc) == {"street"},
+                path + ".schema",
+                "expected jh.building.v1 or jh.traits.v1",
+            )
+            # Check the original decimal tokens before any conversion to binary floats.
+            pair["record"] = strict_json(text)
+    if "record" not in pair:
+        require("record" in data, "request.record", "select the matching site first")
+        pair["record"] = data["record"]
+    check_preview_size(pair)
+    return pair
 
 
 class Studio(ThreadingHTTPServer):
@@ -35,7 +76,9 @@ class Studio(ThreadingHTTPServer):
         self.kit = kit or Kit()
         self.kit.validate_all()
         self.info = catalog(self.kit)
-        self.files = {"/" + p.name: (p, MIME[p.suffix]) for p in STATIC.iterdir() if p.suffix in MIME}
+        self.files = {
+            "/" + p.name: (p, MIME[p.suffix]) for p in STATIC.iterdir() if p.suffix in MIME
+        }
         self.files["/"] = self.files["/index.html"]
         for k, path in self.kit.materials.items():
             if path:
@@ -101,21 +144,37 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return
         route = urlsplit(self.path).path
-        if route not in ("/api/generate", "/api/glb"):
+        if route not in ("/api/generate", "/api/glb", "/api/traits", "/api/import"):
             return self.send(404, {"error": "Unknown operation"}, "application/json")
         if self.headers.get_content_type() != "application/json":
             return self.send(415, {"error": "Expected JSON"}, "application/json")
         length = self.headers.get("Content-Length", "")
-        if not length.isdigit() or len(length) > 8 or int(length) > MAX_REQUEST:
-            return self.send(413, {"error": "Request exceeds 128 KiB"}, "application/json")
+        limit = MAX_IMPORT if route == "/api/import" else MAX_REQUEST
+        if not length.isdecimal() or len(length) > 8 or int(length) > limit:
+            return self.send(
+                413, {"error": f"Request exceeds {limit // 1024} KiB"}, "application/json"
+            )
         record = {}
         try:
-            data = strict_json(self.rfile.read(int(length)).decode("utf-8"))
-            closed(data, "request", "record", "lod")
+            raw = self.rfile.read(int(length)).decode("utf-8")
+            data = strict_json(raw, metric_precision=False)
+            kit = self.server.kit
+            if route == "/api/traits":
+                exact(data, "request", {"record", "profile"})
+                record = data["record"]
+                doc = companion(record, data["profile"], kit)
+                check_preview_size({"record": record, "traits": doc})
+                return self.send(200, doc, "application/json")
+            if route == "/api/import":
+                data = import_pair(data)
+            closed(data, "request", "record", "lod traits")
             record = data["record"]
             lod = data.get("lod", "near")
-            result = preview(record, self.server.kit, lod)
+            result = preview(record, kit, lod, traits=data.get("traits"))
+            if route == "/api/import":
+                return self.send(200, data, "application/json")
             if route == "/api/glb":
+                ensure_synced(result)
                 body = glb_bytes(result["geometry"][lod])
                 return self.send(200, body, "model/gltf-binary", result["id"] + "-" + lod + ".glb")
             self.send(200, response(result, lod), "application/json")

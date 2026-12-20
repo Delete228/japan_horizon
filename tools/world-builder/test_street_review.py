@@ -29,8 +29,10 @@ class StreetReviewTests(unittest.TestCase):
         for style in self.kit.styles:
             with self.subTest(style=style):
                 record = info["examples"][style]
-                self.assertIn(record["appearance"]["streetscape"]["profile"], info["profiles"])
-                result = generate(record, self.kit)
+                pair = info["traitExamples"][style]
+                self.assertIn(pair["profile"], info["traitProfiles"])
+                self.assertEqual(set(pair["values"]), set(info["traitFields"]))
+                result = generate(record, self.kit, traits=pair)
                 self.assertEqual(result["sockets"], generate(example(style), self.kit)["sockets"])
                 self.assertTrue(result["geometry"]["near"])
 

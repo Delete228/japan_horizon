@@ -61,7 +61,9 @@ def _board(edge, rect, depth, panel, color, light, mesh, lod):
     edge.quad(mesh, (l + 0.02, b + 0.02, r - 0.02, t - 0.02), "SOLID", color, depth - 0.012)
     if panel:
         # Keep one masthead at the center of a long wraparound shop band.
-        margin = max(pad, ((r - l) - 4.7 * (t - b - 2 * pad)) / 2) if panel.startswith("ad_h") else pad
+        margin = (
+            max(pad, ((r - l) - 4.7 * (t - b - 2 * pad)) / 2) if panel.startswith("ad_h") else pad
+        )
         edge.quad(mesh, (l + margin, b + pad, r - margin, t - pad), panel, out=depth)
     if light:
         for y in (b, t - pad * 0.72):
@@ -252,12 +254,34 @@ def _counter(edge, rect, depth, brand, lit, mesh, lod):
             edge.quad(mesh, (x, b + 0.15, x + 0.10, b + 0.26), "SOLID", "#FFF0CB", 0.19)
 
 
-class _Front:
+class Mounts:
     def __init__(self, record, ctx, part, face):
         self.record, self.ctx, self.part, self.face = record, ctx, part, face
         self.edge = Edge.of(part, face["edge"])
         self.width = self.edge.width
         self.front = face["role"] == "front"
+
+    def mount(self, rect, depth, draw, *args):
+        """Check the entire envelope once, including earlier awnings and balconies."""
+        l, b, r, t = rect
+        if l < 0 or r > self.width or r - l < 0.12 or t - b < 0.05:
+            return False
+        if not permitted(self.ctx, self.record, self.part, self.face, self.edge, rect, depth):
+            return False
+        corners = self.edge.corners(rect, depth)
+        plan = {"outer_m": [(x, -z) for x, _, z in corners[:4]]}
+        for item in self.ctx.projected:
+            y = item["base_m"]
+            if y < t - EPS and y + item["height_m"] > b + EPS and planar(plan, item):
+                return False
+        self.ctx.reserve(corners)
+        self.ctx.frontage.append(partial(draw, self.edge, rect, depth, *args))
+        return True
+
+
+class _Front(Mounts):
+    def __init__(self, record, ctx, part, face):
+        super().__init__(record, ctx, part, face)
         self.settings = record["appearance"]["streetscape"]
         self.profile = self.settings["profile"]
         self.campaign_top = self.campaign_width = 0
@@ -293,23 +317,6 @@ class _Front:
             color = self.ctx.accent(tenant) if directory else PAINT[index]
         light = NEON[index] if self.chance("neon", f"floor/{level}") else None
         return brand, color, light
-
-    def mount(self, rect, depth, draw, *args):
-        """Check the entire envelope once, including earlier awnings and balconies."""
-        l, b, r, t = rect
-        if l < 0 or r > self.width or r - l < 0.12 or t - b < 0.05:
-            return False
-        if not permitted(self.ctx, self.record, self.part, self.face, self.edge, rect, depth):
-            return False
-        corners = self.edge.corners(rect, depth)
-        plan = {"outer_m": [(x, -z) for x, _, z in corners[:4]]}
-        for item in self.ctx.projected:
-            y = item["base_m"]
-            if y < t - EPS and y + item["height_m"] > b + EPS and planar(plan, item):
-                return False
-        self.ctx.reserve(corners)
-        self.ctx.frontage.append(partial(draw, self.edge, rect, depth, *args))
-        return True
 
     def market(self, brand, color):
         if not self.front or self.record["appearance"]["shop"] == "none":
@@ -366,7 +373,9 @@ class _Front:
             self.market(brand, color)
         base = self.part["base_m"]
         top = (
-            base + height - (0.17 if self.part["roof"] != "flat" and self.part["floors"] == 1 else 0.04)
+            base
+            + height
+            - (0.17 if self.part["roof"] != "flat" and self.part["floors"] == 1 else 0.04)
         )
         low = max(base + (2.76 if self.front else 2.43), top - 1.55)
         if self.part["floors"] == 1 and self.part["roof"] == "flat":

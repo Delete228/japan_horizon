@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from builder import example, generate
 from mesh import Mesh
-from records import LODS, PROFILES, enum
+from records import LODS, PROFILES, enum, require, strict_json
+from trait_presets import STUDIES
+from traits import EXAMPLES, companion
 
 STREETS = {
     "akihabara": [
@@ -42,8 +44,18 @@ def catalog(kit):
         "Streets": list(STREETS),
     }
     records = {
-        k: ({"street": k} if k in STREETS else example(k, kit)) for ids in groups.values() for k in ids
+        k: ({"street": k} if k in STREETS else example(k, kit))
+        for ids in groups.values()
+        for k in ids
     }
+    records["shop_front"] = example("shop_front", kit)
+    groups["Fixtures"] = [*FIXTURE_IDS, "shop_front"]
+    pairs = {
+        "shop_front": strict_json(
+            (EXAMPLES / "shop_front.traits.json").read_bytes(), metric_precision=False
+        )
+    }
+    records["tile_office"]["use"] = "retail"
     # The examples in the editor opt in. User-supplied records keep their own settings.
     for profile, names in {
         "akihabara": "tile_office",
@@ -61,11 +73,14 @@ def catalog(kit):
         for name in names.split():
             record = records[name]
             appearance = record.setdefault("appearance", {})
-            appearance["streetscape"] = {"profile": profile}
-            appearance.pop("balcony", None)
-    records["tile_office"]["use"] = "retail"
+            for slot in ("balcony", "shop", "awning"):
+                appearance.pop(slot, None)
+            pairs[name] = companion(record, profile, kit)
     return dict(
         profiles=PROFILES,
+        traitFields=kit.trait_fields,
+        traitProfiles=list(STUDIES),
+        traitExamples=pairs,
         styles=list(kit.styles.values()),
         materials={k: f"/assets/{k}.png" for k, p in kit.materials.items() if p},
         examples=records,
@@ -116,9 +131,8 @@ def street(key, kit, lod):
         r.update(id=f"{key}_{i}", generation_key=str(i), anchor_m=[0, 0, 0], yaw_deg=0)
         if key == "akihabara" and r["style"] == "shop_stack":
             shopping_street(r, i)
-        if r["build"]["mode"] == "generator":
-            r.setdefault("appearance", {})["streetscape"] = {"profile": key}
-        item = generate(r, kit)
+        pair = companion(r, key, kit) if r["build"]["mode"] == "generator" else None
+        item = generate(r, kit, traits=pair, world_key="japan_horizon")
         mesh = item["geometry"][lod]
         lo, hi = item["bounds_m"]
         x += gap - lo[0]
@@ -133,7 +147,10 @@ def street(key, kit, lod):
             w = item["bounds_m"][1][0] - item["bounds_m"][0][0]
             for n in range(int(w / 3)):
                 m.box(
-                    (shift - w * 0.5 + 1.5 + n * 3, 0.005, -1.3), (0.09, 0.01, 4.6), "SOLID", "#FAF3D1"
+                    (shift - w * 0.5 + 1.5 + n * 3, 0.005, -1.3),
+                    (0.09, 0.01, 4.6),
+                    "SOLID",
+                    "#FAF3D1",
                 )
         for s in item["sockets"]:
             right, height, z = s["position"]
@@ -163,11 +180,17 @@ def street(key, kit, lod):
     )
 
 
-def preview(record, kit, lod):
+def preview(record, kit, lod, traits=None):
     enum(lod, LODS, "lod")
     if isinstance(record, dict) and set(record) == {"street"}:
+        require(traits is None, "traits", "a street is not a single site")
         return street(record["street"], kit, lod)
-    return generate(record, kit)
+    return generate(
+        record,
+        kit,
+        traits=traits,
+        world_key="japan_horizon" if traits is not None else "world_demo",
+    )
 
 
 def response(result, lod):
@@ -175,6 +198,11 @@ def response(result, lod):
     visible = ("id", "sockets", "diagnostics", "choices", "parts", "producer")
     return dict(
         **{k: result[k] for k in visible},
+        **{
+            k: result[k]
+            for k in ("traits", "trait_status", "trait_conflicts", "frontage_requests")
+            if k in result
+        },
         bounds=mesh.bounds(),
         triangles=len(mesh),
         mesh=mesh.batches(),

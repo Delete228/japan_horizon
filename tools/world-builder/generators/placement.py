@@ -25,7 +25,8 @@ def permitted(ctx, record, part, face, edge, rect, depth):
         adjacent = Edge.of(part, i + step)
         if step * (edge.dx * adjacent.dd - edge.dd * adjacent.dx) > EPS:
             allowance = next(
-                (f["clear_m"] for f in part["faces"] if f["edge"] == (i + step) % len(ring)), 0
+                (f["clear_m"] for f in part["faces"] if f["edge"] == (i + step) % len(ring)),
+                0,
             )
             px, _, pz = edge.point(x, 0, depth)
             if adjacent.local((px, -pz))[1] > allowance + EPS:
@@ -66,7 +67,9 @@ def details(mesh, ctx, record, part, lod, deck=None):
         w, h, depth = ctx.modules[item]["size_m"]
         stair = item == "stair_01"
         if stair and (part["floors"] < 2 or abs(part["floor_heights_m"][0] - h) > EPS):
-            raise ValueError("appearance.details: stair_01 needs a 3 m first floor and a floor above")
+            raise ValueError(
+                "appearance.details: stair_01 needs a 3 m first floor and a floor above"
+            )
         roles = ("side", "rear", "alley") if stair else ("rear", "alley")
         eligible = [f for f in part["faces"] if f["role"] in roles]
         for face in sorted(eligible, key=lambda f: (roles.index(f["role"]), f["id"])):
@@ -86,6 +89,8 @@ def details(mesh, ctx, record, part, lod, deck=None):
                 if depth and not permitted(ctx, record, part, face, edge, box, depth):
                     continue
                 assigned.setdefault(i, []).append((item, box))
+                if ctx.traits and lod == "near":
+                    ctx.side_cuts.setdefault((part["id"], i), []).append(box)
                 if depth and lod == "near":
                     ctx.reserve(edge.corners(box, depth))
                 if depth and lod != "far":
@@ -95,5 +100,7 @@ def details(mesh, ctx, record, part, lod, deck=None):
                 continue
             break
         else:
-            raise ValueError(f"appearance.details: no clear mounting space for {item} on {part['id']}")
+            raise ValueError(
+                f"appearance.details: no clear mounting space for {item} on {part['id']}"
+            )
     return assigned

@@ -26,6 +26,7 @@ from records import (
     resolve_generator,
     strict_json,
 )
+from traits import TraitUsage
 
 FIXTURES = HERE / "fixtures/buildings"
 
@@ -37,6 +38,10 @@ def default_kit():
 
 def example(name, kit=None):
     ident(name, "example")
+    if name == "shop_front":
+        from traits import EXAMPLES
+
+        return strict_json((EXAMPLES / "shop_front.site.json").read_bytes())
     path = FIXTURES / (name + ".json")
     if path.is_file():
         return strict_json(path.read_bytes())
@@ -61,7 +66,9 @@ def example(name, kit=None):
 def choose(world_key, object_id, variation, purpose, candidates):
     prefix = f"jh.building.v1|{world_key}|{object_id}|{variation}|{purpose}|".encode("ascii")
     # max retains the first candidate on a tie.
-    return max(sorted(set(candidates)), key=lambda key: sha256(prefix + key.encode("ascii")).digest())
+    return max(
+        sorted(set(candidates)), key=lambda key: sha256(prefix + key.encode("ascii")).digest()
+    )
 
 
 def grid_transform(r):
@@ -74,7 +81,8 @@ def grid_transform(r):
         return [
             round(a + b, 6)
             for a, b in zip(
-                (x * cos - z * sin, -x * sin - z * cos, y), (0, 0, 0) if vector else (east, north, up)
+                (x * cos - z * sin, -x * sin - z * cos, y),
+                (0, 0, 0) if vector else (east, north, up),
             )
         ]
 
@@ -102,8 +110,9 @@ def box_corners(bounds):
     return [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
 
 
-class Context:
-    def __init__(self, kit, record, world_key, reserves):
+class Context(TraitUsage):
+    def __init__(self, kit, record, world_key, reserves, traits=None):
+        self.begin(record, traits, kit)
         self.kit = kit
         self.modules = kit.modules
         self.r = record
@@ -115,6 +124,10 @@ class Context:
         self.colors = {}
         self.projected = []
         self.frontage = []
+        self.sign_count = 0
+        self.flush_signs = {}
+        self.side_cuts = {}
+        self.roof_details = []
         self.dependencies = {"code", "catalog.toml"}
         self.reserves = reserves
         self.transform = grid_transform(record)
@@ -183,7 +196,9 @@ class Context:
     def reserve(self, corners_xyz):
         points = hull((x, -z) for x, _, z in corners_xyz)
         y = [p[1] for p in corners_xyz]
-        self.projected.append(dict(outer_m=points, holes_m=[], base_m=min(y), height_m=max(y) - min(y)))
+        self.projected.append(
+            dict(outer_m=points, holes_m=[], base_m=min(y), height_m=max(y) - min(y))
+        )
 
     def module(self, mesh, id, origin_xyz, tangent_xyz, lod, size=None, color="#FFFFFF"):
         spec = self.modules[id]
@@ -313,11 +328,22 @@ def resolve_edit(record, edit, original_bytes=None):
         "edit.base_sha256",
         "base changed, review required",
     )
-    require(isinstance(edit["reason"], str) and edit["reason"].strip(), "edit.reason", "reason required")
+    require(
+        isinstance(edit["reason"], str) and edit["reason"].strip(), "edit.reason", "reason required"
+    )
     return edit["replacement"]
 
 
-def generate(record, kit=None, *, world_key="world_demo", reserves=(), edit=None, original_bytes=None):
+def generate(
+    record,
+    kit=None,
+    *,
+    world_key="world_demo",
+    reserves=(),
+    edit=None,
+    original_bytes=None,
+    traits=None,
+):
     """Generate all levels together. Return local meshes, world bounds and stable metadata.
 
     Reserves use grid [east, north] polygons and bottom_m/top_m in grid up.
@@ -334,7 +360,7 @@ def generate(record, kit=None, *, world_key="world_demo", reserves=(), edit=None
         )
     r = fields(resolve_edit(record, edit, raw) if edit is not None else record, kit)
     search_envelope = deepcopy(r["parts"]) if r["build"].get("fit") == "inside" else None
-    ctx = Context(kit, r, world_key, tuple(deepcopy(list(reserves))))
+    ctx = Context(kit, r, world_key, tuple(deepcopy(list(reserves))), traits)
     for v in ctx.reserves:
         closed(v, "reserve", "outer_m bottom_m top_m", "id owner holes_m")
         outline(v, "reserve", limit=1e9)
@@ -346,8 +372,10 @@ def generate(record, kit=None, *, world_key="world_demo", reserves=(), edit=None
     selected = resolve_model(ctx) if r["build"]["mode"] != "generator" else None
     if selected:
         producer, geometry = selected
+        ctx.bind(r, True)
     else:
         params = resolve_generator(r, style, kit)
+        ctx.bind(r, False)
         ctx.colors = occupants(r)
         producer = r["build"]["id"]
         ctx.dependencies.update([f"generators/{producer}.toml", f"starter/{r['district']}.toml"])
@@ -363,8 +391,11 @@ def generate(record, kit=None, *, world_key="world_demo", reserves=(), edit=None
         geometry = {}
         for lod in LODS:
             mesh = Mesh()
+            ctx.trait_near = lod == "near"
             generators.generate(r, style, params, ctx, mesh, lod)
-            require(0 < len(mesh) <= 180000, "geometry", "empty mesh or exceeded local triangle budget")
+            require(
+                0 < len(mesh) <= 180000, "geometry", "empty mesh or exceeded local triangle budget"
+            )
             geometry[lod] = mesh
     for mesh in geometry.values():
         for mat, _ in mesh.groups:
@@ -376,6 +407,7 @@ def generate(record, kit=None, *, world_key="world_demo", reserves=(), edit=None
     coords = [ctx.transform(p) for mesh in geometry.values() for p in box_corners(mesh.bounds())]
     bounds = [[op(c[i] for c in coords) for i in range(3)] for op in (min, max)]
     dependencies = {k: kit.hashes[k] for k in sorted(ctx.dependencies)}
+    dependencies.update(ctx.trait_dependencies)
     if edit is not None:
         dependencies["edit"] = digest(canonical(edit))
     if ctx.reserves:
@@ -392,7 +424,7 @@ def generate(record, kit=None, *, world_key="world_demo", reserves=(), edit=None
         generation_key=r["generation_key"],
         selected_id=producer,
         producer={"id": producer, "revision": kit.revision},
-        builder_version=VERSION,
+        builder_version="jh-buildings-3" if ctx.traits else VERSION,
         parts=r["parts"],
         **({"search_envelope": search_envelope} if search_envelope else {}),
         geometry=geometry,
@@ -407,6 +439,7 @@ def generate(record, kit=None, *, world_key="world_demo", reserves=(), edit=None
         movements=[],
         dependencies=dependencies,
         choices=dict(sorted(ctx.choices.items())),
+        **ctx.report(),
         diagnostics=[
             dict(object_id=r["id"], severity="warning", path=path, reason=msg)
             for path, msg in sorted(ctx.warnings)

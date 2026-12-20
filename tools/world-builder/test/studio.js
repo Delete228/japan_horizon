@@ -1,3 +1,4 @@
+import { editAppearance, editTrait, keepEdits, material, origin, readImport, traitGroups, useSiteValues } from "./traits.js";
 import { footprint } from "./plan.js";
 import { createViewer } from "./viewer.js";
 import { floorCount, rectangular, resizeFloors, rises, roofTypes, round, setGround } from "./model.js";
@@ -68,6 +69,7 @@ const viewer = createViewer($("scene"), state => {
 if (!viewer.gpu) $("renderer").textContent = "Software preview";
 
 let catalog, records, original, current, key, tab, category, lod = "near", partIndex = 0;
+let traits, originalTraits, traitGroup = "facade", traitStatus, inputSequence = 0;
 let request, timer, sequence = 0, refit = true, notes = [], lastResult;
 const past = [], future = [];
 const styleOf = r => {
@@ -122,10 +124,10 @@ function diagnostics(items) {
   $("notes").textContent = notes.length + (notes.length === 1 ? " note" : " notes");
 }
 
-function post(path, record, signal) {
+function post(path, body, signal) {
   return fetch("/api/" + path,{
     method:"POST", headers:{ "Content-Type":"application/json" },
-    body:JSON.stringify({record,lod}), signal
+    body:JSON.stringify(body), signal
   });
 }
 
@@ -144,7 +146,10 @@ function generate(delay = 0) {
   request?.abort();
   clearTimeout(timer);
   const n = ++sequence;
-  $("export").disabled = true;
+  traitStatus = undefined;
+  showTraitStatus();
+  $("conflicts").hidden = true;
+  $("save").disabled = $("save-traits").disabled = $("export").disabled = true;
   $("busy").hidden = true;
   diagnostics([]);
   message();
@@ -153,7 +158,7 @@ function generate(delay = 0) {
     request = new AbortController();
     const busy = setTimeout(() => { if (n === sequence) $("busy").hidden = false; },220);
     try {
-      const data = await responseData(await post("generate",current,request.signal));
+      const data = await responseData(await post("generate",{record:current,traits,lod},request.signal));
       if (n !== sequence) return;
       viewer.setFront(data.parts[partIndex]);
       viewer.load(data,catalog.materials,refit);
@@ -162,14 +167,24 @@ function generate(delay = 0) {
       if (current.build && current.build.mode !== "generator") {
         editor.show({record:{ ...current, parts:data.parts }, partIndex, activeStyle:styleOf(current)});
       }
-      status("ok","Ready");
+      const conflicts = data.trait_conflicts ?? {};
+      const blocked = Object.keys(conflicts).length > 0;
+      if (blocked) {
+        const fields = Object.entries(conflicts).map(([key,value]) => key+" → "+(value ?? "none"));
+        $("differences").textContent = "Sync traits before saving. " + fields.join(", ");
+        $("sync").onclick = () => change(() => useSiteValues(traits,conflicts));
+        $("conflicts").hidden = false;
+      }
+      status(blocked ? "error" : "ok",blocked ? "Sync traits" : "Ready");
+      traitStatus = data.trait_status;
+      showTraitStatus();
       diagnostics(data.diagnostics);
       const [lo,hi] = data.bounds;
       const dimensions = [0,2,1].map(i => round(hi[i]-lo[i]));
       $("info").textContent = dimensions.join(" × ") + " m";
       $("info").title = "Mesh width × depth × height";
       $("count").textContent = data.triangles.toLocaleString("en-US") + " triangles";
-      $("export").disabled = false;
+      $("save").disabled = $("save-traits").disabled = $("export").disabled = blocked;
       if ($("chosen")) $("chosen").textContent = data.choices?.prefab ?? data.producer.id;
       if ($("height-note")) $("height-note").textContent = round(data.parts[partIndex]?.height_m ?? dimensions[2])+" m";
     } catch(e) {
@@ -190,7 +205,7 @@ function controls() {
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
 }
-const snapshot = () => ({ key, original, record:clone(current), partIndex });
+const snapshot = () => ({ key, original, originalTraits, record:clone(current), traits:clone(traits), partIndex });
 function before() {
   past.push(snapshot());
   if (past.length > 80) past.shift();
@@ -214,8 +229,8 @@ function restore(stack, target) {
   if (!stack.length) return;
   target.push(snapshot());
   const item = stack.pop();
-  const reset = item.key !== key || item.partIndex !== partIndex;
-  ({key,original,record:current,partIndex} = item);
+  const reset = item.original !== original || item.partIndex !== partIndex;
+  ({key,original,originalTraits,record:current,traits,partIndex} = item);
   if (reset) tab = null;
   refit = true;
   render(reset);
@@ -223,11 +238,13 @@ function restore(stack, target) {
   generate();
 }
 
-function load(example, data = records[example]) {
+function load(example, data = records[example], companion = catalog.traitExamples[example]) {
   if (current) before();
   key = example;
   original = data;
+  originalTraits = companion;
   current = clone(data);
+  traits = clone(companion);
   partIndex = 0;
   tab = null;
   refit = true;
@@ -241,16 +258,22 @@ function render(reset = false) {
   $("name").textContent = key ? label(key) : current.id;
   $("family").textContent = family(current) + (current.build?.mode === "generator" ? " generator" : "");
   $("browse").disabled = false;
+  $("save-traits").hidden = !traits;
+  $("save").querySelector("span").textContent = traits ? "Save site" : "Save JSON";
   const settings = $("settings"), plan = $("foundation");
   const scroll = reset ? [0,0] : [settings.scrollTop,plan.scrollTop];
   const generated = current.build?.mode === "generator";
   const tabs = generated ? ["Shape",...(styleOf(current).generator === "facade_v1" ? ["Facade"] : []),"Materials"] : [];
+  if (!current.street) {
+    if (!generated) tabs.push("Model");
+    tabs.push("Traits");
+  }
   if (!tabs.includes(tab)) tab = tabs[0];
   $("tabs").innerHTML = tabs.map(t => `<button aria-pressed="${tab === t}">${t}</button>`).join("");
   for (const b of $("tabs").children) b.onclick = () => { tab=b.textContent; render(); settings.scrollTop=0; };
   const root = $("parameters");
   root.replaceChildren();
-  if (generated) settingsPanel();
+  if (generated || tab === "Traits") settingsPanel();
   else wholeModel();
   editor.show({ record:current, partIndex, activeStyle:styleOf(current), reset });
   settings.scrollTop = scroll[0]; plan.scrollTop = scroll[1];
@@ -289,7 +312,7 @@ function choose(parent, title, value, options, set, texture=false) {
   return select;
 }
 
-function numeric(parent,title,value,min,max,step,set,style="unit",unit="m") {
+function numeric(parent,title,value,min,max,step,set,style="unit",unit="m",normalize=round) {
   const group = node(parent,"div","label",title);
   const holder = style === "range" ? node(group,"div","range") : group;
   let slider, active = false;
@@ -315,7 +338,7 @@ function numeric(parent,title,value,min,max,step,set,style="unit",unit="m") {
     Object.assign(f,{min,max,step,value});
     f.onchange = () => {
       if (!f.value || !f.checkValidity()) { f.value = value; return; }
-      change(() => set(round(+f.value)));
+      change(() => set(normalize(+f.value)));
     };
     return f;
   };
@@ -352,7 +375,7 @@ function variation(parent) {
   button.onclick = () => change(() => { current.generation_key = String(Math.floor(Math.random()*1e8)); });
 }
 
-function colorField(parent,title,value,set) {
+function colorField(parent,title,value,set,canReset=true) {
   const group = node(parent,"div","label",title);
   const row = node(group,"div","input");
   const input = node(row,"input");
@@ -368,6 +391,7 @@ function colorField(parent,title,value,set) {
     generate(110);
   };
   input.onchange = () => { set(input.value.toUpperCase()); commit(); };
+  if (!canReset) return;
   const reset = node(row,"button","icon mini");
   reset.innerHTML = icon("reset");
   reset.title = "Use palette color";
@@ -376,15 +400,115 @@ function colorField(parent,title,value,set) {
   reset.onclick = () => change(() => set(undefined));
 }
 
+async function applyProfile(profile) {
+  const start = sequence, token = ++inputSequence;
+  try {
+    const fresh = await responseData(await post("traits",{record:current,profile}));
+    if (start === sequence && token === inputSequence) {
+      change(() => { traits = keepEdits(current,traits,fresh); });
+    }
+  } catch(error) {
+    if (start === sequence && token === inputSequence) message("Profile failed. " + error.message);
+  }
+}
+
+function showTraitStatus() {
+  const summary = $("trait-summary");
+  if (!summary || !traits) return;
+  const counts = {};
+  for (const {status} of Object.values(traitStatus ?? {})) counts[status] = (counts[status] ?? 0)+1;
+  const text = Object.entries(counts).map(([state,n]) => n+" "+state).join(" · ");
+  summary.textContent = text ? "Near view · "+text : "Waiting for a valid preview";
+  for (const row of all("[data-trait]")) {
+    const key = row.dataset.trait;
+    const result = traitStatus?.[key];
+    const state = result?.status;
+    const info = row.querySelector("details");
+    info.dataset.state = state ?? "";
+    info.firstChild.textContent = [label(origin(traits,key)),state && label(state)].filter(Boolean).join(" · ");
+    info.lastChild.textContent = [key,result?.reason].filter(Boolean).join(" — ");
+  }
+}
+
+function traitsPanel() {
+  const group = section();
+  const picker = node(node(group,"label","","Appearance profile"),"select");
+  picker.setAttribute("aria-label","Appearance profile");
+  if (!traits || (traits.profile && !catalog.traitProfiles.includes(traits.profile))) {
+    const placeholder = new Option(traits?.profile ?? "Add traits…","-",false,true);
+    placeholder.disabled = true;
+    picker.add(placeholder);
+  }
+  picker.add(new Option("Generated","",false,traits?.profile === null));
+  for (const id of catalog.traitProfiles) picker.add(new Option(label(id),id,false,id === traits?.profile));
+  const selected = picker.value;
+  picker.onchange = () => {
+    const profile = picker.value || null;
+    picker.value = selected;
+    applyProfile(profile);
+  };
+  if (!traits) {
+    node(group,"small","","Use a profile to add traits, or import a companion for this site. The current preview uses the site alone.");
+    return;
+  }
+  const source = node(group,"details","trait-source");
+  const {front_m,ground_use,top_use} = traits.context;
+  node(source,"summary","",(front_m === null ? "No front" : round(front_m)+" m front")+" · "+label(ground_use)+" / "+label(top_use));
+  node(source,"small","","Ground floor · "+label(ground_use));
+  node(source,"small","","Top floor · "+label(top_use));
+  node(source,"small","","Profile ID · "+(traits.profile ?? "Unassigned"));
+  node(source,"small","","Reference IDs · "+(traits.references.join(", ") || "None"));
+  node(source,"small","","Changing profile keeps authored values and explicit site materials.");
+  node(source,"button","outline","Detach traits").onclick = () => change(() => { traits = undefined; });
+
+  const groups = traitGroups(catalog.traitFields);
+  const fields = section();
+  const menu = choose(fields,"Trait group",traitGroup,
+    [...groups].map(([name,keys]) => [name,label(name)+" · "+keys.length]),()=>{});
+  menu.onchange = () => {
+    traitGroup = menu.value;
+    $("parameters").replaceChildren();
+    traitsPanel();
+  };
+  node(fields,"small").id = "trait-summary";
+  for (const key of groups.get(traitGroup)) {
+    const row = node(fields,"div","trait");
+    row.dataset.trait = key;
+    const title = label(key.split(".")[1].replace(/_m$/,""));
+    const {type,values,min,max} = catalog.traitFields[key];
+    const value = traits.values[key];
+    const set = v => editTrait(current,traits,key,v);
+    if (type === "enum") choose(row,title,value,values,set);
+    else if (type === "rgb") colorField(row,title,value,set,false);
+    else if (type === "boolean") {
+      const check = node(row,"label","check");
+      const field = node(check,"input");
+      field.type = "checkbox";
+      field.checked = value;
+      check.append(title);
+      field.onchange = () => change(() => set(field.checked));
+    } else {
+      const unit = key.endsWith("_m") ? "m" : key === "lighting.kelvin" ? "K" : "";
+      const step = type === "integer" ? 1 : .01;
+      numeric(row,title,value,min,max,step,set,"range",unit,Number);
+      const field = row.querySelector("input[type=number]");
+      if (type === "number") field.step = "any";
+      field.title = min+" – "+max+" "+unit;
+    }
+    const details = node(row,"details");
+    node(details,"summary");
+    node(details,"small");
+  }
+  showTraitStatus();
+}
+
 function settingsPanel() {
+  if (tab === "Traits") return traitsPanel();
   const style = styleOf(current);
   const part = current.parts[partIndex], appearance = current.appearance ?? {};
   const build = current.build, cfg = build.params ?? {};
   const param = (k,v) => { (build.params ??= {})[k] = v; };
-  const look = (k,v) => {
-    if (v === undefined) delete current.appearance?.[k];
-    else (current.appearance ??= {})[k]=v;
-  };
+  const look = (k,v) => editAppearance(current,traits,k,v);
   const generator = style.generator, facade = generator === "facade_v1";
   const roof = part.roof ?? style.roof;
   const floor = part.occupancy?.find(t => t.from === 1);
@@ -494,29 +618,32 @@ function settingsPanel() {
       });
     }
   } else {
-    const street = section("Streetscape");
-    const settings = appearance.streetscape;
-    const profiles = catalog.profiles;
-    choose(street, "Profile", settings?.profile ?? "off", ["off", ...Object.keys(profiles)],
-      profile => look("streetscape", profile === "off" ? undefined : {profile}));
-    if (settings) {
-      const defaults = profiles[settings.profile];
-      for (const [key, title] of Object.entries({windows:"Window variety", lights:"Lit windows",
-        balconies:"Balcony details", signs:"Sign density", neon:"Neon"})) {
-        if (!facade && !["windows", "lights"].includes(key)) continue;
-        numeric(street,title,settings[key] ?? defaults[key],0,100,1,
-          v => { settings[key] = v; },"range","%");
+    if (!traits) {
+      const street = section("Streetscape");
+      const settings = appearance.streetscape;
+      const profiles = catalog.profiles;
+      choose(street, "Profile", settings?.profile ?? "off", ["off", ...Object.keys(profiles)],
+        profile => look("streetscape", profile === "off" ? undefined : {profile}));
+      if (settings) {
+        const defaults = profiles[settings.profile];
+        for (const [key, title] of Object.entries({windows:"Window variety", lights:"Lit windows",
+          balconies:"Balcony details", signs:"Sign density", neon:"Neon"})) {
+          if (!facade && !["windows", "lights"].includes(key)) continue;
+          numeric(street,title,settings[key] ?? defaults[key],0,100,1,
+            v => { settings[key] = v; },"range","%");
+        }
       }
     }
     const surfaces = section("Surfaces");
     const options = ["plaster","tile","siding","brick","slat","clad","ceramic","sheet","CONCRETE","METAL","GLASS","WOOD","ROOF","SOLID"];
     const cover = roof === "flat" ? "ROOF" : ["mono","sawtooth"].includes(roof) ? "sheet" : "ceramic";
-    choose(surfaces,"Wall",appearance.wall ?? style.wall,options,v => look("wall",v),true);
-    choose(surfaces,"Roof",appearance.roof_material ?? cover,options,v => look("roof_material",v),true);
-    choose(surfaces,"Window",appearance.window ?? style.window,["window_01","window_02","window_03","window_04"],v => look("window",v),true);
+    choose(surfaces,"Wall",material(current,traits,"wall") ?? style.wall,options,v => look("wall",v),true);
+    choose(surfaces,"Roof",material(current,traits,"roof_material") ?? cover,options,v => look("roof_material",v),true);
+    choose(surfaces,"Window",material(current,traits,"window") ?? style.window,["window_01","window_02","window_03","window_04"],v => look("window",v),true);
     const colors = section("Color");
-    colorField(colors,"Wall tint",appearance.wall_color,v=>look("wall_color",v));
-    colorField(colors,"Accent",appearance.accent,v=>look("accent",v));
+    for (const [slot,title] of [["wall_color","Wall tint"],["accent","Accent"]]) {
+      colorField(colors,title,material(current,traits,slot),v=>look(slot,v),!traits);
+    }
     if (floor?.tenant || floor?.accent) {
       colorField(colors,"Ground floor accent",floor.accent,v => {
         for(const p of current.parts) for(const o of p.occupancy ?? []) {
@@ -526,9 +653,14 @@ function settingsPanel() {
         }
       });
     }
-    const reset = node(colors,"button","outline","Reset materials");
+    const overrides = ["wall","roof_material","window","wall_color","accent"];
+    const reset = node(colors,"button","outline",traits ? "Remove site overrides" : "Reset materials");
+    if (traits) {
+      reset.disabled = !overrides.some(k => k in appearance);
+      node(colors,"small","","Site overrides take priority. Removing them keeps the current trait values.");
+    }
     reset.onclick = () => change(() => {
-      for (const k of ["wall","roof_material","window","wall_color","accent"]) look(k,undefined);
+      for (const k of overrides) look(k,undefined);
     });
   }
 }
@@ -645,7 +777,7 @@ $("notes").onclick = () => {
   $("messages").showModal();
 };
 
-$("reset").onclick = () => load(key,original);
+$("reset").onclick = () => load(key,original,originalTraits);
 $("undo").onclick = () => restore(past,future);
 $("redo").onclick = () => restore(future,past);
 document.addEventListener("keydown",e => {
@@ -684,29 +816,24 @@ $("remember").onclick = () => {
 };
 $("snapshot").onclick = () => lastResult && viewer.snapshot(blob => download(blob,lastResult.id+"-"+lod+".png"));
 
-$("save").onclick = () => {
-  const payload = JSON.stringify(current,null,2)+"\n";
-  download(new Blob([payload],{type:"application/json"}),(current.id ?? current.street)+".json");
-};
+function saveJson(data, filename) {
+  const payload = JSON.stringify(data,null,2)+"\n";
+  download(new Blob([payload],{type:"application/json"}),filename);
+}
+$("save").onclick = () => saveJson(current,(current.id ?? current.street)+(traits ? ".site.json" : ".json"));
+$("save-traits").onclick = () => saveJson(traits,traits.id+".traits.json");
 $("import").onclick = () => $("import-file").click();
 $("import-file").onchange = async e => {
-  const file = e.target.files[0];
+  const files = [...e.target.files];
   e.target.value = "";
-  if (!file) return;
-  const start = sequence;
+  if (!files.length) return;
+  const start = sequence, token = ++inputSequence;
   try {
-    if (file.size > 128*1024) throw Error("Choose a JSON record smaller than 128 KiB.");
-    const source = await file.text();
-    const record = JSON.parse(source);
-    // Validate the unmodified bytes with the server before changing the editor.
-    const reply = await fetch("/api/generate",{
-      method:"POST",headers:{"Content-Type":"application/json"},
-      body:`{"record":${source},"lod":"${lod}"}`
-    });
-    await responseData(reply);
-    if (start === sequence) load(null,record);
+    const raw = await readImport(files);
+    const data = await responseData(await post("import",{files:raw,record:current}));
+    if (start === sequence && token === inputSequence) load(null,data.record,data.traits);
   } catch(error) {
-    if (start === sequence) message("Import failed. " + error.message);
+    if (start === sequence && token === inputSequence) message("Import failed. " + error.message);
   }
 };
 $("export").onclick = async () => {
@@ -714,15 +841,16 @@ $("export").onclick = async () => {
   const start = sequence;
   $("export").disabled = true;
   try {
-    const reply = await post("glb",current);
+    const reply = await post("glb",{record:current,traits,lod});
     if (!reply.ok) await responseData(reply);
-    download(await reply.blob(),name);
-  } catch(error) { message(error.message); }
+    const blob = await reply.blob();
+    if (sequence === start) download(blob,name);
+  } catch(error) { if (sequence === start) message(error.message); }
   finally { if (sequence === start) $("export").disabled = false; }
 };
 
 async function start() {
-  const ids = ["reset","import","save","next","prev","snapshot"];
+  const ids = ["reset","import","next","prev","snapshot"];
   ids.forEach(id => $(id).disabled = true);
   try {
     catalog = await responseData(await fetch("/api/catalog"));

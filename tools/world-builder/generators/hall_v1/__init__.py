@@ -2,7 +2,7 @@
 
 from math import ceil, cos, sin, tau
 
-from .. import roofs, variation
+from .. import roofs, trait_facade, variation
 from ..surfaces import EPS, Edge
 
 
@@ -22,7 +22,12 @@ def _timber_doors(mesh, edge, mid, floor, beam, spacing, post, trim, lod):
         for i in range(6):
             x = left + 0.04 + i * (right - left - 0.08) / 5
             edge.block(
-                mesh, (x - 0.019, floor + 1.07, x + 0.019, top - 0.12), back, back + 0.022, "WOOD", trim
+                mesh,
+                (x - 0.019, floor + 1.07, x + 0.019, top - 0.12),
+                back,
+                back + 0.022,
+                "WOOD",
+                trim,
             )
         x = mid + (0.10 if left > mid else -0.10)
         edge.block(
@@ -47,7 +52,14 @@ def _ornaments(mesh, edge, ctx, spring, overhang, count, post, spacing, color, t
     if lod == "near":
         ctx.reserve(area)
     # Dark ceramic rain edge and the lighter exposed rafter ends.
-    edge.quad(mesh, (0, spring - 0.31, width, spring - 0.2), "ceramic", "#B5C2C9", overhang, True)
+    edge.quad(
+        mesh,
+        (0, spring - 0.31, width, spring - 0.2),
+        "ceramic",
+        "#B5C2C9",
+        overhang,
+        True,
+    )
     p = edge.point
     y = spring - 0.31
     mesh.quad(p(0, y), p(width, y), p(width, y, overhang), p(0, y, overhang), "WOOD", trim)
@@ -58,7 +70,12 @@ def _ornaments(mesh, edge, ctx, spring, overhang, count, post, spacing, color, t
         edge.block(mesh, (l, spring - 0.46, r, spring - 0.31), 0, reach, "WOOD", color)
         if lod == "near":
             edge.block(
-                mesh, (l + 0.08, spring - 0.62, r - 0.08, spring - 0.46), 0, reach * 0.48, "WOOD", trim
+                mesh,
+                (l + 0.08, spring - 0.62, r - 0.08, spring - 0.46),
+                0,
+                reach * 0.48,
+                "WOOD",
+                trim,
             )
             edge.quad(
                 mesh,
@@ -90,9 +107,14 @@ def _lanterns(mesh, edge, ctx, floor, spring, overhang, spacing, lod):
     boxes = [edge.corners((x - 0.23, top - 1.08, x + 0.23, top), z + 0.23, z - 0.23) for x in slots]
     if not all(ctx.allows(box) for box in boxes):
         return
-    light = ctx.r["appearance"]["streetscape"]["lights"]
-    lit = variation.enabled(variation.sample(ctx, "porch")[0], light)
-    paper = ctx.palette_color("paper", "paper", ("#FFCF89", "#F85932", "#FFE6B3"))
+    if ctx.traits:
+        ctx.applied("lighting.entry")
+        lit = ctx.traits["lighting.night_brightness"] > 0
+        paper = ctx.light("#FFE6B3") if lit else "#EEE4D9"
+    else:
+        light = ctx.r["appearance"]["streetscape"]["lights"]
+        lit = variation.enabled(variation.sample(ctx, "porch")[0], light)
+        paper = ctx.palette_color("paper", "paper", ("#FFCF89", "#F85932", "#FFE6B3"))
     for x, box in zip(slots, boxes):
         if lod == "near":
             ctx.reserve(box)
@@ -100,7 +122,11 @@ def _lanterns(mesh, edge, ctx, floor, spring, overhang, spacing, lod):
         mesh.beam(p(x, top, z), p(x, top - 0.3, z), 0.04, "METAL", "#50342D")
         ring = [(x + 0.23 * cos(i * tau / 8), z + 0.23 * sin(i * tau / 8)) for i in range(8)]
         for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1]):
-            for high, low, cap in ((0.3, 0.4, True), (0.4, 0.98, False), (0.98, 1.08, True)):
+            for high, low, cap in (
+                (0.3, 0.4, True),
+                (0.4, 0.98, False),
+                (0.98, 1.08, True),
+            ):
                 mesh.quad(
                     p(a, top - low, b),
                     p(c, top - low, d),
@@ -109,7 +135,13 @@ def _lanterns(mesh, edge, ctx, floor, spring, overhang, spacing, lod):
                     "glow" if lit and not cap else "SOLID",
                     "#3D2A2A" if cap else paper,
                 )
-            mesh.tri(p(x, top - 1.08, z), p(a, top - 1.08, b), p(c, top - 1.08, d), "SOLID", "#443331")
+            mesh.tri(
+                p(x, top - 1.08, z),
+                p(a, top - 1.08, b),
+                p(c, top - 1.08, d),
+                "SOLID",
+                "#443331",
+            )
 
 
 def generate(record, style, params, ctx, mesh, lod):
@@ -123,7 +155,23 @@ def generate(record, style, params, ctx, mesh, lod):
     color = "#BB4937" if style["id"] == "shrine_hall" else "#965438"
     trim = "#472F2C" if style["id"] == "shrine_hall" else "#533B34"
     street = record["appearance"].get("streetscape")
-    if street:
+    if ctx.traits:
+        color = ctx.accent()
+        if ctx.traits["roof.eave_m"] == overhang:
+            ctx.applied("roof.eave_m")
+        else:
+            ctx.omitted(
+                "The structural hall eaves determine the roof projection.",
+                "roof.eave_m",
+            )
+        if ctx.traits["lighting.entry"] == "none":
+            ctx.applied("lighting.entry")
+        else:
+            ctx.omitted(
+                "Halls need room for paired pendant lanterns under the eaves.",
+                "lighting.entry",
+            )
+    elif street:
         palette = (
             ("#CB432E", "#B32D21", "#EE5F3A")
             if style["id"] == "shrine_hall"
@@ -170,6 +218,8 @@ def generate(record, style, params, ctx, mesh, lod):
     window = appearance["window"]
     w, h, _ = ctx.modules[window]["size_m"]
     fitted_window = False
+    pane = trait_facade.pane if ctx.traits else variation.pane
+    exposed = {f["edge"] for f in part["faces"] if f["role"] != "party"}
     for side, count in enumerate((across, deep, across, deep)):
         edge = Edge.of(part, start + side)
         spacing = (edge.width - post) / count
@@ -198,12 +248,32 @@ def generate(record, style, params, ctx, mesh, lod):
             )
         if lod == "far":
             edge.quad(
-                mesh, (0, floor, edge.width, spring), appearance["wall"], ctx.wall_color, tile=True
+                mesh,
+                (0, floor, edge.width, spring),
+                appearance["wall"],
+                ctx.wall_color,
+                tile=True,
             )
             continue
-        if street:
-            _ornaments(mesh, edge, ctx, spring, overhang, count, post, spacing, color, trim, lod)
-            if side == 0 and count >= 3:
+        if street or ctx.traits:
+            _ornaments(
+                mesh,
+                edge,
+                ctx,
+                spring,
+                overhang,
+                count,
+                post,
+                spacing,
+                color,
+                trim,
+                lod,
+            )
+            if (
+                side == 0
+                and count >= 3
+                and (not ctx.traits or ctx.traits["lighting.entry"] == "pendant")
+            ):
                 _lanterns(mesh, edge, ctx, floor, spring, overhang, spacing, lod)
         if lod == "mid":
             edge.quad(mesh, (0, beam, edge.width, spring), "WOOD", trim, tile=True)
@@ -230,7 +300,7 @@ def generate(record, style, params, ctx, mesh, lod):
                     size=(spacing, 0.24, 0.3),
                     color=trim,
                 )
-                if overhang > 0.1 and not street:
+                if overhang > 0.1 and not street and not ctx.traits:
                     # Gilt plates mark the beam joints underneath the eaves.
                     half = min(0.085, post / 2)
                     edge.block(
@@ -244,12 +314,16 @@ def generate(record, style, params, ctx, mesh, lod):
             holes = []
             if side == 0 and bay == across // 2:
                 holes.append(_timber_doors(mesh, edge, mid, floor, beam, spacing, post, trim, lod))
-            elif spacing - post >= w - EPS and beam - floor >= h - EPS:
+            elif (
+                spacing - post >= w - EPS
+                and beam - floor >= h - EPS
+                and (not ctx.traits or (start + side) % 4 in exposed)
+            ):
                 fitted_window = True
                 y = (floor + beam - h) / 2
                 holes.append((mid - w / 2, y, mid + w / 2, y + h))
                 wall_path = f"part/{part['id']}/face/{(start + side) % 4}/floor/1"
-                variation.pane(mesh, ctx, edge, holes[0], window, wall_path, bay, lod, -post / 2)
+                pane(mesh, ctx, edge, holes[0], window, wall_path, bay, lod, -post / 2)
             edge.fill(
                 mesh,
                 (left, floor, left + spacing, beam),

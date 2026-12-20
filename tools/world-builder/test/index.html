@@ -18,9 +18,10 @@
     <button id="redo" class="icon" data-icon="redo" aria-label="Redo" title="Redo (Ctrl / Cmd + Shift + Z)" disabled></button>
     <button id="reset" class="icon" data-icon="reset" aria-label="Reset example" title="Reset example"></button>
     <span class="rule"></span>
-    <button id="import" data-icon="upload" title="Import a building record" aria-label="Import JSON"><span>Import</span></button>
-    <input hidden id="import-file" type="file" accept=".json,application/json">
-    <button id="save" data-icon="file" title="Save the current building record" aria-label="Save JSON"><span>Save JSON</span></button>
+    <button id="import" data-icon="upload" title="Open a site, its traits, or both JSON files together" aria-label="Import JSON"><span>Import</span></button>
+    <input hidden id="import-file" type="file" multiple accept=".json,application/json">
+    <button id="save" disabled data-icon="file" title="Save the site as jh.building.v1 JSON" aria-label="Save site JSON"><span>Save site</span></button>
+    <button id="save-traits" disabled data-icon="settings" title="Save the companion as jh.traits.v1 JSON" aria-label="Save traits JSON" hidden><span>Save traits</span></button>
     <button class="primary" id="export" data-icon="download" title="Export the selected detail level using kit material names" disabled>Export GLB</button>
   </header>
   <main>
@@ -38,6 +39,10 @@
         </button>
       </div>
       <nav id="tabs" aria-label="Building settings"></nav>
+      <div id="conflicts" hidden>
+        <p id="differences" role="alert"></p>
+        <button id="sync" class="outline">Use site values</button>
+      </div>
       <div id="parameters"></div>
     </aside>
     <section id="stage" aria-label="3D preview">

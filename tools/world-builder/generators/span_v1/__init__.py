@@ -1,6 +1,6 @@
 """Workshops and industrial buildings have a separate loading-bay layout."""
 
-from .. import placement, roofs, variation
+from .. import placement, roofs, trait_facade, variation
 from ..surfaces import EPS, Edge
 
 
@@ -44,19 +44,30 @@ def _loading_trim(mesh, ctx, part, face, edge, rect, bay, lod, steel):
                 "#F6B92C",
             )
     x = (l + r) / 2
-    lamp = (x - 0.44, t + 0.015, x + 0.44, t + 0.112)
+    if ctx.traits and ctx.traits["lighting.entry"] not in ("wall", "spots"):
+        return
+    spot = ctx.traits and ctx.traits["lighting.entry"] == "spots"
+    half = 0.15 if spot else 0.44
+    lamp = (x - half, t + 0.015, x + half, t + 0.112)
     if placement.permitted(ctx, ctx.r, part, face, edge, lamp, 0.25):
         if lod == "near":
             ctx.reserve(edge.corners(lamp, 0.25))
-        lit = variation.enabled(
-            variation.sample(ctx, f"loading/{bay}")[0], ctx.r["appearance"]["streetscape"]["lights"]
-        )
+        if ctx.traits:
+            ctx.applied("lighting.entry")
+            lit = ctx.traits["lighting.night_brightness"] > 0
+            color = ctx.light() if lit else "#CCCFCE"
+        else:
+            lit = variation.enabled(
+                variation.sample(ctx, f"loading/{bay}")[0],
+                ctx.r["appearance"]["streetscape"]["lights"],
+            )
+            color = "#FFF1B7" if lit else "#CCCFCE"
         edge.block(mesh, lamp, 0, 0.24, "METAL", steel)
         edge.quad(
             mesh,
-            (x - 0.39, t + 0.025, x + 0.39, t + 0.101),
+            (x - (half - 0.05), t + 0.025, x + (half - 0.05), t + 0.101),
             "glow" if lit else "SOLID",
-            "#FFF1B7" if lit else "#CCCFCE",
+            color,
             0.25,
         )
 
@@ -68,6 +79,8 @@ def _clerestory(mesh, ctx, edge, cuts, face, mid, spring, pitch, bay, lod):
     total = (
         max(1, min(5, int((pitch - 0.3) / (w + 0.075))))
         if ctx.r["appearance"].get("streetscape")
+        or ctx.traits
+        and ctx.traits["windows.layout"] in ("ribbon", "strip", "grid")
         else 1
     )
     path = f"part/{ctx.r['parts'][0]['id']}/face/{face['id']}/floor/1"
@@ -75,7 +88,8 @@ def _clerestory(mesh, ctx, edge, cuts, face, mid, spring, pitch, bay, lod):
         center = mid + (i - (total - 1) / 2) * (w + 0.075)
         rect = (center - w / 2, spring - h - 0.3, center + w / 2, spring - 0.3)
         cuts.append(rect)
-        variation.pane(mesh, ctx, edge, rect, window, path, 5 * bay + i, lod)
+        pane = trait_facade.pane if ctx.traits else variation.pane
+        pane(mesh, ctx, edge, rect, window, path, 5 * bay + i, lod)
 
 
 def _ribs(mesh, ctx, part, face, edge, count, spring, steel, lod):
@@ -112,6 +126,13 @@ def generate(record, style, params, ctx, mesh, lod):
         if details
         else "#445764"
     )
+    if ctx.traits:
+        steel = ctx.accent()
+        details = True
+        if ctx.traits["lighting.entry"] == "none":
+            ctx.applied("lighting.entry")
+        else:
+            ctx.omitted("Loading bays need clearance for wall lamps or spots.", "lighting.entry")
     service = placement.details(mesh, ctx, record, part, lod)
     office = next((i for i in range(count) if i not in params["door_spans"]), -1)
     holes = []
@@ -130,7 +151,12 @@ def generate(record, style, params, ctx, mesh, lod):
                 if details:
                     _loading_trim(mesh, ctx, part, faces[front], street, rect, bay, lod, steel)
         elif style["id"] == "workshop" and bay == office and width >= 1 and spring - base >= 2.26:
-            ctx.socket(f"{part['id']}_office", street.point(mid, base), street.normal, "service")
+            ctx.socket(
+                f"{part['id']}_office",
+                street.point(mid, base),
+                street.normal,
+                "service",
+            )
             if lod != "far":
                 holes.append((mid - 0.5, base, mid + 0.5, base + 2.1))
                 street.quad(mesh, holes[-1], "door_02")
@@ -161,7 +187,18 @@ def generate(record, style, params, ctx, mesh, lod):
             for bay in range(n):
                 mid = (bay + 0.5) * wall.width / n
                 if spring - base >= h + 0.5:
-                    _clerestory(mesh, ctx, wall, cuts, face, mid, spring, wall.width / n, bay, lod)
+                    _clerestory(
+                        mesh,
+                        ctx,
+                        wall,
+                        cuts,
+                        face,
+                        mid,
+                        spring,
+                        wall.width / n,
+                        bay,
+                        lod,
+                    )
                     fitted_window = True
         if lod != "far":
             for item, rect in service.get(i, []):
@@ -175,7 +212,15 @@ def generate(record, style, params, ctx, mesh, lod):
             if details and face.get("role") == "side":
                 _ribs(mesh, ctx, part, face, wall, max(n, 1), spring, steel, lod)
             cuts.append(band)
-        wall.fill(mesh, (0, base, wall.width, spring), appearance["wall"], ctx.wall_color, cuts)
+            if ctx.traits and lod == "near":
+                ctx.side_cuts.setdefault((part["id"], i), []).extend(cuts)
+        wall.fill(
+            mesh,
+            (0, base, wall.width, spring),
+            appearance["wall"],
+            ctx.wall_color,
+            cuts,
+        )
     if lod == "near" and ctx.explicit_window and not fitted_window:
         raise ValueError(f"appearance.window: no bay accepts {window} above the loading doors")
     roofs.pitched(mesh, ctx, part, front, appearance, lod, spans=count)

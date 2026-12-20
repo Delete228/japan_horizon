@@ -72,6 +72,17 @@ small, .note { color:var(--muted); font-size:12px; font-weight:400; line-height:
 :is(#tabs,#categories) button { height:43px; padding:0; border:none; border-bottom:2px solid transparent; color:var(--muted); border-radius:0; font-size:12px; flex:1; font-weight:600 }
 :is(#tabs,#categories) button:hover { color:var(--ink); background:none }
 :is(#tabs,#categories) button[aria-pressed=true] { border-bottom-color:var(--accent); color:var(--red) }
+#tabs { gap:8px }
+#conflicts { position:sticky; top:0; z-index:1; padding:12px var(--pad); color:var(--red); font-size:12px; overflow-wrap:anywhere; background:var(--sun) }
+#conflicts button, .trait-source button { margin-top:8px }
+.trait-source, .trait details { color:var(--muted); font-size:12px; overflow-wrap:anywhere }
+.trait-source small, .trait small { display:block; margin-top:5px }
+.trait summary, .trait-source summary { cursor:pointer }
+.trait summary:hover, .trait-source summary:hover { color:var(--ink) }
+.trait summary { margin-top:4px; font-size:11px }
+.trait [data-state=applied] summary { color:#14765c }
+.trait :is([data-state=omitted],[data-state=deferred]) summary { color:#8b5712 }
+#trait-summary { min-height:2.9em }
 #parameters > section, #foundation > section { display:grid; gap:15px; padding:20px var(--pad); border-bottom:1px solid var(--line) }
 #parameters > section:last-child, #foundation > section:last-child { border:none }
 #parameters .subhead { margin-top:1px }
@@ -198,7 +209,7 @@ dialog::backdrop { background:#26374566; backdrop-filter:blur(2px) }
   header { padding:0 13px; height:55px }
   h1 { font-size:15px }
   header strong { font-size:16px }
-  header :is(#import,#save) { padding:0; width:32px }
+  header :is(#import,#save,#save-traits) { padding:0; width:32px }
 }
 @media (max-width:725px) {
   main { grid-template-columns:1fr; grid-template-rows:44% auto minmax(0,1fr) }
@@ -210,7 +221,7 @@ dialog::backdrop { background:#26374566; backdrop-filter:blur(2px) }
   header strong, .brand-rule,.rule,#gestures,#renderer { display:none }
   header h1 { font-size:14px; margin-left:6px }
   header .primary { font-size:12px; padding:0 8px; margin-left:3px }
-  header :is(button.icon,#import,#save) { width:29px }
+  header :is(button.icon,#import,#save,#save-traits) { width:29px }
   #zoom { right:9px; bottom:55px }
   #camera { bottom:9px }
   #stage-tools { top:8px; left:8px; right:8px }

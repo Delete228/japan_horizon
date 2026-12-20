@@ -332,7 +332,7 @@ With an automatic balcony, the building shares a guard design across bays. The c
 
 **Handoff for Building Studio.** The map generator owns a vocabulary of **85 controls in ten groups**. The building team owns the rendering of those controls. Use the [exact field catalog](../../tools/world-store/building_traits.json), [synthetic shop input](examples/shop_front.site.json) and [matching controls](examples/shop_front.traits.json) together. The example works without the world store, map viewer, source images or any private survey data.
 
-The 24 presets describe forms. The eight existing `tags` remain flags for the building as a whole. The planned 15 Tokyo reference studies are a separate layer of appearance profiles. No real reference profile is approved by this specification. A commercial silhouette by itself provides no evidence of a particular business or brand.
+The 24 presets describe forms. The eight existing `tags` remain flags for the building as a whole. The 15 [Tokyo and Chiba studies](RESEARCH.md#r-005) are a separate layer of appearance profiles for local art review. The map controls approval and matching of real site profiles. A commercial silhouette by itself provides no evidence of a particular business or brand.
 
 #### Input boundary
 
@@ -378,7 +378,7 @@ The map exporter already writes the following appearance slots for the generator
 
 When editing, keep explicit site values authoritative. Report a mismatch with a companion and synchronize or re-export the pair before publishing. All additional visual controls remain advisory. Footprint, dimensions, roof shape, occupancy, free space, party walls, entrances, reservations and required modules take precedence. Omit optional details that cannot fit and retain the reason. A sign or awning with zero projection allowance must stay flush or be omitted. Keep fixed models and landmarks intact. Preserve pool selection and use generator guidance only for an eligible fallback. Only apply relevant controls to `hall_v1` and `span_v1`.
 
-#### First tasks for the building team
+#### Building acceptance checks
 
 1. Add an optional companion reader and validation alongside `records.py`. Pass the validated input through `builder.py`, the Studio importer, preview and export. Keep the plain site path usable. The map already derives these settings without a model call.
 2. Start with `facade_v1` and visible differences at street level. Compare opening rhythm, storefront glazing, fascia, vertical sign stack, window tint and balcony treatment on the same footprint. Use texture detail for small features. Keep distant silhouettes legible.
@@ -386,7 +386,7 @@ When editing, keep explicit site values authoritative. Report a mismatch with a 
 4. Connect the approved Tokyo studies by their stable IDs. Use the catalog fields for visible characteristics. Send new field proposals with units, permitted values, default behavior and a synthetic test to the map team. Keep image ownership, license and subject verification in the reference library.
 5. Test the example pair with world key `japan_horizon`. It has a 10 m front, ground-floor retail and five office floors above. Changing only the tint must preserve the foundation, door socket, floors and generator key. Test missing input, a mismatched ID, a malformed color, an out-of-range ratio, a blank party wall, a narrow facade, a specialist and a fixed model. Compare near, mid and far views and a repeat build in shuffled input order.
 
-The example site was tested with Building Studio revision `3110fce` on Python 3.13. That revision can generate the plain site at all three detail levels. Consuming the companion in Studio is the next building-team task.
+[Building Studio and the offline compiler](../../tools/world-builder/README.md#try-a-street-profile) now accept this pair. Plain records retain the revision 2 path. Paired results identify the builder as `jh-buildings-3` and add `trait_status` for the near pass, `trait_conflicts` with the site's authoritative replacements and `frontage_requests` for the world pass. Status is `applied` when the treatment applies at an eligible location, `omitted` with a reason when it cannot fit or is disabled, `deferred` for external placement and `unsupported` when the generator has no treatment. Preserve all values regardless of status. A paired package adds a separate `traits.json`. The closed site format and the asset catalog revision stay unchanged.
 
 <a id="geometry"></a>
 ## 6. Dimensions, anchors and assembly

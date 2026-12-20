@@ -22,11 +22,12 @@ def run(args):
         start = time.monotonic()
         kit.validate_all()
         counts = {}
-        for key, record in catalog(kit)["examples"].items():
+        info = catalog(kit)
+        for key, record in info["examples"].items():
             if "street" in record:
                 counts[key] = {lod: len(preview(record, kit, lod)["geometry"][lod]) for lod in LODS}
             else:
-                r = generate(record, kit)
+                r = preview(record, kit, "near", info["traitExamples"].get(key))
                 counts[key] = {lod: len(mesh) for lod, mesh in r["geometry"].items()}
         return dict(
             revision=kit.revision,
@@ -43,7 +44,19 @@ def run(args):
         original = args.record.read_bytes()
         r = strict_json(original)
     edit = strict_json(args.edit.read_bytes()) if args.edit else None
-    result = generate(r, kit, world_key=args.world_key, edit=edit, original_bytes=original)
+    source = args.traits
+    if not source and args.record and args.record.parent.name == "sites":
+        sibling = args.record.parent.parent / "traits" / args.record.name
+        if sibling.exists():
+            source = sibling
+    result = generate(
+        r,
+        kit,
+        world_key=args.world_key,
+        edit=edit,
+        original_bytes=original,
+        traits=source.read_bytes() if source else None,
+    )
     files = package(result)
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)
@@ -67,6 +80,11 @@ def main():
     src.add_argument("--record", type=Path, help="path to a jh.building.v1 JSON file")
     src.add_argument("--example", help="fixture, style, landmark or frozen model ID")
     sub.add_argument("--edit", type=Path, help="reviewed replacement matching the input digest")
+    sub.add_argument(
+        "--traits",
+        type=Path,
+        help="separate jh.traits.v1 companion (auto-paired under sites/ and traits/)",
+    )
     sub.add_argument("--world-key", default="world_demo")
     sub.add_argument("--output", type=Path, help="write the model files and resolved.json here")
     try:
@@ -74,7 +92,9 @@ def main():
     except (ValueError, OSError) as exc:
         field, _, reason = str(exc).partition(": ")
         print(
-            json.dumps({"diagnostics": [dict(severity="error", path=field, reason=reason or field)]}),
+            json.dumps(
+                {"diagnostics": [dict(severity="error", path=field, reason=reason or field)]}
+            ),
             file=sys.stderr,
         )
         return 1

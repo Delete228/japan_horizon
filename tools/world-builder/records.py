@@ -46,7 +46,7 @@ def require(ok, path, message):
         raise ValueError(f"{path}: {message}")
 
 
-def strict_json(data):
+def strict_json(data, *, metric_precision=True):
     def mapping(pairs):
         result = {}
         for key, val in pairs:
@@ -57,7 +57,9 @@ def strict_json(data):
     def real(s):
         v = Decimal(s)
         require(
-            v.is_finite() and v.as_tuple().exponent >= -3 and abs(v) <= 1e12,
+            v.is_finite()
+            and (not metric_precision or v.as_tuple().exponent >= -3)
+            and abs(v) <= 1e12,
             "number",
             "expected a finite number with at most three decimal places",
         )
@@ -86,19 +88,25 @@ def enum(value, names, path):
 
 
 def ident(value, path):
-    require(isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,62}", value), path, "invalid ID")
+    require(
+        isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,62}", value), path, "invalid ID"
+    )
     return value
 
 
 def key_value(value, path):
     require(
-        isinstance(value, str) and re.fullmatch("[a-z0-9_]{1,64}", value), path, "invalid variation key"
+        isinstance(value, str) and re.fullmatch("[a-z0-9_]{1,64}", value),
+        path,
+        "invalid variation key",
     )
     return value
 
 
 def color(value, path):
-    require(isinstance(value, str) and re.fullmatch("#[0-9A-F]{6}", value), path, "expected #RRGGBB")
+    require(
+        isinstance(value, str) and re.fullmatch("#[0-9A-F]{6}", value), path, "expected #RRGGBB"
+    )
     return value
 
 
@@ -289,7 +297,9 @@ def fields(record, kit):
     enum(r["use"], USES, "use")
     enum(r.setdefault("district", kit.styles[r["style"]]["district"]), DISTRICTS, "district")
     enum(
-        r.setdefault("era", "unknown"), "unknown pre_1945 1945_1979 1980_1999 2000_2019 2020_plus", "era"
+        r.setdefault("era", "unknown"),
+        "unknown pre_1945 1945_1979 1980_1999 2000_2019 2020_plus",
+        "era",
     )
     enum(
         r.setdefault("structure", "unknown"),
@@ -297,7 +307,9 @@ def fields(record, kit):
         "structure",
     )
     for flag in sequence(r.setdefault("tags", []), "tags", distinct=True):
-        enum(flag, "corner arcade party_wall vacant historic station_front roadside landmark", "tags")
+        enum(
+            flag, "corner arcade party_wall vacant historic station_front roadside landmark", "tags"
+        )
     key_value(r.setdefault("generation_key", "0"), "generation_key")
     if "site" in r:
         closed(r["site"], "site", "outer_m", "holes_m")
@@ -345,7 +357,9 @@ def fields(record, kit):
             enum(f["role"], "front side alley rear party", key + ".faces.role")
             length(f.setdefault("clear_m", 0), key + ".faces.clear_m", 0)
             require(
-                f["id"] not in ids and f["edge"] not in used, key + ".faces", "duplicate face ID or edge"
+                f["id"] not in ids and f["edge"] not in used,
+                key + ".faces",
+                "duplicate face ID or edge",
             )
             require(
                 f["role"] != "party" or f["clear_m"] == 0,
@@ -355,7 +369,9 @@ def fields(record, kit):
             ids.add(f["id"])
             used.add(f["edge"])
         require(
-            sum(f["role"] == "front" for f in p["faces"]) <= 1, key + ".faces", "more than one front"
+            sum(f["role"] == "front" for f in p["faces"]) <= 1,
+            key + ".faces",
+            "more than one front",
         )
         sequence(p.setdefault("occupancy", []), key + ".occupancy")
     require(isinstance(r.get("appearance", {}), dict), "appearance", "expected an object")
@@ -364,7 +380,9 @@ def fields(record, kit):
         generator_params(r["build"]["on_empty"], kit.styles[r["style"]], kit)
     if r["build"]["mode"] != "generator":
         require(
-            "appearance" not in r, "appearance", "only generated buildings accept appearance overrides"
+            "appearance" not in r,
+            "appearance",
+            "only generated buildings accept appearance overrides",
         )
     return r
 
@@ -482,7 +500,9 @@ def resolve_generator(r, style, kit):
     a.setdefault("wall", style["wall"])
     for k in ["wall", "roof_material"]:
         if k in a:
-            enum(a[k], [key for key in REPEATS + STARTER if key in kit.materials], "appearance." + k)
+            enum(
+                a[k], [key for key in REPEATS + STARTER if key in kit.materials], "appearance." + k
+            )
     for k in ["wall_color", "accent"]:
         if k in a:
             color(a[k], "appearance." + k)
@@ -513,7 +533,9 @@ def resolve_generator(r, style, kit):
             "this roof or generator requires a rectangle without holes",
         )
         if specialist:
-            require(any(f["role"] == "front" for f in p["faces"]), key + ".faces", "a front is required")
+            require(
+                any(f["role"] == "front" for f in p["faces"]), key + ".faces", "a front is required"
+            )
         rise = round(p.setdefault("rise_m", ROOFS[roof]) * 1000)
         require(roof == "flat" or rise > 0, key + ".rise_m", "pitched roofs need positive rise")
         if "floor_heights_m" in p:
@@ -528,16 +550,21 @@ def resolve_generator(r, style, kit):
             if "floors" not in p:
                 fallback = style["floors"]
                 if "height_m" in p:
-                    fallback = max(1, (2 * (round(p["height_m"] * 1000) - rise) + step) // (2 * step))
+                    fallback = max(
+                        1, (2 * (round(p["height_m"] * 1000) - rise) + step) // (2 * step)
+                    )
                 p["floors"] = 1 if specialist else fallback
             n = integer(p["floors"], key + ".floors", 1, 200)
             height = round(p.setdefault("height_m", (step * n + rise) / 1000) * 1000)
             floor, extra = divmod(height - rise, n)
             require(floor >= 2000, key + ".height_m", "allow at least 2 m per floor below the roof")
             p["floor_heights_m"] = [(floor + (i < extra)) / 1000 for i in range(n)]
-        require(not specialist or p["floors"] == 1, key + ".floors", "a specialist requires one story")
+        require(
+            not specialist or p["floors"] == 1, key + ".floors", "a specialist requires one story"
+        )
         complexity += (
-            sum(1 + math.dist(x, y) / cfg.get("bay_m", 3) for x, y in edges(p["outer_m"])) * p["floors"]
+            sum(1 + math.dist(x, y) / cfg.get("bay_m", 3) for x, y in edges(p["outer_m"]))
+            * p["floors"]
         )
     require(complexity <= 5000, "parts", "too many facade bays for the local builder")
     no_overlap(r["parts"])

@@ -4,7 +4,7 @@ from math import floor
 
 from records import edges, planar
 
-from .. import placement, roofs, variation
+from .. import placement, roofs, trait_facade, variation
 from ..surfaces import EPS, Edge, overlaps
 
 CURTAIN_GLASS = "#548299"
@@ -71,8 +71,24 @@ def _recess(mesh, edge, part, rect, amount):
 class Wall:
     """Plan the bays of a named street or side before filling around the openings."""
 
-    def __init__(self, mesh, ctx, record, part, face, edge, lod, hidden, service, params):
+    def __init__(
+        self,
+        mesh,
+        ctx,
+        record,
+        part,
+        face,
+        edge,
+        lod,
+        hidden,
+        service,
+        params,
+        balcony_ac,
+        detail_limit,
+    ):
         self.mesh, self.ctx, self.record, self.part = mesh, ctx, record, part
+        self.balcony_ac = balcony_ac
+        self.detail_limit = detail_limit
         self.style = record["style"]
         self.face, self.edge, self.lod = face, edge, lod
         self.path = f"parts.{part['id']}.faces.{face['id']}"
@@ -81,6 +97,8 @@ class Wall:
         self.signs = self.appearance["sign"] != "none" and (
             not self.street or self.street["signs"] or self.appearance["sign"] != "auto"
         )
+        if ctx.traits and self.appearance["sign"] == "auto":
+            self.signs = False
         self.curtain = (
             self.street
             and self.style == "glass_office"
@@ -147,14 +165,24 @@ class Wall:
             variation.shop(self, name, rect, out, bay_index)
         elif name.startswith("window_"):
             variation.pane(
-                self.mesh, self.ctx, self.edge, rect, name, self.floor_path, bay_index, self.lod, out
+                self.mesh,
+                self.ctx,
+                self.edge,
+                rect,
+                name,
+                self.floor_path,
+                bay_index,
+                self.lod,
+                out,
             )
         else:
             self.edge.quad(self.mesh, rect, name, color, out)
         return True
 
     def projection(self, rect, depth):
-        return placement.permitted(self.ctx, self.record, self.part, self.face, self.edge, rect, depth)
+        return placement.permitted(
+            self.ctx, self.record, self.part, self.face, self.edge, rect, depth
+        )
 
     def attach(self, family, index, y, color, options):
         if self.appearance[family] == "none":
@@ -203,11 +231,16 @@ class Wall:
             )
 
     def entrance(self, commercial):
+        if self.ctx.traits:
+            trait_facade.entrance(self, commercial, _recess)
+            return
         x, width = self.bays[self.entry]
         inset = 0.22 if self.style in ("civic_block", "compact_house") else 0.09
         if width < 1 or not self.panel("door_01", x, self.bottom, inset=inset):
             raise ValueError(self.path + ": the required door needs a clear 1 × 2.1 m bay")
-        self.ctx.socket(f"{self.part['id']}_entry", self.edge.point(x, self.bottom), self.edge.normal)
+        self.ctx.socket(
+            f"{self.part['id']}_entry", self.edge.point(x, self.bottom), self.edge.normal
+        )
         canopy_styles = {"tile_house", "hotel_grid", "civic_block"}
         if self.street:
             canopy_styles.update(HOUSES)
@@ -275,6 +308,13 @@ class Wall:
         self.edge.quad(self.mesh, plate, name, accent)
 
     def shopfront(self, tenant, accent):
+        if self.ctx.traits and all(
+            self.appearance[key] in ("auto", "none") for key in ("shop", "awning", "sign")
+        ):
+            from ..trait_shop import shopfront
+
+            shopfront(self, accent)
+            return
         kiosk = tenant == "konbini"
         for i, (x, width) in enumerate(self.bays):
             if i == self.entry:
@@ -341,10 +381,22 @@ class Wall:
         self.cuts.append(rect)
         out = _recess(self.mesh, self.edge, self.part, rect, 0.05) if self.lod == "near" else 0
         variation.pane(
-            self.mesh, self.ctx, self.edge, rect, "GLASS", self.floor_path, index, self.lod, out, True
+            self.mesh,
+            self.ctx,
+            self.edge,
+            rect,
+            "GLASS",
+            self.floor_path,
+            index,
+            self.lod,
+            out,
+            True,
         )
 
     def window(self, index, on_balcony=False):
+        if self.ctx.traits:
+            trait_facade.window(self, index, on_balcony, _recess)
+            return
         if self.curtain:
             self.curtain_bay(index)
             return
@@ -376,7 +428,12 @@ class Wall:
         self.ctx.reserve(self.edge.corners(cap, 0.27))
         timber = self.style in TIMBER
         self.edge.block(
-            self.mesh, cap, 0, 0.27, "WOOD" if timber else "METAL", "#62453A" if timber else "#6B7275"
+            self.mesh,
+            cap,
+            0,
+            0.27,
+            "WOOD" if timber else "METAL",
+            "#62453A" if timber else "#6B7275",
         )
 
     def connect_balconies(self, left, right):
@@ -394,7 +451,9 @@ class Wall:
         if self.style == "balcony_slab":
             self.edge.quad(self.mesh, (left, slab[3], right, bar[1]), "tile", "#DDDAD3", 0.89, True)
         else:
-            self.edge.quad(self.mesh, (left, slab[3], right, bar[1]), "GLASS", "#92ADB9", 0.85, True)
+            self.edge.quad(
+                self.mesh, (left, slab[3], right, bar[1]), "GLASS", "#92ADB9", 0.85, True
+            )
 
     def upper(self, occupant, accent):
         height = self.top - self.bottom
@@ -406,6 +465,7 @@ class Wall:
         adaptive = balcony_auto and self.street and housing
         if adaptive and self.style == "residential_tower":
             gallery = self.ctx.pick("balcony_plan", ["continuous", "paired"]) == "continuous"
+        mapped = self.ctx.traits and balcony_auto and balcony
         previous_end = None
         connected = False
         last_balcony = False
@@ -436,7 +496,10 @@ class Wall:
             if adaptive and self.style == "residential_tower" and not gallery:
                 skip = i % 3 == 2
             name = None
-            if balcony and not skip:
+            if mapped:
+                name = trait_facade.balcony(self, i, connected)
+                connected = bool(name)
+            elif balcony and not skip:
                 if adaptive:
                     name = variation.balcony(self, i, gallery, connected)
                     connected = gallery and name
@@ -449,9 +512,10 @@ class Wall:
                         if self.available(room) and self.projection(room, 0.9):
                             self.ctx.reserve(self.edge.corners(room, 0.9))
                             variation.dress_balcony(self, i, 2.4)
+            self.has_balcony = self.has_balcony or bool(name)
             self.window(i, on_balcony=bool(name))
             last_balcony = bool(name) and i == len(self.bays) - 1
-            if gallery and not adaptive:
+            if gallery and not adaptive and not mapped:
                 if name and previous_end is not None:
                     self.connect_balconies(previous_end, x - 1.2)
                 previous_end = x + 1.2 if name else None
@@ -466,7 +530,16 @@ class Wall:
             self.upper_sign(occupant.get("tenant"), accent, last_balcony)
         elif signed or (self.level == 1 and self.appearance["sign"] not in ("auto", "none")):
             self.sign(occupant.get("tenant"), accent, self.top - 0.58)
-        if self.lod == "far":
+        if self.ctx.traits:
+            if self.lod == "near" and occupant["use"] in COMMERCIAL:
+                from ..trait_shop import upper_signs
+
+                upper_signs(self, accent)
+            # Paint and trim may partition the wall further. Share only the openings.
+            openings = len(self.cuts)
+            trait_facade.surface(self)
+            del self.cuts[openings:]
+        elif self.lod == "far":
             # The far silhouette keeps the dominant glazing, without the mullions.
             color = (
                 self.ctx.palette_color("glazing", "glass", variation.GLAZING)
@@ -514,21 +587,31 @@ class Wall:
         self.level, self.bottom, self.top = level, bottom, top
         self.floor_path = f"part/{self.part['id']}/face/{self.face['id']}/floor/{level}"
         self.cuts = self.hidden.copy()
+        self.has_balcony = False
+        self.reduced = level > self.detail_limit
+        if self.reduced and self.lod == "near":
+            self.ctx.warn(self.path, "Simplified upper facade details to fit the triangle budget.")
         occupant = _occupant(self.record, self.part, level)
         tenant = occupant.get("tenant")
         accent = occupant.get("accent") or self.ctx.accent(tenant)
-        commercial = occupant["use"] in COMMERCIAL or self.appearance["shop"] not in ("none", "auto")
+        commercial = occupant["use"] in COMMERCIAL or self.appearance["shop"] not in (
+            "none",
+            "auto",
+        )
         if level == 1 and self.entry is not None:
             self.entrance(commercial)
         if level == 1 and commercial and (self.entry is not None or self.style != "retail_box"):
             self.shopfront(tenant, accent)
         else:
             self.upper(occupant, accent)
+        if self.ctx.traits and self.lod == "near" and self.face["role"] == "side":
+            key = (self.part["id"], self.face["edge"])
+            self.ctx.side_cuts.setdefault(key, []).extend(self.cuts)
 
 
 def _plain(mesh, ctx, part, face, edge, top, appearance, cuts, service, lod):
     base = part["base_m"]
-    if face.get("role") == "alley":
+    if face.get("role") == "alley" and (not ctx.traits or ctx.traits["services.service_door"]):
         x = edge.width / 2
         door = (x - 0.5, base, x + 0.5, base + 2.1)
         if (
@@ -539,10 +622,15 @@ def _plain(mesh, ctx, part, face, edge, top, appearance, cuts, service, lod):
         ):
             if lod == "near":
                 ctx.warn("parts." + part["id"], "Service door unavailable or obstructed.")
+                if ctx.traits:
+                    ctx.omitted("Service door unavailable or obstructed.", "services.service_door")
         else:
             ctx.socket(
                 f"{part['id']}_{face['id']}_service", edge.point(x, base), edge.normal, "service"
             )
+            if ctx.traits and lod == "near":
+                ctx.applied("services.service_door")
+                ctx.side_cuts.setdefault((part["id"], face["edge"]), []).append(door)
             if lod != "far":
                 edge.quad(mesh, door, "door_02")
                 cuts.append(door)
@@ -554,34 +642,15 @@ def _plain(mesh, ctx, part, face, edge, top, appearance, cuts, service, lod):
     edge.fill(mesh, (0, base, edge.width, top), appearance["wall"], ctx.wall_color, cuts)
 
 
-def _house_roof(record, part, front, mesh, ctx, lod):
-    eave = 0
-    if part["roof"] in ("gable", "hip") and len(record["parts"]) == 1 and len(part["faces"]) == 4:
-        width = Edge.of(part, front).width
-        depth = Edge.of(part, front + 1).width
-        eave = min(0.38, *(f["clear_m"] for f in part["faces"]))
-        top = part["base_m"] + part["height_m"]
-        y = top - part["rise_m"] - 0.13
-        rect = (-eave, y, width + eave, top)
-        if eave <= 0 or not ctx.allows(Edge.of(part, front).corners(rect, eave, -depth - eave)):
-            eave = 0
-        if eave:
-            if lod == "near":
-                ctx.reserve(Edge.of(part, front).corners(rect, eave, -depth - eave))
-            for i in range(4):
-                edge = Edge.of(part, i)
-                end = eave if i % 2 == 0 else 0
-                brim = (-end, y, edge.width + end, y + 0.13)
-                edge.block(mesh, brim, 0, eave, "WOOD", "#514541")
-    roofs.pitched(mesh, ctx, part, front, record["appearance"], lod, eave=eave)
-
-
 def generate(record, style, params, ctx, mesh, lod):
     appearance = record["appearance"]
+    limit = trait_facade.detail_limit(ctx, params) if ctx.traits else float("inf")
     for part in record["parts"]:
         front = next((f for f in part["faces"] if f["role"] == "front"), None)
         if not front and lod == "near":
-            ctx.warn(f"parts.{part['id']}.faces", "No front supplied. Omitted the principal entrance.")
+            ctx.warn(
+                f"parts.{part['id']}.faces", "No front supplied. Omitted the principal entrance."
+            )
         top = part["base_m"] + part["height_m"] - part["rise_m"]
         if part["roof"] == "flat":
             deck = roofs.flat(
@@ -589,9 +658,10 @@ def generate(record, style, params, ctx, mesh, lod):
             )
         else:
             deck = top
-            _house_roof(record, part, front["edge"] if front else 0, mesh, ctx, lod)
+            roofs.house(record, part, front["edge"] if front else 0, mesh, ctx, lod)
         details = placement.details(mesh, ctx, record, part, lod, deck)
         placed = set()
+        balcony_ac = {}
         faces = {f["edge"]: f for f in part["faces"]}
         for i, (a, b) in enumerate(edges(part["outer_m"])):
             edge = Edge.between(a, b)
@@ -599,7 +669,18 @@ def generate(record, style, params, ctx, mesh, lod):
             hidden = list(edge.hidden(part, record["parts"]))
             if face.get("role") in ("front", "side"):
                 wall = Wall(
-                    mesh, ctx, record, part, face, edge, lod, hidden, details.get(i, []), params
+                    mesh,
+                    ctx,
+                    record,
+                    part,
+                    face,
+                    edge,
+                    lod,
+                    hidden,
+                    details.get(i, []),
+                    params,
+                    balcony_ac,
+                    limit,
                 )
                 base = part["base_m"]
                 for level, h in enumerate(part["floor_heights_m"], 1):
@@ -607,7 +688,9 @@ def generate(record, style, params, ctx, mesh, lod):
                     base += h
                 placed.update(wall.placed)
             else:
-                _plain(mesh, ctx, part, face, edge, top, appearance, hidden, details.get(i, []), lod)
+                _plain(
+                    mesh, ctx, part, face, edge, top, appearance, hidden, details.get(i, []), lod
+                )
             if deck > top + EPS:
                 edge.fill(mesh, (0, top, edge.width, deck), "CONCRETE", "#BCB6AE", hidden)
         for ring in part["holes_m"]:
@@ -620,13 +703,26 @@ def generate(record, style, params, ctx, mesh, lod):
                     ctx.wall_color,
                     list(edge.hidden(part, record["parts"])),
                 )
+        if (
+            ctx.traits
+            and lod == "near"
+            and any(n < ctx.traits["services.ac_per_floor"] for n in balcony_ac.values())
+        ):
+            ctx.warn(f"parts.{part['id']}.faces", "Only some requested balcony AC units fit.")
         if ctx.explicit_window and appearance["window"] not in placed:
             raise ValueError(f"appearance.window: no eligible window bay on {part['id']}")
         for family in ("shop", "awning", "balcony", "sign"):
             name = appearance[family]
             if name not in ("none", "auto") and name not in placed:
-                raise ValueError(f"appearance.{family}: no eligible space for {name} on {part['id']}")
-    if appearance.get("streetscape"):
+                raise ValueError(
+                    f"appearance.{family}: no eligible space for {name} on {part['id']}"
+                )
+    if ctx.traits:
+        from ..trait_shop import decorate
+
+        trait_facade.finish(ctx)
+        decorate(record, ctx, mesh, lod)
+    elif appearance.get("streetscape"):
         from ..frontage import decorate
 
         decorate(record, ctx, mesh, lod)

@@ -116,7 +116,9 @@ class Kit:
                 ident(k, family)
         self.materials = {k: self.path / "materials" / k / "albedo.png" for k in c["materials"]}
         for key in STARTER:
-            self.materials[key] = None if key == "SOLID" else ART / "materials" / (key.lower() + ".png")
+            self.materials[key] = (
+                None if key == "SOLID" else ART / "materials" / (key.lower() + ".png")
+            )
         self.generators = self.entries("generators", "schema params_version shapes roofs slots")
         for name, g in self.generators.items():
             require(
@@ -135,7 +137,9 @@ class Kit:
             enum(m["mount"], "wall base roof", name)
             w, h, d = vector(m["size_m"], name)
             require(
-                min(w, h) > 0 and (d == 0 if kind == "panel" else d > 0), name, "invalid module size"
+                min(w, h) > 0 and (d == 0 if kind == "panel" else d > 0),
+                name,
+                "invalid module size",
             )
             for k in sequence(m["materials"], name, 1, 128, True):
                 enum(k, self.materials, name)
@@ -159,7 +163,9 @@ class Kit:
                         "invalid shape bounds",
                     )
                 self.shapes[name] = shape
-        self.styles = self.entries("styles", "district generator floors floor_m bay_m roof wall window")
+        self.styles = self.entries(
+            "styles", "district generator floors floor_m bay_m roof wall window"
+        )
         for k, s in self.styles.items():
             enum(s["generator"], self.generators, k)
             enum(s["district"], DISTRICTS, k)
@@ -196,6 +202,15 @@ class Kit:
             )
         )
 
+    @property
+    def trait_fields(self):
+        from traits import read_catalog
+
+        if not hasattr(self, "_trait_fields"):
+            fields, self.trait_digest = read_catalog()
+            self._trait_fields = fields
+        return self._trait_fields
+
     def load(self, relative):
         blob = (self.path / relative).read_bytes()
         self.hashes[relative] = digest(blob)
@@ -221,7 +236,9 @@ class Kit:
             enum(s, self.styles, key)
         lo, hi = sequence(data["bounds_m"], key, 2, 2)
         require(
-            all(a < b for a, b in zip(vector(lo, key), vector(hi, key))), key, "invalid model bounds"
+            all(a < b for a, b in zip(vector(lo, key), vector(hi, key))),
+            key,
+            "invalid model bounds",
         )
         for p in sequence(data["entrances_m"], key):
             vector(p, key)
@@ -262,7 +279,8 @@ class Kit:
         actual = mesh.bounds()
         require(
             all(
-                a - 0.00101 <= b <= c <= d + 0.00101 for a, b, c, d in zip(bounds[0], *actual, bounds[1])
+                a - 0.00101 <= b <= c <= d + 0.00101
+                for a, b, c, d in zip(bounds[0], *actual, bounds[1])
             ),
             relative,
             "mesh outside declared bounds",
@@ -283,7 +301,9 @@ class Kit:
 def shape_mesh(recipe, size, nominal):
     for axis, a, b in zip("xyz", size, nominal):
         require(
-            a > 0 and (axis in recipe["resize"] or abs(a - b) < 1e-6), "shape", "unauthorized resize"
+            a > 0 and (axis in recipe["resize"] or abs(a - b) < 1e-6),
+            "shape",
+            "unauthorized resize",
         )
     mesh = Mesh()
     offset = (-size[0] / 2, 0, 0)
