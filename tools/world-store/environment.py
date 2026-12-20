@@ -165,6 +165,20 @@ def ensure(root, result, progress, force=False):
     return result["environment"]
 
 
+def write_site(folder, row):
+    """Write one site and its separate appearance and provenance records."""
+    key = row["record"]["id"]
+    if not traits.identifier(key) or row["traits"]["id"] != key:
+        raise ValueError("Unsafe or mismatched building ID")
+    hashes = {}
+    for sub, field in (("sites", "record"), ("evidence", "evidence"), ("traits", "traits")):
+        value = row[field]
+        with (folder/sub/(key+".json")).open("xb") as handle:
+            handle.write(encode(value).encode())
+        hashes[sub] = digest(value)
+    return hashes
+
+
 def export(result, target):
     """Publish a fresh snapshot as a directory. Never mix two overlapping selections."""
     if target.is_relative_to(HERE.parents[1]) or target.exists():
@@ -180,14 +194,7 @@ def export(result, target):
         for row in data["buildings"]:
             if not row["record"]:
                 continue
-            key = row["record"]["id"]
-            if not traits.identifier(key):
-                raise ValueError("Unsafe building ID")
-            entries[key] = {}
-            for sub, field in (("sites", "record"), ("evidence", "evidence"), ("traits", "traits")):
-                value = row[field]
-                (folder / sub / (key+".json")).write_bytes(encode(value).encode())
-                entries[key][sub] = digest(value)
+            entries[row["record"]["id"]] = write_site(folder, row)
         (folder / "catalog.json").write_bytes(encode(traits.CATALOG).encode())
         (folder / "draft.json").write_bytes(encode(dict(
             schema="jh.draft.v1", world_key=data["grid"]["world_key"], grid=data["grid"],

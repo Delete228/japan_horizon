@@ -225,6 +225,31 @@ class Queue:
                     counts[key]["manual" if row["manual"] else "remaining_auto"] += 1
         return counts
 
+    def building_proposals(self, window):
+        """Supply only unapplied choices on the owning tile, with a safe origin label."""
+        labels = {"opencode": "OpenCode", "codex": "Codex", "mcp": "MCP", "api": "API"}
+        proposals = {}
+        with self._transaction() as db:
+            rows = db.execute("""SELECT t.body,t.answer,e.event,e.detail FROM tasks t
+                JOIN events e ON e.seq=(SELECT MAX(seq) FROM events WHERE run=t.run AND id=t.id
+                    AND revision=t.revision AND event IN ('rule','submitted'))
+                WHERE t.run=? AND t.status='proposed' AND t.manual=0 AND t.active=1
+                ORDER BY t.id""", (self.run,))
+            for row in rows:
+                task = json.loads(row["body"])
+                code = task["code"]
+                if task["window"] != window or code not in ("use", "style", "height_m", "floors"):
+                    continue
+                answer = row["answer"]
+                if answer not in task["choices"] or answer == "unknown":
+                    continue
+                origin = labels.get(json.loads(row["detail"]).get("worker"), "Local")
+                value = task["facts"][answer] if code in ("height_m", "floors") else answer
+                item = dict(code=code, value=value, id=task["id"], revision=task["revision"],
+                            source="Local rule" if row["event"] == "rule" else origin, facts=task["facts"])
+                proposals.setdefault(task["owner"], []).append(item)
+        return proposals
+
     def get(self, task_id):
         with self._transaction() as db:
             return _public(self._row(db, task_id))

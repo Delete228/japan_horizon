@@ -9,6 +9,7 @@ const WorldPanel=(()=>{
   let isolated=null;
   const activeDraft=()=>available && draft && !["check","network"].includes(page);
   const name=s=>s.replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
+  const proposals=row=>world.batch?.proposals?.[row.owner] || [];
   const stats=(panel,values)=>{
     for (const [key,value] of Object.entries(values).sort((a,b)=>b[1]-a[1])) pair(panel,name(key),fmt(value));
   };
@@ -173,11 +174,13 @@ const WorldPanel=(()=>{
       const select=add(panel,"select");
       select.setAttribute("aria-label","Building style or issue");
       add(select,"option","All styles · "+s.buildings).value="";
+      const suggested=[...sites.values()].filter(row=>proposals(row).length);
+      if (suggested.length) add(select,"option","Review proposals · "+suggested.length).value="@proposals";
       for (const [k,n] of Object.entries(s.styles).sort()) add(select,"option",name(k)+" · "+n).value=k;
       if (s.unresolved) add(select,"option","Unresolved · "+s.unresolved).value="?";
       for (const [k,n] of Object.entries(s.issues).sort()) add(select,"option",name(k)+" · "+n).value="!"+k;
       select.value=filter;
-      const rows=[...sites.values()].filter(row=>filter==="?"?!row.record:filter.startsWith("!")?
+      const rows=filter==="@proposals" ? suggested : [...sites.values()].filter(row=>filter==="?"?!row.record:filter.startsWith("!")?
         row.issues.includes(filter.slice(1)):row.record && (!filter || row.record.style===filter));
       const score=row=>row.record ? (row.approach ? 0 : 1000)+Math.hypot(...row.record.anchor_m.slice(0,2)) : 0;
       rows.sort((a,b)=>score(a)-score(b));
@@ -215,6 +218,27 @@ const WorldPanel=(()=>{
     action(panel,"Save area JSON",()=>save(world.window,{...env,terrain:world.terrain,sources:world.sources}),"inspectSite");
     add(panel,"p","Local draft only. Shapes and colors approximate the design. Final assets and fit require Building Studio.");
   }
+  function compare(panel,row) {
+    const edits=proposals(row);
+    if (!edits.length) return;
+    const r=row.record,part=r?.parts[0];
+    const fields={floors:["Stories",part?.floors],height_m:["Height",part?.height_m],
+      use:["Use",r?.use],style:["Style",r?.style]};
+    add(panel,"h3","Review proposals · "+edits.length);
+    add(panel,"p","Unapplied · Current → proposed","note");
+    for (const {code,value,id,source,revision,facts} of edits) {
+      const [label,current]=fields[code];
+      const display=v=>v==null?"Unknown":code==="height_m"?meters(Number(v)):name(String(v));
+      pair(panel,label,display(current)+" → "+display(value));
+      const task=details(panel,source+" · Task "+id);
+      for (const [key,v] of Object.entries(facts || {})) {
+        const value=Array.isArray(v) ? v.map(name).join(", ") || "Unknown" :
+          typeof v==="string" ? name(v) : v;
+        pair(task,name(key),value);
+      }
+      if (revision) pair(task,"Revision",revision);
+    }
+  }
   function describe(panel,f) {
     const row=sites.get(f.index), list=items.get(f.index);
     if (list) {
@@ -230,6 +254,7 @@ const WorldPanel=(()=>{
     }
     if (!row) return;
     const r=row.record;
+    compare(panel,row);
     add(panel,"h3",r?"Building input":"Unresolved building");
     if (row.issues.length) add(panel,"p",row.issues.map(name).join(" · "),"note");
     if (!r) return;

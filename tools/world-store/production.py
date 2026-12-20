@@ -10,10 +10,11 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import BadZipFile
 from zlib import error as CompressionError
 
+import building_traits
 import environment
 import registry
 import review_queue
@@ -326,7 +327,59 @@ def snapshot(root, request):
                             raise ValueError("Cannot change a measured or shared rail node")
                         end[2] = join["point"][2]
                         detail["repairs"].append(join)
+    # Suggestions are live inspector context. Keep them out of the immutable
+    # source, assembly hash, generated environment and building exports.
+    if (root/"automation"/"queue.sqlite3").is_file():
+        detail["proposals"] = review_queue.Queue(root, run).building_proposals(key)
     return dict(data, batch=detail, online=False)
+
+
+def export_sites(root, state, target):
+    """Export one site/traits pair per assembled owner from the last published result."""
+    target = target.expanduser().resolve()
+    if target.is_relative_to(HERE.parents[1]) or target.exists():
+        raise ValueError("Choose a new output folder outside the repository")
+    if state["status"] != "ready" or not state.get("result"):
+        raise ValueError("Finish the grid before exporting its buildings")
+    base = folder(root, state["run"])
+    result = read(base, state["result"])
+    owners = read(base, result["seams"])["owners"]["buildings"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=target.parent) as tmp:
+        output = Path(tmp)/"buildings"/"v1"
+        for sub in ("sites", "traits", "evidence"):
+            (output/sub).mkdir(parents=True)
+        grids, entries = {}, {}
+        world_key = None
+        for tile in state["tiles"]:
+            key = tile["window"]
+            if result["sources"].get(key) != tile["source"]:
+                raise ValueError("Grid changed during export")
+            data = tile_data(base, tile)
+            env = (read(base, result["environments"][key]) if key in result["environments"]
+                   else data["environment"])
+            grid = env["grid"]
+            if (env["inputs"] != result["inputs"] or
+                    (world_key is not None and grid["world_key"] != world_key)):
+                raise ValueError("Inconsistent environment inputs")
+            world_key = grid["world_key"]
+            grids[key] = dict(grid=grid, bbox=tile["bbox"], sources=data["sources"], source=tile["source"])
+            for row in env["buildings"]:
+                site = row.get("record")
+                if not site or owners.get(site["id"]) != key:
+                    continue
+                if site["grid"] != grid["id"] or row["owner"] != site["id"]:
+                    raise ValueError("Site and owning grid disagree")
+                files = environment.write_site(output, row)
+                entries[site["id"]] = dict(window=key, hashes=files, review=row.get("review", {}))
+        if entries.keys() != owners.keys():
+            raise ValueError("Incomplete owner export")
+        index = dict(schema="jh.grid_sites.v1", result=state["result"], world_key=world_key,
+                     catalog_sha256=environment.digest(building_traits.CATALOG), grids=grids, entries=entries)
+        (output/"catalog.json").write_bytes(encode(building_traits.CATALOG).encode())
+        (output/"grid.json").write_bytes(encode(index).encode())
+        Path(tmp).rename(target)
+    return dict(sites=len(entries), tiles=len(grids), result=state["result"], world_key=world_key)
 
 
 def commands(root, args):
@@ -355,6 +408,8 @@ def commands(root, args):
             review_worker.dispatch(root, queue, "opencode", args.qwen, None, args.image, report, qwen=True)
         return status(root, state)
     state = load(root, run)
+    if mode == "export":
+        return export_sites(root, state, args.output)
     if mode == "status":
         return status(root, state)
     queue = review_queue.Queue(root, run)
@@ -391,6 +446,8 @@ def main(argv=None):
         cmd.add_argument("--image", action="store_true", help="Allow verified cached thumbnails with --qwen")
     modes.add_parser("apply", help="Rebuild with current approvals from pinned sources")
     modes.add_parser("status")
+    output = modes.add_parser("export", help="Export unique Building Studio site and trait pairs")
+    output.add_argument("--output", type=Path, required=True, help="Fresh private directory")
     budget = modes.add_parser("budget")
     for key in review_queue.LIMITS:
         budget.add_argument("--"+key, type=int)
