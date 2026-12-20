@@ -9,10 +9,12 @@ import os
 from pathlib import Path
 import struct
 import sys
+from tempfile import NamedTemporaryFile
 import zlib
 
 import production as p
 import bake_grades as grades
+import bake_studio
 import studio_store as studio
 import tile_seams
 
@@ -251,17 +253,23 @@ def cells(x, z, r):
             yield i, j
 
 
-def openings(spans, blocks, counts):
-    """Leave a narrow driving corridor through conflicting generated solids.
-
-    Cut the same boxes used for rendering and contact. Keep upper floors and
-    side walls where possible. This is a local approximation, never a source edit.
-    """
+def corridors(spans):
     lookup = defaultdict(list)
     for i, (x, y, z, u, v, w, r, kind) in enumerate(spans):
         if kind in (0,1,3):
             for cell in cells((x+u)/2, (z+w)/2, math.hypot(x-u,z-w)/2+2.5):
                 lookup[cell].append(i)
+    return lookup
+
+
+def openings(spans, blocks, counts, cuts=None, lookup=None):
+    """Leave a narrow driving corridor through conflicting generated solids.
+
+    Cut the same boxes used for rendering and contact. Keep upper floors and
+    side walls where possible. This is a local approximation, never a source edit.
+    """
+    if lookup is None:
+        lookup = corridors(spans)
     for block in blocks:
         x, y, z, hw, hh, hd, angle, color, kind = block
         if kind:
@@ -303,6 +311,11 @@ def openings(spans, blocks, counts):
         counts["clearance_cuts"] += 1
         left, right = max(left,-hw), min(right,hw)
         front, back = max(front,-hd), min(back,hd)
+        cap = min(above, top)
+        if cuts is not None and right > left and back > front and cap > bottom:
+            u, v = (left+right)/2, (front+back)/2
+            cuts.append((x+c*u-s*v, (bottom+cap)/2, z+s*u+c*v, (right-left)/2,
+                         (cap-bottom)/2, (back-front)/2, angle))
         for l, r, f, b, base in ((-hw,left,-hd,hd,bottom), (right,hw,-hd,hd,bottom),
                                   (left,right,-hd,front,bottom), (left,right,back,hd,bottom),
                                   (left,right,front,back,above)):
@@ -401,7 +414,7 @@ def compile_map(root, state, pointer):
     if pointer["active"] != pointer["base"]:
         edit = studio.read(root, state, pointer["active"])
         require(edit["base"] == pointer["base"], "Stale Studio edit")
-        for section in ("models", "scenes"):
+        for section in ("models", "scenes", "textures"):
             kit[section].update(edit[section])
     owners = report["owners"]
     require(kit["models"].keys() == owners["buildings"].keys(), "Missing or duplicate Studio buildings")
@@ -478,12 +491,17 @@ def compile_map(root, state, pointer):
                 supports.append((x, z, pier["at_m"][2], pier["top_m"], spec[2]/2, spec[3]/2))
     spans = list(dict.fromkeys(link for path, width, kind in roads for link in profile(ground, path, width, kind)))
     spans.extend(water(ground, parks))
-    blocks, authored = [], []
-    for uid, model in sorted(kit["models"].items()):
+    # Preserve the core order (generated, authored, supports, trees). Each
+    # owner retains one contiguous interval even when a cut removes all boxes.
+    blocks, placements = [], {}
+    lookup = corridors(spans)
+    for uid, model in sorted(kit["models"].items(), key=lambda pair: (bool(pair[1].get("project")), pair[0])):
         require(model["grid"] == "grid_"+owners["buildings"][uid], "Wrong building owner")
-        dest = authored if model.get("project") else blocks
-        dest.extend(building(ground, directory, uid, model))
-    blocks = list(openings(spans, blocks, counts))+authored
+        first, cuts = len(blocks), []
+        solids = building(ground, directory, uid, model)
+        blocks.extend(solids if model.get("project") else openings(spans, solids, counts, cuts, lookup))
+        x, z = ground.xz(*model["origin"][:2])
+        placements[uid] = (x, ground.height(x, z), z, math.radians(model["yaw"]), first, len(blocks)-first, cuts)
     for x,z,foot,cap,hw,hd in sorted(set(supports)):
         bottom = min(foot, ground.height(x,z))-0.15
         if cap > bottom+0.1:
@@ -500,7 +518,7 @@ def compile_map(root, state, pointer):
                 region="tokyo" if 139.5 < ground.lon < 139.95 and 35.5 < ground.lat < 35.9 else "local",
                 origin=[ground.lon, ground.lat], meters_per_degree=[ground.mx, ground.my],
                 counts=dict(counts), seams=report["stats"], usage="private driving preview")
-    return encode(ground, spans, blocks, meta), meta
+    return encode(ground, spans, blocks, meta), meta, kit, placements
 
 
 def bake(root, run, target):
@@ -509,10 +527,20 @@ def bake(root, run, target):
         require(state["status"] == "ready" and state.get("result"), "Finish the grid first")
         pointer = studio.pointer(root, state)
         require(pointer.get("active") and pointer.get("base"), "Build Studio models first")
-        data, meta = compile_map(root, state, pointer)
-        require(p.load(root, run).get("result") == state["result"] and studio.pointer(root, state) == pointer,
-                "Sources or Studio revision changed. Bake again.")
-        p.atomic(target, data)
+        core, meta, kit, placements = compile_map(root, state, pointer)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = NamedTemporaryFile(dir=target.parent, prefix=target.name+".", delete=False)
+        pending = Path(temp.name)
+        try:
+            with temp:
+                bake_studio.write(temp, root, core, kit, placements)
+                temp.flush()
+                os.fsync(temp.fileno())
+            require(p.load(root, run).get("result") == state["result"] and studio.pointer(root, state) == pointer,
+                    "Sources or Studio revision changed. Bake again.")
+            pending.replace(target)
+        finally:
+            pending.unlink(missing_ok=True)
         return meta
 
 
