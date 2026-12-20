@@ -1,0 +1,9 @@
+id = "balcony_slab"
+district = "old_town"
+generator = "facade_v1"
+floors = 8
+floor_m = 3.0
+bay_m = 3.0
+roof = "flat"
+wall = "tile"
+window = "window_01"

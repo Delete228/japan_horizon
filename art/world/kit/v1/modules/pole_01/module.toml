@@ -1,0 +1,5 @@
+id = "pole_01"
+size_m = [0.25, 7, 0.25]
+kind = "glb"
+materials = ["CONCRETE", "METAL"]
+mount = "base"

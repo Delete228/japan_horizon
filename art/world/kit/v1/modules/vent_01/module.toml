@@ -1,0 +1,5 @@
+id = "vent_01"
+size_m = [0.4, 0.4, 0]
+kind = "panel"
+materials = ["vent_01"]
+mount = "wall"

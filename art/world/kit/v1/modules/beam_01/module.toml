@@ -1,0 +1,5 @@
+id = "beam_01"
+size_m = [3, 0.24, 0.3]
+kind = "shape"
+materials = ["WOOD"]
+mount = "base"

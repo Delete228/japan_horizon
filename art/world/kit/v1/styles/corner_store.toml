@@ -1,0 +1,9 @@
+id = "corner_store"
+district = "rural"
+generator = "facade_v1"
+floors = 1
+floor_m = 4.0
+bay_m = 2.4
+roof = "flat"
+wall = "plaster"
+window = "window_03"

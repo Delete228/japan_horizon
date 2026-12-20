@@ -1,0 +1,5 @@
+id = "column_02"
+size_m = [0.3, 3, 0.3]
+kind = "shape"
+materials = ["WOOD"]
+mount = "base"

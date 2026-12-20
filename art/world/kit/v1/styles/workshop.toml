@@ -1,0 +1,9 @@
+id = "workshop"
+district = "rural"
+generator = "span_v1"
+floors = 1
+floor_m = 4.2
+bay_m = 3.0
+roof = "gable"
+wall = "sheet"
+window = "window_02"

@@ -1,0 +1,9 @@
+id = "timber_shop"
+district = "old_town"
+generator = "facade_v1"
+floors = 2
+floor_m = 3.0
+bay_m = 1.8
+roof = "gable"
+wall = "slat"
+window = "window_04"

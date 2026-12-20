@@ -1,0 +1,77 @@
+{
+  "schema": "jh.building.v1",
+  "id": "warehouse",
+  "grid": "demo_grid",
+  "anchor_m": [
+    0,
+    0,
+    0
+  ],
+  "yaw_deg": 0,
+  "style": "warehouse",
+  "use": "storage",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -9.0,
+          0
+        ],
+        [
+          9.0,
+          0
+        ],
+        [
+          9.0,
+          15
+        ],
+        [
+          -9.0,
+          15
+        ]
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 1.4
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 1
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 0.5
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "alley",
+          "clear_m": 0.5
+        }
+      ]
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "default",
+    "params": {
+      "spans": 4,
+      "door_spans": [
+        0,
+        3
+      ],
+      "door_m": [
+        3,
+        3.5
+      ]
+    }
+  }
+}

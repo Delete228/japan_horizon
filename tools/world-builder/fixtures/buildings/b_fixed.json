@@ -1,0 +1,89 @@
+{
+  "schema": "jh.building.v1",
+  "id": "b_fixed",
+  "grid": "demo_grid",
+  "anchor_m": [
+    30,
+    80,
+    3
+  ],
+  "yaw_deg": 0,
+  "style": "temple_hall",
+  "use": "religious",
+  "generation_key": "0",
+  "site": {
+    "outer_m": [
+      [
+        -12,
+        -4
+      ],
+      [
+        12,
+        -4
+      ],
+      [
+        12,
+        19
+      ],
+      [
+        -12,
+        19
+      ]
+    ]
+  },
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -10,
+          0
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          16
+        ],
+        [
+          -10,
+          16
+        ]
+      ],
+      "height_m": 12,
+      "faces": [
+        {
+          "id": "entry",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 3
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 2
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 2
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "side",
+          "clear_m": 2
+        }
+      ]
+    }
+  ],
+  "build": {
+    "mode": "fixed",
+    "id": "temple_30",
+    "fit": "inside"
+  }
+}

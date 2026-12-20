@@ -1,0 +1,9 @@
+id = "tile_house"
+district = "old_town"
+generator = "facade_v1"
+floors = 2
+floor_m = 2.9
+bay_m = 1.8
+roof = "hip"
+wall = "plaster"
+window = "window_01"

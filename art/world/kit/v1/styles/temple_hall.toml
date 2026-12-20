@@ -1,0 +1,9 @@
+id = "temple_hall"
+district = "old_town"
+generator = "hall_v1"
+floors = 1
+floor_m = 4.5
+bay_m = 3.0
+roof = "irimoya"
+wall = "slat"
+window = "window_04"

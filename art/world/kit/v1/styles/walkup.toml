@@ -1,0 +1,9 @@
+id = "walkup"
+district = "old_town"
+generator = "facade_v1"
+floors = 3
+floor_m = 2.9
+bay_m = 2.4
+roof = "flat"
+wall = "plaster"
+window = "window_01"

@@ -1,0 +1,30 @@
+{
+  "schema":"jh.scene.v1","id":"s_landscape","grid":"demo_grid",
+  "ports":[
+    {"id":"south","network":"walk","level":"ground","at_m":[-8,-5,0],"heading_deg":90,"grade":0,"width_m":2,"crossfall":0},
+    {"id":"east","network":"walk","level":"ground","at_m":[8,-5,0],"heading_deg":90,"grade":0,"width_m":2,"crossfall":0}
+  ],
+  "runs":[
+    {"id":"r_path","start":"south","end":"east","via":[]}
+  ],
+  "patches":[
+    {"id":"bank","vertices_m":[[-20,-3,0],[-7,-3,0],[-7,12,0],[-20,12,0]],"triangles":[[0,1,2],[0,2,3]]},
+    {"id":"soil","vertices_m":[[-5,-3,0],[20,-3,0],[20,12,0],[-5,12,0]],"triangles":[[0,1,2],[0,2,3]]},
+    {"id":"approach","vertices_m":[[-20,-7,0],[20,-7,0],[20,-3,0],[-20,-3,0]],"triangles":[[0,1,2],[0,2,3]]},
+    {"id":"plot","vertices_m":[[-18,-3,0],[-7,-3,0],[-7,9,0],[-18,9,0]],"triangles":[[0,1,2],[0,2,3]]},
+    {"id":"canal_edge","vertices_m":[[-7,-3,-0.25],[-5,-3,-0.25],[-5,12,-0.25],[-7,12,-0.25]],"triangles":[[0,1,2],[0,2,3]]},
+    {"id":"woods","vertices_m":[[5,-2,0],[19,-2,0],[19,10,0],[5,10,0]],"triangles":[[0,1,2],[0,2,3]]}
+  ],
+  "reserves":[
+    {"id":"door","owner":"path","outer_m":[[-2.2,-5],[-0.2,-5],[-0.2,0],[-2.2,0]],"bottom_m":0,"top_m":2.3}
+  ],
+  "objects":[
+    {"id":"path","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_path","kind":"sidewalk"}}},
+    {"id":"ground","build":{"mode":"generator","id":"terrain_v1","params":{"patch":"soil","material":"grass"}}},
+    {"id":"waterway","build":{"mode":"generator","id":"water_v1","params":{"patch":"canal_edge","kind":"irrigation"}}},
+    {"id":"paddy","build":{"mode":"generator","id":"field_v1","params":{"patch":"plot","kind":"paddy","state":"flooded"}}},
+    {"id":"forest","build":{"mode":"generator","id":"vegetation_v1","params":{"patch":"woods","kind":"mixed","slots":[{"id":"tree_0","at_m":[8,0,0],"height_m":5,"crown_m":3.5},{"id":"tree_1","at_m":[14,1,0],"height_m":7,"crown_m":3},{"id":"tree_2","at_m":[11,4,0],"height_m":5,"crown_m":3.5},{"id":"tree_3","at_m":[16,6,0],"height_m":7,"crown_m":3},{"id":"tree_4","at_m":[7,8,0],"height_m":5,"crown_m":3.5}]}}},
+    {"id":"ground_bank","build":{"mode":"generator","id":"terrain_v1","params":{"patch":"bank","material":"soil"}}},
+    {"id":"ground_approach","build":{"mode":"generator","id":"terrain_v1","params":{"patch":"approach","material":"soil"}}}
+  ]
+}

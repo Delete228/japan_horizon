@@ -1,0 +1,77 @@
+{
+  "schema": "jh.building.v1",
+  "id": "temple_45",
+  "grid": "demo_grid",
+  "anchor_m": [
+    0,
+    0,
+    0
+  ],
+  "yaw_deg": 0,
+  "style": "temple_hall",
+  "use": "religious",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -5.0,
+          1
+        ],
+        [
+          5.0,
+          1
+        ],
+        [
+          5.0,
+          11.5
+        ],
+        [
+          -5.0,
+          11.5
+        ]
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 2
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 1.5
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 1.5
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "alley",
+          "clear_m": 1.5
+        }
+      ],
+      "roof": "hip",
+      "height_m": 7.0
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "hall_v1",
+    "params": {
+      "bays_x": 3,
+      "bays_d": 2,
+      "eave_m": 1.1,
+      "platform_m": 0.36,
+      "post_m": 0.24,
+      "column": "column_01"
+    }
+  },
+  "generation_key": "45"
+}

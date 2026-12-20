@@ -1,0 +1,9 @@
+id = "glass_office"
+district = "electric"
+generator = "facade_v1"
+floors = 12
+floor_m = 3.8
+bay_m = 1.8
+roof = "flat"
+wall = "GLASS"
+window = "window_03"

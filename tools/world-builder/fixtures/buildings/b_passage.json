@@ -1,0 +1,13 @@
+{
+  "schema":"jh.building.v1","id":"b_passage","grid":"demo_grid",
+  "anchor_m":[0,0,0],"yaw_deg":0,"style":"tile_office","use":"office",
+  "parts":[
+    {"id":"left","outer_m":[[0,0],[6,0],[6,12],[0,12]],
+      "base_m":0,"height_m":5,"floors":1,"roof":"flat","rise_m":0,"faces":[]},
+    {"id":"right","outer_m":[[12,0],[18,0],[18,12],[12,12]],
+      "base_m":0,"height_m":5,"floors":1,"roof":"flat","rise_m":0,"faces":[]},
+    {"id":"lintel","outer_m":[[0,0],[18,0],[18,12],[0,12]],
+      "base_m":5,"height_m":9,"floors":3,"roof":"flat","rise_m":0,"faces":[]}
+  ],
+  "build":{"mode":"generator","id":"facade_v1"}
+}

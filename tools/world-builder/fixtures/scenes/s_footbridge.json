@@ -1,0 +1,51 @@
+{
+  "schema": "jh.scene.v1",
+  "id": "s_footbridge",
+  "grid": "demo_grid",
+  "ports": [
+    {"id":"street_start","network":"road","level":"ground","at_m":[0,-18,0],"heading_deg":0,"grade":0,"width_m":6,"crossfall":0},
+    {"id":"street_end","network":"road","level":"ground","at_m":[0,18,0],"heading_deg":0,"grade":0,"width_m":6,"crossfall":0},
+    {"id":"left_start","network":"walk","level":"upper","at_m":[-20,0,-0.1],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0},
+    {"id":"west_step","network":"walk","level":"upper","at_m":[-18,0,0],"heading_deg":90,"grade":0.5,"width_m":3,"crossfall":0},
+    {"id":"west_top","network":"walk","level":"upper","at_m":[-6,0,6],"heading_deg":90,"grade":0.5,"width_m":3,"crossfall":0},
+    {"id":"west_deck","network":"walk","level":"upper","at_m":[-4,0,6.1],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0},
+    {"id":"east_deck","network":"walk","level":"upper","at_m":[4,0,6.1],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0},
+    {"id":"east_top","network":"walk","level":"upper","at_m":[6,0,6],"heading_deg":90,"grade":-0.5,"width_m":3,"crossfall":0},
+    {"id":"east_step","network":"walk","level":"upper","at_m":[18,0,0],"heading_deg":90,"grade":-0.5,"width_m":3,"crossfall":0},
+    {"id":"right_end","network":"walk","level":"upper","at_m":[20,0,-0.1],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0}
+  ],
+  "runs": [
+    {"id":"r_street","start":"street_start","end":"street_end","via":[]},
+    {"id":"r_left","start":"left_start","end":"west_step","via":[[-18.2,0,-0.1,3,0]]},
+    {"id":"r_west","start":"west_step","end":"west_top","via":[]},
+    {"id":"r_landing_w","start":"west_top","end":"west_deck","via":[[-5.8,0,6.1,3,0]]},
+    {"id":"r_deck","start":"west_deck","end":"east_deck","via":[]},
+    {"id":"r_landing_e","start":"east_deck","end":"east_top","via":[[5.8,0,6.1,3,0]]},
+    {"id":"r_east","start":"east_top","end":"east_step","via":[]},
+    {"id":"r_right","start":"east_step","end":"right_end","via":[[18.2,0,-0.1,3,0]]}
+  ],
+  "reserves": [
+    {"id":"free","owner":"street","outer_m":[[-3,-18],[3,-18],[3,18],[-3,18]],"bottom_m":0,"top_m":5}
+  ],
+  "objects": [
+    {"id":"street","build":{"mode":"generator","id":"road_v1","params":{"run":"r_street","lanes":2,"surface":"asphalt","class":"street"}}},
+    {"id":"left","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_left","kind":"sidewalk"}}},
+    {"id":"west","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_west","kind":"stairs","steps":32}}},
+    {"id":"landing_w","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_landing_w","kind":"walkway"}}},
+    {"id":"deck","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_deck","kind":"walkway"}}},
+    {"id":"landing_e","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_landing_e","kind":"walkway"}}},
+    {"id":"east","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_east","kind":"stairs","steps":32}}},
+    {"id":"right","build":{"mode":"generator","id":"walk_v1","params":{"run":"r_right","kind":"sidewalk"}}},
+    {"id":"span","build":{"mode":"generator","id":"bridge_v1","params":{"carrier":"r_deck","thickness_m":0.5,"form":"slab","piers":[[0.5,0,2,0.6,0],[7.5,0,2,0.6,0]]}}},
+    {"id":"fence_west_left","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_west","side":"left","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_west_right","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_west","side":"right","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_landing_w_left","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_landing_w","side":"left","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_landing_w_right","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_landing_w","side":"right","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_deck_left","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_deck","side":"left","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_deck_right","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_deck","side":"right","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_landing_e_left","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_landing_e","side":"left","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_landing_e_right","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_landing_e","side":"right","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_east_left","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_east","side":"left","kind":"fence","height_m":1,"post_pitch_m":1.2}}},
+    {"id":"fence_east_right","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_east","side":"right","kind":"fence","height_m":1,"post_pitch_m":1.2}}}
+  ]
+}

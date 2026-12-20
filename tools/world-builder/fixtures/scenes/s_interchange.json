@@ -1,0 +1,47 @@
+{
+  "schema": "jh.scene.v1",
+  "id": "s_interchange",
+  "grid": "demo_grid",
+  "ports": [
+    {"id":"street_start","network":"road","level":"ground","at_m":[0,-18,0],"heading_deg":0,"grade":0,"width_m":6,"crossfall":0},
+    {"id":"street_end","network":"road","level":"ground","at_m":[0,18,0],"heading_deg":0,"grade":0,"width_m":6,"crossfall":0},
+    {"id":"inbound_start","network":"road","level":"upper","at_m":[-50,0,8],"heading_deg":90,"grade":0,"width_m":6,"crossfall":0},
+    {"id":"inbound_end","network":"road","level":"upper","at_m":[-26,0,8],"heading_deg":90,"grade":0,"width_m":6,"crossfall":0},
+    {"id":"main_start","network":"road","level":"upper","at_m":[-20,1.5,8],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0},
+    {"id":"main_end","network":"road","level":"upper","at_m":[20,1.5,8],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0},
+    {"id":"ramp_start","network":"road","level":"upper","at_m":[-20,-1.5,8],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0},
+    {"id":"ramp_end","network":"road","level":"upper","at_m":[20,-1.5,8],"heading_deg":90,"grade":0,"width_m":3,"crossfall":0},
+    {"id":"outbound_start","network":"road","level":"upper","at_m":[26,0,8],"heading_deg":90,"grade":0,"width_m":6,"crossfall":0},
+    {"id":"outbound_end","network":"road","level":"upper","at_m":[50,0,8],"heading_deg":90,"grade":0,"width_m":6,"crossfall":0}
+  ],
+  "runs": [
+    {"id":"r_street","start":"street_start","end":"street_end","via":[]},
+    {"id":"r_inbound","start":"inbound_start","end":"inbound_end","via":[]},
+    {"id":"r_main","start":"main_start","end":"main_end","via":[]},
+    {"id":"r_ramp","start":"ramp_start","end":"ramp_end","via":[[-18,-1.5,8,3,0],[-15,-2,8.15,3,0.01],[-12,-3.8,8.4,3,0.02],[-9,-6.5,8.65,3,0.02],[-6,-9,8.9,3,0.02],[-3,-10.6,9.05,3,0.01],[0,-11,9.1,3,0],[3,-10.6,9.05,3,-0.01],[6,-9,8.9,3,-0.02],[9,-6.5,8.65,3,-0.02],[12,-3.8,8.4,3,-0.02],[15,-2,8.15,3,-0.01],[18,-1.5,8,3,0]]},
+    {"id":"r_outbound","start":"outbound_start","end":"outbound_end","via":[]}
+  ],
+  "reserves": [
+    {"id":"free","owner":"street","outer_m":[[-3,-18],[3,-18],[3,18],[-3,18]],"bottom_m":0,"top_m":5}
+  ],
+  "patches": [
+    {"id":"p_split","vertices_m":[[-26,-3,8],[-20,-3,8],[-20,0,8],[-20,3,8],[-26,3,8],[-26,0,8]],"triangles":[[0,1,2],[0,2,5],[5,2,3],[5,3,4]]},
+    {"id":"p_merge","vertices_m":[[20,-3,8],[26,-3,8],[26,0,8],[26,3,8],[20,3,8],[20,0,8]],"triangles":[[0,1,2],[0,2,5],[5,2,3],[5,3,4]]}
+  ],
+  "objects": [
+    {"id":"street","build":{"mode":"generator","id":"road_v1","params":{"run":"r_street","lanes":2,"surface":"asphalt","class":"street"}}},
+    {"id":"inbound","build":{"mode":"generator","id":"road_v1","params":{"run":"r_inbound","lanes":2,"surface":"asphalt","class":"highway"}}},
+    {"id":"main","build":{"mode":"generator","id":"road_v1","params":{"run":"r_main","lanes":1,"surface":"asphalt","class":"highway"}}},
+    {"id":"ramp","build":{"mode":"generator","id":"road_v1","params":{"run":"r_ramp","lanes":1,"surface":"asphalt","class":"ramp"}}},
+    {"id":"outbound","build":{"mode":"generator","id":"road_v1","params":{"run":"r_outbound","lanes":2,"surface":"asphalt","class":"highway"}}},
+    {"id":"split","build":{"mode":"generator","id":"junction_v1","params":{"patch":"p_split","ports":["inbound_end","main_start","ramp_start"],"turns":[["inbound_end",0,"main_start",0],["inbound_end",1,"ramp_start",0]]}}},
+    {"id":"merge","build":{"mode":"generator","id":"junction_v1","params":{"patch":"p_merge","ports":["main_end","outbound_start","ramp_end"],"turns":[["main_end",0,"outbound_start",0],["ramp_end",0,"outbound_start",1]]}}},
+    {"id":"main_span","build":{"mode":"generator","id":"bridge_v1","params":{"carrier":"r_main","thickness_m":1,"form":"girder","piers":[[12,0,1,1,0],[28,0,1,1,0]]}}},
+    {"id":"ramp_span","build":{"mode":"generator","id":"bridge_v1","params":{"carrier":"r_ramp","thickness_m":1,"form":"girder","piers":[[12,0,1,1,0],[35,0,1,1,0]]}}},
+    {"id":"inbound_paint","build":{"mode":"generator","id":"marking_v1","params":{"run":"r_inbound","kind":"lane","s_m":0,"t_m":0,"length_m":24,"width_m":0.14}}},
+    {"id":"outbound_paint","build":{"mode":"generator","id":"marking_v1","params":{"run":"r_outbound","kind":"lane","s_m":0,"t_m":0,"length_m":24,"width_m":0.14}}},
+    {"id":"main_rail","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_main","side":"left","kind":"guardrail","height_m":1,"post_pitch_m":2}}},
+    {"id":"ramp_rail","build":{"mode":"generator","id":"barrier_v1","params":{"run":"r_ramp","side":"right","kind":"guardrail","height_m":1,"post_pitch_m":2}}},
+    {"id":"interchange","build":{"mode":"generator","id":"interchange_v1","params":{"members":["street","inbound","main","ramp","outbound","split","merge","main_span","ramp_span","inbound_paint","outbound_paint","main_rail","ramp_rail"],"routes":[["r_inbound","r_main","r_outbound"],["r_inbound","r_ramp","r_outbound"]],"reserves":["free"]}}}
+  ]
+}

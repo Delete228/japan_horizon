@@ -1,0 +1,6 @@
+generator = "hall_v1"
+builder_version = "jh-buildings-1"
+kit_revision = 1
+world_key = "world_demo"
+author = "Japan Horizon contributors"
+license = "GPL-3.0-only"
