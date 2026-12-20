@@ -1,0 +1,5 @@
+id = "eave_01"
+size_m = [3, 0.2, 1.2]
+kind = "shape"
+materials = ["WOOD"]
+mount = "roof"

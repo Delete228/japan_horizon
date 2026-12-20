@@ -1,0 +1,9 @@
+id = "warehouse"
+district = "rural"
+generator = "span_v1"
+floors = 1
+floor_m = 7.0
+bay_m = 6.0
+roof = "gable"
+wall = "clad"
+window = "window_02"

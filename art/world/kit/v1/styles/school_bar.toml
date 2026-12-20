@@ -1,0 +1,9 @@
+id = "school_bar"
+district = "old_town"
+generator = "facade_v1"
+floors = 3
+floor_m = 3.7
+bay_m = 3.0
+roof = "flat"
+wall = "CONCRETE"
+window = "window_02"

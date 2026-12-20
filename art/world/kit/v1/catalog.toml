@@ -1,0 +1,9 @@
+schema = "jh.kit.v1"
+revision = 1
+styles = ["tile_house", "siding_house", "compact_house", "farmhouse", "row_house", "timber_shop", "walkup", "gallery_block", "balcony_slab", "residential_tower", "shop_stack", "tile_office", "glass_office", "hotel_grid", "corner_store", "retail_box", "workshop", "warehouse", "factory", "farm_shed", "school_bar", "civic_block", "temple_hall", "shrine_hall"]
+materials = ["plaster", "tile", "siding", "brick", "slat", "clad", "ceramic", "sheet", "window_01", "window_02", "window_03", "window_04", "door_01", "door_02", "shop_01", "shop_02", "shutter_01", "garage_01", "sign_01", "sign_02", "plaque_01", "vent_01"]
+modules = ["window_01", "window_02", "window_03", "window_04", "door_01", "door_02", "shop_01", "shop_02", "shutter_01", "garage_01", "sign_01", "sign_02", "plaque_01", "vent_01", "awning_01", "awning_02", "balcony_01", "balcony_02", "stair_01", "ac_01", "tank_01", "parapet_01", "column_01", "column_02", "beam_01", "eave_01", "truss_01"]
+models = ["temple_01", "temple_02", "temple_03", "temple_04", "temple_05", "temple_06", "temple_07", "temple_08", "temple_09", "temple_10", "temple_11", "temple_12", "temple_13", "temple_14", "temple_15", "temple_16", "temple_17", "temple_18", "temple_19", "temple_20", "temple_21", "temple_22", "temple_23", "temple_24", "temple_25", "temple_26", "temple_27", "temple_28", "temple_29", "temple_30", "temple_31", "temple_32", "temple_33", "temple_34", "temple_35", "temple_36", "temple_37", "temple_38", "temple_39", "temple_40", "temple_41", "temple_42", "temple_43", "temple_44", "temple_45", "temple_46", "temple_47", "temple_48", "temple_49", "temple_50"]
+pools = ["temple_small", "temple_fifty"]
+landmarks = ["tokyo_skytree", "tokyo_tower", "kaminarimon", "tokyo_station_marunouchi", "harbor_observatory"]
+generators = ["facade_v1", "hall_v1", "span_v1"]

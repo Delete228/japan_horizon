@@ -1,0 +1,77 @@
+{
+  "schema": "jh.building.v1",
+  "id": "temple_44",
+  "grid": "demo_grid",
+  "anchor_m": [
+    0,
+    0,
+    0
+  ],
+  "yaw_deg": 0,
+  "style": "temple_hall",
+  "use": "religious",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -8.0,
+          1
+        ],
+        [
+          8.0,
+          1
+        ],
+        [
+          8.0,
+          10.8
+        ],
+        [
+          -8.0,
+          10.8
+        ]
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 2
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 1.5
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 1.5
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "alley",
+          "clear_m": 1.5
+        }
+      ],
+      "roof": "irimoya",
+      "height_m": 8.0
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "hall_v1",
+    "params": {
+      "bays_x": 3,
+      "bays_d": 4,
+      "eave_m": 1.0,
+      "platform_m": 0.18,
+      "post_m": 0.36,
+      "column": "column_02"
+    }
+  },
+  "generation_key": "44"
+}

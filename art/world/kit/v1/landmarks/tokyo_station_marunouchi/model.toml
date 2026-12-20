@@ -1,0 +1,12 @@
+id = "tokyo_station_marunouchi"
+styles = ["civic_block"]
+entrances_m = [[-115, 0, 0], [0, 0, 0], [115, 0, 0]]
+bounds_m = [[-167.5, 0.0, -33.5], [167.5, 35.0, 0.0]]
+
+[[parts]]
+id = "main"
+outer_m = [[-167.5, 0], [167.5, 0], [167.5, 34], [-167.5, 34]]
+holes_m = []
+base_m = 0
+height_m = 35
+roof = "flat"

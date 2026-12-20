@@ -1,0 +1,12 @@
+id = "tokyo_skytree"
+styles = ["civic_block"]
+entrances_m = [[0, 0, 0]]
+bounds_m = [[-42.0, 0.0, -86.0], [42.0, 634.0, 0.0]]
+
+[[parts]]
+id = "main"
+outer_m = [[-42.0, 0], [42.0, 0], [42.0, 86], [-42.0, 86]]
+holes_m = []
+base_m = 0
+height_m = 489
+roof = "flat"

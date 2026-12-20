@@ -1,0 +1,12 @@
+id = "harbor_observatory"
+styles = ["civic_block"]
+entrances_m = [[0, 0, 0]]
+bounds_m = [[-15.0, 0.0, -30.0], [15.0, 180.0, 0.0]]
+
+[[parts]]
+id = "main"
+outer_m = [[-15.0, 0], [15.0, 0], [15.0, 30], [-15.0, 30]]
+holes_m = []
+base_m = 0
+height_m = 180
+roof = "flat"

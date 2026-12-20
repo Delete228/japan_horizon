@@ -1,0 +1,5 @@
+id = "ac_01"
+size_m = [0.8, 0.6, 0.35]
+kind = "glb"
+materials = ["METAL", "SOLID"]
+mount = "wall"

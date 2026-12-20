@@ -1,0 +1,5 @@
+id = "shutter_01"
+size_m = [2.4, 2.4, 0]
+kind = "panel"
+materials = ["shutter_01"]
+mount = "wall"
