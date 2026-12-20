@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from builder import example, generate
-from scene_builder import generate_scene
+from scene_builder import check_clearance, generate_scene
 from scene_geometry import area, height, intersects
 from scene_package import package_scene
 
@@ -23,6 +23,51 @@ def params(scene, key):
 
 
 class TunnelTests(unittest.TestCase):
+    def patch_scene(self, z, plaza=False):
+        patch = {
+            "id": "cover",
+            "vertices_m": [[-5, -5, z], [5, -5, z], [5, 5, z], [-5, 5, z]],
+            "triangles": [[0, 1, 2], [0, 2, 3]],
+        }
+        build = {
+            "mode": "generator",
+            "id": "terrain_v1",
+            "params": {"patch": "cover", "material": "soil"},
+        }
+        if plaza:
+            build["id"] = "plaza_v1"
+            build["params"] = {"patch": "cover", "kind": "forecourt", "surface": "concrete"}
+        return {
+            "schema": "jh.scene.v1",
+            "id": "s_cover",
+            "grid": "demo_grid",
+            "patches": [patch],
+            "objects": [{"id": "ground", "build": build}],
+        }
+
+    def test_terrain_and_plaza_must_leave_the_reserved_passage_open(self):
+        for plaza in (False, True):
+            scene = fixture("tunnel")
+            ground = self.patch_scene(0, plaza)
+            scene["patches"] = ground["patches"]
+            scene["objects"].extend(ground["objects"])
+            with self.subTest(plaza=plaza), self.assertRaisesRegex(
+                ValueError, r"ground\.surfaces.*free"
+            ):
+                generate_scene(scene)
+
+    def test_foreign_ground_respects_excavation_without_an_explicit_reserve(self):
+        scene = fixture("tunnel")
+        scene["reserves"] = []
+        bore = generate_scene(scene)
+        # The roof touches the cover at -2 + 4.8 + 0.35 m.
+        check_clearance([bore, generate_scene(self.patch_scene(3.15))], {})
+        for z in (3.149, 0):
+            with self.subTest(z=z), self.assertRaisesRegex(
+                ValueError, r"ground\.surfaces.*bore"
+            ):
+                check_clearance([generate_scene(self.patch_scene(z)), bore], {})
+
     def test_open_endpoints_and_continuous_lining(self):
         scene = fixture("tunnel")
         objects = generate_scene(scene)["objects"]

@@ -150,8 +150,9 @@ def check_clearance(groups, buildings, extra=()):
     children = [r for g in groups for r in g["objects"].values()]
     solids = [(r["id"], v) for r in children for v in r["obstacles"]]
     neighbors = [(k, v) for k, r in sorted(buildings.items()) for v in volume_list(r)]
-    for tunnel in children:
-        for volume in tunnel.get("excavation", []):
+    tunnels = [r for r in children if r.get("excavation")]
+    for tunnel in tunnels:
+        for volume in tunnel["excavation"]:
             for owner, vol in solids + neighbors:
                 if owner not in (tunnel["id"], tunnel.get("carrier_id")):
                     require(
@@ -203,10 +204,9 @@ def check_clearance(groups, buildings, extra=()):
         if surface.get("network") in ("walk", "rail")
     ]
     for result in children:
-        for road in result["surfaces"]:
-            if road.get("network") not in ("road", "walk", "rail"):
-                continue
-            for tri in road["triangles"]:
+        for surface in result["surfaces"]:
+            network = surface.get("network")
+            for tri in surface["triangles"]:
                 plane = _contact(tri)
                 # A contact sheet has no thickness for reserve checks. A decal
                 # or a coincident reserve floor must not add a millimeter.
@@ -218,13 +218,24 @@ def check_clearance(groups, buildings, extra=()):
                             result["id"] + ".surfaces",
                             "intrudes into reserve " + res.get("id", "external"),
                         )
-                if road.get("network") == "road":
-                    for key, network, volumes in paths:
+                # Terrain and plazas also own physical surfaces. Only the tunnel's
+                # carrier can pass through its excavation, even across scene edges.
+                for tunnel in tunnels:
+                    if result["id"] != tunnel["carrier_id"]:
+                        require(
+                            not any(intersects(sheet, v) for v in tunnel["excavation"]),
+                            result["id"] + ".surfaces",
+                            "inside " + tunnel["id"] + " excavation",
+                        )
+                if network not in ("road", "walk", "rail"):
+                    continue
+                if network == "road":
+                    for key, other_network, volumes in paths:
                         if (result["id"], key) not in rail_crossings:
                             require(
                                 not any(intersects(plane, v) for v in volumes),
                                 key + ".surfaces",
-                                f"unresolved {network} crossing with " + result["id"],
+                                f"unresolved {other_network} crossing with " + result["id"],
                             )
                     for key, other in road_volumes.items():
                         if key != result["id"]:
