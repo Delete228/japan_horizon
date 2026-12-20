@@ -139,6 +139,7 @@ class _Downloads:
             except HTTPError as error:
                 if attempt or error.code not in (502, 503, 504):
                     raise
+                error.close()
                 time.sleep(1)
 
 

@@ -79,6 +79,7 @@ def _snapshot(folder, key, url, source, online, parse, limit, **extra):
         except HTTPError as exc:
             if not url.startswith(GSI) or exc.code != 404:
                 raise
+            exc.close()
             record["status"] = 404
             value = None
         else:

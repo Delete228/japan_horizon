@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Synthetic checks for terrain, field outlines, tree attributes and offline reuse."""
 
+from io import BytesIO
 import json
 from pathlib import Path
 import struct
@@ -57,13 +58,16 @@ class LandscapeTests(unittest.TestCase):
             land._png(tile()[:-1] + b"\0")
 
     def test_grid_centers_bracket_selection_and_reuse_parent(self):
+        missing = []
         def fetch(url, size):
             if "/dem_png/14/" in url:
                 return tile()
-            raise HTTPError(url, 404, "Missing", {}, None)
+            missing.append(HTTPError(url, 404, "Missing", {}, BytesIO(b"missing")))
+            raise missing[-1]
 
         with patch.object(land, "_fetch", side_effect=fetch) as download:
             grid, sources = land._terrain(self.root, PILOT, True, [])
+            self.assertTrue(missing and all(exc.closed for exc in missing))
             self.assertEqual(grid["models"], ["DEM10B"])
             self.assertEqual(grid["cols"]*grid["rows"], len(grid["z_m"]))
             self.assertEqual(set(grid["z_m"]), {2.5})

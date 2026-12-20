@@ -116,9 +116,11 @@ class AcquisitionTests(unittest.TestCase):
             response = BytesIO(gzip.compress(b"valid"))
             response.status = 200
             response.headers = {"Content-Encoding": "gzip"}
-            request.side_effect = [HTTPError(URL, 503, "Unavailable", {}, None), response]
+            failure = HTTPError(URL, 503, "Unavailable", {}, BytesIO(b"retry"))
+            request.side_effect = [failure, response]
             downloads.get(URL, path, 1024)
             self.assertEqual(request.call_count, 2)
+            self.assertTrue(failure.closed)
             self.assertEqual(path.read_bytes(), b"valid")
 
     def test_partial_overpass_does_not_suppress_next_attempt(self):
