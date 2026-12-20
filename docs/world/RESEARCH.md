@@ -6,6 +6,8 @@ Research proposal · December 20, 2026 · [Pilot measurements and queries](AKIHA
 
 This is a source investigation alongside the [development plan](../../PLAN.md). The fictional district in 0.1.13 uses [line segments and square plots](../../crates/simulation/src/district.rs) and [one ground height per horizontal position](../../crates/simulation/src/district/terrain.rs). A stacked junction needs a surface query that can distinguish decks. The existing test track can continue to support work on handling.
 
+**Railways and local storage.** The [rail study](RAILWAYS.md) separates tracks, passenger routes, viaducts and the roads beneath them. The [desktop World Store](../../tools/world-store/README.md) now indexes local source snapshots and creates an offline map for inspection. The game still uses its own test district.
+
 ## Which source answers each question?
 
 ### Roads and structures
