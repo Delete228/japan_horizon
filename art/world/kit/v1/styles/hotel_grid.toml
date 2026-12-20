@@ -1,0 +1,9 @@
+id = "hotel_grid"
+district = "electric"
+generator = "facade_v1"
+floors = 9
+floor_m = 3.1
+bay_m = 2.1
+roof = "flat"
+wall = "brick"
+window = "window_02"

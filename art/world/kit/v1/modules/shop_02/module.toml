@@ -1,0 +1,5 @@
+id = "shop_02"
+size_m = [2, 2.4, 0]
+kind = "panel"
+materials = ["shop_02"]
+mount = "wall"

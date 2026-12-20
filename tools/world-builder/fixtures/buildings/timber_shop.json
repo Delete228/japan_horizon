@@ -1,0 +1,79 @@
+{
+  "schema": "jh.building.v1",
+  "id": "timber_shop",
+  "grid": "demo_grid",
+  "anchor_m": [
+    0,
+    0,
+    0
+  ],
+  "yaw_deg": 0,
+  "style": "timber_shop",
+  "use": "home",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -4.5,
+          0
+        ],
+        [
+          4.5,
+          0
+        ],
+        [
+          4.5,
+          10
+        ],
+        [
+          -4.5,
+          10
+        ]
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 1.4
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 1
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 0.5
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "alley",
+          "clear_m": 0.5
+        }
+      ],
+      "occupancy": [
+        {
+          "from": 1,
+          "to": 1,
+          "use": "food",
+          "tenant": "soba",
+          "accent": "#9C3529"
+        }
+      ]
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "default", "params": {"bay_m": 2.1}
+  },
+  "appearance": {
+    "shop": "shop_02",
+    "awning": "awning_01"
+  }
+}

@@ -1,0 +1,5 @@
+id = "balcony_01"
+size_m = [2.4, 1.1, 0.9]
+kind = "glb"
+materials = ["CONCRETE", "METAL", "SOLID", "tile"]
+mount = "wall"

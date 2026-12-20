@@ -1,0 +1,9 @@
+id = "tile_office"
+district = "electric"
+generator = "facade_v1"
+floors = 7
+floor_m = 3.5
+bay_m = 2.4
+roof = "flat"
+wall = "tile"
+window = "window_02"

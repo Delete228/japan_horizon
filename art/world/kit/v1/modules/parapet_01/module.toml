@@ -1,0 +1,5 @@
+id = "parapet_01"
+size_m = [2, 0.4, 0.2]
+kind = "shape"
+materials = ["CONCRETE"]
+mount = "roof"

@@ -1,0 +1,9 @@
+id = "farm_shed"
+district = "rural"
+generator = "span_v1"
+floors = 1
+floor_m = 3.6
+bay_m = 3.0
+roof = "mono"
+wall = "sheet"
+window = "window_01"

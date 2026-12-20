@@ -12,3 +12,20 @@
 | `docs/agent-control.png`, `docs/bridge-debug.png`, `docs/circuit.png` | In-game captures from the Japan Horizon 0.1.13 debug client on macOS, showing the English HUD |
 
 For each new work, record the path, author, source, license and changes. Include the source file in a format that others can edit. For third-party material, keep the terms and permissions for redistribution.
+
+## Building kit v1
+
+Japan Horizon contributors created the [building kit](world/kit/v1) and [local studio](../tools/world-builder) under GPL-3.0-only. All assets here are original project work. The same license covers redistribution and modification with the source. See the [license](../LICENSE) and Git history.
+
+| Source files under the kit root | Origin and editing |
+|---|---|
+| `materials/` and `source/materials/surfaces.py` | Eight seamless surfaces and fourteen opaque panel designs. The authoring script reuses the original rasterizer and lettering in [generate_starter_art.py](../tools/generate_starter_art.py). |
+| `modules/` and `source/modules/fittings.py` | Original dimensions, attachment descriptors, six shape recipes and seven sets of near and mid meshes for the [module sheet](../docs/art/WORLD_GENERATOR_SPEC.md#modules). |
+| `landmarks/` and `source/landmarks/tokyo.py` | Original low-poly geometry for four Tokyo exteriors and a fictional observation tower. The [reference list](../docs/art/BUILDING_KIT_PLAN.md#tokyo-landmarks) records the published heights and visual cues. Other proportions, foundation outlines and entrances are estimates. No photographs, scanned geometry, logos or map records were imported. |
+| `styles/`, `generators/`, `pools/`, `models/` and `source/models/` | Presets and test collections from the project specification. [freeze.py](../tools/world-builder/freeze.py) builds the fifty model variants with the original hall generator. Each source folder records the input, key, version, author and license. |
+
+[Rebuilding the editable originals](../tools/world-builder/README.md#rebuild-the-source-artwork) leaves the shared game materials unchanged.
+
+The [offline review captures](../docs/art/comparisons/R-003/) are original exports from Building Studio by Japan Horizon contributors, shared under the same license. The chase reference silhouette is drawn in [viewer.js](../tools/world-builder/test/viewer.js).
+
+Kit revision 2 adds original, GPL-3.0-only [hand-drawn shop lettering, posters and illuminated panes](world/kit/v1/source/materials/street.py) by Japan Horizon contributors. The [street props](../tools/world-builder/street_props.py), [review locations](../tools/world-builder/streets.py) and [contact sheets](../docs/art/comparisons/R-004/) are original project work under the same terms. The [visual references](../docs/art/RESEARCH.md#r-004) informed scale, colors, signs and lighting. The project includes no photographic pixels, external fonts, brand logos or imported geometry from those references.

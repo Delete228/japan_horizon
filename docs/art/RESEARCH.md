@@ -36,3 +36,75 @@ Which details evoke mid-2000s racing games on a modern display? The team suggest
 | Mountain roads and vegetation | Initial D Street Stage |
 
 For each image, link to the original source. Describe what players can see from the driving camera, which technique to try and how it might interfere with driving. Collect HUD examples separately. Test the chosen technique by staging a similar view on the test map using original assets and compare it with the current game.
+
+## R-003
+
+**Building fronts and silhouettes · 20 December 2026 · Japan Horizon contributors · Offline trial**
+
+Can the same shop adapt to a wide corner lot and keep a single identifiable entrance? Does removing facade details preserve the building's color and outline? See the [building kit plan and references](BUILDING_KIT_PLAN.md) and [original artwork credits](../../art/CREDITS.md). Use [Building Studio](../../tools/world-builder/README.md) to reproduce the views. Both captures show synthetic lots. They contain no survey imagery.
+
+| [Shop stack](comparisons/R-003/shop_stack-near.png) · Orbit · Near | [Asakusa](comparisons/R-003/asakusa-near.png) · Street · 30 m · Near |
+|---|---|
+| ![Six stories with a single convenience store below the apartments](comparisons/R-003/shop_stack-near.png) | ![Kaminari-mon between two timber shops with sign textures hidden](comparisons/R-003/asakusa-near.png) |
+
+On macOS 26.5.2 ARM64 with Python 3.14.11 and the local WebGL 2 preview, start with the default 12 × 10 m shop. Redraw the outline with six points and a 24.5 m front. The L-shaped version measured 156.25 m². Both had one street entrance and the longer version filled the additional bays with displays. The geometry test also compares 12, 32 and 80 m fronts.
+
+Compare the three fictional streets with lettering disabled, using Near at 30 m, Mid at 100 m and Far at 230 m. The gate and lantern remain visible in Asakusa. The stripe on the Chiba shop survives the loss of its windows. In Akihabara the distant office initially changed from blue glass to the district wall tint. The simplified front now keeps the same glazing tint across all three levels. The repeating office grid is still conspicuous up close. Tokyo Skytree retains both decks in the 1.2 km view. Chase uses the stationary camera lens and height with an original silhouette guide. The 30 and 90 km/h passes are straight approaches in the preview.
+
+| Example | Near triangles | Mid | Far |
+|---|---:|---:|---:|
+| Shop stack | 3,726 | 898 | 46 |
+| Corner shop | 514 | 258 | 42 |
+| Timber hall | 1,034 | 470 | 68 |
+| Loading bays | 602 | 62 | 14 |
+| Temple pool, default key | 1,198 | 698 | 60 |
+| Tokyo Skytree | 13,680 | 6,180 | 2,280 |
+| Tokyo Tower | 5,808 | 2,784 | 1,824 |
+| Kaminari-mon | 4,014 | 2,766 | 1,478 |
+| Tokyo Station, Marunouchi | 12,338 | 6,938 | 1,258 |
+
+The 422 source and asset files under the kit occupy 9,933,109 bytes. The 22 new PNGs use 87,642 bytes on disk. At native size with all mip levels, their estimated RGBA8 cost is 6,447,320 bytes before alignment, excluding existing shared materials. One sequential pass over the 39 gallery examples with the kit already open took 0.64 s. This timed Python generation of all individual building levels and the near street scenes, excluding file export and rendering.
+
+No new assets are bundled with the game. A controlled drive through a turn, stability of fine window frames in motion, game draw calls, frame times and peak memory on Mac, Windows and Thor remain to be checked after integration. No change to the art direction is proposed.
+
+## R-004
+
+**Street profiles and occupied facades · 20 December 2026 · Local review · PR #7**
+
+Can an artist distinguish a residential slab, an electronics district and a market lane from their approach views? Varying details within a consistent building and changing the width, lighting and layout of each block should give the districts different silhouettes. The [review builder](../../tools/world-builder/README.md#browse-the-15-street-studies) uses two fixed cameras for each location. These are visual studies based on the approved reference selection. They do not reproduce measured streets.
+
+[First views](comparisons/R-004/street-studies-1.jpg) · [Second views](comparisons/R-004/street-studies-2.jpg) · [Original artwork](../../art/CREDITS.md)
+
+| Location | Reference and photographer | Detail to compare |
+|---|---|---|
+| Akihabara | [01A · ElHeineken](https://commons.wikimedia.org/wiki/File:Akihabara_Night.jpg) | Projecting light boxes and large posters above shops |
+| Kabukicho | [02A · Basile Morin](https://commons.wikimedia.org/wiki/File:Kabukicho_red_gate_and_colorful_neon_street_signs_at_night,_Shinjuku,_Tokyo,_Japan.jpg) | Red entry arch and individual tenant colors |
+| Omoide Yokocho | [03A · Alexkom000](https://commons.wikimedia.org/wiki/File:2024-10-20_Omoide-Yokoch%C5%8D,_Shinjuku.jpg) | Warm counter light and hanging lanterns |
+| Nakano Sun Mall | [04A · Charlie fong](https://commons.wikimedia.org/wiki/File:Nakano_San_Mall_Shopping_Street.jpg) | Repetitive covered span and changing shop widths |
+| Asakusa | [05A · Asturio Cantabrio](https://commons.wikimedia.org/wiki/File:Asakusa_Nakamise_2021-12_ac.jpg) | Low eaves, cloth and timber |
+| Yanaka & Nezu | [06A · Rubber Soul](https://commons.wikimedia.org/wiki/File:Steegje_in_Nezu_2-ch%C5%8Dme,_Bunky%C5%8D-ku,_-6_oktober_2013_a.jpg) | Small setbacks, plants and wires |
+| Den-en-chofu | [07A · Syced](https://commons.wikimedia.org/wiki/File:Houses_in_Denenchofu.jpeg) | Deep plots, trees and boundary walls |
+| Takashimadaira | [08A · 東京団地鉄道](https://commons.wikimedia.org/wiki/File:Toei_Tatsumi_danchi_tdr.jpg) | Shared balcony rhythm with different apartments |
+| Makuhari Bay Town | [09A · Xser21](https://commons.wikimedia.org/wiki/File:%E5%B9%95%E5%BC%B5%E3%83%99%E3%82%A4%E3%82%BF%E3%82%A6%E3%83%B3%E3%81%AE%E8%A1%97%E4%B8%A6%E3%81%BF.jpg) | Pastel blocks and shops turning the corner |
+| Toyosu & Shinonome | [10A · Souka Kinmei](https://commons.wikimedia.org/wiki/File:Canal_Zone.jpg) | Tower pairs and lines of lights above the water |
+| Ginza | [11A · Basile Morin](https://commons.wikimedia.org/wiki/File:Illuminated_street_corner_at_blue_hour_-_facade_of_the_building_Fujiya_in_Ginza_Chuo-ku_Tokyo_Japan.jpg) | Glass blocks and large corner advertising |
+| Marunouchi | [12A · Kestrel](https://commons.wikimedia.org/wiki/File:Tokyo_Station_Marunouchi_Building_P5228787.jpg) | Brick station against office glazing |
+| Chiba Roadside | [13A · LERK](https://commons.wikimedia.org/wiki/File:Ministop_Kashiwa-akehara_2chome_store_20260222_151947.jpg) | Parking and a continuous shop band |
+| Chiba Monorail | [14A · ノボホショコロトソ](https://commons.wikimedia.org/wiki/File:Chiba_Urban_Monorail_01.jpg) | Suspended vehicles and exposed supports |
+| Tokyo Port | [15A · ナカタニゴー](https://commons.wikimedia.org/wiki/File:Hinode_Pier,_Tokyo_01.jpg) | Loading bays, long sheds and open quays |
+
+Compared both camera sets in the local WebGL 2 viewer on macOS ARM64. Repeated camera graphics were conspicuous on the first Akihabara pass. Additional artwork gives the neighboring shops different subjects. Warm reflected light makes the counter and stools visible in Omoide. The Ginza side street now continues past the shop corner. The reference sheets capture the local review before minor overhead line adjustments. In the default Shop stack orbit, switching from Off to Makuhari keeps the single entrance and adds apartment lighting and plant pots. The automatic guards now share one design across the front. This example used 3,726 near triangles with the profile off and 1,670 with the profile on.
+
+The 45 additional PNG files use 60,304 bytes on disk and approximately 5.78 MiB in RGBA8 with mipmaps at native dimensions. This estimate excludes alignment and render targets. None of the review assets enter the game build. The scenes use static props, simplified distant buildings and manually arranged roads. Gameplay clearance, a controlled driving comparison, device frame times and GPU memory remain untested. This experiment leaves the existing art direction unchanged.
+
+## R-005
+
+**Map-controlled buildings · 20 December 2026 · Offline review · PR #7**
+
+Can a resolved map appearance reproduce the street studies while keeping site constraints? The [first views](comparisons/R-005/street-studies-1.jpg) and [second views](comparisons/R-005/street-studies-2.jpg) use the same cameras and road layouts as [R-004](#r-004). The two new sheets were exported from the local WebGL 2 viewer on macOS ARM64. They contain original kit artwork by Japan Horizon contributors under GPL-3.0-only. The photo index remains private. See the sources above for the visual targets of all 15 studies.
+
+The [review scenes](../../tools/world-builder/streets.py) contain 225 building placements including landmarks. The generator routes use separate [companions](WORLD_GENERATOR_SPEC.md#traits). The wide Akihabara shops leave end piers beside the windows for posters. Kabukicho uses stacked light boxes, Asakusa uses timber and short curtains and the housing estates use repeated rails with varying household details. Toyosu and Marunouchi now have brighter groups of occupied windows. Frontage props in the scene remain manually placed scale references.
+
+In Studio, importing the supplied pair in reverse order loaded the 10 m retail frontage below five office floors. Changing the width to 15 m flagged the stale front length and blocked export until synchronization. The tint regression keeps the same entrance, parts, bounds, projections and generation key. For the plain site route, all three GLB byte digests, socket data and choices matched the previous kit at `7700cdd` across 41 cases including legacy street settings.
+
+External objects await world placement. The straight exterior stair needs a matching 3 m flight. Spiral and switchback requests retain a diagnostic. Very large buildings can simplify upper details to stay within the local mesh budget. The preview uses opaque tints for lamp temperature and brightness. No driving, mobile performance or runtime integration was tested in this study.

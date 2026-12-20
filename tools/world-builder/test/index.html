@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Building Studio · Japan Horizon</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="studio.js"></script>
+</head>
+<body>
+  <header>
+    <img src="mark.svg" alt="" width="34" height="34">
+    <strong>Japan Horizon</strong><span class="brand-rule"></span>
+    <h1>Building Studio</h1>
+    <div class="spacer"></div>
+    <button id="undo" class="icon" data-icon="undo" aria-label="Undo" title="Undo (Ctrl / Cmd + Z)" disabled></button>
+    <button id="redo" class="icon" data-icon="redo" aria-label="Redo" title="Redo (Ctrl / Cmd + Shift + Z)" disabled></button>
+    <button id="reset" class="icon" data-icon="reset" aria-label="Reset example" title="Reset example"></button>
+    <span class="rule"></span>
+    <button id="import" data-icon="upload" title="Open a site, its traits, or both JSON files together" aria-label="Import JSON"><span>Import</span></button>
+    <input hidden id="import-file" type="file" multiple accept=".json,application/json">
+    <button id="save" disabled data-icon="file" title="Save the site as jh.building.v1 JSON" aria-label="Save site JSON"><span>Save site</span></button>
+    <button id="save-traits" disabled data-icon="settings" title="Save the companion as jh.traits.v1 JSON" aria-label="Save traits JSON" hidden><span>Save traits</span></button>
+    <button class="primary" id="export" data-icon="download" title="Export the selected detail level using kit material names" disabled>Export GLB</button>
+  </header>
+  <main>
+    <aside id="settings" aria-label="Building settings">
+      <div class="preset">
+        <div class="eyebrow">Library
+          <div class="spacer"></div>
+          <button id="prev" class="icon mini" data-icon="left" aria-label="Previous example" title="Previous example"></button>
+          <button id="next" class="icon mini" data-icon="right" aria-label="Next example" title="Next example"></button>
+        </div>
+        <button id="browse" aria-haspopup="dialog" disabled>
+          <span id="subject"></span>
+          <span class="title"><b id="name">Loading…</b><small id="family"></small></span>
+          <span data-icon="down"></span>
+        </button>
+      </div>
+      <nav id="tabs" aria-label="Building settings"></nav>
+      <div id="conflicts" hidden>
+        <p id="differences" role="alert"></p>
+        <button id="sync" class="outline">Use site values</button>
+      </div>
+      <div id="parameters"></div>
+    </aside>
+    <section id="stage" aria-label="3D preview">
+      <canvas id="scene" tabindex="0" aria-label="Drag to orbit, Shift-drag to pan and scroll to zoom. Arrow keys rotate, F fits the model."></canvas>
+      <canvas id="car-guide" aria-hidden="true" width="400" height="300" hidden></canvas>
+      <div id="stage-tools">
+        <div class="float group" id="detail" role="group" aria-label="Level of detail">
+          <span data-icon="layers" title="Level of detail"></span>
+          <button data-lod="near" aria-pressed="true">Near</button>
+          <button data-lod="mid" aria-pressed="false">Mid</button>
+          <button data-lod="far" aria-pressed="false">Far</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="float group">
+          <button id="grid" class="icon" data-icon="grid" aria-pressed="true" title="Ground grid" aria-label="Ground grid"></button>
+          <button id="labels" class="icon" data-icon="type" aria-pressed="true" title="Signs and lettering" aria-label="Signs and lettering"></button>
+          <button id="remember" class="icon" data-icon="bookmark" aria-pressed="false" title="Remember camera" aria-label="Remember camera"></button>
+          <button id="snapshot" class="icon" data-icon="camera" title="Save preview as PNG" aria-label="Save preview as PNG"></button>
+        </div>
+      </div>
+      <div id="alert" role="alert" hidden></div>
+      <div id="busy" role="status" hidden>Generating</div>
+      <div class="float group" id="approach" hidden>
+        <button data-distance="0">Fit</button>
+        <button data-distance="30">30 m</button>
+        <button data-distance="100">100 m</button>
+        <button data-distance="230">230 m</button>
+        <button id="skyline" data-distance="1200" title="Skyline at 1,200 meters">1.2 km</button>
+        <select id="speed" aria-label="Approach speed">
+          <option value="30">30 km/h</option>
+          <option value="90">90 km/h</option>
+        </select>
+        <button id="play" title="Move the camera from 230 to 30 meters">Play</button>
+      </div>
+      <div id="zoom" class="float group">
+        <button id="fit" class="icon" data-icon="fit" title="Fit view (F)" aria-label="Fit view"></button>
+        <button id="in" class="icon" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
+        <button id="out" class="icon" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
+      </div>
+      <nav id="camera" aria-label="Camera">
+        <div id="views" class="float group">
+          <button data-camera="orbit" data-icon="cube" aria-pressed="true">Orbit</button>
+          <button data-camera="front" data-icon="front" aria-pressed="false">Front</button>
+          <button data-camera="street" data-icon="road" aria-pressed="false">Street</button>
+          <button data-camera="chase" data-icon="car" aria-pressed="false" title="Check scale with a car silhouette">Chase</button>
+          <button data-camera="top" data-icon="top" aria-pressed="false">Top</button>
+          <button id="spin" class="icon" data-icon="spin" aria-pressed="false" title="Turntable" aria-label="Turntable"></button>
+        </div>
+      </nav>
+      <p id="gestures">Drag to orbit <span>·</span> Shift-drag to pan <span>·</span> Scroll to zoom</p>
+    </section>
+    <aside id="foundation" aria-label="Footprint editor"></aside>
+    <nav id="panels" class="group" aria-label="Inspector">
+      <button aria-pressed="true" data-panel="settings" data-icon="settings">Building</button>
+      <button aria-pressed="false" data-panel="foundation" data-icon="shape">Footprint</button>
+    </nav>
+  </main>
+  <footer>
+    <span id="status" role="status">Connecting</span>
+    <button id="notes" hidden aria-haspopup="dialog"></button>
+    <div class="spacer"></div>
+    <span id="renderer"></span>
+    <span id="info"></span>
+    <span id="count"></span>
+  </footer>
+  <dialog id="library" aria-label="Library">
+    <div class="dialog-top">
+      <h2>Library</h2>
+      <div class="spacer"></div>
+      <button class="icon close" data-icon="close" aria-label="Close"></button>
+    </div>
+    <div class="search">
+      <span data-icon="search"></span>
+      <input id="filter" type="search" autocomplete="off" placeholder="Find a building, landmark or street" aria-label="Search the library">
+    </div>
+    <nav id="categories" aria-label="Categories"></nav>
+    <div id="results"></div>
+  </dialog>
+  <dialog id="messages" aria-label="Diagnostics">
+    <div class="dialog-top"><h2>Build notes</h2><div class="spacer"></div><button class="icon close" data-icon="close" aria-label="Close"></button></div>
+    <div id="diagnostics"></div>
+  </dialog>
+</body>
+</html>

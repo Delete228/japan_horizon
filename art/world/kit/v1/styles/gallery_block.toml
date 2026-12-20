@@ -1,0 +1,9 @@
+id = "gallery_block"
+district = "rural"
+generator = "facade_v1"
+floors = 5
+floor_m = 2.9
+bay_m = 3.0
+roof = "flat"
+wall = "CONCRETE"
+window = "window_01"

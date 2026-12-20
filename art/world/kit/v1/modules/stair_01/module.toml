@@ -1,0 +1,5 @@
+id = "stair_01"
+size_m = [3.6, 3, 1.2]
+kind = "glb"
+materials = ["METAL"]
+mount = "wall"

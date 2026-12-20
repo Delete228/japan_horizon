@@ -1,0 +1,107 @@
+{
+  "schema": "jh.building.v1",
+  "id": "b_shop",
+  "grid": "demo_grid",
+  "anchor_m": [
+    100,
+    200,
+    4.25
+  ],
+  "yaw_deg": 0,
+  "style": "shop_stack",
+  "district": "electric",
+  "use": "mixed",
+  "era": "1980_1999",
+  "structure": "reinforced_concrete",
+  "tags": [
+    "corner"
+  ],
+  "generation_key": "rev_a",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -4,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          15
+        ],
+        [
+          -4,
+          15
+        ]
+      ],
+      "height_m": 24.5,
+      "floors": 7,
+      "rise_m": 0.4,
+      "floor_heights_m": [
+        4.3,
+        3.3,
+        3.3,
+        3.3,
+        3.3,
+        3.3,
+        3.3
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 1
+        },
+        {
+          "id": "lane",
+          "edge": 1,
+          "role": "alley",
+          "clear_m": 0.5
+        },
+        {
+          "id": "neighbor",
+          "edge": 3,
+          "role": "party"
+        }
+      ],
+      "occupancy": [
+        {
+          "from": 1,
+          "to": 1,
+          "use": "retail",
+          "tenant": "sound_lab",
+          "accent": "#DB503A"
+        },
+        {
+          "from": 2,
+          "to": 6,
+          "use": "office"
+        },
+        {
+          "from": 7,
+          "to": 7,
+          "use": "food",
+          "tenant": "sky_cafe"
+        }
+      ]
+    }
+  ],
+  "appearance": {
+    "wall": "tile",
+    "shop": "shop_01",
+    "awning": "awning_01",
+    "balcony": "none"
+  },
+  "build": {
+    "mode": "generator",
+    "id": "facade_v1",
+    "params": {
+      "bay_m": 2.4
+    }
+  }
+}

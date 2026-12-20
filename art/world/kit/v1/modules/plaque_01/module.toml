@@ -1,0 +1,5 @@
+id = "plaque_01"
+size_m = [0.4, 0.4, 0]
+kind = "panel"
+materials = ["plaque_01"]
+mount = "wall"

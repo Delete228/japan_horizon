@@ -1,0 +1,14 @@
+id = "temple_12"
+styles = ["temple_hall"]
+bounds_m = [[-7.425, 0.0, -12.101], [7.426, 7.5, 0.301]]
+entrances_m = [[0.0, 0.18, -1.0]]
+
+[[parts]]
+id = "main"
+outer_m = [[-6.125, 1], [6.125, 1], [6.125, 10.8], [-6.125, 10.8]]
+holes_m = []
+base_m = 0
+height_m = 7.5
+floors = 1
+roof = "hip"
+rise_m = 1.8

@@ -1,0 +1,66 @@
+{
+  "schema": "jh.building.v1",
+  "id": "residential_tower",
+  "grid": "demo_grid",
+  "anchor_m": [
+    0,
+    0,
+    0
+  ],
+  "yaw_deg": 0,
+  "style": "residential_tower",
+  "use": "apartments",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -9.0,
+          0
+        ],
+        [
+          9.0,
+          0
+        ],
+        [
+          9.0,
+          15
+        ],
+        [
+          -9.0,
+          15
+        ]
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 1.4
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 1
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 0.5
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "alley",
+          "clear_m": 0.5
+        }
+      ]
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "default"
+  }
+}

@@ -4,11 +4,11 @@
 
 **Authoring contract for the desktop world builder.** The builder takes stable, surveyed objects and approved edits. It selects a building recipe or a reusable model, assembles transport structures and fills in the neighborhood. It checks the whole site before baking. The game loads the result offline.
 
-This document defines the first kit and its input format. The proposed folders, generators and world importer are future work. The current [starter importer](../../crates/art/src/lib.rs) still uses its three district palettes, fixed material slots, vending machine and cars. Existing game assets and formats stay unchanged.
+This document defines the first kit and its input format. The [offline building tool and studio](../../tools/world-builder/README.md) implement the building kit and local review scenes. Transport, landscape, surveyed district import and game integration remain future work. The current [starter importer](../../crates/art/src/lib.rs) still uses its three district palettes, fixed material slots, vending machine and cars. Existing game assets and formats stay unchanged.
 
 ## Start here
 
-[Building record](#record) · [24 styles](#styles) · [Construction modes](#dispatch) · [Modules](#modules) · [Geometry](#geometry) · [Seed](#choices) · [Fixtures](#examples) · [Scene](#scene) · [Transport](#register) · [Landscape](#environment) · [Outputs](#output) · [Checks](#checks)
+[Building record](#record) · [24 styles](#styles) · [Construction modes](#dispatch) · [Modules](#modules) · [85 appearance settings](#traits) · [Geometry](#geometry) · [Seed](#choices) · [Fixtures](#examples) · [Scene](#scene) · [Transport](#register) · [Landscape](#environment) · [Outputs](#output) · [Checks](#checks)
 
 **First implementation order.** Start with one registry and a local test scene. Build the three building generators against the same input records as the art team. Next, run a street under a rail bridge and a footbridge. Then assemble a multilevel interchange and complete the surrounding terrain and streetscape. An object keeps its ID when its method of construction changes.
 
@@ -17,12 +17,13 @@ This document defines the first kit and its input format. The proposed folders, 
 | Textures and models | Use [the kit paths](#files) and [module sheet](#modules). Start with the narrow shop, house and temple sets. Build reusable pieces at their stated size. |
 | Source matching | Produce [one record per building](#record). Keep the identity, measured shell, occupancy, style and construction method separate. |
 | Generators | Implement the [dispatch rules](#dispatch), [geometry](#geometry) and [stable choices](#choices). Check the [worked examples](#examples) before adding variants. |
+| Building Studio and facade art | Pair the [synthetic site and appearance settings](#traits). Keep the plain building input compatible. |
 | Roads and structures | Use the [shared transport geometry](#scene) and the [generator register](#register). A bridge, its deck traffic and the junction below have different owners. |
 | Landscape | Use the same object IDs, terrain patches and reservation volumes as transport. See the [environment generators](#environment). |
 | A particular site | Use a reviewed edit against its building ID. A fixed temple can appear in many districts. A landmark replaces one building, including all of its parts. |
 | Integration | Run the [acceptance cases](#checks) against the same pinned kit and input revisions. |
 
-**Building kit.** There are 24 style presets, three building generators, four construction modes, 22 new PNG sources and 27 reusable modules. A separate test uses 50 temple models. Start with the small kit in [section 5](#modules). Styles are art presets for this game. They do not classify ownership, religion, structural safety or actual tenants.
+**Building kit.** There are 24 style presets, three building generators, four construction modes, 67 PNG sources at kit revision 2 and 27 reusable modules. A separate test uses 50 temple models. Start with the small kit in [section 5](#modules). Styles are art presets for this game. They do not classify ownership, religion, structural safety or actual tenants.
 
 **World kit.** There are 20 generator contracts in total. The 17 [other generators](#register) share the same registry, material IDs, variation keys, validation and output format. Their module inventory is separate from the building counts. The format describes a compiler interface. It does not promise complete real-world coverage.
 
@@ -231,11 +232,13 @@ Start with muted daylight colors, simple silhouettes and low-resolution surfaces
 
 ### Material budget
 
-Create **eight seamless materials** named `plaster`, `tile`, `siding`, `brick`, `slat`, `clad`, `ceramic` and `sheet`. Each `albedo.png` covers a 2 × 2 m repeat. `tile` is facade tile and `ceramic` is roof tile. Orient vertical slats and horizontal siding consistently. Add **14 panel PNGs** named by their exact module IDs below, one image per panel, covering the entire face once. This makes 22 new source images. Reference existing `CONCRETE`, `GLASS`, `WOOD`, `METAL` and `ROOF` slots directly. `SOLID` is the reserved flat-color token. Uppercase slot tokens are reserved and exempt from the ID rule.
+Create **eight seamless materials** named `plaster`, `tile`, `siding`, `brick`, `slat`, `clad`, `ceramic` and `sheet`. Each `albedo.png` covers a 2 × 2 m repeat. `tile` is facade tile and `ceramic` is roof tile. Orient vertical slats and horizontal siding consistently. Add **14 panel PNGs** named by their exact module IDs below, one image per panel, covering the entire face once. These 22 base images remain available without a profile. Reference existing `CONCRETE`, `GLASS`, `WOOD`, `METAL` and `ROOF` slots directly. `SOLID` is the reserved flat-color token. Uppercase slot tokens are reserved and exempt from the ID rule.
 
 Use single-frame RGB8 or fully opaque RGBA8 PNGs within the [artist guide limits](../../ART_GUIDE.md#materials-and-districts). Start with 256² repeats and 256 pixels on the longer side of a panel, preserving its aspect ratio to the nearest pixel. Use 256 × 64 for `sign_01`. Keep a light neutral base for tinting. Paint the appearance of glazing on an opaque surface. No baked brand names on reusable walls. Preserve the base color texture without directional shadows from neighboring objects.
 
 Keep tiling materials in separate mipmapped layers. An optional future build step can pack unique decals using per-mip edge padding. Author separate images regardless. At 256² RGBA8 with full mips, 22 additional layers would use about 7.33 MiB. The [design brief](../../art/AGENTS.md#fitting-a-large-city-on-thor) suggests a 32 MiB shared set and 16–32 MiB for all visible district additions as trial targets. These are estimates. Measure the complete scene on the target hardware.
+
+Kit revision 2 adds 45 independent paint sources for the optional street profiles. `ad_h01`–`ad_h16` and `ad_v01`–`ad_v16` are paired 256 × 64 and 64 × 256 sign faces. `ad_p01`–`ad_p08` are 192 × 256 posters. Map each face once. `lit_01`–`lit_04` keep the dimensions of their corresponding window panels. `glow` is a 1 × 1 white swatch tinted by geometry. These are material IDs for generated surfaces. The preview interprets brightness locally. The GLB retains material IDs and tint as before.
 
 ### Module inventory
 
@@ -304,6 +307,7 @@ Posts resize to the specified square section and clear column height. Beams resi
 | `wall_color`, `accent` | Uppercase `#RRGGBB`. Otherwise select one of the district's six walls and five accents independently. Explicit tenant accent wins for its signs. |
 | `window` | Exact window module ID, default from the table. |
 | `shop`, `awning`, `balcony`, `sign` | Exact module in that family, `auto` (default) or `none`. |
+| `streetscape` | Optional profile and percentage overrides below. Absent keeps the original treatment. |
 | `details` | Distinct subset of `stair_01`, `ac_01`, `tank_01`, `vent_01`. Default empty. |
 
 For `facade_v1`, assign tenants before choosing modules. Each named front or side has full bays. Use one principal entry on the front, a door or storefront on the first floor, windows on occupied upper floors and a service door on an alley when it fits. Party walls have no openings. Rear and alley walls can receive vents and AC units. Keep courtyard walls plain in v1. On a retail, food, service or entertainment frontage, `auto` allows a shop panel, awning and sign. For housing it allows balconies above floor 1. Otherwise these automatic families are off. Unresolved uses receive no tenant identity. A vertical sign runs along one reserved free strip. A repeated tenant uses one accent on its directory plaque and floor sign.
@@ -311,6 +315,78 @@ For `facade_v1`, assign tenants before choosing modules. Each named front or sid
 Place an entrance before other panels. Center panels horizontally in the bay. Doors, shops and shutters start at the floor line. Center windows vertically. Reserve the band above shop panels for the awning and fascia. Whenever candidates compete, keep entrances, then explicitly requested details, then automatic shop panels, windows, balconies, awnings and signs in that order. Reject conflicts between required elements. Omit an optional element that cannot fit and record the reason. `none` always suppresses its family. Specialist generators use wall, roof, color, window and applicable service details. Reject shop, awning, balcony and sign overrides on specialists. A required entrance cannot be omitted for lack of space.
 
 For `facade_v1` use `door_01` for the principal opening and `door_02` for service entrances. The principal opening is required on a declared front. Without a front, omit the entry and record a warning. For `auto` choose one fitting alternative from the listed family per eligible bay using section 7. If no candidate fits, keep the infill and record an omission. Automatic candidates come only from modules listed in the pinned catalog. The first handoff can therefore run with one awning and one shop variant. An explicit module requires at least one valid placement per applicable part. Fixed and landmark models retain their own meshes and finishes.
+
+<a id="street-profiles"></a>
+### Legacy street profiles
+
+Keep this earlier studio option for existing records. New map controls travel in the separate companion defined in section 5.1. A supplied companion supersedes this profile layer.
+
+Kit revision 2 and `jh-buildings-2` accept an optional closed `appearance.streetscape` object on the three generated routes. Its required `profile` is one of `akihabara`, `kabukicho`, `omoide`, `nakano`, `asakusa`, `yanaka`, `denenchofu`, `danchi`, `makuhari`, `toyosu`, `ginza`, `marunouchi`, `chiba`, `monorail` or `harbor`. It describes a visual style independently of the district palette, land use, footprint and entrances.
+
+Each other field is an optional integer from 0 to 100. Resolve omitted values from [PROFILES](../../tools/world-builder/records.py). `windows` varies glazing, shades and details. `lights` selects lit rooms, office groups, lanterns or loading lights. Facades also use `balconies` for plants, condensers and drying racks, `signs` for the density of attached advertisements and `neon` for the share of luminous trims. Percentages govern eligible placements. Zero suppresses that treatment. Explicit module selections still take priority.
+
+With an automatic balcony, the building shares a guard design across bays. The checked volume includes the contents. A commercial frontage may add projecting panels, a campaign across consecutive commercial floors, framed rooftop signs and counter fittings. Check the space left by the base assembly, keeping each mounted object inside the site's and face's allowances. Draw the same planned mounts at reduced detail for mid and simplify or omit them for far. Standard whole models and landmarks retain their original art.
+
+<a id="traits"></a>
+### 5.1. Building appearance settings from the map
+
+**Handoff for Building Studio.** The map generator owns a vocabulary of **85 controls in ten groups**. The building team owns the rendering of those controls. Use the [exact field catalog](../../tools/world-store/building_traits.json), [synthetic shop input](examples/shop_front.site.json) and [matching controls](examples/shop_front.traits.json) together. The example works without the world store, map viewer, source images or any private survey data.
+
+The 24 presets describe forms. The eight existing `tags` remain flags for the building as a whole. The 15 [Tokyo and Chiba studies](RESEARCH.md#r-005) are a separate layer of appearance profiles for local art review. The map controls approval and matching of real site profiles. A commercial silhouette by itself provides no evidence of a particular business or brand.
+
+#### Input boundary
+
+Keep the [v1 record](#record) closed. Load `sites/<id>.json` using the existing validator. Accept `traits/<id>.json` as a separate optional input to the desktop generator and editor. Pair by identical stable ID. A missing companion must preserve the current kit output. A supplied but invalid companion must produce a clear field error before replacing an editor preview. Keep the companion through an import and export cycle, including valid fields the renderer has yet to implement.
+
+| Companion member | Contract |
+| --- | --- |
+| `schema`, `id` | Literal `jh.traits.v1` and the corresponding site ID. The catalog carries the same schema ID and a `fields` dictionary. |
+| `profile`, `references` | One approved profile ID and its list of immutable reference IDs. An unassigned profile uses JSON null and an empty list. IDs are opaque. Never fetch an image, open a script or infer an asset path from these fields. |
+| `context` | `front_m` is the selected exterior edge length in meters, or null without a front. `ground_use` and `top_use` follow the site use codes. Check per-floor occupancy for evidence. A generic use fallback can describe both floors. |
+| `values` | Complete dictionary of 85 entries. A literal dotted key such as `windows.width_ratio` is one property. No nested group objects. Types, inclusive limits and enum members are in the catalog. |
+| `origins` | `default` is `generated`. The `profile` and `authored` arrays list keys set by an approved reference and by a site edit respectively. Site edits win. These origins describe design choices. Survey facts stay in the site evidence. |
+
+The map resolves presets, district palettes, approved reference rules and reviewed site changes before export. Interpret the received values directly. A profile ID requires no second lookup or new random draw. Keep the world key, building ID and generation key separate under [section 7](#choices). Add the companion and catalog byte digests to build dependencies when consumed. Replacing one site's companion should invalidate only that site's affected output.
+
+#### Fields and placement
+
+Combine each group name with its field name using a dot. Distances use meters. Suffix `_ratio`, density, occupancy, weathering, soot, stains and brightness are normalized fractions. Kelvin is an integer light temperature. Counts must be integers. RGB fields are uppercase `#RRGGBB`. A disabled family such as `balcony.type = none` takes precedence over its remaining parameters. Do not turn off the site's required entrance or a required structural module.
+
+| Group | Fields | Application |
+| --- | --- | --- |
+| `facade` (12) | `wall`, `wall_color`, `accent`, `articulation`, `joint_pitch_m`, `base_finish`, `weathering`, `soot`, `stains`, `corner`, `vertical_fins`, `band_depth_m` | Set the base material, wall tones, edge rhythm and amount of wear. Preserve the structural perimeter. |
+| `windows` (11) | `module`, `layout`, `width_ratio`, `height_ratio`, `sill_m`, `frame`, `tint`, `mullions`, `privacy`, `lit_ratio`, `recess_m` | Fill eligible bays with the chosen rhythm. Keep a free door bay. Use ratios of clear bay width and story height. |
+| `entry` (7) | `type`, `width_m`, `depth_m`, `canopy`, `canopy_depth_m`, `steps`, `visibility` | Dress the principal entry at its socket. Respect the approach, threshold and projection allowance. |
+| `storefront` (10) | `type`, `glazing_ratio`, `awning`, `awning_depth_m`, `awning_pattern`, `shutters`, `display_density`, `base_panel_m`, `lanterns`, `curtain` | Apply the ground tenant's treatment on an exposed retail frontage. A closed frontage needs no shop panel. |
+| `signs` (10) | `format`, `density`, `illumination`, `orientation`, `roof_board`, `fascia_height_m`, `blade_width_m`, `panel_count`, `lettering`, `poster_ratio` | Reserve fascia or vertical strips after openings. Use fictional abstract graphics until lettering is reviewed. |
+| `balcony` (7) | `type`, `depth_m`, `rail`, `rail_height_m`, `divider`, `occupancy`, `laundry` | Use the permitted upper residential faces. Depth must fit the free space. Zero clearance permits flat visual cues only. |
+| `roof` (10) | `material`, `color`, `eave_m`, `ridge`, `parapet_m`, `gutter`, `fence`, `plant_room`, `equipment_density`, `solar_ratio` | Dress the supplied roof shape. Structural height and rise come from the part. Check separate rooftop equipment for fit. |
+| `services` (9) | `ac_per_floor`, `ac_position`, `drainpipe_spacing_m`, `fire_escape`, `cable_density`, `tank`, `vent_count`, `antenna`, `service_door` | Place only on eligible faces or roof patches. Test access, height and repetition against other modules. |
+| `lighting` (4) | `kelvin`, `entry`, `wash`, `night_brightness` | Treat intensity as a normalized art control. Keep night lighting independent of gameplay. |
+| `frontage` (5) | `planters`, `screen`, `bike_rack`, `forecourt`, `paving` | Propose site details within the surveyed envelope. Defer external placement to the world pass when space is unknown. |
+
+#### Compatibility with the current kit
+
+The map exporter already writes the following appearance slots for the generator route. Preserve them for the existing editor and command line.
+
+| Companion field | Existing `appearance` field | Integration rule |
+| --- | --- | --- |
+| `facade.wall` | `wall` | Keep the material token, including the case of starter materials. |
+| `facade.wall_color`, `facade.accent` | `wall_color`, `accent` | Use the resolved RGB values. An explicit tenant accent still wins on that tenant's signs. |
+| `roof.material` | `roof_material` | Select a finish on the provided geometry. |
+| `windows.module` | `window` | Keep the preset window implicit. An explicit window is mandatory in kit revision 1. A default window on an obstructed facade can be omitted. |
+
+When editing, keep explicit site values authoritative. Report a mismatch with a companion and synchronize or re-export the pair before publishing. All additional visual controls remain advisory. Footprint, dimensions, roof shape, occupancy, free space, party walls, entrances, reservations and required modules take precedence. Omit optional details that cannot fit and retain the reason. A sign or awning with zero projection allowance must stay flush or be omitted. Keep fixed models and landmarks intact. Preserve pool selection and use generator guidance only for an eligible fallback. Only apply relevant controls to `hall_v1` and `span_v1`.
+
+#### Building acceptance checks
+
+1. Add an optional companion reader and validation alongside `records.py`. Pass the validated input through `builder.py`, the Studio importer, preview and export. Keep the plain site path usable. The map already derives these settings without a model call.
+2. Start with `facade_v1` and visible differences at street level. Compare opening rhythm, storefront glazing, fascia, vertical sign stack, window tint and balcony treatment on the same footprint. Use texture detail for small features. Keep distant silhouettes legible.
+3. Add roof, utility and specialist treatments with explicit clearance checks. Keep planned exterior objects as requests for the world pass until a placement is confirmed. Show the artist which controls were applied, omitted or remain unsupported.
+4. Connect the approved Tokyo studies by their stable IDs. Use the catalog fields for visible characteristics. Send new field proposals with units, permitted values, default behavior and a synthetic test to the map team. Keep image ownership, license and subject verification in the reference library.
+5. Test the example pair with world key `japan_horizon`. It has a 10 m front, ground-floor retail and five office floors above. Changing only the tint must preserve the foundation, door socket, floors and generator key. Test missing input, a mismatched ID, a malformed color, an out-of-range ratio, a blank party wall, a narrow facade, a specialist and a fixed model. Compare near, mid and far views and a repeat build in shuffled input order.
+
+[Building Studio and the offline compiler](../../tools/world-builder/README.md#try-a-street-profile) now accept this pair. Plain records retain the revision 2 path. Paired results identify the builder as `jh-buildings-3` and add `trait_status` for the near pass, `trait_conflicts` with the site's authoritative replacements and `frontage_requests` for the world pass. Status is `applied` when the treatment applies at an eligible location, `omitted` with a reason when it cannot fit or is disabled, `deferred` for external placement and `unsupported` when the generator has no treatment. Preserve all values regardless of status. A paired package adds a separate `traits.json`. The closed site format and the asset catalog revision stay unchanged.
 
 <a id="geometry"></a>
 ## 6. Dimensions, anchors and assembly
@@ -368,6 +444,8 @@ Use `jh.building.v1` for buildings and `jh.scene.v1` for other objects. A purpos
 | Tree or prop variant | `placement/<slot>/model` and the model ID. Use the planting slot ID or the furniture object ID. |
 
 The pool ID, release digest, cell index, thread index, processing order and build time do not enter the score. Inputs and rule revisions belong in the build manifest and cache key. A new eligible variant can win its own choice without reshuffling unrelated choices. An author who wants a permanent result pins the model.
+
+For profile percentages and continuous detail variation, hash the same ASCII input with `sample` as the candidate and a purpose for the building, tenant, floor, bay or fitting. [variation.py](../../tools/world-builder/generators/variation.py) uses separate bytes as stable channels. A percentage test passes when `byte * 100 // 256 < percent`. Reuse the same purpose across levels of detail. Independent controls keep their separate samples.
 
 **Portable test.** With schema `jh.building.v1`, world `world_demo`, building `b_0001`, key `0`, purpose `prefab` and all 50 IDs `temple_01` through `temple_50` eligible, the winner is **`temple_30`**. If only that candidate fails fit, the winner is `temple_04`. The winning digest for the complete set is
 
@@ -655,4 +733,4 @@ Each result has the following logical fields. Lists may be empty. All references
 | 7. Repeat build | Shuffle input order and change worker count. Compare normalized checksums. Edit one corner building and compare the incremental result with a clean build. Repeat near a cell seam, including a negative coordinate. |
 | 8. Art review | Compare a busy Akihabara block, a quiet Asakusa street and a Chiba roadside scene with lettering hidden. Check the same approach before and after simplification. Record unresolved height, lighting and visibility issues. |
 
-The current repository checks in the [README](../../README.md#checking-changes) and [artist guide](../../ART_GUIDE.md) still cover the existing game and starter pack. The cases above specify what future generator and asset contributions must demonstrate. No district data, generator implementation or new art ships with this document.
+The current repository checks in the [README](../../README.md#checking-changes) and [artist guide](../../ART_GUIDE.md) still cover the existing game and starter pack. The [building tests](../../tools/world-builder/README.md#verification) cover the building records, local generator output, frozen models and preview. Transport and landscape cases remain acceptance targets. The starter pack and the building kit have separate checks.

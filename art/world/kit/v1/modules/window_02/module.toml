@@ -1,0 +1,5 @@
+id = "window_02"
+size_m = [1.2, 1.2, 0]
+kind = "panel"
+materials = ["window_02"]
+mount = "wall"
