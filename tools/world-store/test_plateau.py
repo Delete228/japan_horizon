@@ -71,6 +71,13 @@ class PlateauTests(unittest.TestCase):
         self.assertEqual(b[3], dict(lod=2, geometry="OuterFloorSurface", z_min_m=1, z_max_m=3))
         self.assertEqual((len(c[2]), c[3]["function"]), (1, "1110"))
 
+    def test_bridge_roof_is_only_a_preview_outline(self):
+        roof = f"""<r:boundedBy><r:RoofSurface>
+          <r:lod2MultiSurface>{POLYGON}</r:lod2MultiSurface>
+          </r:RoofSurface></r:boundedBy>"""
+        item, = self.parse(MODEL.format(member("r:Bridge", "roofed", roof)))
+        self.assertEqual(item[3], dict(lod=2, geometry="RoofSurface"))
+
     def test_water_uses_surface_triangles_only(self):
         water = f"""<w:lod0MultiCurve/><w:lod1MultiSurface><g:CompositeSurface>
           {POLYGON}{POLYGON.replace("140", "141")}</g:CompositeSurface></w:lod1MultiSurface>"""

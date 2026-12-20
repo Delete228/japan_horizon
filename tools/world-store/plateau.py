@@ -28,6 +28,9 @@ SHAPES = {
     ),
     "bridge": (
         (2, "OuterFloorSurface", "{*}boundedBy/{*}OuterFloorSurface/{*}lod2MultiSurface"),
+        # Some bridge members have a roof and ceiling only. Index their outline
+        # for inspection without interpreting that roof as a traffic surface.
+        (2, "RoofSurface", "{*}boundedBy/{*}RoofSurface/{*}lod2MultiSurface"),
     ),
     "road": ((1, "lod1MultiSurface", "{*}lod1MultiSurface"),),
     "water": ((1, "lod1MultiSurface", "{*}lod1MultiSurface"),),

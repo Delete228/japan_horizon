@@ -3,7 +3,9 @@
 "use strict";
 
 const makeRelief = typeof module !== "undefined" ? require("./terrain.js").relief : relief;
+const roadTools = typeof module !== "undefined" ? require("./roads.js") : Roads;
 const colors = {
+  carriage:"#526877",viaduct:"#ba7750",
   tree:"#428460", vegetation:"#8cbb82", field:"#cfb369", parcel:"#9e5c91", terrain:"#a3b994",
   photo:"#2554ab", place:"#ba6549", outline:"#795c45", bands:"#007456", heights:"#2564a4",
   building: "#c8cdc5", water: "#81bcce", road: "#fffefa", street: "#c5b8a0",
@@ -53,6 +55,7 @@ function prepare(data) {
   const upper=upperGuides(data);
   const world={...data, xy, geo, rx, ry, base, upper};
   world.relief=makeRelief(world);
+  world.transport=roadTools.compile(world);
   return world;
 }
 
@@ -209,6 +212,7 @@ function mesh(world) {
       }
       continue;
     }
+    if (layer==="bridge" && attrs.geometry==="RoofSurface") continue;
     for (const path of f.lines) {
       if (layer === "building") {
         const ground = attrs.z_min_m==null ? localZ(path[0]) : attrs.z_min_m-world.base;
@@ -252,6 +256,7 @@ function mesh(world) {
   }
   const result=[...groups].map(([layer,values]) => ({layer, vertices:new Float32Array(values)}));
   if (world.terrain?.z_m) result.push({layer:"terrain", vertices:world.relief.mesh()});
+  result.push(...roadTools.geometry(world,rgb));
   return result;
 }
 
@@ -310,7 +315,10 @@ function gpu(canvas) {
       gl.uniform2f(uniform("chosen"),chosen[0] ?? -1,chosen[1] ?? -1);
       for (const group of groups) {
         // Give surface profiles priority over coincident road faces without changing Z.
-        if (group.layer==="heights" || group.layer==="bands") {
+        if (group.layer==="carriage") {
+          gl.enable(gl.POLYGON_OFFSET_FILL);
+          gl.polygonOffset(-.5,-1);
+        } else if (group.layer==="heights" || group.layer==="bands") {
           gl.enable(gl.POLYGON_OFFSET_FILL);
           gl.polygonOffset(-1,-2);
         } else gl.disable(gl.POLYGON_OFFSET_FILL);

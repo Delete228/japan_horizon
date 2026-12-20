@@ -1,6 +1,6 @@
 # Building a driving map of Japan
 
-Research proposal · December 20, 2026 · [Pilot measurements and queries](AKIHABARA.md) · [Play intent](../../CONCEPT.md) · [World compiler](../../ARCHITECTURE.md#builder)
+[Map stage checklist](ROADMAP.md) · [Street reconstruction](ROADS.md) · Research proposal · December 20, 2026 · [Pilot measurements and queries](AKIHABARA.md) · [Play intent](../../CONCEPT.md) · [World compiler](../../ARCHITECTURE.md#builder)
 
 **Start with the drive from Manseibashi into Akihabara.** Can we preserve the bridge, the first turn, the width of the shopping street and the entrances to its alleys at 1:1 scale? A second pass through an adjacent street should expose missing detail. In the first [500 m sample](AKIHABARA.md), we found ground surfaces for all 428 selected buildings and no first-floor use codes. Spend review time on visible storefronts and uncertain road connections.
 
@@ -55,7 +55,9 @@ Record publisher, URL, license version, attribution, modifications, permitted op
 - **Conditional inputs.** Verify both current MAFF data and portal terms before import. The linked PDFs returned HTTP 403 during research. Check Tokyo survey conditions, [vegetation terms](https://www.biodic.go.jp/copyright/terms_of_service.html), [Overture by source](https://docs.overturemaps.org/attribution/) and individual photo rights. JAXA requires registration for download and [advance notice for commercial use of research data](https://earth.jaxa.jp/en/data/policy/).
 - **Excluded from automatic collection.** Standard [Google Maps Platform terms](https://cloud.google.com/maps-platform/terms) and [Earth and Street View guidelines](https://about.google/brand-resource-center/products-and-services/geo-guidelines/) restrict tracing, offline extraction and reconstruction. Keep those services out of the data and agent workflow. Evaluate [GSI 3D](https://www.gsi.go.jp/kibanjoho/mapinfo3D.html) and [xROAD mobile surveys](https://www.xroad.mlit.go.jp/database/438/) separately if procurement becomes worthwhile.
 
-## Work plan
+## Research workflow
+
+The [seven map stages](ROADMAP.md) track delivery. The following steps describe how to investigate and validate an area.
 
 1. **Prepare one block and its approaches.** Freeze source files outside Git. Record survey and publication dates, checksums, coordinate systems, vertical references and coverage. Normalize to a local metric frame with a high-precision global reference. Link source IDs to stable world IDs. Flag duplicate geometry, splits and uncertain matches across municipal borders.
 2. **Connect roads before decorating streets.** Use a block, a whole junction or a corridor as the work area. Expand until connecting roads have reliable anchors. Process all branches together. Split into experimental 250 m runtime chunks only after solving joins. Test for holes, duplicate objects and drift at boundaries.

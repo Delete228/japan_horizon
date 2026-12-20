@@ -17,6 +17,10 @@ import webbrowser
 from zipfile import BadZipFile
 
 import acquire
+import carriageways
+import movements
+import roadgraph
+import viaducts
 import context_layers
 import heights
 import landscape
@@ -34,6 +38,8 @@ ASSETS = {
     "/": ("atlas.html", "text/html"),
     "/atlas.css": ("atlas.css", "text/css"),
     "/atlas.js": ("atlas.js", "text/javascript"),
+    "/roads.js": ("roads.js", "text/javascript"),
+    "/network_panel.js": ("network_panel.js", "text/javascript"),
     "/terrain.js": ("terrain.js", "text/javascript"),
     "/scene.js": ("scene.js", "text/javascript"),
 }
@@ -67,6 +73,10 @@ def area(root, bbox, progress, online):
     features = acquire.deduplicate(result["features"], sources)
     if result["truncated"] or len(features) > MAX_FEATURES:
         raise ValueError("Too many objects. Select a smaller rectangle.")
+    # A long route can have a bounding box in this window while all its
+    # segments miss it. Exclude these before counting ways and crossings.
+    features = [f for f in features if f["kind"] not in ("street", "railway")
+                or any(profiles._clip(a, b, bbox) for line in f["paths"] for a, b in zip(line, line[1:]))]
     keys = {f["source"] for f in features}
     attribution = {s["key"]: {k: s[k] for k in ("credit", "version", "license", "publisher",
                                                  "format", "url", "sha256", "crs")}
@@ -93,6 +103,8 @@ def area(root, bbox, progress, online):
     progress("Matching building outlines and places")
     features = registry.reconcile(root, features, attribution)
     registry.neighbors(features, bbox)
+    references, notices = roadgraph.read_ways(root, features)
+    warnings.extend(notices)
     progress("Comparing crossings")
     points = sections.crossings(features, bbox)
     sites = [p for p in points if p["kind"] in ("elevated", "tracks")]
@@ -109,9 +121,37 @@ def area(root, bbox, progress, online):
             url="https://catalog.data.metro.tokyo.lg.jp/dataset/t000029d0000000024", tiles=tiles)
     result = dict(features=features, crossings=points, terrain=terrain, sources=attribution,
                   warnings=list(dict.fromkeys(warnings)), bbox=bbox, online=online)
+    reconstruct(root, result, progress, online, references)
     progress("Saving the local selection")
     result["window"] = registry.save(root, result)
     return result
+
+
+def reconstruct(root, result, progress, online, references=None):
+    """Build selection-local transport overlays. Keep legacy snapshots readable."""
+    features, terrain, bbox = result["features"], result["terrain"], result["bbox"]
+    warnings = result["warnings"]
+    if references is None:
+        references, notices = roadgraph.read_ways(root, features)
+        warnings.extend(notices)
+    progress("Measuring road widths and aligning street profiles")
+    roads = carriageways.build(features, terrain, bbox, root=root, sources=result["sources"])
+    warnings.extend(roads.pop("warnings"))
+    progress("Building street connections")
+    graph = roadgraph.build(root, features, bbox, references=references)
+    warnings.extend(graph.pop("warnings"))
+    restrictions = None
+    if graph["edges"]:
+        try:
+            restrictions, credits = movements.load(root, bbox, progress, online)
+            result["sources"].update(credits)
+        except acquire.ERRORS as exc:
+            warnings.append(f"OSM turn restrictions · {exc}")
+    movements.build(graph, features, restrictions)
+    progress("Grouping rail spans and checking proposed supports")
+    structures = viaducts.build(features, result["crossings"], terrain, bbox)
+    result.update(graph=graph, roads=roads, viaducts=structures, transport_version=1,
+                  warnings=list(dict.fromkeys(warnings)))
 
 
 class Viewer(ThreadingHTTPServer):
@@ -208,6 +248,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if bounds is None:
                     result = registry.restore(self.server.root, value, self.server.online)
+                    if result.get("transport_version") != 1:
+                        reconstruct(self.server.root, result, self.server.progress, False)
                 else:
                     result = area(self.server.root, bounds, self.server.progress, self.server.online)
             except (ValueError, OSError, sqlite3.Error, BadZipFile) as exc:

@@ -12,6 +12,7 @@ const categories = {
   tunnel:"Rail tunnel × street", other:"Unclassified rail × street"
 };
 const layers = {
+  carriage:"Reconstructed streets",viaduct:"Proposed rail spans",
   bands:"Airborne bands",heights:"Road profiles",terrain:"Relief · 3D",photo:"Photo locations",
   parcel:"Parcel boundaries",field:"Fields",vegetation:"Land cover",tree:"Trees",
   outline:"OSM reference outlines",place:"Shops & amenities",
@@ -45,7 +46,7 @@ function pair(parent,label,value) {
 }
 function tab(id) {
   page=id;
-  for (const [key,panel] of [["check","checks"],["layers","layerList"],["inspect","details"]]) {
+  for (const [key,panel] of [["check","checks"],["network","roadPanel"],["layers","layerList"],["inspect","details"]]) {
     show(panel,key===id);
     el(key).setAttribute("aria-selected",String(key===id));
   }
@@ -54,7 +55,7 @@ function tab(id) {
     id==="check" && selected ? [selected.a,selected.b] : [];
   paint();
 }
-for (const key of ["check","layers","inspect"]) el(key).onclick=()=>tab(key);
+for (const key of ["check","network","layers","inspect"]) el(key).onclick=()=>tab(key);
 
 function toggleLayer(key,on) {
   if (on) active.add(key);
@@ -72,7 +73,8 @@ function layerControls() {
     add(panel,"p",models.join(" + ")+" · "+spacing_m.toFixed(1)+" m grid · "+fmt(z_m.filter(Number.isFinite).length)+" elevations");
   }
   for (const [key,title] of Object.entries(layers)) {
-    const count=key==="candidate" ? world.crossings.length :
+    const count=key==="carriage" ? world.transport.edges.size : key==="viaduct" ? world.transport.spans.length :
+      key==="candidate" ? world.crossings.length :
       key==="terrain" ? (world.terrain?.z_m?.filter(Number.isFinite).length || 0) :
       ["bands","heights"].includes(key) ?
         world.features.filter(f=>f.evidence?.valid && (key==="bands")===(f.kind==="railway")).length :
@@ -122,6 +124,7 @@ function describe() {
     return;
   }
   if (f.identity_review) add(panel,"p","Check identity against "+f.identity_review,"note");
+  Network.describe(panel,f);
   if (f.evidence) longitudinal(panel,f);
   if (f.outline) {
     add(panel,"p","OSM outline overlap "+Math.round(f.outline.overlap*100)+"% · "+f.outline.id);
@@ -141,6 +144,8 @@ function describe() {
   if (f.alternatives) for (const [wid,score] of Object.entries(f.alternatives))
     related(panel,wid,"Overlap "+Math.round(100*score)+"% · ");
   if (z!=null && (f.faces.deck || f.faces.underside)) pair(panel,"Selected face",meters(z));
+  if (f.kind==="bridge" && f.attrs.geometry==="RoofSurface")
+    add(panel,"p","Roof outline only. No verified traffic deck.","note");
   if (f.kind==="railway") add(panel,"p","OSM layer describes local order. Rail elevation is unknown.","note");
   for (const [key,value] of Object.entries(f.attrs)) pair(panel,key+(f.derived_from?.[key]?" · OSM":""),value);
   if (f.outline) {
@@ -194,6 +199,14 @@ function section() {
       const sample=group.find(c=>Math.abs(c.lon-lon)<.000002 && Math.abs(c.lat-lat)<.000002);
       if (sample) action(sites,title,()=>choose(sample,true)).setAttribute("aria-pressed",String(p===sample));
     }
+    const piers=group.filter(c=>c.passage?.piers).sort((a,b)=>b.passage.piers-a.passage.piers);
+    if (piers.length) action(sites,"Piers",()=>{
+      const next=piers.includes(p) ? piers[(piers.indexOf(p)+1)%piers.length] :
+        piers.find(c=>Math.abs(c.lon-139.77273151)<.000002) || piers[0];
+      toggleLayer("viaduct",true);
+      layerControls();
+      choose(next,true);
+    });
     const gaps=group.filter(c=>c.evidence?.band_z_m==null);
     if (gaps.length && gaps.length<group.length)
       action(sites,"Gaps · "+gaps.length,()=>choose(gaps[(gaps.indexOf(p)+1)%gaps.length],true));
@@ -226,6 +239,11 @@ function section() {
     action(panel,"Open section  ↗",openSection,"plain sectionLink");
   if (p.evidence) {
     pair(panel,"Profile",p.evidence.reason);
+    if (p.passage) {
+      const span=world.transport.spans.find(s=>p.passage.span_ids.includes(s.id));
+      pair(panel,"Proposed span",span ? fmt(span.length_m)+" m · "+span.tracks+" track"+(span.tracks===1?"":"s") : p.passage.status);
+      if (span) pair(panel,"Trial pier sites",p.passage.piers);
+    }
     add(panel,"p","Airborne returns do not establish rail height or clearance.","warning");
     const links=add(panel,"div",null,"actions profiles");
     for (const f of [a,b]) action(links,f.kind==="street"?"Road profile":"Rail profile",()=>inspect([{id:f.index}]));
@@ -271,6 +289,7 @@ function install(data) {
   if (renderer) renderer.dispose(meshes);
   meshes=[];
   world=prepare(data);
+  Network.reset();
   const measured=world.features.some(f=>f.kind==="street" && f.evidence?.valid);
   toggleLayer("terrain",!!data.terrain?.z_m && !measured);
   el("relief").disabled=!data.terrain?.z_m;
@@ -281,8 +300,9 @@ function install(data) {
   const akiba=Math.abs(world.geo([0,0])[0]-139.771)<.006 && Math.abs(world.geo([0,0])[1]-35.6976)<.005;
 
   const hachioji=Math.abs(world.geo([0,0])[0]-139.4036)<.005 && Math.abs(world.geo([0,0])[1]-35.6361)<.005;
-  set("region",akiba || hachioji?"TOKYO  /  JAPAN":"JAPAN");
-  set("name",akiba?"Akihabara":hachioji?"Hachioji":"Selected area");
+  const edobashi=Math.abs(world.geo([0,0])[0]-139.77829)<.005 && Math.abs(world.geo([0,0])[1]-35.68411)<.005;
+  set("region",akiba || hachioji || edobashi?"TOKYO  /  JAPAN":"JAPAN");
+  set("name",akiba?"Akihabara":hachioji?"Hachioji":edobashi?"Edobashi":"Selected area");
   set("summary",fmt(world.rx*2)+" × "+fmt(world.ry*2)+" m  ·  "+fmt(world.features.length)+" objects");
   set("mode",world.saved ? (world.online?"Saved area · online":"Saved area · offline") : world.online?"Local + online":"Offline cache");
   el("records").replaceChildren();
@@ -306,7 +326,8 @@ function install(data) {
   const samples=world.crossings.filter(p=>p.lidar).sort((a,b)=>
     Number(b.evidence?.band_z_m!=null)-Number(a.evidence?.band_z_m!=null) || ranked(a)-ranked(b));
   choose(samples.find(p=>Math.abs(p.lon-139.7711992)<.000002 && Math.abs(p.lat-35.6985391)<.000002) || samples[0],false);
-  if (!world.crossings.length) tab("layers");
+  if (edobashi && world.graph.crossings.length) Network.openLevels();
+  else if (!world.crossings.length) tab(world.transport.edges.size?"network":"layers");
   fit();
 }
 
@@ -381,6 +402,7 @@ el("go").onclose=()=>{
     if (row) loadArea(row.bbox,row.window);
   }
   if (how==="pilot") loadArea(pilot);
+  if (how==="junction") loadArea([139.77504,35.6813,139.78154,35.68692]);
   if (how==="fields") loadArea([139.40084,35.63385,139.40636,35.63835]);
   if (how!=="load") return;
   const y=+el("lat").value,x=+el("lon").value,r=+el("size").value/2;
@@ -435,6 +457,8 @@ function linePath(points,close=false) {
   return path;
 }
 function visible(key) {
+  if (Network.levels()) return key==="roadGuide";
+  if (page==="network" && ["heights","bands","candidate","street"].includes(key)) return false;
   return active.has(key) && (!spatial || el("guides").checked ||
     !["railway","elevated","tunnel","corridor","street"].includes(key));
 }
@@ -443,10 +467,16 @@ function diagram(ctx) {
   const box=linePath([[-rx,ry],[rx,ry],[rx,-ry],[-rx,-ry]],true);
   const online=!spatial && world.online;
   show("base",online || !!world.terrain?.z_m);
+  const schematic=Network.levels();
+  show("levelKey",schematic);
+  show("sceneTools",spatial && !schematic);
+  show("mapTools",!spatial && !selecting && !schematic);
+  show("legend",page!=="network");
+  show("pierKey",visible("viaduct") && world.transport.spans.length>0);
   show("railKey",visible("elevated"));
   show("bandKey",visible("bands") && world.features.some(f=>f.kind==="railway" && f.evidence?.valid));
   show("roadKey",visible("heights") && world.features.some(f=>f.kind==="street" && f.evidence?.valid));
-  if (online) basemap(ctx);
+  if (online && !Network.levels()) basemap(ctx);
   ctx.lineWidth=1;
   ctx.strokeStyle="#738e861f";
   const gap=10**Math.ceil(Math.log10(35/cam.scale));
@@ -458,7 +488,7 @@ function diagram(ctx) {
     }
   }
   ctx.fillStyle=spatial ? "#dde1d7" : "#efeee7";
-  if (world.features.length && (spatial || !aerial)) ctx.fill(box);
+  if (world.features.length && (spatial || schematic || !aerial)) ctx.fill(box);
   ctx.lineWidth=1.5;
   ctx.strokeStyle="#648e82";
   ctx.stroke(box);
@@ -469,6 +499,7 @@ function diagram(ctx) {
   targets=[];
   for (const layer of ["vegetation","field","water","road","building","furniture","street","bridge","corridor","tunnel",
                        "railway","elevated","outline","parcel","tree","station","place","photo"]) {
+    if (layer==="bridge") Network.plan(ctx);
     if (!visible(layer)) continue;
     const area=["water","road","building","furniture","bridge","vegetation","field"].includes(layer);
     const paths=[];
@@ -557,7 +588,7 @@ function label(ctx,text,x,y,color) {
 }
 function annotations(ctx) {
   markers=[];
-  if (!spatial && active.has("station")) {
+  if (!spatial && visible("station")) {
     for (const f of world.features) if (f.kind==="station") {
       const [x,y]=cam.project(f.lines[0][0]);
       label(ctx,featureName(f)+" Sta.",x,y-12,"#1d483c");
@@ -615,6 +646,7 @@ function annotations(ctx) {
       if (p.lidar) label(ctx,"LiDAR  "+meters(p.lidar.z_m),x,y-18,"#075142");
     }
   }
+  Network.draw(ctx);
   if (drag?.mode==="box") {
     const {x,y,end}=drag;
     const w=end[0]-x,h=end[1]-y;
@@ -635,7 +667,7 @@ function draw() {
       c.height=Math.round(h*ratio);
     }
   }
-  cam=view(camera,w,h);
+  cam=view(Network.levels()?{...camera,stretch:1}:camera,w,h);
   diagram(context(el("paper")));
   if (spatial) {
     if (!meshes.length) meshes=mesh(world);
@@ -651,7 +683,7 @@ function draw() {
   el("scale").style.width=dist*camera.scale+"px";
   const [lon,lat]=world.geo([camera.x,camera.y]);
   set("coordinates",lat.toFixed(5)+"° N  ·  "+lon.toFixed(5)+"° E");
-  set("ground",world.terrain?.z_m ? "Center DEM "+meters(world.relief.sample([camera.x,camera.y])) : "");
+  set("ground",!Network.levels() && world.terrain?.z_m ? "Center DEM "+meters(world.relief.sample([camera.x,camera.y])) : "");
 }
 function paint() {
   if (!frame) frame=requestAnimationFrame(draw);
@@ -778,6 +810,7 @@ canvas.onpointerup=e=>{
     selectMode(false);
     loadArea([w,s,east,n]);
   } else if (Math.hypot(x-u,y-v)<4) {
+    if (Network.click(u,v)) return;
     const distance=m=>Math.hypot(m.x-u,m.y-v);
     const point=markers.filter(m=>distance(m)<=6).sort((a,b)=>distance(a)-distance(b))[0];
     if (point && page==="check" && visible("candidate")) { choose(point.p,false);return; }
@@ -788,10 +821,13 @@ canvas.onpointerup=e=>{
       ctx.save();ctx.resetTransform();ctx.lineWidth=8;
       const hits=new Set();
       if (Math.abs(east)<=world.rx && Math.abs(north)<=world.ry)
-        for (const {id,fill,path} of targets.slice().reverse())
+        for (const {id,fill,path,width} of targets.slice().reverse()) {
+          ctx.lineWidth=Math.max(8,width || 0);
           if (fill ? ctx.isPointInPath(path,u,v) : ctx.isPointInStroke(path,u,v)) hits.add(id);
+        }
       ctx.restore();
-      const priority=id=>world.features[id].kind==="photo" ? 0 : 1;
+      const priority=id=>world.features[id].kind==="photo" ? 0 :
+        page==="network" && world.features[id].kind==="street" ? 1 : 2;
       inspect([...hits].sort((a,b)=>priority(a)-priority(b)).map(id=>({id})));
     }
   }

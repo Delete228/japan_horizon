@@ -335,12 +335,25 @@ def inspect(root, identity, window=None, full=False, photo=False):
             raise ValueError("Object checksum mismatch")
         f, meta = json.loads(data), json.loads(metadata)
         if not full:
+            if f.get("design"):
+                f["design"].pop("profile", None)
             for key in ("paths", "surfaces", "profile"):
                 f.pop(key, None)
         f.update(window=window, bbox=meta["bbox"], publisher=meta["sources"][f["source"]]["publisher"])
         if full:
             f["frame"] = meta["frame"]
+            if f.get("network"):
+                ids = set(f["network"]["edge_ids"])
+                graph = meta.get("graph", {})
+                f["edges"] = [edge for edge in graph.get("edges", []) if edge["id"] in ids]
+                f["movements"] = [m for m in graph.get("movements", []) if m[1] in ids]
+                f["blocked"] = [m for m in graph.get("turns", {}).get("blocked", []) if m[1] in ids]
+            if f["kind"] == "railway":
+                f["spans"] = [span for span in meta.get("viaducts", {}).get("spans", [])
+                              if f["index"] in span["features"]]
             keys = {f["source"]}
+            if f.get("network"):
+                keys.add("osm-turns")
             if f.get("outline"):
                 keys.add("osm-sites")
             keys.update(key.partition("/")[0] for key in f.get("evidence", {}).get("matches", {}))

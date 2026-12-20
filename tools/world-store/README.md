@@ -19,11 +19,17 @@ The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep 
 5. **Aerial** switches the 2D background to GSI photography and dims the fill. **Photos** marks geotagged Wikimedia Commons files in blue. Select a marker or a nearby photo in an object's card for a credited preview. A photo can look in another direction or show a different year.
 6. Choose **Locate → Hachioji** to compare a hillside with 35 agricultural fragments. Use **Layers → Parcel boundaries** to check lots. Open **Locate → Saved areas** to restore a stored selection with its original object order, profiles and source notices. The retry button rebuilds from source layers. The viewer reopens a recent nonempty Akihabara snapshot on startup.
 
+### Check streets and structures
+
+Open [Roads](../../docs/world/ROADS.md) to follow the [third map stage](../../docs/world/ROADMAP.md). **Route → Example** checks a path through the current window. Choose two dots to change the endpoints. **Reverse** checks the opposite direction. **Surface** shows materials, estimated widths and lane counts. Click a road for its sources and profile. **Locate → Edobashi** opens **Levels** for a schematic interchange with 50 crossings. Use **Review** to examine unresolved levels. Switch to **3D scene** to see the separation.
+
+In Akihabara, **Crossings → Piers** focuses on [trial railway supports](../../docs/world/VIADUCTS.md). **Layers** can hide proposed spans or reconstructed streets. Heights in the separate level diagram, divider positions and proposed structures are illustrative. Keep actual clearance and rail elevation unknown.
+
 ### What loads
 
 The local server binds to IPv4 loopback. It serves the viewer, local JSON endpoints and approved JPEG previews. Online mode sends selected coordinates to the VK Maps Overpass endpoint and mesh codes to the [PLATEAU catalog](https://api.plateauview.mlit.go.jp/datacatalog/citygml/m:53394631). The browser requests visible locator and aerial tiles directly from GSI. The local loader sends selected bounds to Wikimedia Commons and the selection center to the GSI reverse geocoder. Further requests use municipality codes, public dataset IDs or tile locations. Successful sources stay in the local catalog. A partial failure leaves a source notice and the usable layers. A cached source is a snapshot. To compare newer releases use a separate store.
 
-- OpenStreetMap covers street and railway ways plus railway stations and crossings in the supported queries. A way can be missed if every vertex lies outside the request. For duplicates among overlapping extracts the live viewer keeps the latest returned version per OSM type and ID. This cannot detect deletions.
+- OpenStreetMap provides a separately cached selection of turn restrictions. It also covers street and railway ways plus railway stations and crossings in the supported queries. A way can be missed if every vertex lies outside the request. For duplicates among overlapping extracts the live viewer keeps the latest returned version per OSM type and ID. This cannot detect deletions.
 - PLATEAU supplies supported CityGML roads, buildings, bridges, water and furniture where published. The downloader takes one file per mesh and layer, preferring recent releases and then record counts and detail. The pilot also includes the neighboring Kanda River water file and the Chiyoda route and station archive. Unsupported files and missing layers are reported. Empty provider results expire after 24 hours.
 - [GSI terrain, Tokyo street trees and OSM land cover](../../docs/world/LANDSCAPE.md) provide ground elevation, tree dimensions and woodland or crop tags. Hiding the relief mesh leaves terrain lookups available.
 - [Public-coordinate registration maps and agricultural polygons](../../docs/world/PLOTS.md) use a separate spatial index. Only the central municipality is fetched. The MAFF importer requires an independently cleared extract.
@@ -133,6 +139,7 @@ All fields in this example except `query` are required. Optional metadata such a
 ```sh
 python3 -m unittest discover -s tools/world-store -v
 node tools/world-store/test_scene.js
+node tools/world-store/test_roads.js
 node tools/world-store/test_terrain.js
 ```
 

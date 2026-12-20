@@ -123,6 +123,47 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(self.call("/api/photo", "https://example.org/image")[0], 404)
         self.assertEqual(self.call("/api/window", "../")[0], 422)
 
+    def test_legacy_saved_window_gains_transport_offline_without_overwriting_it(self):
+        result = dict(features=[], crossings=[], terrain={}, warnings=[], bbox=BOX, sources={})
+        key = serve.registry.save(self.server.root, result)
+        with patch("acquire._Downloads.get", side_effect=AssertionError("unexpected network")):
+            status, body = self.call("/api/window", key)
+        self.assertEqual(status, 200)
+        upgraded = json.loads(body)
+        self.assertEqual(upgraded["transport_version"], 1)
+        self.assertEqual(upgraded["graph"]["movements"], [])
+        self.assertEqual(upgraded["viaducts"]["stats"]["piers"], 0)
+        self.assertNotIn("graph", serve.registry.restore(self.server.root, key, False))
+
+    def test_transport_survives_an_unavailable_turn_service_and_restores_in_order(self):
+        ways = [dict(type="way", id=key, nodes=nodes, tags={"highway": "residential"},
+                     geometry=[dict(lon=x, lat=y) for x, y in path])
+                for key, nodes, path in [(10, [1, 2], [(139, 35.002), (139.002, 35.002)]),
+                                         (20, [2, 3], [(139.002, 35.002), (139.002, 35.004)]),
+                                         (30, [4, 5], [(138.999, 35.0039), (139.0001, 35.005)])]]
+        raw = self.server.root/"ways.json"
+        raw.write_text(json.dumps(dict(elements=ways)))
+        entry = dict(key="test", format="overpass", path=raw.name, crs="OGC:CRS84",
+                     publisher="Fixture", credit="Fixture", license="Fixture", version="1",
+                     url="https://example.org")
+        with closing(world_store.connect(self.server.root, create=True)) as db, db:
+            world_store.import_one(db, self.server.root, self.server.root, entry)
+        with patch("movements.load", side_effect=ValueError("test failure")):
+            status, body = self.call()
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["roads"]["ways"], 2)
+        self.assertEqual(data["graph"]["stats"]["movements"], 2)
+        self.assertTrue(any("test failure" in warning for warning in data["warnings"]))
+        saved = json.loads(self.call("/api/window", data["window"])[1])
+        self.assertEqual(saved["graph"], data["graph"])
+        short = serve.registry.inspect(self.server.root, "test/way/10")
+        full = serve.registry.inspect(self.server.root, "test/way/10", full=True)
+        self.assertNotIn("profile", short["design"])
+        self.assertTrue(full["design"]["profile"])
+        self.assertEqual(len(full["edges"]), 1)
+        self.assertEqual(len(full["movements"]), 1)
+
     def test_failure_unlocks_server_and_preserves_source_warnings(self):
         self.server.online = True
         with patch("acquire.ensure", side_effect=[OSError("failed"), ["Partial coverage"]]), \
