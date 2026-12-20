@@ -342,11 +342,20 @@ mod tests {
 
         let path = std::env::var_os("JH_TEST_MAP").expect("JH_TEST_MAP");
         let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .unwrap()
-            .take(BakedMap::MAX_BYTES as u64 + 1)
-            .read_to_end(&mut bytes)
-            .unwrap();
+        // The optional Studio container embeds the same independent driving core.
+        use std::io::Seek;
+        let mut file = std::fs::File::open(path).unwrap();
+        let mut header = [0; 24];
+        file.read_exact(&mut header).unwrap();
+        let cap = if &header[..8] == b"JHMAP002" {
+            let length = u32::from_le_bytes(header[8..12].try_into().unwrap()) as usize;
+            assert!(length <= BakedMap::MAX_BYTES);
+            length
+        } else {
+            file.rewind().unwrap();
+            BakedMap::MAX_BYTES + 1
+        };
+        file.take(cap as u64).read_to_end(&mut bytes).unwrap();
         let map = BakedMap::decode(&bytes).expect("valid local map");
         let spawn = map.spawn;
         let mut sim = Simulation::with_setup(Base::B600.setup()).unwrap();

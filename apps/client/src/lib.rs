@@ -46,6 +46,11 @@ struct Client {
     menu: menu::Menu,
     stick_response: StickResponse,
     renderer: Option<Renderer>,
+    // A debug snapshot may keep an older map alive after its file was replaced.
+    archives: Vec<(
+        std::sync::Weak<simulation::BakedMap>,
+        std::sync::Arc<presentation::StudioMap>,
+    )>,
     sim: Simulation,
     camera: presentation::DriverCamera,
     audio: audio::Audio,
@@ -68,6 +73,7 @@ impl Default for Client {
             stick_response: StickResponse::default(),
             sim: Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design"),
             renderer: None,
+            archives: Vec::new(),
             camera: Default::default(),
             audio: Default::default(),
             #[cfg(feature = "debug-api")]
@@ -97,7 +103,19 @@ impl Client {
             pollster::block_on(Renderer::new(target, w, h, &self.sim.track))
                 .expect("Graphics initialization"),
         );
+        self.attach_buildings();
         self.suspend();
+    }
+    fn attach_buildings(&mut self) {
+        self.archives.retain(|(key, _)| key.strong_count() > 0);
+        if let (Some(renderer), Some(map)) = (&mut self.renderer, &self.sim.track.map)
+            && let Some((_, files)) = self
+                .archives
+                .iter()
+                .find(|(key, _)| std::ptr::eq(key.as_ptr(), &**map))
+        {
+            renderer.attach_buildings(files.clone());
+        }
     }
     fn suspend(&mut self) {
         self.audio.suspend();

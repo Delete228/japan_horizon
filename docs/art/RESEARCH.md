@@ -153,3 +153,13 @@ The gap stays open through all three distances. The road surface at 4 m and the 
 Inspect the [arched passage](comparisons/R-007/arch.jpg), [station approach](comparisons/R-007/station.jpg), [pedestrian bridge](comparisons/R-007/footbridge.jpg) and [interchange](comparisons/R-007/interchange.jpg) from the same Studio session. The arch uses the same 16 segments for its visible curve and its obstacle boundary. Legal lane transitions come from the supplied junctions and ports.
 
 Captured in Building Studio on macOS ARM64 with WebGL 2. The 40 and 100 km/h approach previews move a camera. Game driving on these structures, checkpoint and recovery behavior, device frame times and AYN Thor rendering remain untested. [Credits](../../art/CREDITS.md#building-kit-v1).
+
+## R-008
+
+**Studio buildings in the local district · 20 December 2026 · Codex · Pilot**
+
+Can we restore recognizable facade details while leaving driving conditions unchanged? Compare a fixed chase view, hood view and five stationary cameras in the same private Akihabara 5 × 5. The [new bake](../world/BAKING.md#studio-container) preserves the earlier driving core byte for byte. It streams the same published kit geometry used by the viewer. No new source art was added.
+
+The offscreen Metal check on an Apple M4 at 1280 × 720 showed different windows, doors, roof equipment and storefronts in place of repeated window strips. In the initial chase view after streaming, 20 buildings used the near mesh, 51 used the middle mesh and 363 used the far mesh. The complete frame grew from 48 draws and 94,459 triangles to 477 draws and 298,867 triangles. At that viewpoint the resident Studio vertex buffers occupied 47.9 MB. These counts exclude staging allocations and do not predict sustained frame rate.
+
+Some street-facing walls still lack decoration. Inspect the source frontage and sign requests before revising materials. Measure camera turns, rapid approaches, visibility behind occluders, controller response and sustained frame times on Thor before setting final thresholds. This trial keeps the existing art direction.

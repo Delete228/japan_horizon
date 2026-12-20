@@ -169,23 +169,6 @@ impl Menu {
     }
 }
 
-fn read_district(path: &std::path::Path) -> Result<simulation::BakedMap, &'static str> {
-    use simulation::BakedMap;
-    use std::io::Read;
-
-    let file = fs::File::open(path).map_err(|_| "Cannot open the local map")?;
-    let info = file.metadata().map_err(|_| "Cannot check the local map")?;
-    if !info.is_file() || info.len() > BakedMap::MAX_BYTES as u64 {
-        return Err("Expected a local map within the size limit");
-    }
-    // A replacement or an interrupted copy must not cause an unbounded read.
-    let mut bytes = Vec::with_capacity(info.len() as usize);
-    file.take(BakedMap::MAX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "Cannot read the local map")?;
-    BakedMap::decode(&bytes)
-}
-
 impl Client {
     fn refresh_world(&mut self) {
         self.menu.world = if let Some(map) = &self.sim.track.map {
@@ -205,6 +188,7 @@ impl Client {
         if let Some(renderer) = &mut self.renderer {
             renderer.set_track(&self.sim.track);
         }
+        self.attach_buildings();
         self.camera.center();
         self.previous = None;
         self.pending = None;
@@ -219,8 +203,14 @@ impl Client {
             let Some(path) = self.menu.district_path() else {
                 return;
             };
-            match read_district(&path) {
-                Ok(map) => Some(std::sync::Arc::new(map)),
+            match presentation::StudioMap::open(&path) {
+                Ok((map, studio)) => {
+                    let map = std::sync::Arc::new(map);
+                    if let Some(files) = studio {
+                        self.archives.push((std::sync::Arc::downgrade(&map), files));
+                    }
+                    Some(map)
+                }
                 Err(error) => {
                     eprintln!("Japan Horizon | {error}");
                     self.menu.world = Some("INVALID MAP");
@@ -528,7 +518,7 @@ mod tests {
             .unwrap()
             .set_len(simulation::BakedMap::MAX_BYTES as u64 + 1)
             .unwrap();
-        assert!(read_district(&path).is_err());
+        assert!(presentation::StudioMap::open(&path).is_err());
         fs::remove_file(&path).unwrap();
         game.menu_button(Left);
         assert!(game.paused() && game.sim.track.map.is_none());

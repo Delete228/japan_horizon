@@ -18,6 +18,8 @@ mod reload;
 mod scene;
 mod skid;
 mod street;
+mod studio;
+pub use studio::StudioMap;
 mod visibility;
 
 // The low bits identify a texture array layer. Decals use edge clamping instead of tiling.
@@ -312,6 +314,13 @@ impl Renderer {
         }
     }
 
+    /// Bind the presentation archive that was opened with this exact map.
+    pub fn attach_buildings(&mut self, archive: std::sync::Arc<StudioMap>) {
+        if let Some(city) = &mut self.city {
+            city.attach(archive);
+        }
+    }
+
     pub fn resize(&mut self, w: u32, h: u32) {
         if w == 0 || h == 0 || (w, h) == (self.config.width, self.config.height) {
             return;
@@ -395,7 +404,7 @@ impl Renderer {
         let chase = self.chase.update(sim, self.view.chase_percent);
         let (vp, car, eye) = self.view.matrices_with_chase(sim, w / h, chase);
         if let Some(city) = &mut self.city {
-            city.update(&self.device, eye);
+            city.update(&self.device, eye, vp);
         }
         let deck = contact_plane(sim);
         let data = Frame {

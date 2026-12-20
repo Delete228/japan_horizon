@@ -25,6 +25,7 @@ This checklist tracks the desktop map project. [PLAN.md](../../PLAN.md) covers t
   - [x] **6.3–6.4.** Reject malformed files. Select the driving level by height continuity and resolve contacts with walls, supports and map edges.
   - [x] **6.5–6.6.** Build and cull nearby chunks, switch between the installed district and the test grounds from the pause menu. The optional Android transfer keeps the district outside the APK.
   - [x] **6.7.** Check the pilot package in simulation and the Mac renderer. Keep unresolved clearances, provisional facades and missing tunnel geometry visible in the [limitations](BAKING.md#pilot-limits).
+  - [x] **Studio building pilot.** [Stream three levels of detail](BAKING.md#building-detail) from one local package. Verify the 5 × 5 building meshes and compare the same views on Metal.
   - [ ] **Release validation.** Full artwork and landmark fidelity, route checks, portable data rights, device budgets, long drives and Android gameplay tests remain open.
 - [ ] **7. Expand coverage.** Deferred. Grow contiguous Tokyo districts first, then compare regions across Japan.
 

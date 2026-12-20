@@ -24,7 +24,7 @@ The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep 
 1. Choose **Generate**. Select a saved center, a grid size and a fresh run ID. For the pilot choose **Akihabara**, **5 × 5** and `akihabara_5x5`.
 2. Enable **Fetch online data** for missing sources and **Build Studio models** to prepare a game bake. The four default Studio workers build geometry locally. They never run Qwen in parallel.
 3. If [OpenCode and Qwen](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode) are configured, **Start with Qwen** allows the model to receive individual questions and eligible cached thumbnails. **New photos** limits additional downloads. Set **Qwen calls** to zero for **Start generation** without model requests.
-4. Open **Grid** for [production progress, pause and resume](../../docs/world/PRODUCTION.md#start-in-the-viewer). Open a cell in either 2D or 3D. Wait for Studio to publish the selected run before choosing [**Bake for game**](../../docs/world/BAKING.md). This replaces the desktop game map. For Android, [copy it over ADB](../../docs/world/BAKING.md#android).
+4. Open **Grid** for [production progress, pause and resume](../../docs/world/PRODUCTION.md#start-in-the-viewer). Open a cell in either 2D or 3D. Wait for Studio to publish the selected run before choosing [**Bake for game**](../../docs/world/BAKING.md). This replaces the desktop game map with a single file including all three Studio levels per building. Update older clients before loading this format. For Android, [copy it over ADB](../../docs/world/BAKING.md#android).
 
 For the command-line workflow use the private store path in place of `STORE`.
 

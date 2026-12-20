@@ -41,6 +41,7 @@ pub(crate) struct City {
     chunks: Vec<Chunk>,
     scratch: Mesh,
     anchor: Option<Vec2>,
+    buildings: Option<super::buildings::Buildings>,
 }
 
 impl City {
@@ -97,10 +98,27 @@ impl City {
                 ..Mesh::default()
             },
             anchor: None,
+            buildings: None,
         })
     }
 
-    pub fn update(&mut self, device: &wgpu::Device, eye: Vec3) {
+    pub fn attach(&mut self, archive: Arc<crate::StudioMap>) {
+        if let Some(buildings) = super::buildings::Buildings::start(archive, &self.map) {
+            for chunk in &mut self.chunks {
+                chunk.items.retain(
+                    |item| !matches!(item, Item::Solid(i) if self.map.blocks[*i].kind == 0),
+                );
+                chunk.upload = None;
+            }
+            self.anchor = None;
+            self.buildings = Some(buildings);
+        }
+    }
+
+    pub fn update(&mut self, device: &wgpu::Device, eye: Vec3, vp: Mat4) {
+        if let Some(buildings) = &mut self.buildings {
+            buildings.update(device, &self.map, eye, vp);
+        }
         let pos = (Vec2::new(eye.x, eye.z) / UPDATE).round() * UPDATE;
         if self.anchor == Some(pos) {
             return;
@@ -171,6 +189,11 @@ impl City {
                     pass.draw(range, 0..1);
                 }
             }
+        }
+        if let Some(buildings) = &self.buildings {
+            let (d, v) = buildings.draw(pass);
+            draws += d;
+            vertices += v;
         }
         (draws, vertices)
     }
@@ -693,10 +716,21 @@ mod tests {
             return;
         };
         let mut sim = Simulation::default();
-        sim.set_world(Some(Arc::new(
-            BakedMap::decode(&std::fs::read(path).unwrap()).unwrap(),
-        )));
+        let (core, source) = crate::StudioMap::open(std::path::Path::new(&path)).unwrap();
+        sim.set_world(Some(Arc::new(core)));
         let mut city = City::new(&sim.track).unwrap();
+        if let Some(archive) = source {
+            for m in &archive.models {
+                assert!(m.first + m.count <= city.map.blocks.len());
+            }
+            city.attach(archive);
+            assert!(city.buildings.is_some());
+            assert!(city.chunks.iter().all(|c| {
+                !c.items
+                    .iter()
+                    .any(|i| matches!(i, Item::Solid(n) if city.map.blocks[*n].kind == 0))
+            }));
+        }
         let (vp, _, eye) = crate::View::default().matrices(&sim, 16. / 9.);
         let origin = (Vec2::new(eye.x, eye.z) / UPDATE).round() * UPDATE;
         let mut total = 0;

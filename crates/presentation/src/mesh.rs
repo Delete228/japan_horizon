@@ -1,4 +1,6 @@
+mod buildings;
 mod city;
+mod clearance;
 pub(super) use city::City;
 mod district;
 mod material;
