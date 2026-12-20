@@ -138,6 +138,15 @@ class ViewerTests(unittest.TestCase):
             ensure.assert_not_called()
             download.assert_not_called()
 
+    def test_batch_access_is_local_and_does_not_regenerate(self):
+        self.assertEqual(json.loads(self.call("/api/batches", method="GET")[1]), {"runs":[]})
+        key = {"run": "demo", "window": "0"*20}
+        for bad in ("bad", {}, dict(key, run="/"), dict(key, window="../"), dict(key, path="x")):
+            self.assertEqual(self.call("/api/batch", bad)[0], 422)
+        with patch("serve.area", side_effect=AssertionError), patch("production.snapshot", return_value=key):
+            self.assertEqual(self.call("/api/batch", key, origin="https://example.org")[0], 403)
+            self.assertEqual(json.loads(self.call("/api/batch", key)[1]), key)
+
     def test_local_saved_selection_and_unknown_photo(self):
         result = json.loads(self.call()[1])
         listed = json.loads(self.call("/api/windows", method="GET")[1])

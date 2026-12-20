@@ -14,7 +14,6 @@ from pathlib import Path
 import sqlite3
 import threading
 import webbrowser
-from zipfile import BadZipFile
 
 import acquire
 import carriageways
@@ -27,6 +26,7 @@ import heights
 import landscape
 import plots
 import profiles
+import production
 import registry
 import rail_profile
 import rail_samples
@@ -41,6 +41,7 @@ ASSETS = {
     "/atlas.css": ("atlas.css", "text/css"),
     "/environment.js": ("environment.js", "text/javascript"),
     "/world_panel.js": ("world_panel.js", "text/javascript"),
+    "/batch_panel.js": ("batch_panel.js", "text/javascript"),
     "/atlas.js": ("atlas.js", "text/javascript"),
     "/rail_view.js": ("rail_view.js", "text/javascript"),
     "/roads.js": ("roads.js", "text/javascript"),
@@ -64,7 +65,7 @@ def selection(raw):
     return w, s, e, n
 
 
-def area(root, bbox, progress, online):
+def area(root, bbox, progress, online, persist=True):
     warnings = []
     if online:
         progress("Checking source coverage")
@@ -130,8 +131,9 @@ def area(root, bbox, progress, online):
     progress("Joining railway elevations")
     rail_profile.build(root, result)
     environment.ensure(root, result, progress)
-    progress("Saving the local selection")
-    result["window"] = registry.save(root, result)
+    if persist:
+        progress("Saving the local selection")
+        result["window"] = registry.save(root, result)
     return result
 
 
@@ -217,6 +219,11 @@ class Handler(BaseHTTPRequestHandler):
                     pass  # The source selection can still build a fresh window.
             return self.reply(200, {"message": self.server.status, "online": self.server.online,
                                     "pilot": PILOT, "savedPilot": saved})
+        if self.path == "/api/batches":
+            try:
+                return self.reply(200, production.overview(self.server.root))
+            except production.ERRORS:
+                return self.reply(422, {"error": "Cannot read batches."})
         if self.path == "/api/windows":
             try:
                 return self.reply(200, {"windows": registry.recent(self.server.root)})
@@ -231,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get("X-World-Viewer") != "1"
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {})
-        if self.path not in ("/api/area", "/api/photo", "/api/window"):
+        if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch"):
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -254,7 +261,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(409, {"error": "Another selection is loading. Retry in a moment."})
         try:
             try:
-                if bounds is None:
+                if self.path == "/api/batch":
+                    result = production.snapshot(self.server.root, value)
+                elif bounds is None:
                     result = registry.restore(self.server.root, value, self.server.online)
                     rebuild = result.get("transport_version") != 1
                     if rebuild:
@@ -265,8 +274,9 @@ class Handler(BaseHTTPRequestHandler):
                         rebuild = True
                     environment.ensure(self.server.root, result, self.server.progress, force=rebuild)
                 else:
-                    result = area(self.server.root, bounds, self.server.progress, self.server.online)
-            except (ValueError, OSError, sqlite3.Error, BadZipFile) as exc:
+                    with production.lock(self.server.root):
+                        result = area(self.server.root, bounds, self.server.progress, self.server.online)
+            except production.ERRORS as exc:
                 return self.reply(422, {"error": str(exc)})
             self.server.progress("Sending geometry")
             self.reply(200, result)

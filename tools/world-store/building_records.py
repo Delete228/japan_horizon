@@ -582,12 +582,36 @@ def _dimensions(f, attrs):
     return _m(height) if height else None, floors
 
 
+def _review(row, feature, review):
+    """Check the typed overlay from review_tasks.patches before entering the geometry fallback."""
+    _check(not feature.get("identity_review"), "Review requires a confirmed building identity")
+    _fields(review, "", "floors height_m use style")
+    _check(review, "Empty building review")
+    for field, change in review.items():
+        _fields(change, "value task revision")
+        _check(isinstance(change["task"], str) and re.fullmatch("q_[0-9a-f]{24}", change["task"])
+               and isinstance(change["revision"], str) and re.fullmatch("[0-9a-f]{64}", change["revision"]),
+               "Invalid review reference")
+        value = change["value"]
+        if field == "floors":
+            _number(value, 1, 200, True)
+        elif field == "height_m":
+            _number(value, .001)
+        elif field == "style":
+            _enum(value, STYLES)
+        else:
+            _check(_enum(value, USES) != "unknown", "Unresolved building use")
+    row["review"] = {field: dict(change) for field, change in review.items()}
+
+
 def _site(row, f, ring, grid, result, fronts, places, fields):
     i, evidence, issues = row["feature"], row["evidence"], row["issues"]
     attrs = f["attrs"]
+    review = row.get("review", {})
+    approved = {key: change["value"] for key, change in review.items()}
     if f.get("identity_review"):
         issues.append("Check changed identity")
-    for field in sorted(f.get("conflicts", {})):
+    for field in sorted(f.get("conflicts", {}).keys() - approved.keys()):
         issues.append("Source disagreement on "+field)
     proxy = attrs.get("geometry") == "lod0RoofEdge"
     if proxy:
@@ -605,6 +629,8 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
     else:
         evidence["anchor_m"].append(_trace(f, "reported", "high"))
     height, floors = _dimensions(f, attrs)
+    height = approved.get("height_m", height)
+    floors = approved.get("floors", floors)
     hint = floors or max(1, floor((height or 6)/3.3+.5))
     kind = attrs.get("building")
     code = attrs.get("usage")
@@ -614,7 +640,9 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
         evidence["use"].append(_trace(f, "unknown", "unknown"))
     else:
         evidence["use"].append(_trace(f, "derived", "medium", "usage" if code in USAGE else "building"))
-    if explicit and explicit != use and use != "mixed":
+    if "use" in approved:
+        use = approved["use"]
+    elif explicit and explicit != use and use != "mixed":
         issues.append("Conflicting building uses")
     if use == "religious" and kind not in ("temple", "shrine"):
         issues.append("Unresolved religious subtype")
@@ -623,6 +651,7 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
     rural = use == "agriculture" or any(dist(p, ring[0]) <= 80 for p in fields)
     district = "rural" if rural else "electric" if hint >= 5 or use in ("retail", "office", "mixed") else "old_town"
     style = _style(attrs, use, hint, abs(_area(local)), district)
+    style = approved.get("style", style)
     default_n, story, bay, shape = STYLES[style]
     roof = attrs.get("roof:shape")
     roof = {"gabled": "gable", "hipped": "hip", "skillion": "mono"}.get(roof, roof)
@@ -700,6 +729,10 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
         evidence[key].append(_trace(f, "generated", "low"))
     for key in ("era", "structure"):
         evidence[key].append(_trace(f, "unknown", "unknown"))
+    for field, change in review.items():
+        path = "parts.main."+field if field in ("floors", "height_m") else field
+        evidence[path].append(dict(state="authored", source="review_queue", record=change["task"],
+                                   confidence="unknown"))
     occupancy = _occupancy(f, places, n, evidence, issues)
     if not occupancy:
         evidence["parts.main.occupancy"].append(_trace(f, "unknown", "unknown"))
@@ -717,8 +750,11 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
                                distance_m=_m(dist(entry[:2], q)))
 
 
-def build(result, grid):
+def build(result, grid, reviews=None):
     """Return sorted registry site candidates and per-field evidence without mutating sources."""
+    if reviews is None:
+        reviews = {}
+    _check(isinstance(reviews, dict), "Expected building reviews keyed by site ID")
     features = result["features"]
     lon, lat = grid["origin_lon_lat"]
     mx, my = grid["meters_per_degree"]
@@ -733,6 +769,9 @@ def build(result, grid):
     rows = []
     for i, ring, error in sites:
         row = dict(feature=i, record=None, evidence=defaultdict(list), issues=[], approach=None)
+        owner = features[i]["world_id"]
+        if owner in reviews:
+            _review(row, features[i], reviews[owner])
         try:
             if error:
                 raise ValueError(error)

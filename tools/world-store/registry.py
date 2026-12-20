@@ -255,6 +255,14 @@ def save_environment(root, result, previous):
         db.execute("UPDATE descriptions SET digest=? WHERE id=?", (sha256(data.encode()).hexdigest(), window))
 
 
+def has_window(root, window):
+    path = root / "world.sqlite3"
+    if not path.exists():
+        return False
+    with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
+        return db.execute("SELECT 1 FROM windows WHERE id=?", (window,)).fetchone() is not None
+
+
 def recent(root, limit=50):
     path = root / "world.sqlite3"
     if not path.exists():

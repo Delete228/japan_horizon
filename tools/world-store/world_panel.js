@@ -262,6 +262,11 @@ const WorldPanel=(()=>{
       pair(folders.get(group),name(field)+origin,t.values[key]);
     }
     action(section,"Save settings JSON",()=>save(r.id+"_traits",t),"inspectSite");
+    if (row.review) {
+      const reviewed=details(panel,"Approved changes");
+      for (const [key,edit] of Object.entries(row.review))
+        pair(reviewed,name(key),String(edit.value)+" · "+edit.task);
+    }
     const evidence=details(panel,"Field evidence");
     for (const [key,values] of Object.entries(row.evidence))
       for (const v of values) pair(evidence,key,v.state+" · "+v.confidence);

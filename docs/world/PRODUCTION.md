@@ -1,0 +1,79 @@
+# Desktop map production
+
+[Roadmap](ROADMAP.md) · [Viewer](../../tools/world-store/README.md) · [Boundary rules](TILE_SEAMS.md) · [Queue](REVIEW_QUEUE.md) · [Qwen, Codex and MCP](REVIEW_WORKER.md)
+
+A run builds a fixed grid around a saved rectangle. Each cell is a draft that can be opened independently. The map builder needs no AI service. When requested, Qwen works on the outstanding choices after all cells have been collected. Progress survives closing the browser or stopping the command.
+
+## Run a grid
+
+From the repository root, set `JH_WORLD_STORE` to the private data folder outside Git, or pass `--store STORE` before `--run`. Open the [viewer](../../tools/world-store/README.md) first to save the center. The default center is the original Akihabara selection. To work elsewhere, use the saved key shown in **Layers** with `--center WINDOW_KEY`.
+
+```sh
+python3 tools/world-store/production.py --run akihabara_3x3 generate --side 3
+python3 tools/world-store/production.py --run akihabara_3x3 status
+python3 tools/world-store/production.py --run akihabara_3x3 resume
+```
+
+- Choose a lowercase ID starting with a letter, followed by letters, digits or underscores. The maximum length is 48. Supported sides are 1, 3 and 5 tiles. The central cell comes first, then its closest neighbors. Coordinates increase east and north. All cells share exactly the same boundary coordinates.
+- The default reads local sources. Append `--online` to `generate` or `resume` for missing public map data. This allows the same [provider requests](../../tools/world-store/README.md#what-loads) as a new viewer selection. A temporary problem with an optional layer can leave a draft with a notice. Inspect the notices even on a finished grid. A missing street network gets a separate manual task.
+- `--limit N` bounds new tile attempts. Each attempt checkpoints its state. After an interruption, `resume` reuses ready cells and prioritizes cells with fewer attempts. A failed cell leaves its neighbors available. Queue construction waits for the complete grid so a border object has one owner. A failed collection returns a nonzero exit status.
+- Existing saved windows are reused. To replace a partial or old source selection, update the local catalog and the saved selection as needed, then choose a fresh run ID. A different grid, direction file or rules fingerprint also calls for a new run. The local tool retains earlier results and their audit history.
+
+## Watch it work
+
+Start `python3 tools/world-store/serve.py --open` and choose **Grid**. The panel polls local status every five seconds while open. The first bar counts completed windows. The second counts processed automatic tasks, including local rule proposals and abstentions. When a worker holds a lease the panel shows its type, task and tile. Area is an approximation in square kilometers using the latitude of each cell. The queue shows the separate counts for automatic tasks, manual checks, active work and proposals. Hover or focus a cell for its counts. Open it to switch between the survey and generated surroundings in 2D or 3D. **Layers** shows the input and adjusted heights for repaired rail endpoints. Closing the panel stops polling. Opening a cell never dispatches a model request.
+
+The grid is a map of saved drafts. Full buildings appear in neighboring previews for context. The [assembly](TILE_SEAMS.md) names one owner for each complete building and point prop and checks neighboring road, rail and terrain boundaries. Its shared vertices do not create turns or certify clearance. The game still uses its own test road. Stage 6 covers baking and runtime verification.
+
+## Add Qwen to a run
+
+Configure [OpenCode](REVIEW_WORKER.md#qwen-through-opencode) once. The following commands send questions to the selected model. Each waits for one answer before taking the next item. The same store allows a single OpenCode or direct API dispatcher across all runs. Another dispatcher exits before claiming anything. Continue using `resume` to take more tasks. No automatic approval occurs.
+
+```sh
+python3 tools/world-store/production.py --run akihabara_3x3 budget --calls 256 --tokens 600000 --images 32
+python3 tools/world-store/production.py --run akihabara_3x3 resume --qwen 20 --image
+python3 tools/world-store/production.py --run next_grid generate --center WINDOW_KEY --side 3 --online --qwen 3
+```
+
+Limits are absolute per run, including previous usage. The first command is an example of increasing the initial limits for a longer queue. `--qwen N` authorizes up to N questions, from 1 to 1,000. `--image` separately permits eligible cached JPEGs. `--online` controls public map downloads independently. A model failure stops inference with earlier answers intact. See [leases, retries and accounting](REVIEW_QUEUE.md).
+
+## What goes to a worker
+
+| Conflict | Handling |
+| --- | --- |
+| Floor count or total height | Compare two source choices against the other independently available dimension and the highest known occupied floor. When only one fits the provisional range of 2.6 to 5 m per floor, the local rule proposes it for review without an AI call. Skip height differences up to 0.25 m. Keep ambiguous pairs for manual inspection. |
+| Whole-building use | Offer the two source labels only with supporting upper-floor evidence. A ground-floor tenant alone cannot settle the dispute. Offer mixed use only for multiple observed categories or an explicitly mixed floor. These are hypotheses. |
+| Facade | A ground-level business under an office preset can receive a shop stack or office suggestion. Supply frontage in meters, floor count, known uses and the current preset. The 8 m threshold is an art heuristic. |
+| Photograph | A cached licensed image can supply a sign placement observation. This annotation belongs to the image. A nearby camera cannot identify the building by itself. |
+| Geometry, street evidence, elevation order, access and boundary issues | Keep a manual task with the relevant owners and facts. A confirmed gap records a diagnosis. It leaves the geometry unchanged. |
+
+Every question allows `unknown`. Unsupported dimensions stay out of automatic prompts. Source identity changes and explicit site direction block automatic building edits. The queue excludes open-ended model patches, imported names, source text and geometry from prompts.
+
+## Verify a proposal and apply it
+
+Inspect task facts, the owner in its saved window and independent supporting evidence. Substitute the exact ID, revision, answer and a specific reason from the review. These commands illustrate separate decisions.
+
+```sh
+python3 tools/world-store/production.py --run RUN tasks --status proposed --limit 10
+python3 tools/world-store/production.py --run RUN tasks --manual --status pending
+python3 tools/world-store/production.py --run RUN tasks --id TASK
+python3 tools/world-store/production.py --run RUN approve --id TASK --revision REV --answer CHOICE --reason "Evidence checked"
+python3 tools/world-store/production.py --run RUN apply
+python3 tools/world-store/production.py --run RUN history --id TASK
+python3 tools/world-store/production.py --run RUN revoke --id TASK --revision REV --reason "Source superseded"
+python3 tools/world-store/production.py --run RUN apply
+```
+
+Use `reject` with the same arguments as `approve` to reject a proposal. Use `retry` with the same arguments as `revoke` for deferred, exhausted or rejected tasks. A human can record a diagnosis using `propose` on a pending manual task with the same arguments as `approve`. Never store private information in notes.
+
+Apply reconstructs from pinned inputs. Only accepted, current, typed choices for use, style, height and floors can change the environment. Every cell containing the site is regenerated. Site validity, neighboring approaches, new issues, street objects and all grid seams are checked again. A failed change leaves the previous published manifest available. Inspect the error, revoke the unsafe decision and apply again. Approved values and task references appear in the building inspector. The Studio building schema stays unchanged.
+
+## Files and reproducibility
+
+Keep the entire store private. `automation/runs/RUN/manifest.json` is the atomic progress record. The `objects` folder contains compressed JSON addressed by the SHA-256 digest of canonical uncompressed JSON. Sources, eligible thumbnail digests, approved environment overlays and the seam report are separate. The result index names the source keys, overlays, applied choices and seam digest. Queue state and timestamps do not enter the result digest. Updating the viewer photo cache cannot silently change an existing run. Missing or damaged objects stop replay. A new run can use newly cached imagery.
+
+`automation/queue.sqlite3` holds revisions, proposals, decisions, charges and leases. The generation and inference lock files coordinate local processes. The existing saved windows remain independent. No model, storage path, API key, imported geometry or preview belongs in Git.
+
+## Akihabara pilot
+
+Nine neighboring selections covered approximately 2.24 km². The assembly counted 6,549 unique buildings and suppressed 213 duplicate claims. Across 12 boundaries, 131 street and 10 rail centerlines joined. Three estimated rail joins needed adjustment. The 72 outstanding observations include 17 height conflicts, 11 missing heights, nine unmatched rail endpoints, 27 width differences, five building disagreements and three incomplete terrain strips. Separate terrain gaps and missing street furniture coverage remain in the source notices. This is a coverage check on one district. It does not measure correctness across Japan.

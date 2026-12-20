@@ -19,6 +19,17 @@ The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep 
 5. **Aerial** switches the 2D background to GSI photography and dims the fill. **Photos** marks geotagged Wikimedia Commons files in blue. Select a marker or a nearby photo in an object's card for a credited preview. A photo can look in another direction or show a different year.
 6. Choose **Locate → Hachioji** to compare a hillside with 35 agricultural fragments. Use **Layers → Parcel boundaries** to check lots. Open **Locate → Saved areas** to restore a stored selection with its original object order, profiles and source notices. The retry button rebuilds from source layers. The viewer reopens a recent nonempty Akihabara snapshot on startup.
 
+### Build and monitor a grid
+
+Choose **Grid** for [production progress](../../docs/world/PRODUCTION.md), approximate area, shared edges and the review queue. Open a cell in either 2D or 3D. Start from a saved Akihabara window and use the private store path in place of `STORE`.
+
+```sh
+python3 tools/world-store/production.py --store STORE --run akihabara_3x3 generate --side 3
+python3 tools/world-store/production.py --store STORE --run akihabara_3x3 resume
+```
+
+Add `--online` for missing public map sources. After [configuring Qwen through OpenCode](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode), append `--qwen 10` to send ten or fewer questions sequentially. Add `--image` to allow verified cached thumbnails. Only approved and validated building choices affect subsequent previews. Game baking remains a later stage.
+
 ### Generate the surroundings
 
 Choose **World** in either view to see [the stage 4 preview](../../docs/world/ENVIRONMENT.md). Compare **Source layers** with **Generated** at the same camera position. Select a building style or issue, then choose **Inspect building → View facade**. **Show neighborhood** restores the street view. **Studio JSON** downloads the strict building input. **Appearance** lists the [85 map settings](building_traits.json) and offers a separate download. **Crossings** and **Roads** return to the transport diagnostics.

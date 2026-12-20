@@ -98,6 +98,17 @@ function layerControls() {
   add(panel,"p",fmt(n)+" road objects have modeled elevations. Counts include objects touching the selection.");
   add(panel,"p","Profile counts include ways with accepted samples. Gaps stay open. Diagram guides show relative order in 3D.");
   add(panel,"p","Green fields indicate paddy land or rice tags. Gold indicates other or unknown fields. A parcel outline does not establish ownership.");
+  if (world.batch) {
+    add(panel,"p","Grid "+world.batch.run+" · "+BatchPanel.position(world.batch),"sub");
+    if (world.batch.repairs?.length) {
+      const details=add(panel,"details");
+      add(details,"summary","Rail height repairs ("+world.batch.repairs.length+")");
+      for (const {a_m,b_m,point} of world.batch.repairs) {
+        add(details,"p",point[1].toFixed(6)+" N, "+point[0].toFixed(6)+" E");
+        add(details,"p",meters(a_m)+" / "+meters(b_m)+" → "+meters(point[2]));
+      }
+    }
+  }
   add(panel,"p","Window "+world.window);
 }
 
@@ -312,10 +323,11 @@ function install(data) {
 
   const hachioji=Math.abs(world.geo([0,0])[0]-139.4036)<.005 && Math.abs(world.geo([0,0])[1]-35.6361)<.005;
   const edobashi=Math.abs(world.geo([0,0])[0]-139.77829)<.005 && Math.abs(world.geo([0,0])[1]-35.68411)<.005;
-  set("region",akiba || hachioji || edobashi?"TOKYO  /  JAPAN":"JAPAN");
+  set("region",world.batch?"GRID  /  "+BatchPanel.position(world.batch).toUpperCase():
+    akiba || hachioji || edobashi?"TOKYO  /  JAPAN":"JAPAN");
   set("name",akiba?"Akihabara":hachioji?"Hachioji":edobashi?"Edobashi":"Selected area");
   set("summary",fmt(world.rx*2)+" × "+fmt(world.ry*2)+" m  ·  "+fmt(world.features.length)+" objects");
-  set("mode",world.saved ? (world.online?"Saved area · online":"Saved area · offline") : world.online?"Local + online":"Offline cache");
+  set("mode",world.batch?"Grid tile · offline":world.saved ? (world.online?"Saved area · online":"Saved area · offline") : world.online?"Local + online":"Offline cache");
   el("records").replaceChildren();
   for (const text of new Set(Object.values(world.sources).map(s=>s.credit))) add(el("records"),"p",text);
   const warnings=el("warnings");
@@ -337,7 +349,8 @@ function install(data) {
   const samples=world.crossings.filter(p=>p.lidar).sort((a,b)=>
     Number(b.evidence?.band_z_m!=null)-Number(a.evidence?.band_z_m!=null) || ranked(a)-ranked(b));
   choose(samples.find(p=>Math.abs(p.lon-139.7711992)<.000002 && Math.abs(p.lat-35.6985391)<.000002) || samples[0],false);
-  if (edobashi && world.graph.crossings.length) Network.openLevels();
+  if (world.batch && !el("surroundings").disabled) el("surroundings").click();
+  else if (edobashi && world.graph.crossings.length) Network.openLevels();
   else if (!world.crossings.length) tab(world.transport.edges.size?"network":"layers");
   fit();
 }
@@ -354,36 +367,41 @@ function message(text) {
   clearTimeout(message.timer);
   message.timer=setTimeout(()=>show("error",false),6500);
 }
-async function loadArea(bounds,windowId=null) {
+async function loadArea(bounds,windowId=null,run=null) {
   if (loading) return;
   loading=true;
-  pending=bounds;
+  // Retry a batch from its pinned source, never through online area selection.
+  pending={bounds,windowId:run ? windowId : null,run};
   show("loading",true);
   show("error",false);
   el("loading").querySelector("span").textContent="Loading selection";
-  for (const id of ["select","locate","reload"]) el(id).disabled=true;
-  const timer=setInterval(async()=>{
+  for (const id of ["select","locate","reload","grid"]) el(id).disabled=true;
+  const timer=run ? null : setInterval(async()=>{
     try {
       const status=await request("/api/status");
       el("loading").querySelector("span").textContent=status.message;
     } catch { /* The main request reports any connection failure. */ }
   },800);
   try {
-    const data=await request(windowId?"/api/window":"/api/area",{method:"POST",headers:{"Content-Type":"application/json",
-      "X-World-Viewer":"1"},body:JSON.stringify(windowId || bounds)});
+    const url=run?"/api/batch":windowId?"/api/window":"/api/area";
+    const data=await request(url,{method:"POST",headers:{"Content-Type":"application/json",
+      "X-World-Viewer":"1"},body:JSON.stringify(run ? {run,window:windowId} : windowId || bounds)});
+    if (run) data.online=false;
     install(data);
   } catch (error) {
-    if (windowId) message("Saved area unavailable. "+error.message);
+    if (run) message("Grid tile unavailable. "+error.message);
+    else if (windowId) message("Saved area unavailable. "+error.message);
     else message(error.message);
   }
   finally {
     clearInterval(timer);
     loading=false;
     show("loading",false);
-    for (const id of ["select","locate","reload"]) el(id).disabled=false;
+    for (const id of ["select","locate","reload","grid"]) el(id).disabled=false;
   }
 }
-el("reload").onclick=()=>loadArea(pending || pilot);
+el("reload").onclick=()=>loadArea(pending?.bounds || pilot,pending?.windowId,pending?.run);
+BatchPanel.bind();
 el("sourceList").onclick=el("credits").onclick=()=>el("sources").showModal();
 let saved=[];
 el("locate").onclick=async()=>{

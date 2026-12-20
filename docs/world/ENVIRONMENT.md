@@ -60,4 +60,4 @@ The three pinned selections cover a dense railway district, a grade-separated in
 
 Building Studio at `3110fce` generated near, mid and far geometry for each of the 1,542 individual exported sites with the default guidance. This checks the input contract for these snapshots. Remaining issues include open footprints, incompatible dimensions, missing ground, provisional frontages and overlap flags. Individual builds do not establish neighborhood fit or photographic resemblance.
 
-Stage 5 covers contiguous processing, shared boundaries, prioritized exceptions, review budgets and correction history. Packaging, final art and runtime collision remain separate work.
+[Stage 5](PRODUCTION.md) covers contiguous processing, shared boundaries, prioritized exceptions, review budgets and correction history. Packaging, final art and runtime collision remain separate work.

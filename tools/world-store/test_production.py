@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Local grid, interruption, review and publishing checks on fictional sites."""
+import gzip
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import environment
+import production as p
+import registry
+from review_queue import Queue
+from test_environment import area
+
+
+class GridTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.data = dict(area(), transport_version=1, warnings=[])
+        self.data["reconstruction"]["version"] = 1
+        site = self.data["features"][0]
+        site["attrs"]["floors"] = 3
+        site["conflicts"] = {"floors": 7}
+        self.center = registry.save(self.root, self.data)
+        self.base = p.folder(self.root, "demo")
+        self.queue = Queue(self.root, "demo")
+
+    def plan(self, side):
+        return p.plan(self.root, "demo", self.center, side)
+
+    def build(self, state):
+        return p.finish(self.root, state, self.fail_if_fetch)
+
+    @staticmethod
+    def fail_if_fetch(message):
+        if message.startswith("Checking source coverage"):
+            raise AssertionError("Unexpected provider request")
+
+    def test_grid_lock_and_keys(self):
+        cells = self.plan(5)["tiles"]
+        self.assertEqual(cells[0]["window"], self.center)
+        self.assertEqual(len({t["window"] for t in cells}), 25)
+        by_xy = {(t["x"], t["y"]):t["bbox"] for t in cells}
+        for (x,y), bounds in by_xy.items():
+            if x < 2:
+                self.assertEqual(bounds[2], by_xy[x+1, y][0])
+            if y < 2:
+                self.assertEqual(bounds[3], by_xy[x, y+1][1])
+        with self.assertRaises(ValueError):
+            self.plan(3)
+        with p.lock(self.root):
+            with self.assertRaises(ValueError), p.lock(self.root):
+                self.fail("Second writer acquired the lock")
+        for name in ("../x", ".a", "", "xx/", None):
+            with self.assertRaises(ValueError):
+                p.folder(self.root, name)
+        for side in (True, 0, 2, 6):
+            with self.assertRaises(ValueError):
+                p.grid(self.data["bbox"], side)
+
+    def test_partial_failure_survives_restart_and_pinned_replay(self):
+        state = self.plan(3)
+        p.collect(self.root, state, limit=1, progress=self.fail_if_fetch)
+        self.assertEqual(state["status"], "partial")
+        with self.assertRaises(ValueError):
+            self.build(state)
+        with patch("serve.area", side_effect=ValueError("offline")):
+            p.collect(self.root, self.plan(3), limit=1, progress=self.fail_if_fetch)
+        self.assertEqual(self.plan(3)["tiles"][1]["status"], "failed")
+        def synthetic(root, bbox, progress, online, persist):
+            self.assertFalse(online or persist)
+            return dict(area(), bbox=list(bbox), warnings=[])
+        with patch("serve.area", side_effect=synthetic) as fetch:
+            state = self.build(p.collect(self.root, self.plan(3), progress=self.fail_if_fetch))
+            self.assertEqual(fetch.call_count, 8)
+        self.assertEqual(state["stats"]["seams"], 12)
+        self.assertEqual(len(registry.recent(self.root)), 1)
+        self.assertEqual(p.overview(self.root)["runs"][0]["status"], "ready")
+        with patch("serve.area", side_effect=AssertionError), patch("review_tasks.cached", side_effect=AssertionError):
+            self.assertEqual(self.build(p.collect(self.root, self.plan(3)))["result"], state["result"])
+        tile = state["tiles"][1]
+        path = self.base/"objects"/(tile["source"]+".json.gz")
+        path.write_bytes(gzip.compress(b"{}"))
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            self.build(self.plan(3))
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            p.snapshot(self.root, dict(run="demo", window=tile["window"]))
+
+    def test_proposal_approval_apply_revoke(self):
+        state = self.build(p.collect(self.root, self.plan(1), progress=self.fail_if_fetch))
+        original = state["result"]
+        task, = self.queue.list("proposed")
+        self.assertEqual(task["code"], "floors")
+        self.assertEqual(task["answer"], "outline")
+        self.assertIsNone(self.queue.claim("test"))
+        self.assertEqual(self.build(self.plan(1))["result"], original)
+        self.queue.approve(task["id"], task["revision"], "Validated synthetic alternative", "outline")
+        published = self.build(self.plan(1))
+        self.assertNotEqual(published["result"], original)
+        self.assertEqual(published["reviewed_tiles"], 1)
+        view = p.snapshot(self.root, dict(run="demo", window=self.center))
+        self.assertFalse(view["online"])
+        self.assertEqual(view["features"][0]["attrs"]["floors"], 3)
+        row = view["environment"]["buildings"][0]
+        self.assertEqual(row["record"]["parts"][0]["floors"], 7)
+        self.assertEqual(row["review"]["floors"]["task"], task["id"])
+        self.assertEqual(self.build(self.plan(1))["result"], published["result"])
+        self.queue.revoke(task["id"], task["revision"], "Restore synthetic original")
+        self.assertEqual(self.build(self.plan(1))["result"], original)
+        self.assertEqual(self.queue.stats()["budget"]["used"]["calls"], 0)
+
+    def test_new_geometry_failure_does_not_publish(self):
+        self.data["features"][0]["conflicts"] = {"height_m": 5}
+        self.data["features"][0]["attrs"]["height_m"] = 12
+        registry.save(self.root, self.data)
+        original = self.build(p.collect(self.root, self.plan(1), progress=self.fail_if_fetch))
+        initial, = self.queue.list("proposed")
+        self.queue.reject(initial["id"], initial["revision"], "Test retry", "survey")
+        self.queue.retry(initial["id"], initial["revision"], "Request independent review")
+        self.build(self.plan(1))
+        task = self.queue.claim("test")
+        self.queue.submit(task["lease"], "outline")
+        self.queue.approve(task["id"], task["revision"], "Exercise validation")
+        with self.assertRaisesRegex(ValueError, "site or access"):
+            self.build(self.plan(1))
+        self.assertEqual(self.plan(1), original)
+        with patch("environment.configuration", return_value=dict(environment.DEFAULT, world_key="other")):
+            with self.assertRaisesRegex(ValueError, "rules changed"):
+                self.build(self.plan(1))

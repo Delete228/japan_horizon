@@ -108,12 +108,17 @@ def direct(row, grid, spec):
                 record=ref, confidence="unknown")]
 
 
-def build(result, spec):
+def build(result, spec, reviews=None):
     grid = grid_for(result["bbox"], spec["world_key"])
-    rows = building_records.build(result, grid)
+    rows = building_records.build(result, grid, reviews)
+    applied = {}
     ids, landmarks = set(), set()
     for row in rows:
         row["owner"] = result["features"][row["feature"]]["world_id"]
+        if "review" in row:
+            if row["owner"] in spec["sites"]:
+                raise ValueError("Building reviews cannot override explicit site direction")
+            applied[row["owner"]] = row["review"]
         if row.get("approach"):
             road = result["features"][row["approach"]["feature"]]
             row["approach"]["road_id"] = road["world_id"]
@@ -144,8 +149,11 @@ def build(result, spec):
                  traits=len(traits.FIELDS), objects=dict(Counter(o["kind"] for o in items)),
                  states=dict(Counter(o["state"] for o in items)), rejected=rejected,
                  issues=dict(Counter(issue for r in rows for issue in r["issues"])))
-    return dict(schema=SCHEMA, rules=RULES, inputs=fingerprint(spec), grid=grid, stats=stats,
-                buildings=rows, objects=items)
+    draft = dict(schema=SCHEMA, rules=RULES, inputs=fingerprint(spec), grid=grid, stats=stats,
+                 buildings=rows, objects=items)
+    if applied:
+        draft["review_sha256"] = digest(applied)
+    return draft
 
 
 def ensure(root, result, progress, force=False):
