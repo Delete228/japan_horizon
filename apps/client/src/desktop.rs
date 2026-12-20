@@ -5,7 +5,7 @@ use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event::{ElementState, MouseButton, WindowEvent},
-    event_loop::{ActiveEventLoop, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{KeyCode as K, PhysicalKey},
     window::{Window, WindowId},
 };
@@ -13,6 +13,7 @@ use winit::{
 #[derive(Default)]
 struct Desktop {
     game: Client,
+    pacer: pacing::FramePacer,
     window: Option<Arc<Window>>,
     keys: HashSet<K>,
     pads: Option<Gilrs>,
@@ -33,6 +34,7 @@ fn buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> controls::Pad {
         up: keys.contains(&K::ArrowUp),
         down: keys.contains(&K::ArrowDown),
         accept: keys.contains(&K::Enter) || keys.contains(&K::NumpadEnter),
+        stick_click: keys.contains(&K::KeyG),
         ..Default::default()
     };
     if let Some((_, p)) = pads.and_then(|p| p.gamepads().next()) {
@@ -45,11 +47,22 @@ fn buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> controls::Pad {
         pad.accept |= p.is_pressed(Button::South);
         pad.back = p.is_pressed(Button::East);
         pad.start = p.is_pressed(Button::Start);
+        pad.stick_click |= p.is_pressed(Button::LeftThumb);
     }
     pad
 }
 
 impl Desktop {
+    fn frame_limit(&self) -> u16 {
+        // Keep the debug endpoint responsive in the background without spinning.
+        let limit = self.game.menu.prefs.fps_limit;
+        if !self.active && (limit == 0 || limit > 60) {
+            60
+        } else {
+            limit
+        }
+    }
+
     fn controls(&mut self) {
         let mut input = Input::default();
         let mut camera = false;
@@ -63,26 +76,26 @@ impl Desktop {
                 self.menu
                     .route(&mut self.game, buttons(&self.keys, Some(pads)), true);
             }
-            if let Some((_, pad)) = pads.gamepads().next() {
-                let value = |b| pad.button_data(b).map_or(0., |d| d.value());
-                input = controls::gamepad(
-                    pad.value(Axis::LeftStickX),
-                    value(Button::RightTrigger2),
-                    value(Button::LeftTrigger2),
-                    value(Button::South),
-                );
-                skidpad = pad.is_pressed(Button::West);
-                travel = pad.is_pressed(Button::North);
-                compare = pad.is_pressed(Button::LeftTrigger);
-                camera = pad.is_pressed(Button::RightTrigger);
-                look = (pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
-            }
         }
         self.menu.route(
             &mut self.game,
             buttons(&self.keys, self.pads.as_ref()),
             true,
         );
+        if let Some((_, pad)) = self.pads.as_ref().and_then(|pads| pads.gamepads().next()) {
+            let value = |b| pad.button_data(b).map_or(0., |d| d.value());
+            input = self.game.stick_response.gamepad(
+                pad.value(Axis::LeftStickX),
+                value(Button::RightTrigger2),
+                value(Button::LeftTrigger2),
+                pad.is_pressed(Button::South),
+            );
+            skidpad = pad.is_pressed(Button::West);
+            travel = pad.is_pressed(Button::North);
+            compare = pad.is_pressed(Button::LeftTrigger);
+            camera = pad.is_pressed(Button::RightTrigger);
+            look = (pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
+        }
         if !self.game.stats.agent_control && !self.game.paused() {
             if skidpad && !self.skidpad_held {
                 controls::skidpad(&mut self.game.sim);
@@ -164,7 +177,26 @@ impl ApplicationHandler for Desktop {
         // A background debug launch can emit an initial Focused(false) without
         // ever gaining focus. Only a real loss should release the startup lease.
         self.active = win.has_focus();
+        self.pacer = Default::default();
         win.request_redraw();
+    }
+    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        events.set_control_flow(ControlFlow::Wait);
+        if (self.active || cfg!(feature = "debug-api"))
+            && let Some(win) = &self.window
+        {
+            let size = win.inner_size();
+            if size.width == 0 || size.height == 0 {
+                return;
+            }
+            if let Some(due) = self.pacer.deadline(self.frame_limit())
+                && due > Instant::now()
+            {
+                events.set_control_flow(ControlFlow::WaitUntil(due));
+            } else {
+                win.request_redraw();
+            }
+        }
     }
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(win) = self.window.clone() else {
@@ -195,6 +227,7 @@ impl ApplicationHandler for Desktop {
                     }
                 }
                 self.active = active;
+                self.pacer = Default::default();
                 if active {
                     win.request_redraw();
                 }
@@ -244,24 +277,22 @@ impl ApplicationHandler for Desktop {
                 if size.width == 0 || size.height == 0 {
                     return;
                 }
+                if self
+                    .pacer
+                    .deadline(self.frame_limit())
+                    .is_some_and(|due| due > Instant::now())
+                {
+                    return;
+                }
                 if self.game.renderer.is_none() {
                     self.game.init(win.clone(), size.width, size.height);
                 }
                 if self.active {
                     self.controls();
                 }
-                #[cfg(feature = "debug-api")]
                 let start = Instant::now();
-                self.game.frame(self.active);
-                #[cfg(feature = "debug-api")]
-                if !self.active {
-                    // Keep the MCP endpoint responsive without spinning in the background.
-                    let period = std::time::Duration::from_millis(16);
-                    std::thread::sleep(period.saturating_sub(start.elapsed()));
-                }
-                if self.active || cfg!(feature = "debug-api") {
-                    win.request_redraw();
-                }
+                let skipped = self.game.frame(self.active);
+                self.pacer.finish(start, self.frame_limit(), skipped);
             }
             _ => {}
         }
@@ -283,6 +314,38 @@ pub fn run() {
 mod tests {
     use super::*;
     use simulation::Base;
+
+    #[test]
+    fn background_frames_respect_lower_caps_and_restore_the_foreground_limit() {
+        let mut app = Desktop::default();
+        assert_eq!(app.frame_limit(), 60);
+        app.game.menu.prefs.fps_limit = 30;
+        assert_eq!(app.frame_limit(), 30);
+        app.game.menu.prefs.fps_limit = 120;
+        assert_eq!(app.frame_limit(), 60);
+        app.active = true;
+        assert_eq!(app.frame_limit(), 120);
+    }
+
+    #[test]
+    fn stick_curve_is_independent_of_smoothing_and_car_selection() {
+        let mut app = Desktop::default();
+        app.key(K::KeyV, true);
+        assert!(app.game.sim.tune.smooth_steering);
+        assert_eq!(app.game.stick_response, StickResponse::Progressive);
+        app.key(K::KeyG, true);
+        app.key(K::KeyG, true);
+        app.key(K::KeyG, false);
+        assert!(app.game.sim.tune.smooth_steering);
+        assert_eq!(app.game.stick_response, StickResponse::Linear);
+        app.key(K::ArrowRight, true);
+        assert_eq!(app.game.sim.setup().base, Base::Supercar);
+        assert_eq!(app.game.stick_response, StickResponse::Linear);
+        app.game.suspend();
+        assert_eq!(app.game.stick_response, StickResponse::Linear);
+        app.key(K::KeyG, true);
+        assert_eq!(app.game.stick_response, StickResponse::Progressive);
+    }
 
     #[test]
     fn pause_routes_arrows_and_preserves_position_until_a_fresh_drive_press() {

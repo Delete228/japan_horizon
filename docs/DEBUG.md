@@ -8,15 +8,17 @@
 
 Client 0.1.13 starts with the B600. To use that profile in headless mode, run `jh-mcp --headless --b600`, `python3 scripts/mcp-smoke.py --b600` or `python3 scripts/drift-check.py --b600`. Without the flag, these checks still use the rear-wheel drive coupe. A live connection uses the car already loaded in the client. The `setup` field in `vehicle_state` shows the base profile, mass, share of drive torque at the front axle, wheelbase and redline. `vehicle_tune` changes only diagnostic multipliers and driving assists. See the [handling model](HANDLING.md) for details.
 
-Set the `base` field of `vehicle_select` to `b600`, `supercar`, `suv` or `drift`, for example `{"base":"b600"}`. In a live client, call `agent_claim` first. Switching cars clears the agent’s inputs and preserves the distance along the figure eight or the world position and heading in the district. It stops the car and resets lap progress and tuning. A snapshot taken before the switch keeps the previous profile for `simulation_restore`. To test on a single-screen device, compare `screenshot` with the HUD on Mac. On Thor, the command captures only the main screen. The system detects the second display separately.
+Set the `base` field of `vehicle_select` to `b600`, `supercar`, `suv`, `rally` or `drift`. For example, use `{"base":"rally"}` to test the gravel racing profile. Rally AWD shares the B600 body template and has blue paint by default. Check `vehicle_state` for the active profile.
 
-In `vehicle_state`, `road` is `circuit` on the figure eight and the road segment ID in the district. In the district, use `position` and `yaw`. The `distance` field shows the point where you leave the skidpad, and `track_length` remains the lap length. The autopilot is designed for the figure eight. To test the mile, select `supercar`, call `vehicle_travel` with `{"road":"mile"}` and apply full throttle for 1,800 steps, then another 836. Check that the car crosses x = −1,919 m without hitting anything. After the finish, brake until the car stops. Holding the brake longer engages R.
+In a live client, call `agent_claim` first. Switching cars clears the agent’s inputs and preserves the distance along the figure eight or the world position and heading in the district. It stops the car and resets lap progress and tuning. A snapshot taken before the switch keeps the previous profile for `simulation_restore`. To test on a single-screen device, compare `screenshot` with the HUD on Mac. On Thor, the command captures only the main screen. The system detects the second display separately.
+
+In `vehicle_state`, `road` is `circuit` on the figure eight and the road segment ID in the district. In the district, use `position` and `yaw`. The `distance` field shows the point where you leave the skidpad, and `track_length` remains the lap length. The autopilot is designed for the figure eight. To test the mile, select `supercar`, call `vehicle_travel` with `{"road":"mile"}` and apply full throttle for 1,800 steps, then another 560. Check that the car crosses x = −1,919 m without hitting anything. After the finish, brake until the car stops. Holding the brake longer engages R.
 
 In a courtyard, `road` identifies the nearest street. The `off_road` field tells you whether the car’s center has left the road surface in the district. The second coordinate in `position` is elevation in meters. The `loose` array holds gravel fractions from 0 to 1 under the wheels in FL, FR, RL, RR order. `vehicle.forward_accel` reflects longitudinal forces before adding the component of gravity along the slope. To measure speed changes on a slope, compare `speed` values a known number of steps apart.
 
 To test a courtyard, choose the B600 and start on `electric` at 21 m/s. Apply `steer=-1` and `gas=0.3` for 180 steps. One bollard should be down (`posts_down=1`), the car’s center should be beyond the road edge and `contacts=0`. Save a snapshot. Another 90 steps with the same inputs should bring the car into contact with a building. Restoring the snapshot also restores the bollards’ state. A fresh drive sets them upright again.
 
-In the `drift-check.py` report, compare the change in direction of travel (`course deg`) with the body’s yaw rate (`yaw deg/s`) and sideslip angle (`slip deg`). Positive values indicate a right turn. The test uses half and full stick travel at 35% throttle at 60, 90 and 130 km/h. Samples at 0.3 and 0.6 s come from one continuous maneuver. Two more runs compare applying the handbrake for 0.2 and 0.7 s, followed by countersteering. Hitting a wall or stopping on the skidpad invalidates the measurement.
+In the `drift-check.py` report, compare the change in direction of travel (`course deg`) with the body’s yaw rate (`yaw deg/s`) and sideslip angle (`slip deg`). Positive values indicate a right turn. The test uses normalized steering commands of 0.5 and 1.0 at 35% throttle at 60, 90 and 130 km/h. Samples at 0.3 and 0.6 s come from one continuous maneuver. Two more runs compare applying the handbrake for 0.2 and 0.7 s, followed by countersteering. Hitting a wall or stopping on the skidpad invalidates the measurement.
 
 ## Quick start without a device
 
@@ -81,19 +83,22 @@ The units are meters, seconds, radians and newtons. Speed is in m/s and is negat
 | Tool | Action |
 |---|---|
 | `vehicle_state` | Read coordinates, position on the track, speed, gear, wheel loads and slip. A live client also provides FPS and average frame time |
+| `vehicle_select` | Switch to a playable profile by `base`. Claim control first in a live client |
 | `vehicle_reset` | Return to the start and keep the settings |
 | `vehicle_teleport` | Start at `distance` along the figure eight. Optionally set `speed` from 0 to 70 m/s |
-| `vehicle_travel` | Set `road` to `mile`, `electric`, `oldtown`, `gravel`, `rural` or `hill` to move to that road. Optionally set `speed` from 0 to 70 m/s. Claim control first in a live client |
+| `vehicle_travel` | Set `road` to `mile`, `electric`, `oldtown`, `gravel`, `rural`, `hill` or `proving` to move to that road. Optionally set `speed` from 0 to 70 m/s. Claim control first in a live client |
 | `vehicle_tune` | Set the `grip`, `power` and `steer_gain` multipliers from 0.5 to 1.5 and the `abs`, `tcs`, `stability` and `smooth_steering` flags (`true` enables steering mode B) |
-| `simulation_snapshot`, `simulation_restore` | Save one snapshot of physics and settings in memory, or restore it and pause. The snapshot excludes the camera and external commands |
+| `simulation_snapshot`, `simulation_restore` | Save one snapshot of physics and tuning in memory, or restore it and pause. Client preferences, camera, audio, skid marks and external commands stay outside the snapshot |
 | `simulation_step` | Run `ticks` steps with the specified inputs and pause |
 | `simulation_sequence` | Run a `segments` array of 1–64 step commands. Return state after each segment and full telemetry at the end |
 
 The `gas`, `brake` and `handbrake` axes range from 0 to 1. The `steer` axis ranges from −1 to +1, with positive values steering right. Omitted axes default to zero. For autopilot, set `autopilot_mps` from 1 to 23 instead of specifying axes. The total limit per request is 2,400 steps in the live client and 43,200 in headless mode. Long batches in the live client temporarily occupy the simulation thread.
 
+MCP and [recorded command replays](../tools/physics-lab/README.md) use normalized steering. To model a half-right physical stick, send `steer=0.20` for CURVE or `steer=0.50` for LINEAR. Both reach full command at 90% travel. In the raw pad lab select `--progressive` to match the default client. L3 or G changes the gamepad curve in the client. LB or V toggles the separate rack smoothing option. The client maps 15–90% of RT and 15–95% of LT linearly. Halfway through LT travel gives `brake=0.4375`. The gamepad handbrake is digital.
+
 ### Live client only
 
-In `vehicle_state`, the `display` block reports average `fps` and `frame_ms`. For the last frame it also reports draw calls (`draws`), triangle count (`triangles`), physics time (`physics_ms`) and rendering time (`render_ms`). Times are measured on the CPU in milliseconds. The `render_ms` value may include waiting for vertical sync or reading a frame back for capture. Measuring time spent on the GPU itself requires separate counters.
+In `vehicle_state`, the `display` block reports average `fps` and `frame_ms` over intervals of at least half a second. Only presented frames count. For the last presented frame it also reports draw calls (`draws`), triangle count (`triangles`), physics time (`physics_ms`) and rendering time (`render_ms`). Times are measured on the CPU in milliseconds. The `render_ms` value may include waiting for vertical sync or reading a frame back for capture. Waiting for the FPS deadline happens outside that measurement. Measuring time spent on the GPU itself requires separate counters.
 
 The HUD and MCP receive two more values once a second. `display.physics_hz` divides the number of steps actually executed by the elapsed wall time over the measurement interval. `display.step_ms` divides the total time spent in `Simulation::tick` by the number of steps and returns `null` when there are no steps. While paused, wait for one full interval without steps. Expect about 60 Hz at 0.5× simulation speed and about 120 Hz at normal speed. Manual `simulation_step` and `simulation_sequence` commands run outside the game loop and do not contribute to the count. Taking a screenshot may briefly lower the rate.
 
@@ -105,12 +110,43 @@ After the debug server starts successfully, the agent gets control for 15 second
 - `agent_release` ends the control session. Call it in the cleanup path of every scenario, including on failure.
 
 - `simulation_pause` and `simulation_resume` pause and resume physics. `simulation_speed` accepts a `factor` from 0.1 to 4.
-- `menu_button` accepts `start`, `back`, `up`, `down`, `left`, `right` or `accept` in `button`. After calling `agent_claim` and verifying the badge, send `start` while driving. The next `vehicle_state` reports the applied settings in `menu`, the selected `row` (0–4 or `null`), reset confirmation, whether the lower panel is present and whether the game is paused. Compare `ticks`, position and speed before and after changing settings in the menu. Driving commands are blocked while the menu is open. `agent_release` closes the test menu and restores the player’s settings. The agent cannot change a menu the player opened.
+- `menu_button` accepts `start`, `back`, `up`, `down`, `left`, `right` or `accept` in `button`. After calling `agent_claim` and verifying the badge, send `start` while driving. Inspect `vehicle_state` on the next frame. Driving commands are blocked while the menu is open. The agent cannot change a menu the player opened.
 - `vehicle_control` resumes driving with the specified axes for `ticks` steps, up to 2,400 within the control lease. `vehicle_release` zeroes the agent’s inputs for the rest of the session.
 - `camera_set` selects a view by number. Use 0 for chase, 1 for hood, 2 for overhead, 3 for far chase, 4 for a custom viewpoint and 5 for bumper. Mode 4 requires `eye` and `target` arrays of three XYZ coordinates each, with Y pointing up. The `overlay` flag shows the car outline, path and wheel forces.
 - In modes 0, 1, 3 and 5, set `yaw_deg` from −180 to 180 (positive right) and `pitch_deg` from −12 to 18 (positive down). Omitted angles default to zero. `agent_release` restores the player’s view.
-- Check the next frame with `vehicle_state`. The `display.last_camera` and `display.last_look_rad` fields show the applied view and angles in radians. `audio.active` indicates an open audio stream, even when muted on pause. `audio.skid` gives the requested tire squeal intensity from 0 to 1. Neither field measures speaker volume.
+- Check the next frame with `vehicle_state`. The `display.last_camera` and `display.last_look_rad` fields show the applied view and angles in radians. `audio.active` indicates an open audio stream, which can stay open while muted. `audio.skid` reports requested tire slip intensity from 0 to 1. Surface, load and slip type affect the resulting sound. Neither field measures speaker volume.
 - `screenshot` returns the next game frame as a Base64-encoded PNG in `result.content[0].data` if the device supports capture. The PNG size limit is 16 MiB and capture times out after 8 seconds.
+
+#### Checking the pause menu
+
+`vehicle_state.menu.row` is zero-based and becomes `null` when the menu closes. The `menu` block also reports `lower_panel` and the current preferences. The top-level `paused` flag covers both the menu and `simulation_pause`. Opening and closing the menu leaves the debug clock setting intact.
+
+| Row | Action | Field in `menu` |
+| ---: | --- | --- |
+| 0 | Resume | — |
+| 1 | Anti-aliasing | `msaa` (1 or 4) |
+| 2 | Anisotropy | `af` (1, 2 or 4) |
+| 3 | Sound | `sound` (boolean) |
+| 4 | FPS limit | `fps_limit` (0 for Auto, 30, 60, 90 or 120) |
+| 5 | Speed FOV | `fov_percent` (0, 50, 100, 150 or 200) |
+| 6 | Chase lag | `chase_percent` (0, 50, 100, 150 or 200) |
+| 7 | Return to start | `confirm` becomes true after the first `accept`. A second `accept` resets the run |
+
+1. Record the initial settings. From Resume send `up` four times to reach FPS limit. From Auto, `left` selects 120. Check that `ticks`, position and speed stay fixed while you change settings.
+2. Close the menu with `back`. With the game in the foreground, sample `display.fps` after several update intervals. Compare with `menu.fps_limit` and `display.physics_hz` during normal play. A cap of 30 FPS should still allow about 120 physics steps per second. On Android, verify the actual main display mode separately. The system can decline a 120 Hz request. Auto clears the request.
+3. To isolate Speed FOV, use `simulation_pause` at speed, select camera 0, 1, 3 or 5 with `overlay=false` and compare screenshots at 0% and 100% with the menu closed. The lens widens on all five cars. The diagnostic overlay, overhead and custom views ignore this control.
+4. Compare Chase lag at 0% and 100% on the same reversal with camera 0 or 3. Advance the clock in small batches of one to four ticks with a rendered frame between batches. A jump over 250 ms resets camera history.
+5. Keep the lease active throughout. Always call `agent_release` in cleanup. Verify the badge has disappeared and the original settings have returned. Agent changes stay in memory. Only local preference changes update [the settings file](../ARCHITECTURE.md).
+
+#### Checking the proving ground
+
+Use `vehicle_travel` with road `proving`. From the asphalt start, drive west across the measured straight and through the transfer lane. Watch the four `loose` values rise in axle order as the car reaches the gravel pad. Both pads and their links share the same travel destination.
+
+#### Checking tire feedback
+
+Run a slide in real time on the paved skidpad. Compare `vehicle.wheels` slip, load and wheel speed with `audio.skid` and the marks behind the car. Fully loose ground can produce loud tire noise without leaving rubber. Marks fade in simulation time and freeze on pause. A long `simulation_sequence` can skip all the intermediate draws needed to build the trail.
+
+For an offline sound check, run `cargo test --locked -p client --lib audio::tests`. Optionally set `JH_AUDIO_PREVIEW` and `JH_AUDIO_DRIVE` to separate new output paths. The first test clip cycles through the five engine voices. The second follows an eight-second skidpad drive with a handbrake pull at 4.5 s. Both files contain raw 48 kHz mono signed 16-bit little-endian PCM. The tests never open an audio device.
 
 ### Headless only
 

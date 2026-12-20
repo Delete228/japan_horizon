@@ -16,11 +16,34 @@ const PORT: u16 = 49000;
 const MAX_ROWS: u64 = 450_000; // 15 minutes at 500 samples per second.
 const HEADER: &str = "t_ms,speed_mps,rpm,ax_mps2,az_mps2,vx_mps,vz_mps,yaw_rate_rad_s,slip_rl,slip_rr,throttle,brake,handbrake,gear,steer";
 const EXTRA_HEADER: &str = ",performance_index,drive_type,max_rpm,power_w,torque_nm,slip_fl,slip_fr,omega_fl_rad_s,omega_fr_rad_s,omega_rl_rad_s,omega_rr_rad_s,slip_angle_fl,slip_angle_fr,slip_angle_rl,slip_angle_rr";
+const TRAJECTORY_HEADER: &str = concat!(
+    ",position_x_m,position_y_m,position_z_m,yaw_rad,pitch_rad,roll_rad,car_ordinal,smash_dv_mps,received_ms",
+    ",suspension_fl_m,suspension_fr_m,suspension_rl_m,suspension_rr_m",
+    ",combined_slip_fl,combined_slip_fr,combined_slip_rl,combined_slip_rr,boost_psi,clutch",
+    ",puddle_fl,puddle_fr,puddle_rl,puddle_rr,rumble_strip_fl,rumble_strip_fr,rumble_strip_rl,rumble_strip_rr",
+);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Columns {
+    Basic,
+    Dynamics,
+    Trajectory,
+}
+
+impl Columns {
+    fn write_header(self, out: &mut impl Write) -> io::Result<()> {
+        match self {
+            Self::Basic => writeln!(out, "{HEADER}"),
+            Self::Dynamics => writeln!(out, "{HEADER}{EXTRA_HEADER}"),
+            Self::Trajectory => writeln!(out, "{HEADER}{EXTRA_HEADER}{TRAJECTORY_HEADER}"),
+        }
+    }
+}
 
 struct Config {
     bind: Ipv4Addr,
     seconds: u64,
-    dynamics: bool,
+    columns: Columns,
 }
 
 impl Config {
@@ -28,9 +51,11 @@ impl Config {
         let mut bind = None;
         let mut seconds = None;
         let mut dynamics = false;
+        let mut trajectory = false;
         while let Some(flag) = args.next() {
             match flag.as_str() {
                 "--dynamics" if !dynamics => dynamics = true,
+                "--trajectory" if !trajectory => trajectory = true,
                 "--bind" if bind.is_none() => {
                     let ip = args.next()?.parse::<Ipv4Addr>().ok()?;
                     if !ip.is_private() {
@@ -47,7 +72,13 @@ impl Config {
         (1..=limit).contains(&seconds).then_some(Self {
             bind: bind.unwrap_or(Ipv4Addr::LOCALHOST),
             seconds,
-            dynamics,
+            columns: if trajectory {
+                Columns::Trajectory
+            } else if dynamics {
+                Columns::Dynamics
+            } else {
+                Columns::Basic
+            },
         })
     }
 
@@ -70,7 +101,7 @@ impl Config {
             return None;
         }
         // A malformed datagram must not select the source for the session.
-        let sample = Sample::parse(data, self.dynamics)?;
+        let sample = Sample::parse(data, self.columns)?;
         *peer = Some(ip);
         Some(sample)
     }
@@ -83,6 +114,7 @@ struct Sample {
     gear: u8,
     steer: i8,
     extra: Option<Extra>,
+    trajectory: Option<Trajectory>,
 }
 
 struct Extra {
@@ -91,34 +123,73 @@ struct Extra {
     values: [f32; 13],
 }
 
+struct Trajectory {
+    pose: [f32; 6],
+    car_ordinal: i32,
+    smash_dv_mps: f32,
+    suspension_m: [f32; 4],
+    combined_slip: [f32; 4],
+    boost_psi: f32,
+    clutch: u8,
+    surface_flags: [i32; 8],
+}
+
+fn floats<const N: usize>(packet: &[u8; 324], offsets: [usize; N]) -> Option<[f32; N]> {
+    let values = offsets.map(|i| f32::from_le_bytes(packet[i..i + 4].try_into().unwrap()));
+    values.iter().all(|x| x.is_finite()).then_some(values)
+}
+
 impl Sample {
-    fn parse(packet: &[u8], extended: bool) -> Option<Self> {
-        if packet.len() != 324 || packet[..4] != 1_i32.to_le_bytes() {
+    fn parse(packet: &[u8], columns: Columns) -> Option<Self> {
+        let packet: &[u8; 324] = packet.try_into().ok()?;
+        if packet[..4] != 1_i32.to_le_bytes() {
             return None;
         }
-        // Local X points right, Z forward. Keep only the fields in HEADER.
-        let dynamics = [256, 16, 20, 28, 32, 40, 48, 92, 96]
-            .map(|i| f32::from_le_bytes(packet[i..i + 4].try_into().unwrap()));
+        // Local X points right, Z forward.
+        let dynamics = floats(packet, [256, 16, 20, 28, 32, 40, 48, 92, 96])?;
         let steer = packet[320] as i8;
-        if !dynamics.iter().all(|x| x.is_finite()) || steer == i8::MIN {
+        if steer == i8::MIN || dynamics[0] < 0. {
             return None;
         }
-        let extra = if extended {
-            let values = [8, 260, 264, 84, 88, 100, 104, 108, 112, 164, 168, 172, 176]
-                .map(|i| f32::from_le_bytes(packet[i..i + 4].try_into().unwrap()));
-            if !values.iter().all(|x| x.is_finite()) {
+        let integer = |i: usize| i32::from_le_bytes(packet[i..i + 4].try_into().unwrap());
+        let extra = if columns != Columns::Basic {
+            let drive_type = integer(224);
+            if !(0..=2).contains(&drive_type) {
                 return None;
             }
             Some(Extra {
-                performance_index: i32::from_le_bytes(packet[220..224].try_into().unwrap()),
-                drive_type: i32::from_le_bytes(packet[224..228].try_into().unwrap()),
-                values,
+                performance_index: integer(220),
+                drive_type,
+                values: floats(
+                    packet,
+                    [8, 260, 264, 84, 88, 100, 104, 108, 112, 164, 168, 172, 176],
+                )?,
+            })
+        } else {
+            None
+        };
+        let trajectory = if columns == Columns::Trajectory {
+            let surface_flags = [132, 136, 140, 144, 116, 120, 124, 128].map(integer);
+            if !surface_flags.iter().all(|&x| matches!(x, 0 | 1)) {
+                return None;
+            }
+            Some(Trajectory {
+                // FH6 inserts the car group and two smashable fields before world position.
+                pose: floats(packet, [244, 248, 252, 56, 60, 64])?,
+                car_ordinal: integer(212),
+                smash_dv_mps: floats(packet, [236])?[0],
+                suspension_m: floats(packet, [196, 200, 204, 208])?,
+                combined_slip: floats(packet, [180, 184, 188, 192])?,
+                boost_psi: floats(packet, [284])?[0],
+                clutch: packet[317],
+                surface_flags,
             })
         } else {
             None
         };
         Some(Self {
             extra,
+            trajectory,
             timestamp: u32::from_le_bytes(packet[4..8].try_into().unwrap()),
             dynamics,
             pedals: [packet[315], packet[316], packet[318]],
@@ -127,7 +198,7 @@ impl Sample {
         })
     }
 
-    fn write(&self, out: &mut impl Write, start: u32) -> io::Result<()> {
+    fn write(&self, out: &mut impl Write, start: u32, received: Duration) -> io::Result<()> {
         let [speed, rpm, ax, az, vx, vz, yaw, rl, rr] = self.dynamics;
         let [gas, brake, hand] = self.pedals;
         let t = self.timestamp.wrapping_sub(start);
@@ -142,6 +213,25 @@ impl Sample {
                 write!(out, ",{value:.5}")?;
             }
         }
+        if let Some(path) = &self.trajectory {
+            for value in path.pose {
+                write!(out, ",{value}")?;
+            }
+            write!(
+                out,
+                ",{},{},{}",
+                path.car_ordinal,
+                path.smash_dv_mps,
+                received.as_millis()
+            )?;
+            for value in path.suspension_m.into_iter().chain(path.combined_slip) {
+                write!(out, ",{value}")?;
+            }
+            write!(out, ",{},{}", path.boost_psi, path.clutch)?;
+            for flag in path.surface_flags {
+                write!(out, ",{flag}")?;
+            }
+        }
         writeln!(out)
     }
 }
@@ -150,11 +240,12 @@ struct Recording {
     out: io::BufWriter<File>,
     path: PathBuf,
     first: u32,
+    first_received: Instant,
     rows: u64,
 }
 
 impl Recording {
-    fn create(first: u32, extended: bool) -> io::Result<Self> {
+    fn create(first: u32, first_received: Instant, columns: Columns) -> io::Result<Self> {
         let directory = env::current_dir()?;
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -162,19 +253,23 @@ impl Recording {
             .as_secs();
         for suffix in 0..1000 {
             let path = directory.join(format!("jh-drive-{stamp}-{suffix}.csv"));
-            let file = match File::create_new(&path) {
+            let mut options = File::options();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let file = match options.open(&path) {
                 Ok(file) => file,
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e),
             };
             let mut out = io::BufWriter::new(file);
-            let suffix = if extended { EXTRA_HEADER } else { "" };
-            writeln!(out, "{HEADER}{suffix}")?;
+            columns.write_header(&mut out)?;
             println!("Recording to {}", path.display());
             return Ok(Self {
                 out,
                 path,
                 first,
+                first_received,
                 rows: 0,
             });
         }
@@ -193,6 +288,11 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
         "Enable Data Out in Forza Horizon 6. Set the IP address to {} and the port to {PORT}.",
         config.bind
     );
+    if config.columns == Columns::Trajectory {
+        println!(
+            "Trajectory recording includes game coordinates and car model IDs. Keep the CSV private."
+        );
+    }
     println!(
         "Waiting up to {wait} min for driving to start. Recording will last up to {} s. Press Enter to stop.",
         config.seconds
@@ -230,18 +330,27 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
             }
             Err(e) => return Err(e),
         };
+        let received = Instant::now();
         let Some(sample) = config.receive(&mut peer, from, &packet[..n]) else {
             continue;
         };
         let log = match &mut recording {
             Some(log) => log,
             None => {
-                last_report = Instant::now();
+                last_report = received;
                 deadline = last_report + Duration::from_secs(config.seconds);
-                recording.insert(Recording::create(sample.timestamp, config.dynamics)?)
+                recording.insert(Recording::create(
+                    sample.timestamp,
+                    received,
+                    config.columns,
+                )?)
             }
         };
-        sample.write(&mut log.out, log.first)?;
+        sample.write(
+            &mut log.out,
+            log.first,
+            received.duration_since(log.first_received),
+        )?;
         log.rows += 1;
         if log.rows >= MAX_ROWS {
             println!("Reached the recording limit of {MAX_ROWS} rows.");
@@ -263,8 +372,10 @@ fn record(config: &Config, enter: &Receiver<()>) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let Some(config) = Config::parse(env::args().skip(1)) else {
-        eprintln!("jh-drive-log [--seconds 1..120] [--dynamics]");
-        eprintln!("jh-drive-log --bind <private IPv4> [--seconds 1..900] [--dynamics]");
+        eprintln!("jh-drive-log [--seconds 1..120] [--dynamics] [--trajectory]");
+        eprintln!(
+            "jh-drive-log --bind <private IPv4> [--seconds 1..900] [--dynamics] [--trajectory]"
+        );
         return ExitCode::from(2);
     };
     let interactive = io::stdin().is_terminal();
@@ -370,9 +481,9 @@ mod tests {
         }
         packet[315..321].copy_from_slice(&[240, 10, 77, 33, 3, 129]);
         let mut csv = Vec::new();
-        Sample::parse(&packet, false)
+        Sample::parse(&packet, Columns::Basic)
             .unwrap()
-            .write(&mut csv, u32::MAX - 7)
+            .write(&mut csv, u32::MAX - 7, Duration::ZERO)
             .unwrap();
         assert_eq!(
             csv,
@@ -394,9 +505,9 @@ mod tests {
             packet[offset..offset + 4].copy_from_slice(&(index as f32 + 1.).to_le_bytes());
         }
         let mut row = Vec::new();
-        Sample::parse(&packet, config.dynamics)
+        Sample::parse(&packet, config.columns)
             .unwrap()
-            .write(&mut row, 0)
+            .write(&mut row, 0, Duration::ZERO)
             .unwrap();
         let csv = String::from_utf8(row).unwrap();
         let columns: Vec<_> = csv.trim().split(',').collect();
@@ -414,18 +525,117 @@ mod tests {
             [1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12., 13.]
         );
         packet[176..180].copy_from_slice(&f32::NAN.to_le_bytes());
-        assert!(Sample::parse(&packet, true).is_none());
-        assert!(Sample::parse(&packet, false).is_some());
+        assert!(Sample::parse(&packet, Columns::Dynamics).is_none());
+        assert!(Sample::parse(&packet, Columns::Basic).is_some());
+    }
+
+    #[test]
+    fn trajectory_is_opt_in_and_keeps_both_existing_csv_prefixes() {
+        for flags in [
+            "--trajectory",
+            "--trajectory --dynamics",
+            "--dynamics --trajectory",
+        ] {
+            assert!(matches!(
+                config(flags).unwrap().columns,
+                Columns::Trajectory
+            ));
+        }
+        assert!(config("--trajectory --trajectory").is_none());
+        assert!(config("--dynamics --dynamics").is_none());
+
+        let mut packet = [0; 324];
+        packet[0] = 1;
+        packet[4..8].copy_from_slice(&73u32.to_le_bytes());
+        packet[212..216].copy_from_slice(&1234i32.to_le_bytes());
+        packet[317] = 37;
+        for (offset, value) in [
+            (56, -0.5_f32),
+            (60, 0.25),
+            (64, -0.125),
+            (180, 1.5),
+            (184, 2.5),
+            (188, 3.5),
+            (192, 4.5),
+            (196, 0.1),
+            (200, 0.2),
+            (204, 0.3),
+            (208, 0.4),
+            (236, 2.),
+            (244, 9.125),
+            (248, -22.),
+            (252, 73.),
+            (284, 7.5),
+        ] {
+            packet[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        for offset in [120, 124, 132, 144] {
+            packet[offset] = 1;
+        }
+        let csv = |args| {
+            let columns = config(args).unwrap().columns;
+            let mut data = Vec::new();
+            columns.write_header(&mut data).unwrap();
+            Sample::parse(&packet, columns)
+                .unwrap()
+                .write(&mut data, 53, Duration::from_millis(44))
+                .unwrap();
+            let text = String::from_utf8(data).unwrap();
+            let (header, row) = text.trim().split_once('\n').unwrap();
+            assert_eq!(header.split(',').count(), row.split(',').count());
+            (header.to_owned(), row.to_owned())
+        };
+        let (header, row) = csv("");
+        assert_eq!(header, HEADER);
+        assert!(row.starts_with("20,"));
+        let (dynamic_header, dynamic) = csv("--dynamics");
+        assert_eq!(dynamic_header, format!("{HEADER}{EXTRA_HEADER}"));
+        assert!(dynamic.starts_with(&format!("{row},")));
+        let (full_header, full) = csv("--trajectory");
+        assert_eq!(full_header, format!("{dynamic_header}{TRAJECTORY_HEADER}"));
+        assert_eq!(
+            full,
+            format!(
+                "{dynamic},9.125,-22,73,-0.5,0.25,-0.125,1234,2,44,0.1,0.2,0.3,0.4,1.5,2.5,3.5,4.5,7.5,37,1,0,0,1,0,1,1,0"
+            )
+        );
+    }
+
+    #[test]
+    fn malformed_trajectory_cannot_set_the_sender_or_break_legacy_capture() {
+        let trajectory = config("--bind 10.1.1.1 --trajectory").unwrap();
+        let from = "10.1.1.2:1234".parse().unwrap();
+        let mut peer = None;
+        for offset in [
+            56, 60, 64, 180, 184, 188, 192, 196, 200, 204, 208, 236, 244, 248, 252, 284,
+        ] {
+            let mut packet = [0; 324];
+            packet[0] = 1;
+            packet[offset..offset + 4].copy_from_slice(&f32::INFINITY.to_le_bytes());
+            assert!(trajectory.receive(&mut peer, from, &packet).is_none());
+            assert!(Sample::parse(&packet, Columns::Dynamics).is_some());
+        }
+        let mut packet = [0; 324];
+        packet[0] = 1;
+        packet[132..136].copy_from_slice(&256_i32.to_le_bytes());
+        assert!(trajectory.receive(&mut peer, from, &packet).is_none());
+        packet[132..136].fill(0);
+        packet[224] = 3;
+        assert!(trajectory.receive(&mut peer, from, &packet).is_none());
+        packet[224] = 2;
+        packet[256..260].copy_from_slice(&(-2_f32).to_le_bytes());
+        assert!(trajectory.receive(&mut peer, from, &packet).is_none());
+        assert_eq!(peer, None);
     }
 
     #[test]
     fn ignores_inactive_malformed_and_nonfinite_packets() {
         let mut packet = [0u8; 325];
-        assert!(Sample::parse(&packet[..324], false).is_none());
+        assert!(Sample::parse(&packet[..324], Columns::Basic).is_none());
         packet[0] = 1;
-        assert!(Sample::parse(&packet[..323], false).is_none());
-        assert!(Sample::parse(&packet, false).is_none());
+        assert!(Sample::parse(&packet[..323], Columns::Basic).is_none());
+        assert!(Sample::parse(&packet, Columns::Basic).is_none());
         packet[48..52].copy_from_slice(&f32::NAN.to_le_bytes());
-        assert!(Sample::parse(&packet[..324], false).is_none());
+        assert!(Sample::parse(&packet[..324], Columns::Basic).is_none());
     }
 }

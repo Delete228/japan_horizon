@@ -91,3 +91,16 @@ fn vs(@location(0) point: vec3<f32>, @location(1) rgb: vec3<f32>,
     }
     return vec4(c,1.0);
 }
+
+// Opacity is carried along each contact in uv.y. Feather the shoulders
+// across the tire and leave two shallow grooves in the rubber.
+@fragment fn fs_skid(o: Out) -> @location(0) vec4<f32> {
+    let x = abs(o.uv.x);
+    let tread = 0.72 + 0.28 * smoothstep(0., 0.12, abs(x - 0.42));
+    let coverage = (1. - smoothstep(0.64, 1., x)) * tread * o.uv.y;
+    // Blending directly into a display-encoded target darkens the road more.
+    if frame.screen.z < 0.5 {
+        return vec4(display_color(o.color), 0.43 * coverage);
+    }
+    return vec4(o.color, 0.63 * coverage);
+}

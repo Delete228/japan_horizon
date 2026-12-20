@@ -821,6 +821,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jh-physics-lab"
+version = "0.1.13"
+dependencies = [
+ "model",
+ "serde_json",
+ "simulation",
+]
+
+[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

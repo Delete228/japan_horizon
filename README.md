@@ -2,7 +2,7 @@
 
 **[Download the game](https://github.com/Delete228/japan_horizon/releases/latest)** · [All releases](https://github.com/Delete228/japan_horizon/releases) · [Builds and checks](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
 
-Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of four cars and head from the figure-eight practice track into a Japanese neighborhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
+Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five cars and head from the figure-eight practice track into a Japanese neighborhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
 
 | Platform | Release file | How to play |
 | --- | --- | --- |
@@ -25,36 +25,52 @@ The game now has shared materials, facades for three districts and interchangeab
 
 ## How to drive
 
-**Pause and settings in 0.1.13.** Press Start or Esc, or tap the top left corner on Android. On AYN Thor, the top screen freezes with a pause icon and the menu replaces the map on the bottom screen. On a single screen, the **PAUSED** menu opens over the game.
+**Pause and settings.** Press Start or Esc, or tap the top left corner on Android. On AYN Thor, the top screen shows the paused scene and the menu replaces the map on the bottom screen. On a single screen, the **PAUSED** menu opens over the game.
 
-Use ↑ / ↓ on the D-pad to select a row and ← / → to change the value. Press A or Enter to confirm, or tap a row. Press Start or choose **RESUME** to keep driving. B or Esc cancels the **CONFIRM RESET** prompt if it’s open. Otherwise it closes the menu. If you were holding a pedal or the handbrake, release it before pressing it again.
+Use the D-pad or arrow keys to move ↑ / ↓ and change a setting with ← / →. A or Enter selects a row or cycles to the next value. You can also click or tap a row or its arrows. Press Start or choose **RESUME** to keep driving. B or Esc cancels **CONFIRM RESET** if it’s open. Otherwise it closes the menu. If you were holding a pedal or the handbrake, release it before pressing it again.
 
-Compare settings from the same camera angle while paused. **ANTI-ALIASING** (off or MSAA 4×) smooths jagged edges on buildings and road markings. **ANISOTROPY** (off, 2× or 4×) controls texture detail at an angle. Both are off on first launch. Use **SOUND** to mute the engine and tires. The game saves your changes on the device and marks unavailable modes in the menu.
+The game saves these settings on the device. You can compare graphics from the same camera angle while paused. The menu marks unavailable graphics modes.
 
-**Exploring the district.** Press X to reach the skidpad, then follow the green arrows to the right. Another 10.23 km of roads lie west of the figure eight. This fictional district connects shopping streets, Old Town, rice fields, a gravel loop and a mountain pass. The straight with the marked mile and braking zone stays level.
+| Setting | Choices | What changes |
+| --- | --- | --- |
+| **ANTI-ALIASING** | Off (default), MSAA 4× | Smooths jagged edges on buildings and road markings |
+| **ANISOTROPY** | Off (default), 2×, 4× | Keeps distant road textures clear when viewed at an angle |
+| **SOUND** | On (default), off | Turns engine and tire sounds on or off |
+| **FPS LIMIT** | Auto (default), 30, 60, 90, 120 | Caps the frame rate. Auto lets the display and renderer set the pace |
+| **SPEED FOV** | 0%, 50%, 100%, 150% (default), 200% | Controls how much the field of view widens as you accelerate and pick up speed |
+| **CHASE LAG** | 0%, 50%, 100% (default), 150%, 200% | Higher values let the car rotate farther before the chase view catches up. Choose 0% for the earlier close follow |
+
+On Android, choosing 120 FPS also requests 120 Hz on a compatible main screen. The system may keep a lower refresh rate, and the actual frame rate depends on the device and scene. All settings keep the same 120 Hz physics step.
+
+**Exploring the district.** Press X to reach the skidpad, then follow the green arrows to the right. Another 11.13 km of roads lie west of the figure eight. This fictional district connects shopping streets, Old Town, rice fields, a gravel loop and a mountain pass. The straight with the marked mile and braking zone stays level.
 
 In town you can take shortcuts through courtyards and gaps between buildings. Bollards bend on light contact and fall over if you hit them hard. You can collide with walls. Barriers line the edges of the district and the country roads.
 
-**Six starting points.** Press Y to cycle through the mile, Electric, Old Town, the gravel loop, the rice fields and the mountain switchbacks. On Thor the pass is labeled MOUNTAINS. The 2.15 km mountain road joins the country road at both ends. To return to the figure eight, drive through the starting arch at the mile, press X or choose **RETURN TO START** in the pause menu.
+**Seven starting points.** Press Y to cycle through the mile, Electric, Old Town, the gravel loop, the rice fields, the mountain switchbacks and the proving ground. On Thor the pass is labeled MOUNTAINS. The 2.15 km mountain road joins the country road at both ends. To return to the figure eight, drive through the starting arch at the mile, press X or choose **RETURN TO START** in the pause menu.
 
-**Compare steering modes.** Press LB while driving to switch steering response. STEER A is the standard setting. STEER B smooths out short stick movements. Take the same corner at the same speed in both modes to compare them.
+**Proving ground.** Press Y once after the mountain pass. The main HUD shows **TEST** and Thor shows **PROVING GROUND**. You start facing down a marked 400 m stretch on a 500 × 500 m asphalt pad. Drive straight through the connecting lane to try the same circles and figure eight on gravel. Take the S-bend back or follow the northern exit to the mile.
 
-Use ← / → on the D-pad to switch cars. On the figure eight, the new car appears on the centerline. In the district, it keeps your position and heading. Switching cars resets speed, lap count, tuning and steering mode. Returning to the start or pressing X or Y keeps your car and steering mode. All profiles share the same [handling model](docs/HANDLING.md).
+**Compare steering modes.** Click the left stick (L3) or press G while driving. The top left of the screen shows **CURVE** or **LINEAR**. The game starts in CURVE, which gives you finer control near the center. Half stick travel sends a 20% steering command in CURVE and 50% in LINEAR. Both reach full steering input at 90% travel.
+
+Press LB or V to change how quickly the front wheels respond. **STEER A** is the standard setting. **STEER B** smooths out short movements. To compare the two stick responses, keep STEER A and take the same corner at the same speed.
+
+Use ← / → on the D-pad to switch cars. On the figure eight, the new car appears on the centerline. In the district, it keeps your position and heading. Switching cars keeps CURVE or LINEAR, resets speed, lap count and tuning, and restores STEER A. Returning to the start or pressing X or Y keeps your car and both steering settings. All profiles share the same [handling model](docs/HANDLING.md).
 
 | Car | Characteristics | 0–100 km/h | 100–0 km/h |
 | --- | --- | ---: | ---: |
-| B600 AWD | Lightweight coupe with rear-biased all-wheel drive | 3.21 s | 32.6 m |
-| Supercar | Low red body, grippy tires and a quick-shifting gearbox | 2.04 s | 21.7 m |
-| SUV | Heavy vehicle with all-wheel drive and soft suspension | 5.82 s | 38.6 m |
-| Drift RWD | Rear-wheel drive, wheelspin off the line and a wide countersteering range | 4.32 s | 32.6 m |
+| B600 AWD | Lightweight coupe with rear-biased all-wheel drive | 3.32 s | 36.9 m |
+| Supercar | Four long gears, strong downforce at speed and little grip on gravel | 2.09 s | 14.5 m |
+| SUV | Heavy vehicle with soft suspension and steady handling on gravel | 4.40 s | 19.5 m |
+| Rally AWD | Short gearing, quick turn-in on asphalt and precise steering on gravel | 3.82 s | 26.7 m |
+| Drift RWD | Rear-wheel drive, wheelspin off the line and a wide countersteering range | 4.32 s | 22.4 m |
 
-We measured acceleration at full throttle and stopping distance under full braking on level asphalt in the simulation. [Short drives for comparing versions](docs/HANDLING.md#how-to-compare-versions) help you assess the physics and the sense of speed separately.
+These [simulation tests](crates/simulation/src/profiles.rs) use level asphalt and full braking from 100 km/h. Launches use full throttle except for the Drift RWD, which uses 70% to limit wheelspin. [Short drives for comparing versions](docs/HANDLING.md#how-to-compare-versions) help you assess the physics and the sense of speed separately.
 
 At speed, the B600 responds more quickly to steering. Try holding 85–90 km/h with light throttle through the first bend. Start at 75–80 km/h on the second. If the rear steps out, move the stick in the direction of the slide.
 
 Friction slows the car when the body rubs against a barrier. If you get pinned against the outside of a bend, lift off the throttle, steer away from the barrier and brake gently.
 
-To try a slide on the skidpad (X), accelerate to 60 km/h, move the left stick just under halfway and squeeze RT all the way. Center the stick when the rear steps out. Try holding about half throttle to sustain the slide, then release RT and steer into the slide.
+To try a slide on the skidpad (X), accelerate to 60 km/h, move the left stick about 60% of the way in CURVE or 42% in LINEAR and squeeze RT all the way. Center the stick when the rear steps out. Try holding about half throttle to sustain the slide, then release RT and steer into the slide.
 
 On the figure eight, follow the right-hand bend after the bridge. Pass underneath the bridge and turn left. Lifting off the throttle engages engine braking, though the car may keep rolling on a slope. Tap A to start a slide more abruptly. Holding the handbrake too long can spin the car.
 
@@ -71,15 +87,20 @@ On the figure eight, follow the right-hand bend after the bridge. Pass underneat
 | Return to start | R while driving | Confirm twice in the menu | Confirm twice in the menu |
 | Go to skidpad | T | X | Top right corner |
 | Next road | Y | Y | Top, 62–82% of screen width |
+| Switch stick response (CURVE / LINEAR) | G | Click left stick (L3) | — |
 | Compare steering A/B | V | LB / L1 | Top, 18–38% of screen width |
 
 To reverse quickly, keep holding LT after stopping. A firm press shifts the gearbox into R after 0.125 s. To stay put, use the handbrake.
 
-On desktop, close the window to quit. Fast travel resets lap progress. The gearbox is automatic and ABS is on. Traction control and stability control are off by default. Some profiles limit drive force at launch. The gamepad input ranges are 6–88% for steering, 15–90% for throttle and 4–86% for braking. The game normalizes steering input linearly before applying the car’s steering curve.
+On desktop, close the window to quit. Fast travel resets lap progress. The gearbox is automatic and ABS is on. Traction control and stability control are off by default. Some profiles limit drive force at launch. The gamepad input ranges are 10–90% for steering, 15–90% for throttle and 15–95% for braking. CURVE and LINEAR affect only the gamepad stick. Each car applies its own steering curve to the resulting command.
 
 The cameras cycle through near chase, far chase, hood and bumper views. Pull the right stick down to look behind you and release it for a smooth return. On Android, the game handles B and Back on the gamepad. The system Back gesture remains available.
 
-Engine pitch follows RPM and the tone changes with the throttle. Sideways slides, wheelspin and wheel lock each sound different. The game goes quiet when paused or in the background. If the audio output device is unavailable, the game keeps running and tries to reopen it the next time the window regains focus.
+Try the same straight at **SPEED FOV** 0% and 150%. At rest, all five cars start with the same vertical field of view of about 55°. At 0% it stays fixed. The chase camera can still move closer under braking and follow the rear axle through a slide.
+
+Each car has its own [engine sound](docs/physics/AUDIO.md). Listen for the change in tone under load, the brief cut on upshifts and the blip on downshifts. Tires start to scrub before a sustained slide. Wheelspin, locked wheels and loose gravel each sound different. On asphalt, look behind you to see the marks left by individual tires. They fade as you drive.
+
+The game goes quiet when paused or in the background. If the audio output device is unavailable, the game keeps running and tries to reopen it the next time the window regains focus.
 
 The green throttle bar and red brake bar sit below the speedometer at the bottom right. On Thor, the bottom screen shows a map with building outlines and district boundaries, RPM, speed, slip and steering angles, input latency, FPS and physics metrics. The car stays in the center facing up. The map zooms out as you pick up speed. On a single screen, the map stays at the bottom left and the performance metrics at the top right. **IN** measures the time from an input change to the simulation step that processes it.
 
@@ -146,6 +167,7 @@ sudo apt-get install build-essential pkg-config libasound2-dev libudev-dev libxk
 - [crates/simulation](crates/simulation/src) models motion, the response of all four wheels, the engine, gearbox, load transfer, slope, gravel under each wheel and collisions with barriers, buildings and bollards. The body follows the road elevation. The simulation does not yet model jumps or wheels lifting off the road.
 - [crates/presentation](crates/presentation/src) renders the same track with wgpu. It contains the geometry, cameras, instruments and shaders.
 - [crates/debug-api](crates/debug-api/src) and [tools/mcp](tools/mcp/src) let you run headless scenarios or connect to the debug client over a local port, using ADB on Android.
+- [tools/physics-lab](tools/physics-lab/README.md) replays private [drive logs](tools/drive-log/README.md) through the vehicle simulation at 120 Hz. Compare launches, braking, slides and paths offline.
 
 ## Checking changes
 
@@ -158,6 +180,7 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo build --locked -p jh-mcp
 python3 scripts/mcp-smoke.py
 python3 scripts/drift-check.py
+python3 -B -m unittest discover -s tools/physics-lab
 ```
 
 On the device, press each trigger in turn and then both together. Check that the bars move independently, the stick returns to neutral and the throttle resets when you put the game in the background. Return to the game and check that frames update again.

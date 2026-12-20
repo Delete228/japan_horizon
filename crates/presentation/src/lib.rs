@@ -16,6 +16,7 @@ pub use pause::{Graphics, PauseView, pause_hit};
 #[cfg(all(feature = "art-dev", not(target_os = "android")))]
 mod reload;
 mod scene;
+mod skid;
 mod street;
 mod visibility;
 
@@ -75,6 +76,7 @@ fn wheel_pose(car: &Car, deck: Mat4, i: usize) -> Mat4 {
 #[derive(Default)]
 pub struct Stats {
     pub menu: Option<PauseView>,
+    pub stick_response: model::StickResponse,
     pub agent_control: bool,
     pub lower_panel: bool,
     pub fps: f32,
@@ -94,6 +96,11 @@ pub enum FrameResult {
     Lost,
 }
 
+struct Pipelines {
+    scene: wgpu::RenderPipeline,
+    skid: wgpu::RenderPipeline,
+}
+
 pub struct Renderer {
     last_geometry: (u32, u32),
     pub view: View,
@@ -106,8 +113,8 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    pipeline: wgpu::RenderPipeline,
-    msaa_pipeline: Option<wgpu::RenderPipeline>,
+    pipeline: Pipelines,
+    msaa_pipeline: Option<Pipelines>,
     graphics: Graphics,
     af_supported: bool,
     uniform: wgpu::Buffer,
@@ -117,12 +124,14 @@ pub struct Renderer {
     preview: Option<reload::Watcher>,
     targets: Targets,
     street: street::Street,
+    skids: skid::Skids,
     overlay: wgpu::Buffer,
     hud: mesh::Mesh,
 }
 
 type Error = Box<dyn std::error::Error>;
 const HUD_BYTES: u64 = 40_000 * size_of::<Vertex>() as u64;
+const STREAM_BYTES: u64 = HUD_BYTES + (skid::MAX_VERTICES * size_of::<Vertex>()) as u64;
 // Reversed depth needs floating-point precision near zero. Depth24Plus can
 // resolve to an integer format on mobile, losing that precision at distance.
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -169,9 +178,9 @@ impl Renderer {
             bind_group_layouts: &[Some(&layout)],
             ..Default::default()
         });
-        let make_pipeline = |count| {
+        let make_pipeline = |count, skid: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("Horizon"),
+                label: Some(if skid { "Tire marks" } else { "Horizon" }),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
@@ -188,7 +197,7 @@ impl Renderer {
                 primitive: Default::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(!skid),
                     depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -199,20 +208,28 @@ impl Renderer {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs"),
+                    entry_point: Some(if skid { "fs_skid" } else { "fs" }),
                     compilation_options: Default::default(),
-                    targets: &[Some(config.format.into())],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: config.format,
+                        blend: skid.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
                 }),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let pipeline = make_pipeline(1);
+        let pipelines = |count| Pipelines {
+            scene: make_pipeline(count, false),
+            skid: make_pipeline(count, true),
+        };
+        let pipeline = pipelines(1);
         let msaa_pipeline = if supports_msaa(
             adapter.get_texture_format_features(config.format).flags,
             adapter.get_texture_format_features(DEPTH_FORMAT).flags,
         ) {
-            try_msaa(&device, || make_pipeline(4))
+            try_msaa(&device, || pipelines(4))
         } else {
             None
         };
@@ -231,8 +248,8 @@ impl Renderer {
             scene::Materials::new(&art, &device, &queue, &layout, &uniform, af_supported);
         let scene = scene::Prepared::new(track, &art).upload(&device);
         let overlay = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Telemetry"),
-            size: HUD_BYTES,
+            label: Some("Dynamic geometry"),
+            size: STREAM_BYTES,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -260,8 +277,12 @@ impl Renderer {
             preview: reload::Watcher::start(track, art)?,
             targets,
             street: street::Street::default(),
+            skids: skid::Skids::default(),
             overlay,
-            hud: mesh::Mesh::default(),
+            hud: mesh::Mesh {
+                verts: Vec::with_capacity(STREAM_BYTES as usize / size_of::<Vertex>()),
+                ..Default::default()
+            },
         })
     }
 
@@ -345,7 +366,7 @@ impl Renderer {
         };
         let view = frame.texture.create_view(&Default::default());
         let (w, h) = (self.config.width as f32, self.config.height as f32);
-        let chase = self.chase.update(sim);
+        let chase = self.chase.update(sim, self.view.chase_percent);
         let (vp, car, eye) = self.view.matrices_with_chase(sim, w / h, chase);
         let deck = contact_plane(sim);
         let data = Frame {
@@ -377,14 +398,17 @@ impl Renderer {
             hud::agent_banner(&mut self.hud, w, h);
         }
         self.street.draw(&mut self.hud, sim);
+        let hud_vertices = self.hud.verts.len() as u32;
+        assert!(size_of_val(self.hud.verts.as_slice()) as u64 <= HUD_BYTES);
+        self.skids.draw(&mut self.hud.verts, sim, deck);
+        let stream_vertices = self.hud.verts.len() as u32;
         let bytes = bytemuck::cast_slice(&self.hud.verts);
-        assert!(bytes.len() as u64 <= HUD_BYTES);
+        assert!(bytes.len() as u64 <= STREAM_BYTES);
         self.queue.write_buffer(&self.overlay, 0, bytes);
         // In hood view, hide the car's exterior when looking into the cab.
         let show_car =
             self.view.camera != 5 && (self.view.camera != 1 || self.view.look[0].abs() < 1.1);
         let selected = self.scene.vehicles.range(sim.setup().base);
-        let hud_vertices = self.hud.verts.len() as u32;
         let mut calls = 1 + u32::from(show_car);
         let mut submitted = if show_car { selected.len() as u32 } else { 0 };
         let mut enc = self.device.create_command_encoder(&Default::default());
@@ -417,7 +441,7 @@ impl Renderer {
                 (Some(multisampled), Some(_)) => multisampled,
                 _ => &self.pipeline,
             };
-            pass.set_pipeline(pipeline);
+            pass.set_pipeline(&pipeline.scene);
             pass.set_bind_group(0, self.materials.binding(self.graphics.af), &[]);
             pass.set_vertex_buffer(0, self.scene.vertices.slice(..));
             for visible in self.scene.visibility.visible(vp) {
@@ -430,12 +454,17 @@ impl Renderer {
             }
             pass.set_vertex_buffer(0, self.overlay.slice(..));
             pass.draw(0..hud_vertices, 0..1);
+            if stream_vertices > hud_vertices {
+                pass.set_pipeline(&pipeline.skid);
+                pass.draw(hud_vertices..stream_vertices, 0..1);
+                calls += 1;
+            }
         }
         #[cfg(feature = "debug-api")]
         let staging = self.copy_frame(&mut enc, &frame.texture);
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
-        self.last_geometry = (calls, (submitted + hud_vertices) / 3);
+        self.last_geometry = (calls, (submitted + stream_vertices) / 3);
         #[cfg(feature = "debug-api")]
         if let Some(tx) = self.capture.take() {
             let _ = tx.send(staging.and_then(|b| self.read_png(b)).unwrap_or_default());
@@ -664,6 +693,7 @@ mod tests {
         let mut mesh = mesh::Mesh::default();
         let stats = Stats {
             menu: None,
+            stick_response: model::StickResponse::Linear,
             agent_control: true,
             lower_panel: false,
             fps: 888.,

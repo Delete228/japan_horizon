@@ -83,13 +83,17 @@ Export a static GLB in meters with triangles and opaque materials. Keep the name
 
 **Vending machine.** Edit [model.glb](art/props/vending_machine/model.glb). Place the origin at the midpoint of the bottom rear edge. In meters, the bounds are ±0.72 on X, 0 to 2.06 on Y and 0 to 0.16 on Z toward the street. Use up to 48 triangles. The `VENDING_ELECTRIC` front automatically takes the district’s material.
 
-**Cars.** Import `template.glb` from the appropriate folder. Export only the body as `body.glb` alongside the template. To restore the procedural model, move your `body.glb` to a drafts folder outside `art/`. The wheels move independently. Leave room for steering and suspension travel. Test braking and all camera views in the game. The current limit per body is 32,000 triangles and ±8 m on each axis. The front points toward −Z, up is +Y and right is +X. Place the origin on the ground below the center of mass. Wheels have a radius of 0.31 m and their centers are at X ±0.75 m, Y 0.31 m.
+**Cars.** Import `template.glb` from the appropriate folder. Export only the body as `body.glb` alongside the template. To restore the procedural model, move your `body.glb` to a drafts folder outside `art/`. The wheels move independently. Leave room for steering and suspension travel. Test braking and all camera views in the game. The current limit per body is 32,000 triangles and ±8 m on each axis. The front points toward −Z, up is +Y and right is +X. Place the origin on the ground below the center of mass.
 
-| Template | Front axle Z, m | Rear axle Z, m |
-|---|---:|---:|
-| [B600](art/vehicles/b600/template.glb) | −1.1844 | 1.3356 |
-| [Supercar](art/vehicles/supercar/template.glb) | −1.4112 | 1.1088 |
-| [SUV](art/vehicles/suv/template.glb) | −1.1340 | 1.3860 |
-| [Drift](art/vehicles/drift/template.glb) | −1.3356 | 1.1844 |
+Five playable profiles use four body templates. Rally AWD shares the [B600 body slot](art/vehicles/b600). Its procedural body has blue paint and plate `04-19`. A custom `art/vehicles/b600/body.glb` supplies the body and colors for both profiles. Check both in the game after changing it.
+
+Use these in-game hub positions when sizing wheel arches. Each template leaves 0.06 m ahead of and behind the tire with the wheels pointing straight ahead.
+
+| Template | Hub X, m | Hub Y and tire radius, m | Front axle Z, m | Rear axle Z, m |
+|---|---:|---:|---:|---:|
+| [B600 and Rally AWD](art/vehicles/b600/template.glb) | ±0.75 | 0.310 | −1.1844 | 1.3356 |
+| [Supercar](art/vehicles/supercar/template.glb) | ±0.75 | 0.340 | −1.5344 | 1.2056 |
+| [SUV](art/vehicles/suv/template.glb) | ±0.79 | 0.310 | −1.4250 | 1.4250 |
+| [Drift](art/vehicles/drift/template.glb) | ±0.75 | 0.324 | −1.3356 | 1.1844 |
 
 The [district generator](crates/presentation/src/mesh/district.rs) currently assembles individual buildings. You can change both the generator and the renderer to try new shapes, assembly rules or effects. Check any format changes against the game, the Art Workshop and the tests.
