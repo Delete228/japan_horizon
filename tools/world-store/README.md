@@ -1,6 +1,6 @@
 # World Store
 
-A standalone desktop tool for exploring [Japan Horizon source data](../../docs/world/RESEARCH.md). It uses Python 3.9 or later with the standard library and SQLite R*Tree support. The browser viewer runs on a local server. The command-line importer and standalone HTML previews work offline. Both tools are independent of the game and Rust workspace.
+A standalone desktop tool for exploring [Japan Horizon source data](../../docs/world/RESEARCH.md). Use Python 3.11 or later for the full workflow including Studio. The basic viewer needs Python 3.9 or later, the standard library and SQLite R*Tree support. The browser viewer runs on a local server. The command-line importer and standalone HTML previews work offline. Both tools are independent of the game and Rust workspace.
 
 ## Explore a live selection
 
@@ -10,7 +10,7 @@ On macOS, double-click `WorldViewer.command`. On any desktop run the following f
 python3 tools/world-store/serve.py --open
 ```
 
-The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep the terminal open. Press Ctrl+C there to stop. The default store is the sibling folder `japan_horizon_world_data` next to the repository. Set `JH_WORLD_STORE` or pass `--store DIRECTORY` to override it. Use `--port 0` to choose a free port. Use `--offline` to prevent provider requests and disable online locator tiles.
+The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep the terminal open. Press Ctrl+C there to stop. The default store is the sibling folder `japan_horizon_world_data` next to the repository. Set `JH_WORLD_STORE` or pass `--store DIRECTORY` to override it. Use `--port 0` to choose a free port. Use `--offline` to disable provider requests, online locator tiles and new Qwen jobs in this viewer. A previously started online worker continues independently.
 
 1. Pan the **2D map** and use the wheel to zoom. Faded [GSI tiles](https://maps.gsi.go.jp/development/ichiran.html) outside the rectangle provide context online. Choose **Select area**, then drag a rectangle. Release to fetch missing data. Escape cancels drawing. **Locate** accepts latitude, longitude and side length, and can restore the original Akihabara window.
 2. Choose **3D scene**. Drag to orbit, Shift-drag or right-drag to pan. **Fit** restores the whole selection. Hide buildings to see the crossing. The Z slider exaggerates vertical distance only in the scene. WebGL uses depth testing. The software fallback sorts triangles and can misorder overlapping geometry.
@@ -21,14 +21,19 @@ The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep 
 
 ### Build and monitor a grid
 
-Choose **Grid** for [production progress](../../docs/world/PRODUCTION.md), approximate area, shared edges and the review queue. Open a cell in either 2D or 3D. Start from a saved Akihabara window and use the private store path in place of `STORE`.
+1. Choose **Generate**. Select a saved center, a grid size and a fresh run ID. For the pilot choose **Akihabara**, **5 × 5** and `akihabara_5x5`.
+2. Enable **Fetch online data** for missing sources and **Build Studio models** to prepare a game bake. The four default Studio workers build geometry locally. They never run Qwen in parallel.
+3. If [OpenCode and Qwen](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode) are configured, **Start with Qwen** allows the model to receive individual questions and eligible cached thumbnails. **New photos** limits additional downloads. Set **Qwen calls** to zero for **Start generation** without model requests.
+4. Open **Grid** for [production progress, pause and resume](../../docs/world/PRODUCTION.md#start-in-the-viewer). Open a cell in either 2D or 3D. Wait for Studio to publish the selected run before choosing [**Bake for game**](../../docs/world/BAKING.md). This replaces the desktop game map. For Android, [copy it over ADB](../../docs/world/BAKING.md#android).
+
+For the command-line workflow use the private store path in place of `STORE`.
 
 ```sh
 python3 tools/world-store/production.py --store STORE --run akihabara_3x3 generate --side 3
 python3 tools/world-store/production.py --store STORE --run akihabara_3x3 resume
 ```
 
-Add `--online` for missing public map sources. After [configuring Qwen through OpenCode](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode), append `--qwen 10` to send ten or fewer questions sequentially. Add `--image` to allow verified cached thumbnails. The default Qwen run checks and applies routine choices automatically. Add `--propose-only` to keep the answers for inspection. Use `finalize` for a local check without new model calls. Open a grid tile and choose **World → Explore buildings → Changed buildings** for the differences, or **All reviewed** for decisions that also include confirmations. Game baking remains a later stage.
+Add `--online` for missing public map sources. After [configuring Qwen through OpenCode](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode), append `--qwen 10` to send ten or fewer questions sequentially. Add `--image` to allow verified cached thumbnails. The default Qwen run checks and applies routine choices automatically. Add `--propose-only` to keep the answers for inspection. Use `finalize` for a local check without new model calls. Open a grid tile and choose **World → Explore buildings → Changed buildings** for the differences, or **All reviewed** for decisions that also include confirmations. The commands above collect a draft. Add `--studio CHECKOUT --jobs 4` to `resume` to compile the preview for baking.
 
 Reuse a published grid with `python3 tools/world-store/production.py --store STORE --run district_v2 reprocess --from-run district`. The new run keeps the previous results available. Add `--online --photos 20` at collection time to request a bounded set of eligible road images.
 
@@ -84,7 +89,7 @@ Use the **Sōbu**, **Chūō** and **Yasukuni** shortcuts to frame three observed
 
 The **Diagram guides** checkbox controls schematic rails, street centerlines and route lines in 3D. Select **Observed** before enabling elevated rail guides. Changing the rail comparison turns guides off. There are two display planes for elevated rail. An upper guide requires a direct plan crossing with a lower tagged viaduct or a same-name continuation from that crossing. Equal, missing or conflicting levels can overlap. The offsets and ribbon widths are illustrative. OSM layers describe order only. Airborne points are an independent overlay and can show through buildings. Compare the measured bands in the section before deciding what a structure represents.
 
-The scene extrudes building outlines by known height, falling back to local relief at the first vertex or the scene base where a ground face is missing. Missing heights stay flat. The relief mesh starts hidden where measured road profiles are available, since independent ground samples may obscure a road surface. Toggle **Relief** to compare. Gray roads without surface models, fields and cover use approximate vertex draping. Water, schematic routes, furniture and unmeasured bridge outlines use display planes. Geometry is clipped for inspection and can have open sides. No resulting value certifies a passage or enters driving physics.
+The scene extrudes building outlines by known height, falling back to local relief at the first vertex or the scene base where a ground face is missing. Missing heights stay flat. The relief mesh starts hidden where measured road profiles are available, since independent ground samples may obscure a road surface. Toggle **Relief** to compare. Gray roads without surface models, fields and cover use approximate vertex draping. Water, schematic routes, furniture and unmeasured bridge outlines use display planes. Geometry is clipped for inspection and can have open sides. These display choices do not certify clearance. The game reads a separately baked district.
 
 ## Inspect a local object
 
@@ -171,7 +176,7 @@ All fields in this example except `query` are required. Optional metadata such a
 
 **Recovery.** A failed batch rolls back its catalog entries and may leave complete unreferenced objects. Keep the previous catalog. Correct the input and retry. The `manifest` command exports a sorted inventory with hashes and relative paths. Save it in the store root after successful imports. To rebuild, import that file into an empty store with the original `objects/` still beside the manifest. Run `verify` to check SQLite consistency, source bytes and index counts. An empty catalog alone does not prove any data was imported.
 
-**Limits.** The preview tests path bounds, draws exterior rings and uses a local approximation for scale. It does not transform datums or model holes, routing, grade separation or collisions. Roof proxies are labeled. Z values refer to sampled faces. Keep full source geometry for a future compiler. Only validated, baked data should cross into the game.
+**Limits.** The preview tests path bounds, draws exterior rings and uses a local approximation for scale. It does not transform datums or model holes, routing, grade separation or collisions. Roof proxies are labeled. Z values refer to sampled faces. Keep full source geometry for reproducible builds. Only validated, baked data should cross into the game.
 
 ## Test without maps
 

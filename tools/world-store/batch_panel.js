@@ -186,11 +186,134 @@ const BatchPanel=(()=>{
     }
   }
 
+  function controls(refresh) {
+    const form=el("genForm"), panel=el("generation"), center=el("genCenter"), side=el("genSide");
+    const name=el("genName"), online=el("genOnline"), studio=el("genStudio");
+    const calls=el("genCalls"), photos=el("genPhotos"), jobs=el("genWorkers");
+    const pilot="6477408379af0a9b980a";
+    let info={}, selected, sending=false, windowRead=0, previousName=name.value;
+    const active=status=>["running","pausing"].includes(status?.state);
+    const summary=item=>item.run+" · "+title(item.state);
+    const phases={starting:"Starting",collect:"Collecting tiles",review:"Reviewing",qwen:"Qwen",
+      validate:"Checking results",studio:"Building models",done:"Done"};
+    function error(message) {
+      set("genError",message);
+      show("genError",!!message);
+    }
+    function draw() {
+      const {job,bake}=info;
+      const change=job?.state==="running" && job.phase!=="studio"?"Pause":
+        ["paused","failed","stopped"].includes(job?.state)?"Resume":"";
+      show("genJob",!!job);
+      if (job) {
+        set("genProgress",summary(job)+" · "+(phases[job.phase] || job.phase));
+        set("genMessage",job.message+(change==="Resume" && job.qwen?
+          " Resuming may send more tasks and cached images to Qwen.":""));
+        show("genAction",!!change);
+        set("genAction",change);
+        el("genAction").disabled=sending || !info.available;
+      }
+      online.disabled=!info.online;
+      studio.disabled=!info.studio;
+      calls.disabled=!info.qwen || !online.checked;
+      photos.disabled=!online.checked;
+      jobs.disabled=!studio.checked;
+      const qwen=!calls.disabled && +calls.value>0;
+      set("genConsent",qwen?
+        "Qwen receives one task at a time through OpenCode, including licensed thumbnails when available. Zero new photos still allows cached images. Set calls to zero to skip Qwen.":
+        online.checked?"Use online sources and local rules. No tasks will go to Qwen.":
+          "Use cached sources and local rules only. Missing tiles may need online data.");
+      const blocked=info.error || (!info.available?"Generation is unavailable.":active(job)?"A run is in progress.":
+        !center.value?"Save a center with Select area first.":"");
+      const warnings=[];
+      if (change==="Resume") warnings.push("Starting a new grid replaces the previous Resume option.");
+      if (!info.online) warnings.push("Offline viewer.");
+      else if (!info.qwen) warnings.push("Qwen unavailable.");
+      if (!info.studio) warnings.push("Studio unavailable.");
+      set("genHint",blocked || warnings.join(" ") || (+side.value)**2+" tiles · You can close this dialog after starting.");
+      set("genStart",qwen?"Start with Qwen":"Start generation");
+      el("genStart").disabled=!!blocked || sending;
+      show("bake",!!selected?.side);
+      el("bake").disabled=sending || !info.bake_available || active(bake) || !ready(selected || {}) ||
+        !selected.studio?.published || (job?.run===selected.run && active(job));
+      show("bakeStatus",!!bake || !!selected?.side);
+      set("bakeStatus",bake ? summary(bake)+" · "+bake.message :
+        !info.bake_available?"Game baking is unavailable.":el("bake").disabled?
+          "Baking requires a ready grid with published Studio models.":"Baking replaces the local game map.");
+    }
+    function suggest() {
+      if (name.value===previousName) {
+        previousName=(center.value===pilot?"akihabara":"area_"+center.value.slice(0,8))+"_"+side.value+"x"+side.value;
+        name.value=previousName;
+      }
+      draw();
+    }
+    async function centers() {
+      if (!panel.open) return;
+      const id=++windowRead;
+      try {
+        const {windows}=await request("/api/windows");
+        if (id!==windowRead) return;
+        const current=center.value || pilot;
+        center.replaceChildren();
+        for (const {window,bbox:[w,s,e,n]} of windows) {
+          const label=window===pilot?"Akihabara":((n+s)/2).toFixed(5)+" N, "+((w+e)/2).toFixed(5)+" E";
+          add(center,"option",label+(window===world?.window?" · open":"")).value=window;
+        }
+        if (windows.some(row=>row.window===current)) center.value=current;
+        if (center.value) suggest();
+        else draw();
+      } catch (e) {error("Unable to load saved centers. "+e.message);}
+    }
+    async function post(body) {
+      if (sending) return;
+      sending=true;
+      error("");
+      draw();
+      try {
+        info=await request("/api/generation",{method:"POST",headers:{"Content-Type":"application/json",
+          "X-World-Viewer":"1"},body:JSON.stringify(body)});
+        if (body.action==="start") panel.open=false;
+        await refresh(body.run);
+      } catch (e) {error(e.message);}
+      finally {sending=false;draw();}
+    }
+    panel.ontoggle=centers;
+    form.oninput=draw;
+    side.onchange=center.onchange=suggest;
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if (!el("genStart").disabled) return post({action:"start",run:name.value,center:center.value,side:+side.value,
+        online:online.checked,photos:photos.disabled?0:+photos.value,qwen:calls.disabled?0:+calls.value,
+        studio:studio.checked,jobs:jobs.disabled?4:+jobs.value});
+    };
+    el("genAction").onclick=()=>post({action:info.job.state==="running"?"pause":"resume",run:info.job.run});
+    el("bake").onclick=()=>post({action:"bake",run:selected.run});
+    return {
+      select(run) {selected=run;draw();},
+      update(data) {
+        info=data;
+        if (info.online===false) online.checked=false;
+        if (info.studio===false) studio.checked=false;
+        draw();
+      },
+      open(generate) {
+        error("");
+        if (generate && panel.open) centers();
+        panel.open=generate;
+        el("batches").showModal();
+        el("batches").scrollTop=0;
+        return refresh();
+      }
+    };
+  }
+
   function bind() {
     const dialog=el("batches"), picker=el("batchRun");
     // Wait for each local read to finish before scheduling another.
     let generation=0,timer,runs=[];
-    const signatures=new Map();
+    const signatures=new Map(), jobs=controls(refresh);
+    let follow=null, opening=true;
     function changed(id,values) {
       const next=JSON.stringify(values);
       if (next===signatures.get(id)) return false;
@@ -200,8 +323,10 @@ const BatchPanel=(()=>{
     function status(text) {
       if (el("batchStatus").textContent!==text) set("batchStatus",text);
     }
-    picker.onchange=()=>{
+    picker.onchange=e=>{
+      if (e) follow=null;
       const run=runs[picker.selectedIndex];
+      jobs.select(run);
       const readable=!!run?.side && Array.isArray(run.tiles);
       show("batchBody",readable);
       if (!readable) {
@@ -214,29 +339,39 @@ const BatchPanel=(()=>{
       if (changed("edges",[run.run,run.stats,run.tiles.map(t=>t.repairs)])) edges(run.stats,run.tiles);
       if (changed("queue",[run.run,run.queue,run.reviewed_sites,run.changed_sites,run.studio])) queue(run);
     };
-    async function refresh() {
+    async function refresh(target) {
       clearTimeout(timer);
       if (!dialog.open) return;
+      if (target) follow=target;
       const id=++generation;
       try {
-        const data=await request("/api/batches");
+        const [data,journal]=await Promise.all([request("/api/batches"),
+          request("/api/generation").catch(e=>({error:e.message}))]);
         if (id!==generation || !dialog.open) return;
         runs=data.runs;
-        if (changed("runs",runs.map(r=>[r.run,r.side]))) {
-          const current=picker.value || world?.batch?.run ||
+        jobs.update(journal);
+        if (opening && !follow && journal.job && (journal.job.state!=="completed" || !picker.value)) follow=journal.job.run;
+        if (follow && journal.job?.run===follow && ["failed","stopped","paused"].includes(journal.job.state) &&
+            !runs.some(r=>r.run===follow)) follow=null;
+        opening=false;
+        if (changed("runs",runs.map(r=>[r.run,r.side])) || follow || picker.selectedIndex===-1) {
+          const current=follow || picker.value || world?.batch?.run ||
             runs.slice().reverse().find(r=>r.parent && ready(r) && r.side && Array.isArray(r.tiles))?.run;
           picker.replaceChildren();
           for (const run of runs) {
             const size=run.side ? run.side+" × "+run.side : "Unavailable";
             add(picker,"option",run.run+" · "+size).value=run.run;
           }
-          picker.selectedIndex=Math.max(0,runs.findIndex(r=>r.run===current));
+          const index=runs.findIndex(r=>r.run===current);
+          if (index>=0) follow=null;
+          picker.selectedIndex=follow ? -1 : Math.max(0,index);
         }
         show("batchRun",!!runs.length);
-        if (runs.length) picker.onchange();
+        if (runs.length && !follow) picker.onchange();
         else {
           show("batchBody",false);
-          status("No saved grids yet. Start a batch with the command-line tool.");
+          jobs.select(null);
+          status(follow ? "Waiting for "+follow+"…" : "No saved grids yet. Generate a new grid to begin.");
         }
       } catch (e) {
         if (id===generation && dialog.open) status("Unable to refresh saved grids. "+e.message);
@@ -246,13 +381,16 @@ const BatchPanel=(()=>{
     }
     dialog.onclose=()=>{
       ++generation;
+      opening=true;
+      follow=null;
       clearTimeout(timer);
       delete el("batchGrid").dataset.detail;
       signatures.delete("tiles");
       set("batchInfo","");
     };
-    el("grid").onclick=()=>{dialog.showModal();return refresh();};
-    el("batchRefresh").onclick=refresh;
+    el("grid").onclick=()=>jobs.open(false);
+    el("generate").onclick=()=>jobs.open(true);
+    el("batchRefresh").onclick=()=>refresh();
   }
   return {bind,position};
 })();

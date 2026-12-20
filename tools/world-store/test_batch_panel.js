@@ -26,6 +26,12 @@ const run={run:"sample",studio:{total:100,completed:80,reused:12,published:false
   queue:{automatic:{processed:3,total:8},active:{window:"tile",worker:"opencode",code:"use"},counts:{pending:8,accepted:2,leased:1,proposed:3},manual:4,total:14,budget:{reserved:{tokens:1400}}}};
 let runs=[run,{run:"next",side:1,status:"planned",tiles:[center]},{run:"bad",status:"unreadable",tiles:[]}];
 const requests=[];
+const pilot="6477408379af0a9b980a";
+const journal={available:true,online:true,studio:true,qwen:true,bake_available:true};
+for (const [,id,value] of read("atlas.html").matchAll(/<input id="(gen\w+)"[^>]*value="([^"]+)"/g))
+  nodes[id].value=value;
+nodes.genSide.value="5";
+nodes.genOnline.checked=nodes.genStudio.checked=true;
 let timer;
 const context=vm.createContext({
   document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
@@ -38,6 +44,19 @@ const context=vm.createContext({
     requests.push([url,options]);
     if (url==="/api/status") return new Promise(()=>{});
     if (url==="/api/batches") return {ok:true,json:async()=>({runs})};
+    if (url==="/api/windows") return {ok:true,json:async()=>({windows:[{window:pilot,bbox}]})};
+    if (url==="/api/generation") {
+      if (options) {
+        assert.equal(options.method,"POST");
+        assert.equal(options.headers["X-World-Viewer"],"1");
+        const body=JSON.parse(options.body);
+        if (body.action==="start" && runs.some(r=>r.run===body.run))
+          return {ok:false,json:async()=>({error:"Choose another name."})};
+        if (body.action==="bake") journal.bake={...body,state:"running",message:"Preparing"};
+        else journal.job={...body,state:body.action==="pause"?"paused":"running",phase:"collect",message:"Preparing"};
+      }
+      return {ok:true,json:async()=>({...journal})};
+    }
     if (url!=="/api/batch") throw Error("Unexpected request");
     return {ok:true,json:async()=>({batch:{run:"sample",x:0,y:0},online:true,window:"tile",
       features:[],sources:{},warnings:[],crossings:[]})};
@@ -87,8 +106,8 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   assert.equal(context.WorldPanel.generated,true);
   assert.equal(vm.runInContext("spatial && !world.online",context),true);
   await nodes.reload.click();
-  assert.deepEqual(requests.map(r=>r[0]),["/api/status","/api/batches","/api/batch","/api/batch"]);
-  for (const [,opts] of requests.slice(2)) {
+  assert.deepEqual(requests.map(r=>r[0]),["/api/status","/api/batches","/api/generation","/api/batch","/api/batch"]);
+  for (const [,opts] of requests.slice(3)) {
     assert.equal(opts.method,"POST");
     assert.equal(opts.headers["X-World-Viewer"],"1");
     assert.deepEqual(JSON.parse(opts.body),{run:"sample",window:"tile"});
@@ -162,10 +181,64 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   runs.push({...run,run:"newer",status:"ready",parent:"sample"});
   await nodes.batchRefresh.click();
   assert.equal(nodes.batchRun.selectedIndex,1,"Keep the user's selection");
+  nodes.batches.close();
+  await nodes.generate.click();
+  assert.equal(nodes.generation.open,true);
+  await nodes.generation.ontoggle();
+  assert.equal(nodes.genCenter.value,pilot);
+  assert.equal(nodes.genStart.textContent,"Start with Qwen");
+  assert.match(nodes.genConsent.textContent,/cached images/);
+  assert.equal(nodes.genStart.disabled,false);
+  const submit=()=>nodes.genForm.onsubmit({preventDefault(){}});
+  const last=()=>JSON.parse(requests.filter(([url,opt])=>url==="/api/generation" && opt).at(-1)[1].body);
+  nodes.genSide.value="3";
+  nodes.genSide.onchange();
+  assert.equal(nodes.genName.value,"akihabara_3x3");
+  nodes.genSide.value="5";
+  nodes.genSide.onchange();
+  await submit();
+  const id="akihabara_5x5";
+  assert.deepEqual(last(),{action:"start",run:id,center:pilot,side:5,online:true,photos:100,qwen:1000,studio:true,jobs:4});
+  assert.equal(nodes.generation.open,false);
+  assert.equal(nodes.genStart.disabled,true);
+  assert.match(nodes.batchStatus.textContent,/Waiting for akihabara/);
+  runs.push({...run,run:id,side:5});
+  await timer();
+  assert.equal(nodes.batchRun.selectedIndex,runs.length-1);
+  assert.equal(nodes.batchProgress.max,25);
+  assert.equal(nodes.bake.disabled,true);
+  assert.equal(nodes.genAction.textContent,"Pause");
+  await nodes.genAction.click();
+  assert.deepEqual(last(),{action:"pause",run:id});
+  assert.equal(nodes.genAction.textContent,"Resume");
+  await nodes.genAction.click();
+  assert.deepEqual(last(),{action:"resume",run:id});
+  journal.job.phase="studio";
+  await timer();
+  assert.equal(nodes.genAction.hidden,true);
+  journal.job.state="completed";
+  runs.at(-1).status="ready";
+  await timer();
+  assert.equal(nodes.bake.disabled,false);
+  await nodes.bake.click();
+  assert.deepEqual(last(),{action:"bake",run:id});
+  assert.equal(nodes.bake.disabled,true);
+  assert.match(nodes.bakeStatus.textContent,/Preparing/);
+  await submit();
+  assert.match(nodes.genError.textContent,/another name/);
+  journal.online=journal.studio=false;
+  await timer();
+  assert.equal(nodes.genOnline.checked,false);
+  assert.equal(nodes.genCalls.disabled,true);
+  assert.equal(nodes.genPhotos.disabled,true);
+  assert.equal(nodes.genWorkers.disabled,true);
+  nodes.genName.value="local";
+  await submit();
+  assert.deepEqual(last(),{action:"start",run:"local",center:pilot,side:5,online:false,photos:0,qwen:0,studio:false,jobs:4});
   context.fetch=async()=>{throw Error("Offline");};
   await nodes.batchRefresh.click();
   assert.match(text(nodes.batchStatus),/Offline/);
   nodes.batches.close();
   assert.equal(timer,undefined);
-  console.log("Polling, area, grid layout, review budget, partial runs, offline snapshot and retry passed.");
+  console.log("Grid selection, progress, generation, pause, resume, bake and offline retry passed.");
 })().catch(err=>{console.error(err);process.exitCode=1;});

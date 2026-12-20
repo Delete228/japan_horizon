@@ -12,6 +12,8 @@ import math
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 import threading
 import webbrowser
 
@@ -22,6 +24,7 @@ import roadgraph
 import viaducts
 import context_layers
 import environment
+import generation
 import heights
 import landscape
 import plots
@@ -175,10 +178,41 @@ class Viewer(ThreadingHTTPServer):
         self.root, self.online = root, online
         self.lock = threading.Lock()
         self.status = "Ready"
+        self.bake_lock = threading.Lock()
+        self.bake = None
         with closing(store.connect(root, create=True)):
             pass
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
+
+    def generation_status(self):
+        return dict(generation.status(self.root, self.online), bake=self.bake,
+                    bake_available=(HERE/"bake.py").is_file())
+
+    def start_bake(self, request):
+        if set(request) != {"action", "run"}:
+            raise ValueError("Select a finished batch to bake.")
+        run = request["run"]
+        production.folder(self.root, run)
+        if not (HERE/"bake.py").is_file():
+            raise ValueError("The game exporter is unavailable.")
+        with self.bake_lock:
+            if self.bake and self.bake["state"] == "running":
+                raise RuntimeError("A map is already baking.")
+            state = production.load(self.root, run)
+            if state["status"] != "ready" or not studio_store.pointer(self.root, state).get("active"):
+                raise ValueError("Finish generation and publish the Studio preview first.")
+            self.bake = dict(run=run, state="running", message="Checking sources and building the game map…")
+            threading.Thread(target=self._bake, args=(run,), daemon=True).start()
+
+    def _bake(self, run):
+        # Only immutable snapshots are read. A different grid may be generating.
+        try:
+            result = subprocess.run([sys.executable, "-B", str(HERE/"bake.py"), "--store", str(self.root),
+                                     "--run", run], stdout=subprocess.PIPE, text=True, check=True)
+            self.bake = dict(run=run, state="completed", message=result.stdout.strip()[-384:])
+        except (subprocess.SubprocessError, OSError, UnicodeError):
+            self.bake = dict(run=run, state="failed", message="Bake failed. See the viewer terminal for details.")
 
     def progress(self, message):
         self.status = message
@@ -222,6 +256,11 @@ class Handler(BaseHTTPRequestHandler):
                     pass  # The source selection can still build a fresh window.
             return self.reply(200, {"message": self.server.status, "online": self.server.online,
                                     "pilot": PILOT, "savedPilot": saved})
+        if self.path == "/api/generation":
+            try:
+                return self.reply(200, self.server.generation_status())
+            except production.ERRORS:
+                return self.reply(422, {"error": "Cannot read generation progress."})
         if self.path == "/api/batches":
             try:
                 return self.reply(200, production.overview(self.server.root))
@@ -243,14 +282,27 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get("X-World-Viewer") != "1"
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {})
-        if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch", "/api/studio"):
+        if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch", "/api/studio", "/api/generation"):
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 256:
+            if not 0 < length <= (512 if self.path == "/api/generation" else 256):
                 raise ValueError("Expected a small JSON selection.")
             self.connection.settimeout(10)
             value = json.loads(self.rfile.read(length))
+            if self.path == "/api/generation":
+                if not isinstance(value, dict):
+                    raise ValueError("Expected a generation request.")
+                try:
+                    if value.get("action") == "bake":
+                        self.server.start_bake(value)
+                    else:
+                        generation.control(self.server.root, self.server.online, value)
+                    return self.reply(200, self.server.generation_status())
+                except RuntimeError as exc:
+                    return self.reply(409, {"error": str(exc)})
+                except (OSError, sqlite3.Error):
+                    return self.reply(422, {"error": "Cannot access this batch or worker."})
             if self.path == "/api/studio":
                 try:
                     body = studio_store.serve(self.server.root, value)

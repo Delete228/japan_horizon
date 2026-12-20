@@ -223,3 +223,31 @@ nav button{font-size:12px}
 @media(max-width:950px){nav button{font-size:11px}}
 
 #returnArea{position:absolute;bottom:48px;left:18px;background:var(--green);color:white;box-shadow:0 3px 9px #163b3533}
+
+/* The generation form and progress share the saved grid dialog. */
+#select{display:flex;align-items:center;gap:8px}
+#generation,#genJob{background:#f0f6f3;border-radius:10px;padding:12px 14px;margin-top:12px}
+#generation summary,#genProgress{color:var(--green)}
+#genForm .head{margin-top:12px}
+.genFields{display:grid;grid-template-columns:1.5fr .7fr 1.15fr;gap:12px}
+.genFields label,#batchRun{min-width:0}
+.genFields :is(input,select){background:white;font-weight:500;padding:8px;margin:4px 0 0;height:38px}
+.genLimits{grid-template-columns:repeat(3,minmax(0,1fr))}
+.genControls{display:flex;flex-wrap:wrap;gap:0 18px}
+.genControls label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.genControls input{margin:0;width:16px;height:16px}
+#genConsent{color:var(--ink);margin-top:11px}
+#genJob,#genError,#bakeStatus{overflow-wrap:anywhere}
+#genHint{font-size:12px;margin:0}
+#batches button:not(#batchGrid button){flex:none}
+#bake{color:var(--green)}
+@media(max-width:550px){
+ .genFields:not(.genLimits){grid-template-columns:2fr 1fr}
+ .genFields:not(.genLimits) label:last-child{grid-column:1/-1;margin-top:0}
+ .genLimits{gap:6px}
+ .genLimits label{display:flex;flex-direction:column;justify-content:space-between;font-size:12px}
+ #genForm .head{flex-wrap:wrap}
+}
+@media(max-width:410px){
+ header{height:auto;min-height:78px;flex-wrap:wrap;justify-content:center;padding:4px 6px}
+}

@@ -138,6 +138,23 @@ class ViewerTests(unittest.TestCase):
             ensure.assert_not_called()
             download.assert_not_called()
 
+    def test_generation_is_local_and_bake_has_no_path_or_command_input(self):
+        path = "/api/generation"
+        self.server.generation_status = Mock(return_value={"job": None})
+        self.server.start_bake = lambda request: serve.Viewer.start_bake(self.server, request)
+        request = dict(action="resume", run="test")
+        self.assertEqual(self.call(path, method="GET")[0], 200)
+        with patch("generation.control") as control:
+            self.assertEqual(self.call(path, request, origin="https://example.org")[0], 403)
+            for value in (None, [], {"action": "bake", "run": "../escape"},
+                          {"action": "bake", "run": "test", "output": "elsewhere"}):
+                self.assertEqual(self.call(path, value)[0], 400)
+            control.assert_not_called()
+            self.assertEqual(self.call(path, request)[0], 200)
+            control.assert_called_once_with(self.server.root, False, request)
+            control.side_effect = RuntimeError("In progress")
+            self.assertEqual(self.call(path, request)[0], 409)
+
     def test_batch_access_is_local_and_does_not_regenerate(self):
         self.assertEqual(json.loads(self.call("/api/batches", method="GET")[1]), {"runs":[]})
         key = {"run": "demo", "window": "0"*20}

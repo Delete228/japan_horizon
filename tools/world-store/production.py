@@ -233,7 +233,7 @@ def summary(tile, data):
                 notices=len(data.get("warnings", [])))
 
 
-def collect(root, state, online=False, progress=print, limit=None):
+def collect(root, state, online=False, progress=print, limit=None, *, checkpoint=None):
     base = folder(root, state["run"])
     if all(t["status"] == "ready" for t in state["tiles"]):
         return state
@@ -267,6 +267,8 @@ def collect(root, state, online=False, progress=print, limit=None):
             tile.update(status="failed", error=str(exc)[:240])
             progress("Tile failed · "+tile["error"])
         save(base, state)
+        if checkpoint:
+            checkpoint()
     state["status"] = "collected" if all(t["status"] == "ready" for t in state["tiles"]) else "partial"
     save(base, state)
     return state

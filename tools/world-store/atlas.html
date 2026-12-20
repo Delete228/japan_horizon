@@ -22,7 +22,7 @@
 #batches{width:min(756px,96vw);font-variant-numeric:tabular-nums}
 #batches .close{margin-left:12px}
 #batchRefresh{padding:6px 12px}
-#batchRun{margin:14px 0 5px}
+#batchPicker{margin:14px 0 5px}
 #batchBody{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
 #batchBody>*{min-width:0}
 #batchProgress,#reviewProgress,#studioProgress{display:block;width:100%;accent-color:var(--green);height:10px;margin:7px 0 14px}
@@ -44,7 +44,7 @@
 #batchSummary :is(td,th){padding:4px 1px;border-bottom:1px solid #ebefec}
 #batchSummary th{font-weight:600;color:var(--muted)}
 #batchSummary tr>:first-child{text-align:left}
-@media(min-width:721px) and (max-width:805px){
+@media(min-width:721px) and (max-width:925px){
  header{padding:0 14px}
  header .actions button,header .switch button{padding:8px 10px}
  #grid span{display:none}
@@ -57,12 +57,12 @@
  #grid span{display:none}
  #grid{padding:8px}
 }
-@media(max-width:445px){
+@media(max-width:545px){
  header .actions,header .switch{gap:3px}
  header .actions button,header .switch button{padding:7px 5px}
  header #select svg{display:none}
 }
-@media(max-width:365px){
+@media(max-width:465px){
  header .brand{display:none}
  #batchGrid span{font-size:10px}
 }
@@ -80,7 +80,8 @@
   <div class="actions">
     <button id="grid" title="Open saved tile grids" aria-label="Grid" aria-haspopup="dialog"><svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true"><path d="M1 1H17V17H1ZM6.3 1V17M11.7 1V17M1 6.3H17M1 11.7H17" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span>Grid</span></button>
     <button id="locate" title="Go to coordinates or open Akihabara">Locate</button>
-    <button id="select" class="strong"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2"/></svg>Select area</button>
+    <button id="select"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2"/></svg>Select area</button>
+    <button id="generate" class="strong" aria-haspopup="dialog">Generate</button>
   </div>
 </header>
 <main>
@@ -145,12 +146,42 @@
   <form method="dialog"><button class="close" aria-label="Close">×</button></form>
   <div class="head"><h2 id="batchTitle">Saved tile grids</h2><button id="batchRefresh">Refresh</button></div>
   <p role="status" id="batchStatus"></p>
-  <select id="batchRun" aria-label="Grid run" hidden></select>
+  <details id="generation">
+    <summary>Generate a new grid</summary>
+    <form id="genForm">
+      <div class="genFields">
+        <label>Saved center<select id="genCenter" required></select></label>
+        <label>Grid size<select id="genSide"><option value="1">1 × 1</option><option value="3">3 × 3</option><option value="5" selected>5 × 5</option></select></label>
+        <label>New run ID<input id="genName" required maxlength="48" pattern="[a-z][a-z0-9_]{0,47}" title="Start with a lowercase letter. Use lowercase letters, digits and underscores." value="akihabara_5x5"></label>
+      </div>
+      <div class="genFields genLimits">
+        <label>Qwen calls<input id="genCalls" type="number" min="0" max="1000" value="1000" required></label>
+        <label>New photos<input id="genPhotos" type="number" min="0" max="100" value="100" required></label>
+        <label>Studio workers<input id="genWorkers" type="number" min="1" max="8" value="4" required></label>
+      </div>
+      <div class="genControls">
+        <label><input id="genOnline" type="checkbox" checked> Fetch online data</label>
+        <label><input id="genStudio" type="checkbox" checked> Build Studio models</label>
+      </div>
+      <p id="genConsent"></p>
+      <div class="head"><p id="genHint"></p><button id="genStart" class="strong" type="submit" disabled>Start with Qwen</button></div>
+    </form>
+  </details>
+  <div id="genJob" class="head" hidden>
+    <div role="status"><strong id="genProgress"></strong><p id="genMessage"></p></div>
+    <button id="genAction" hidden>Pause</button>
+  </div>
+  <p id="genError" class="note" role="alert" hidden></p>
+  <div class="head" id="batchPicker">
+    <select id="batchRun" aria-label="Grid run" hidden></select>
+    <button id="bake" disabled hidden>Bake for game</button>
+  </div>
+  <p id="bakeStatus" role="status" hidden></p>
   <div id="batchBody" hidden>
     <section>
       <div class="head"><p id="batchTotals"></p><b>↑ N</b></div>
       <p id="batchArea"></p>
-      <p id="batchScope">Map drafts · game bake pending</p>
+      <p id="batchScope">Generated map previews</p>
       <progress id="batchProgress" aria-label="Tiles ready"></progress>
       <div id="batchGrid" role="group" aria-label="Tiles from north to south"></div>
       <p id="batchHint"></p>

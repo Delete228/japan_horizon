@@ -4,7 +4,28 @@
 
 A run builds a fixed grid around a saved rectangle. Each cell is a draft that can be opened independently. The map builder needs no AI service. When requested, Qwen works on the outstanding choices after all cells have been collected. Progress survives closing the browser or stopping the command.
 
-## Run a grid
+## Start in the viewer
+
+Launch the [local viewer](../../tools/world-store/README.md) with Python 3.11 or later for Studio. Save the central rectangle with **Select area** or use a previously saved center. For Qwen, [configure OpenCode](REVIEW_WORKER.md#qwen-through-opencode) in the viewer environment or private store first.
+
+1. Choose **Generate** or **Grid → Generate a new grid**. Select the saved center, choose 1 × 1, 3 × 3 or 5 × 5 and give the run a fresh lowercase ID. The Akihabara example uses `akihabara_5x5` for 25 cells.
+2. Review the controls below. The button reads **Start with Qwen** when model requests are enabled. **Start generation** uses only local rules and reusable decisions for review.
+3. Follow the active run in **Grid**. The worker collects the cells, checks shared boundaries, prepares the review queue, applies supported choices and optionally compiles Studio models. A ready tile can appear before review or compilation has finished.
+4. To play a published Studio result, select its run and choose [**Bake for game**](BAKING.md). This separately replaces the local game map. The selected run can differ from the grid currently generating.
+
+| Control | Effect |
+| --- | --- |
+| Fetch online data | Allows missing public source requests and enables the Qwen controls. Clear this to work from the local cache. A viewer started with `--offline` cannot start or resume an online job. |
+| New photos | Up to 100 additional eligible thumbnail attempts during preparation. Zero still permits existing cached thumbnails in a Qwen run. |
+| Qwen calls | 0–1,000 requests in sequence through OpenCode. A positive limit permits verified thumbnails with the questions. The queue also checks a budget of 6,000,000 tokens and 300 image attachments. Limits apply to the entire run across resumes. The worker stops when no eligible question remains. |
+| Build Studio models | Compiles the checked result with the kit in this checkout. Leave this enabled for game baking. |
+| Studio workers | 1–8 local CPU workers for independent model builds. The default is four. |
+
+**Pause and recovery.** Closing the tab or stopping the viewer leaves its detached worker running. Reopen **Grid** against the same store to follow it. **Pause** takes effect at a checkpoint after the current tile, answer or processing phase. A model request already sent can still consume its reservation. The final Studio phase runs to completion. Use **Resume** for the most recent paused, failed or interrupted viewer job. Fix missing coverage or OpenCode configuration first. After an abrupt exit, an outstanding model lease may take up to five minutes to expire. Starting a different run replaces the viewer's Resume option. The earlier checkpoints remain available through the command line.
+
+The worker retries isolated invalid replies and stops after three consecutive failed requests. Charged attempts remain in the budget. A run can finish with pending questions when the budget runs out. Check the automatic and manual counts separately. Source warnings and deferred answers remain visible.
+
+## Run a grid from the command line
 
 From the repository root, set `JH_WORLD_STORE` to the private data folder outside Git, or pass `--store STORE` before `--run`. Open the [viewer](../../tools/world-store/README.md) first to save the center. The default center is the original Akihabara selection. To work elsewhere, use the saved key shown in **Layers** with `--center WINDOW_KEY`.
 
@@ -15,7 +36,7 @@ python3 tools/world-store/production.py --run akihabara_3x3 resume
 ```
 
 - Choose a lowercase ID starting with a letter, followed by letters, digits or underscores. The maximum length is 48. Supported sides are 1, 3 and 5 tiles. The central cell comes first, then its closest neighbors. Coordinates increase east and north. All cells share exactly the same boundary coordinates.
-- The default reads local sources. Append `--online` to `generate` or `resume` for missing public map data. This allows the same [provider requests](../../tools/world-store/README.md#what-loads) as a new viewer selection. A temporary problem with an optional layer can leave a draft with a notice. Inspect the notices even on a finished grid. A missing street network gets a separate manual task.
+- The command line defaults to local sources. Append `--online` to `generate` or `resume` for missing public map data. This allows the same [provider requests](../../tools/world-store/README.md#what-loads) as a new viewer selection. A temporary problem with an optional layer can leave a draft with a notice. Inspect the notices even on a finished grid. A missing street network gets a separate manual task.
 - `--limit N` bounds new tile attempts. Each attempt checkpoints its state. After an interruption, `resume` reuses ready cells and prioritizes cells with fewer attempts. A failed cell leaves its neighbors available. Queue construction waits for the complete grid so a border object has one owner. A failed collection returns a nonzero exit status.
 - Existing saved windows are reused. To replace a partial or old source selection, update the local catalog and the saved selection as needed, then choose a fresh run ID. A different grid, direction file or rules fingerprint also calls for a new run. The local tool retains earlier results and their audit history.
 
@@ -38,7 +59,7 @@ A first pass checks the individual road cuts. The second pass compares compact r
 
 Start `python3 tools/world-store/serve.py --open` and choose **Grid**. The panel polls local status every five seconds while open. The first bar counts completed windows. The second counts processed automatic tasks, including local rule proposals and abstentions. When a worker holds a lease the panel shows its type, task and tile. Area is an approximation in square kilometers using the latitude of each cell. The queue separates source diagnostics from routine choices and shows accepted and deferred decisions. **Buildings reviewed** counts sites with an applied decision. **Buildings changed** counts the subset whose values differ from the initial draft on the owning tile. Processing a question does not imply that a change was made. Hover or focus a cell for its counts. Open it to switch between the survey and generated surroundings in 2D or 3D. **Layers** shows the input and adjusted heights for repaired rail endpoints. Closing the panel stops polling. Opening a cell never dispatches a model request.
 
-The Studio bar tracks compiled owners and cache hits. After publication it also shows the number of provisional scenes and how many have a neighborhood warning. An interrupted job leaves the last checkpoint visible. Open the tile again after publication. The grid is a map of saved drafts. Full buildings appear in neighboring previews for context. The [assembly](TILE_SEAMS.md) names one owner for each complete building and point prop and checks neighboring road, rail and terrain boundaries. Its shared vertices do not create turns or certify clearance. The game still uses its own test road. Stage 6 covers baking and runtime verification.
+The Studio bar tracks compiled owners and cache hits. After publication it also shows the number of provisional scenes and how many have a neighborhood warning. An interrupted job leaves the last checkpoint visible. Open the tile again after publication. The grid is a map of saved drafts. Full buildings appear in neighboring previews for context. The [assembly](TILE_SEAMS.md) names one owner for each complete building and point prop and checks neighboring road, rail and terrain boundaries. Its shared vertices do not create turns or certify clearance. The [desktop bake](BAKING.md) prepares the game copy separately from these previews.
 
 ## Add Qwen to a run
 
@@ -109,13 +130,13 @@ Import matching files from `sites` and `traits` together in Building Studio. Wit
 python3 tools/world-builder/world_builder.py generate --record NEW_DIRECTORY/buildings/v1/sites/ID.json --world-key japan_horizon --output NEW_MODEL_DIRECTORY
 ```
 
-Each grid has its own origin. Never overlay local site coordinates from two grids without transforming them. Generating a building individually does not check collision against a neighboring grid. This export contains authoring inputs. Runtime meshes and game packaging are separate work.
+Each grid has its own origin. Never overlay local site coordinates from two grids without transforming them. Generating a building individually does not check collision against a neighboring grid. This export contains authoring inputs. The game reads the [baked map](BAKING.md) independently of this authoring export.
 
 ## Files and reproducibility
 
 Keep the entire store private. `automation/runs/RUN/manifest.json` is the atomic progress record. The `objects` folder contains compressed JSON addressed by the SHA-256 digest of canonical uncompressed JSON. Sources, eligible thumbnail digests, approved environment overlays and the seam report are separate. The result index names the source keys, overlays, applied choices and seam digest. Queue state and timestamps do not enter the result digest. Updating the viewer photo cache cannot silently change an existing run. Missing or damaged objects stop replay. A new run can use newly cached imagery.
 
-`automation/queue.sqlite3` holds revisions, proposals, decisions, charges and leases. The generation and inference lock files coordinate local processes. The existing saved windows remain independent. No model, storage path, API key, imported geometry or preview belongs in Git.
+`automation/queue.sqlite3` holds revisions, proposals, decisions, charges and leases. The generation and inference lock files coordinate local processes. The viewer records its latest job and pause request in `automation/generation.json` and `automation/generation.pause`. The worker lock distinguishes an interrupted process from one still running. The existing saved windows remain independent. No model, storage path, API key, imported geometry or preview belongs in Git.
 
 ## Akihabara pilot
 
