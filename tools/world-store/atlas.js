@@ -12,7 +12,7 @@ const categories = {
   tunnel:"Rail tunnel × street", other:"Unclassified rail × street"
 };
 const layers = {
-  carriage:"Reconstructed streets",viaduct:"Proposed rail spans",
+  rebuilt:"Continuous rail decks",carriage:"Reconstructed streets",viaduct:"Proposed rail spans",
   bands:"Airborne bands",heights:"Road profiles",terrain:"Relief · 3D",photo:"Photo locations",
   parcel:"Parcel boundaries",field:"Fields",vegetation:"Land cover",tree:"Trees",
   outline:"OSM reference outlines",place:"Shops & amenities",
@@ -20,7 +20,7 @@ const layers = {
   elevated:"Elevated rail",railway:"Other rail",tunnel:"Tunnel",station:"Stations & crossings",
   furniture:"Street furniture",corridor:"Reference routes & stops",candidate:"Crossing markers"
 };
-const active = new Set(Object.keys(layers).filter(k=>!["furniture","corridor","photo","place","outline","parcel"].includes(k)));
+const active = new Set(Object.keys(layers).filter(k=>!["viaduct","furniture","corridor","photo","place","outline","parcel"].includes(k)));
 let aerial=false, world, pilot, loading=false, spatial=false, selecting=false, pending, selected, group=[], cursor=0;
 let inspected=[], hit=0, page="check", chosen=[], meshes=[];
 const camera = {x:0,y:0,yaw:0,pitch:Math.PI/2,scale:1,stretch:1};
@@ -73,7 +73,8 @@ function layerControls() {
     add(panel,"p",models.join(" + ")+" · "+spacing_m.toFixed(1)+" m grid · "+fmt(z_m.filter(Number.isFinite).length)+" elevations");
   }
   for (const [key,title] of Object.entries(layers)) {
-    const count=key==="carriage" ? world.transport.edges.size : key==="viaduct" ? world.transport.spans.length :
+    if (RailView.hide(key)) continue;
+    const count=key==="rebuilt" ? world.transport.rebuilt.length : key==="carriage" ? world.transport.edges.size : key==="viaduct" ? world.transport.spans.length :
       key==="candidate" ? world.crossings.length :
       key==="terrain" ? (world.terrain?.z_m?.filter(Number.isFinite).length || 0) :
       ["bands","heights"].includes(key) ?
@@ -146,7 +147,7 @@ function describe() {
   if (z!=null && (f.faces.deck || f.faces.underside)) pair(panel,"Selected face",meters(z));
   if (f.kind==="bridge" && f.attrs.geometry==="RoofSurface")
     add(panel,"p","Roof outline only. No verified traffic deck.","note");
-  if (f.kind==="railway") add(panel,"p","OSM layer describes local order. Rail elevation is unknown.","note");
+  if (f.kind==="railway") add(panel,"p","OSM layers give relative order. Rail head elevation and clearance remain unknown.","note");
   for (const [key,value] of Object.entries(f.attrs)) pair(panel,key+(f.derived_from?.[key]?" · OSM":""),value);
   if (f.outline) {
     const tags=add(panel,"details");
@@ -199,17 +200,18 @@ function section() {
       const sample=group.find(c=>Math.abs(c.lon-lon)<.000002 && Math.abs(c.lat-lat)<.000002);
       if (sample) action(sites,title,()=>choose(sample,true)).setAttribute("aria-pressed",String(p===sample));
     }
-    const piers=group.filter(c=>c.passage?.piers).sort((a,b)=>b.passage.piers-a.passage.piers);
+    const count=c=>RailView.enabled() ? RailView.pieces(world.features[c.a]).reduce((n,r)=>n+r.piers.length,0) : c.passage?.piers;
+    const piers=group.filter(count).sort((a,b)=>count(b)-count(a));
     if (piers.length) action(sites,"Piers",()=>{
       const next=piers.includes(p) ? piers[(piers.indexOf(p)+1)%piers.length] :
         piers.find(c=>Math.abs(c.lon-139.77273151)<.000002) || piers[0];
-      toggleLayer("viaduct",true);
+      toggleLayer(RailView.enabled()?"rebuilt":"viaduct",true);
       layerControls();
       choose(next,true);
     });
     const gaps=group.filter(c=>c.evidence?.band_z_m==null);
     if (gaps.length && gaps.length<group.length)
-      action(sites,"Gaps · "+gaps.length,()=>choose(gaps[(gaps.indexOf(p)+1)%gaps.length],true));
+      action(sites,"Survey gaps · "+gaps.length,()=>choose(gaps[(gaps.indexOf(p)+1)%gaps.length],true));
   }
   sites.hidden=!sites.childElementCount;
   if (!p) {
@@ -232,14 +234,16 @@ function section() {
   if (road!=null) rows.push(["Road surface",road,"#485e65"]);
   if (deck!=null) rows.push(["Deck",deck,"#a15a10"]);
   if (bottom!=null) rows.push(["Underside",bottom,"#926435"]);
-  if (p.lidar) rows.push([p.evidence && p.evidence.band_z_m==null?"Raw returns":"LiDAR band",
+  RailView.rows(rows,p);
+  if (p.lidar && !RailView.current(p)) rows.push([p.evidence && p.evidence.band_z_m==null?"Raw returns":"LiDAR band",
                          p.lidar.z_m,p.evidence && p.evidence.band_z_m==null?"#935a19":"#087761"]);
   chart(panel,rows);
   if (p.trace?.length || p.profile?.length)
     action(panel,"Open section  ↗",openSection,"plain sectionLink");
+  RailView.information(panel,p);
   if (p.evidence) {
-    pair(panel,"Profile",p.evidence.reason);
-    if (p.passage) {
+    pair(panel,"Survey",p.evidence.reason);
+    if (p.passage && !RailView.enabled()) {
       const span=world.transport.spans.find(s=>p.passage.span_ids.includes(s.id));
       pair(panel,"Proposed span",span ? fmt(span.length_m)+" m · "+span.tracks+" track"+(span.tracks===1?"":"s") : p.passage.status);
       if (span) pair(panel,"Trial pier sites",p.passage.piers);
@@ -255,16 +259,16 @@ function section() {
   } else {
     if (p.kind==="tracks") {
       pair(panel,"OSM layers",(a.attrs.layer??"?")+" / "+(b.attrs.layer??"?"));
-      if (world.upper.has(a)!==world.upper.has(b) && a.layer==="elevated" && b.layer==="elevated")
+      if (visible("elevated") && world.upper.has(a)!==world.upper.has(b) && a.layer==="elevated" && b.layer==="elevated")
         pair(panel,"Upper guide",featureName(world.upper.has(a)?a:b));
     }
     else pair(panel,"Rail layer",a.attrs.layer??"Unknown");
     if (b.attrs.maxheight && b.attrs.maxheight!=="default") pair(panel,"OSM maxheight",b.attrs.maxheight);
     if (p.lidar) pair(panel,"LiDAR band",p.lidar.count+" / "+p.lidar.total+" returns");
-    pair(panel,"Rail elevation","Unknown");
+    pair(panel,"Rail head elevation","Unknown");
     const note=p.lidar ? "Airborne returns can hit roofs or equipment. Clearance is unknown." :
       "Relative order only. No confirmed rail profile or clearance at this point.";
-    if (!p.evidence) add(panel,"p",note,"note");
+    if (!p.evidence && !RailView.current(p)) add(panel,"p",note,"note");
   }
   add(panel,"p",p.lat.toFixed(6)+"° N  ·  "+p.lon.toFixed(6)+"° E","sub");
   const buttons=add(panel,"div",null,"actions");
@@ -290,6 +294,7 @@ function install(data) {
   meshes=[];
   world=prepare(data);
   Network.reset();
+  RailView.reset();
   const measured=world.features.some(f=>f.kind==="street" && f.evidence?.valid);
   toggleLayer("terrain",!!data.terrain?.z_m && !measured);
   el("relief").disabled=!data.terrain?.z_m;
@@ -458,6 +463,7 @@ function linePath(points,close=false) {
 }
 function visible(key) {
   if (Network.levels()) return key==="roadGuide";
+  if (RailView.hide(key)) return false;
   if (page==="network" && ["heights","bands","candidate","street"].includes(key)) return false;
   return active.has(key) && (!spatial || el("guides").checked ||
     !["railway","elevated","tunnel","corridor","street"].includes(key));
@@ -468,12 +474,14 @@ function diagram(ctx) {
   const online=!spatial && world.online;
   show("base",online || !!world.terrain?.z_m);
   const schematic=Network.levels();
+  show("railModes",!schematic && world.transport.rebuilt.length>0);
   show("levelKey",schematic);
   show("sceneTools",spatial && !schematic);
   show("mapTools",!spatial && !selecting && !schematic);
   show("legend",page!=="network");
   show("pierKey",visible("viaduct") && world.transport.spans.length>0);
   show("railKey",visible("elevated"));
+  show("lidarKey",!visible("rebuilt") && visible("candidate") && group.some(p=>p.lidar));
   show("bandKey",visible("bands") && world.features.some(f=>f.kind==="railway" && f.evidence?.valid));
   show("roadKey",visible("heights") && world.features.some(f=>f.kind==="street" && f.evidence?.valid));
   if (online && !Network.levels()) basemap(ctx);
@@ -500,6 +508,7 @@ function diagram(ctx) {
   for (const layer of ["vegetation","field","water","road","building","furniture","street","bridge","corridor","tunnel",
                        "railway","elevated","outline","parcel","tree","station","place","photo"]) {
     if (layer==="bridge") Network.plan(ctx);
+    if (layer==="elevated") RailView.plan(ctx);
     if (!visible(layer)) continue;
     const area=["water","road","building","furniture","bridge","vegetation","field"].includes(layer);
     const paths=[];
@@ -604,31 +613,33 @@ function annotations(ctx) {
   }
   if (visible("candidate")) {
     for (const p of group) {
-      const z=p.kind==="span" ? p.levels.deck?.[0]?.[0] : p.lidar?.z_m ?? p.levels.road?.[0]?.[0];
+      const mark=visible("rebuilt") && RailView.marker(p);
+      const z=p.kind==="span" ? p.levels.deck?.[0]?.[0] : mark?.z_m ?? p.lidar?.z_m ?? p.levels.road?.[0]?.[0];
       const [east,north]=p.xy;
       const [x,y]=cam.project([east,north,(z??world.base)-world.base]);
-      markers.push({p,x,y});
-      if (spatial && p.lidar) {
+      markers.push({p,x,y,mark});
+      if (spatial && p.lidar && !mark) {
         ctx.fillStyle="#00866a";
         for (const [dx,dy,h] of p.lidar.samples) {
           const [u,v]=cam.project([east+dx,north+dy,h-world.base]);
           ctx.fillRect(u-1.3,v-1.3,2.6,2.6);
         }
       }
-      if (!spatial || p.lidar || p.kind==="span" || page==="check")
+      if (mark) circle(ctx,x,y,2.6,Roads.railColors[mark.status],"white");
+      else if (!spatial || p.lidar || p.kind==="span" || page==="check")
         circle(ctx,x,y,p.lidar?3:2.6,p.evidence && p.evidence.band_z_m==null ? "#fbf7ed" :
           p.lidar?"#00866a":"#fbf7ed",p.evidence?.band_z_m!=null?"white":"#45665d");
     }
     const spot=markers.find(m=>m.p===selected);
     if (spot && page==="check") {
-      const {x,y,p}=spot;
+      const {x,y,p,mark}=spot;
       if (p.axis && !spatial && camera.scale>2) {
         const [dx,dy]=p.axis.map(k=>k*20*camera.scale);
         ctx.strokeStyle="#086552";ctx.lineWidth=1.8;ctx.setLineDash([5,4]);
         ctx.beginPath();ctx.moveTo(x-dx,y+dy);ctx.lineTo(x+dx,y-dy);ctx.stroke();ctx.setLineDash([]);
         label(ctx,"A",x-dx,y+dy-5,"#075142");label(ctx,"B",x+dx,y-dy-5,"#075142");
       }
-      if (spatial && p.profile) {
+      if (spatial && p.profile && !mark) {
         ctx.fillStyle="#007960bd";
         for (const [distance,z] of p.profile) {
           const [u,v]=cam.project([p.xy[0]+distance*p.axis[0],p.xy[1]+distance*p.axis[1],z-world.base]);
@@ -642,8 +653,9 @@ function annotations(ctx) {
         circle(ctx,u,v,4,"#374c52");
       }
       circle(ctx,x,y,10,"#0d826233","#0c6553",2);
-      circle(ctx,x,y,4,"#087761","white",1.5);
-      if (p.lidar) label(ctx,"LiDAR  "+meters(p.lidar.z_m),x,y-18,"#075142");
+      circle(ctx,x,y,4,mark?Roads.railColors[mark.status]:"#087761","white",1.5);
+      if (mark) label(ctx,RailView.names[mark.status]+"  "+meters(mark.z_m),x,y-18,"#1a3d39");
+      else if (p.lidar) label(ctx,"LiDAR  "+meters(p.lidar.z_m),x,y-18,"#075142");
     }
   }
   Network.draw(ctx);
@@ -712,6 +724,7 @@ function mode(enable) {
   if (enable===spatial) return;
   const full=!camera.x && !camera.y;
   spatial=enable;
+  if (world) layerControls();
   camera.yaw=enable?radians(26):0;
   camera.pitch=enable?radians(41):Math.PI/2;
   el("flat").setAttribute("aria-pressed",String(!enable));
@@ -933,10 +946,11 @@ async function showPhoto(panel,f) {
 }
 
 function longitudinal(panel,f) {
-  const e=f.evidence, rail=e.method==="lidar-band", samples=f.profile;
-  add(panel,"h3",rail?"Airborne returns along rail":"PLATEAU road profile");
-  add(panel,"p",fmt(e.valid)+" / "+fmt(e.total)+" samples · gaps excluded");
-  if (e.valid) {
+  const e=f.evidence, rail=e.method==="lidar-band", model=rail && RailView.profile(f);
+  const samples=model || f.profile;
+  add(panel,"h3",model?"Reconstructed rail profile":rail?"Airborne returns along rail":"PLATEAU road profile");
+  add(panel,"p",fmt(e.valid)+" / "+fmt(e.total)+(model?" source samples retained by survey filter":" samples · gaps excluded"));
+  if (model || e.valid) {
     const graph=add(panel,"canvas",null,"profile along");
     graph.width=600; graph.height=244;
     const ctx=graph.getContext("2d");
@@ -956,16 +970,19 @@ function longitudinal(panel,f) {
     ctx.fillText("0 m",60,114);
     ctx.fillStyle=ctx.strokeStyle=rail ? colors.bands : colors.heights;
     ctx.lineWidth=2;
-    let prev=false;
-    ctx.beginPath();
-    for (const [,,z,d] of samples) {
-      if (z==null) {prev=false;continue;}
-      if (prev) ctx.lineTo(x(d),y(z));
-      else ctx.moveTo(x(d),y(z));
+    let prev=null;
+    for (const row of samples) {
+      const [,,z,d,status]=row;
+      if (z==null) {prev=null;continue;}
+      if (prev) {
+        if (model) ctx.strokeStyle=Roads.railColors[Roads.railStatus(prev[4],status)];
+        ctx.beginPath();
+        ctx.moveTo(x(prev[3]),y(prev[2]));ctx.lineTo(x(d),y(z));ctx.stroke();
+      }
+      if (model) ctx.fillStyle=Roads.railColors[status];
       ctx.fillRect(x(d)-1.3,y(z)-1.3,2.6,2.6);
-      prev=true;
+      prev=row;
     }
-    ctx.stroke();
     const hint=meters(Math.min(...values))+" – "+meters(Math.max(...values))+" · hover for elevation";
     const readout=add(panel,"p",hint);
     graph.setAttribute("aria-label",hint);
@@ -973,7 +990,8 @@ function longitudinal(panel,f) {
       const sx=event.offsetX*300/graph.clientWidth;
       const d=p=>Math.abs(x(p[3])-sx);
       const row=samples.reduce((a,b)=>d(a)<d(b)?a:b);
-      readout.textContent=meters(row[3]-start)+" along way · "+meters(row[2]);
+      readout.textContent=meters(row[3]-start)+" along way · "+meters(row[2])+
+        (row[4]?" · "+RailView.names[row[4]]:"");
     };
     graph.onpointerleave=()=>{readout.textContent=hint;};
   }
@@ -982,6 +1000,7 @@ function longitudinal(panel,f) {
     pair(panel,"Median LiDAR − road",stats.median_m.toFixed(3)+" m");
     pair(panel,"Within ±0.5 m",fmt(stats.within_05_m)+" / "+fmt(stats.count));
   }
+  if (model && Object.keys(e.gaps).length) add(panel,"h3","Source gaps");
   for (const [key,count] of Object.entries(e.gaps)) pair(panel,key,count);
   if (e.tiles.length) add(panel,"p","Survey sheets · "+e.tiles.join(", "));
   if (Object.keys(e.matches).length) {

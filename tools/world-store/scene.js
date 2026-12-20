@@ -5,7 +5,7 @@
 const makeRelief = typeof module !== "undefined" ? require("./terrain.js").relief : relief;
 const roadTools = typeof module !== "undefined" ? require("./roads.js") : Roads;
 const colors = {
-  carriage:"#526877",viaduct:"#ba7750",
+  rebuilt:"#e39a22",carriage:"#526877",viaduct:"#ba7750",
   tree:"#428460", vegetation:"#8cbb82", field:"#cfb369", parcel:"#9e5c91", terrain:"#a3b994",
   photo:"#2554ab", place:"#ba6549", outline:"#795c45", bands:"#007456", heights:"#2564a4",
   building: "#c8cdc5", water: "#81bcce", road: "#fffefa", street: "#c5b8a0",
@@ -312,8 +312,10 @@ function gpu(canvas) {
       gl.uniform2f(uniform("extent"),world.rx,world.ry);
       gl.uniform2f(uniform("center"),cam.x,cam.y);
       gl.uniform2f(uniform("scale"),2*cam.scale/cam.width,2*cam.scale/cam.height);
-      gl.uniform2f(uniform("chosen"),chosen[0] ?? -1,chosen[1] ?? -1);
       for (const group of groups) {
+        // Keep evidence colors stable when a track is selected.
+        const selected=group.layer==="rebuilt" || group.layer==="bands" ? [] : chosen;
+        gl.uniform2f(uniform("chosen"),selected[0] ?? -1,selected[1] ?? -1);
         // Give surface profiles priority over coincident road faces without changing Z.
         if (group.layer==="carriage") {
           gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -338,9 +340,9 @@ function gpu(canvas) {
 
 // Projected triangles also provide depth-sorted picking when several objects overlap.
 function projected(groups,cam,visit) {
-  for (const {vertices:v} of groups) {
+  for (const {vertices:v,layer} of groups) {
     const p = i => cam.project([v[i],v[i+1],v[i+2]]);
-    for (let i=0;i<v.length;i+=21) visit(p(i),p(i+7),p(i+14),v,i);
+    for (let i=0;i<v.length;i+=21) visit(p(i),p(i+7),p(i+14),v,i,layer);
   }
 }
 
@@ -363,7 +365,7 @@ function software(canvas,world,groups,cam,chosen) {
   const ctx = canvas.getContext("2d"), stack = [];
   ctx.setTransform(canvas.width/cam.width,0,0,canvas.height/cam.height,0,0);
   ctx.clearRect(0,0,cam.width,cam.height);
-  projected(groups,cam,(a,b,c,v,i) => {
+  projected(groups,cam,(a,b,c,v,i,layer) => {
     let poly=[a,b,c];
     if ([0,7,14].some(k => Math.abs(v[i+k])>world.rx || Math.abs(v[i+k+1])>world.ry)) {
       let pts = [0,7,14].map(k => [...v.subarray(i+k,i+k+3)]);
@@ -379,7 +381,7 @@ function software(canvas,world,groups,cam,chosen) {
       if (!pts.length) return;
       poly=pts.map(cam.project);
     }
-    const color=chosen.includes(v[i+6]) ? "#39ac91" :
+    const color=layer!=="rebuilt" && layer!=="bands" && chosen.includes(v[i+6]) ? "#39ac91" :
       "rgb("+[3,4,5].map(k=>Math.round(255*v[i+k])).join(",")+")";
     stack.push({poly,color,z:(a[2]+b[2]+c[2])/3});
   });

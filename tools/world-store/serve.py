@@ -27,6 +27,7 @@ import landscape
 import plots
 import profiles
 import registry
+import rail_profile
 import rail_samples
 import sections
 import world_store as store
@@ -38,6 +39,7 @@ ASSETS = {
     "/": ("atlas.html", "text/html"),
     "/atlas.css": ("atlas.css", "text/css"),
     "/atlas.js": ("atlas.js", "text/javascript"),
+    "/rail_view.js": ("rail_view.js", "text/javascript"),
     "/roads.js": ("roads.js", "text/javascript"),
     "/network_panel.js": ("network_panel.js", "text/javascript"),
     "/terrain.js": ("terrain.js", "text/javascript"),
@@ -122,6 +124,8 @@ def area(root, bbox, progress, online):
     result = dict(features=features, crossings=points, terrain=terrain, sources=attribution,
                   warnings=list(dict.fromkeys(warnings)), bbox=bbox, online=online)
     reconstruct(root, result, progress, online, references)
+    progress("Joining railway elevations")
+    rail_profile.build(root, result)
     progress("Saving the local selection")
     result["window"] = registry.save(root, result)
     return result
@@ -250,6 +254,9 @@ class Handler(BaseHTTPRequestHandler):
                     result = registry.restore(self.server.root, value, self.server.online)
                     if result.get("transport_version") != 1:
                         reconstruct(self.server.root, result, self.server.progress, False)
+                    if result.get("reconstruction", {}).get("version") != rail_profile.VERSION:
+                        self.server.progress("Joining saved railway elevations")
+                        rail_profile.build(self.server.root, result)
                 else:
                     result = area(self.server.root, bounds, self.server.progress, self.server.online)
             except (ValueError, OSError, sqlite3.Error, BadZipFile) as exc:

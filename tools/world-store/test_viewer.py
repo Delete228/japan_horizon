@@ -131,9 +131,41 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         upgraded = json.loads(body)
         self.assertEqual(upgraded["transport_version"], 1)
+        self.assertEqual(upgraded["reconstruction"]["runs"], [])
         self.assertEqual(upgraded["graph"]["movements"], [])
         self.assertEqual(upgraded["viaducts"]["stats"]["piers"], 0)
         self.assertNotIn("graph", serve.registry.restore(self.server.root, key, False))
+
+    def test_rail_heights_cached_and_legacy_transport_upgraded_without_network(self):
+        raw = self.server.root/"rail.json"
+        raw.write_text(json.dumps({"elements": [
+            dict(type="way", id=10, nodes=[1, 2], tags=dict(railway="rail", bridge="yes", layer="1"),
+                 geometry=[dict(lon=139, lat=35.002), dict(lon=139.002, lat=35.002)])]}))
+        entry = dict(key="sample", format="overpass", path=raw.name, crs="OGC:CRS84",
+                     publisher="Fixture", credit="Fixture", license="Fixture", version="1",
+                     url="https://example.org")
+        with closing(world_store.connect(self.server.root, create=True)) as db, db:
+            world_store.import_one(db, self.server.root, self.server.root, entry)
+        status, body = self.call()
+        self.assertEqual(status, 200)
+        area = json.loads(body)
+        model = area.pop("reconstruction")
+        run, = model["runs"]
+        self.assertTrue(all(p[2] is not None and p[4] == "estimated" for p in run["path"]))
+        self.assertFalse(run["piers"])
+        self.assertTrue(all(p[2] is None for p in area["features"][0]["profile"]))
+        short = serve.registry.inspect(self.server.root, "sample/way/10")
+        full = serve.registry.inspect(self.server.root, "sample/way/10", full=True)
+        self.assertNotIn("reconstructed_runs", short)
+        self.assertEqual(full["reconstructed_runs"], [run])
+        key = area.pop("window")
+        with patch("rail_profile.build", side_effect=AssertionError("unexpected rebuild")):
+            self.assertEqual(json.loads(self.call("/api/window", key)[1])["reconstruction"], model)
+        serve.registry.save(self.server.root, area)
+        with patch("acquire._Downloads.get", side_effect=AssertionError("unexpected network")):
+            legacy = json.loads(self.call("/api/window", key)[1])
+        self.assertEqual(legacy["reconstruction"], model)
+        self.assertNotIn("reconstruction", serve.registry.restore(self.server.root, key, False))
 
     def test_transport_survives_an_unavailable_turn_service_and_restores_in_order(self):
         ways = [dict(type="way", id=key, nodes=nodes, tags={"highway": "residential"},

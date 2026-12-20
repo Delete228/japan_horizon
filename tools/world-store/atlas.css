@@ -181,3 +181,24 @@ nav{gap:6px;justify-content:space-between;padding:0 16px}
 #levelKey{position:absolute;bottom:48px;left:18px;border-radius:7px;padding:8px 12px;background:#203c39;color:white;font-size:12px;pointer-events:none}
 .slab{background:#ba7750}
 @media(min-width:721px) and (max-width:1100px){#help{display:none}nav{padding:0 11px}}
+
+#railModes{padding:1px 18px 9px;font-size:12px}
+#railModes .head{color:var(--ink);font-weight:500}
+#railLength{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+#railModes .switch{margin:5px 0 6px;padding:3px}
+#railModes button{padding:5px 6px;flex:1;font-size:12px}
+#railModes button[aria-pressed=true]{color:#075e4e}
+#railLegend{display:flex;justify-content:space-between;font-size:11px;color:#45645f;line-height:16px}
+#railLegend span{display:flex;align-items:center;gap:4px}
+#railLegend i{width:9px;height:9px;border-radius:50%}
+@media(max-width:950px){#railModes{padding:0 12px 5px}}
+@media(max-width:720px){
+ #railModes{display:flex;align-items:center;gap:10px;justify-content:space-between}
+ #railModes .head{display:none}
+ #railModes .switch{margin:0;flex:1}
+ #railLegend{gap:7px;flex-wrap:wrap}
+}
+@media(max-width:495px){
+ #railModes{display:block}
+ #railLegend{justify-content:center;gap:10px}
+}

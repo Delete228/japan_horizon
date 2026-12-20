@@ -349,6 +349,8 @@ def inspect(root, identity, window=None, full=False, photo=False):
                 f["movements"] = [m for m in graph.get("movements", []) if m[1] in ids]
                 f["blocked"] = [m for m in graph.get("turns", {}).get("blocked", []) if m[1] in ids]
             if f["kind"] == "railway":
+                f["reconstructed_runs"] = [run for run in meta.get("reconstruction", {}).get("runs", [])
+                                             if f["index"] == run["feature"]]
                 f["spans"] = [span for span in meta.get("viaducts", {}).get("spans", [])
                               if f["index"] in span["features"]]
             keys = {f["source"]}
@@ -357,6 +359,13 @@ def inspect(root, identity, window=None, full=False, photo=False):
             if f.get("outline"):
                 keys.add("osm-sites")
             keys.update(key.partition("/")[0] for key in f.get("evidence", {}).get("matches", {}))
+            if f.get("reconstructed_runs"):
+                # Adjacent tracks, road surfaces and terrain may supply context across a join.
+                keys.update(k for k, s in meta["sources"].items()
+                            if s.get("format") in ("overpass", "citygml") or k == "tokyo-lidar")
+                source = meta.get("terrain", {}).get("source")
+                if isinstance(source, str):
+                    keys.add(source)
             if f.get("evidence", {}).get("tiles"):
                 keys.add("tokyo-lidar")
             f["sources"] = {k: meta["sources"][k] for k in keys if k in meta["sources"]}

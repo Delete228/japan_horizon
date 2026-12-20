@@ -48,6 +48,16 @@ const Network=(()=>{
       if (d.issues.length) add(panel,"p",d.issues.join(" · "),"note");
     }
     if (f.kind==="railway") {
+      if (RailView.enabled() && RailView.pieces(f).length) {
+        for (const run of RailView.pieces(f)) {
+          add(panel,"h3",run.connector?"Embankment approach":"Continuous deck · trial");
+          pair(panel,"Length",meters(run.path[run.path.length-1][3]-run.path[0][3]));
+          pair(panel,"Proposed pier sites",run.piers.length);
+          for (const [status,label] of Object.entries(RailView.names))
+            pair(panel,label+" samples",run.path.filter(p=>p[4]===status).length);
+        }
+        return;
+      }
       for (const span of world.transport.spans.filter(s=>s.features.includes(f.index))) {
         add(panel,"h3","Proposed span · "+fmt(span.length_m)+" m");
         pair(panel,"Tracks / pier sites",span.tracks+" / "+span.piers.length);

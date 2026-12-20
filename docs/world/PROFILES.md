@@ -39,4 +39,6 @@ The thresholds above are heuristics for inspecting a specific pilot. The vertica
 
 For each street or rail feature, `profile` holds ordered samples as `[longitude, latitude, elevation_m_or_null, distance_m]`. A null elevation splits the trace. The `evidence` fields summarize the method, counts, rejection reasons, road matches, laser sheet IDs and optional street comparison. At elevated street crossings, `evidence.road_z_m` and `evidence.band_z_m` store the screened observations and `evidence.reason` explains the decision.
 
+Use **Rail heights → Observed** to see the screened profile and its gaps. The [continuous preview](VIADUCTS.md#continuous-rail-profiles) retains the raw profile and crossing evidence separately. Reconstructed deck elevations never enter the screening algorithm.
+
 The viewer processes © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Tokyo / MLIT Project PLATEAU, Chiyoda FY2025](https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2025) and [Tokyo Metropolitan Government airborne survey data](POINT_CLOUD.md#credits). Reproduce the checks with the original cached files and the pilot bounds in `serve.py`. Run synthetic regressions from `tools/world-store` with `python3 -m unittest test_profiles test_rail_samples`.

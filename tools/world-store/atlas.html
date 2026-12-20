@@ -10,6 +10,7 @@
 <script defer src="/roads.js"></script>
 <script defer src="/scene.js"></script>
 <script defer src="/network_panel.js"></script>
+<script defer src="/rail_view.js"></script>
 <script defer src="/atlas.js"></script>
 </head>
 <body>
@@ -46,7 +47,7 @@
     </div>
     <div id="help" hidden>Drag to orbit · Shift + drag to pan · Scroll to zoom</div>
     <div id="levelKey" hidden>Level diagram · schematic heights</div>
-    <div id="legend"><span id="pierKey"><i class="slab"></i>Proposed spans</span><span id="railKey"><i class="red"></i>Elevated rail</span><span id="bandKey"><i class="band"></i>Airborne band</span><span id="roadKey"><i class="blue"></i>Road Z</span><span><i class="ochre"></i>Bridge</span><span><i class="green"></i>LiDAR</span></div>
+    <div id="legend"><span id="pierKey"><i class="slab"></i>Proposed spans</span><span id="railKey"><i class="red"></i>Elevated rail</span><span id="bandKey"><i class="band"></i>Airborne band</span><span id="roadKey"><i class="blue"></i>Road Z</span><span><i class="ochre"></i>Bridge</span><span id="lidarKey"><i class="green"></i>LiDAR</span></div>
     <div id="hint"></div>
     <div id="loading" role="status" hidden><div class="spinner"></div><span></span></div>
     <div id="error" role="alert" hidden></div>
@@ -57,6 +58,14 @@
       <div><div class="eyebrow" id="region">JAPAN</div><h1 id="name">Akihabara</h1></div>
       <button id="reload" title="Retry this area" aria-label="Retry this area">↻</button>
       <p id="summary"></p>
+    </div>
+    <div id="railModes" hidden>
+      <div class="head"><b>Rail heights</b><span id="railLength"></span></div>
+      <div class="switch" role="group" aria-label="Rail heights">
+        <button id="observed" aria-pressed="false" title="Screened airborne returns only">Observed</button>
+        <button id="rebuilt" aria-pressed="true" title="Continuous preview with confidence colors">Reconstructed</button>
+      </div>
+      <div id="railLegend"></div>
     </div>
     <nav><button id="check" aria-selected="true">Crossings</button><button id="network">Roads</button><button id="layers">Layers</button><button id="inspect">Inspect</button></nav>
     <div id="scroll">

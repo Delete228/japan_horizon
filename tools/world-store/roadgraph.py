@@ -28,9 +28,10 @@ FIELDS = SPECIAL | set(ACCESS + ONEWAY) | set("""
 GRADE_LIMIT_M = 0.5
 
 
-def read_ways(root, features):
-    """Read only approved way fields and original node IDs from exact source snapshots."""
-    wanted = {f["id"]: f for f in features if f["kind"] == "street"}
+def read_ways(root, features, *, kind="street"):
+    """Recover verified node references. Only streets receive additional routing fields."""
+    label = "Street" if kind == "street" else "Rail"
+    wanted = {f["id"]: f for f in features if f["kind"] == kind}
     if not wanted:
         return {}, []
     keys = {f["source"] for f in wanted.values()}
@@ -40,12 +41,12 @@ def read_ways(root, features):
             sources = [s for s in world_store.inventory(db)
                        if s["format"] == "overpass" and s["key"] in keys]
     except (ValueError, sqlite3.Error, OSError) as exc:
-        return {}, [f"Street topology · {exc}"]
+        return {}, [f"{label} topology · {exc}"]
     for source in sources:
         try:
             raw = (root / source["path"]).read_bytes()
             if sha256(raw).hexdigest() != source["sha256"]:
-                raise ValueError("Damaged street snapshot")
+                raise ValueError(f"Damaged {label.lower()} snapshot")
             for row in json.loads(raw)["elements"]:
                 if row["type"] != "way":
                     continue
@@ -56,17 +57,18 @@ def read_ways(root, features):
                 geometry = [[v["lon"], v["lat"]] for v in row["geometry"]]
                 if geometry != f["paths"][0]:
                     continue
-                f["attrs"].update({k: v for k, v in row["tags"].items()
-                                   if k in FIELDS and isinstance(v, str)})
+                if kind == "street":
+                    f["attrs"].update({k: v for k, v in row["tags"].items()
+                                       if k in FIELDS and isinstance(v, str)})
                 nodes = row.get("nodes")
                 if (isinstance(nodes, list) and len(nodes) == len(geometry)
                         and all(type(i) is int and i > 0 for i in nodes)):
                     refs[fid] = nodes
         except (OSError, TypeError, ValueError, KeyError, AttributeError) as exc:
-            warnings.append(f"Street topology · {source['key']} · {exc}")
+            warnings.append(f"{label} topology · {source['key']} · {exc}")
     missing = len(wanted) - len(refs)
     if missing:
-        warnings.append(f"Street ways without verified references · {missing}. Connections withheld.")
+        warnings.append(f"{label} ways without verified references · {missing}. Connections withheld.")
     return refs, warnings
 
 

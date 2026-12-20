@@ -4,6 +4,11 @@
 const Roads=(()=>{
   const materials={asphalt:"#526877",concrete:"#aca58b",paving:"#b57662",gravel:"#b58b43",
     dirt:"#995031",paved:"#7b8f94",unpaved:"#d7a953",unknown:"#aaa7b6"};
+  const railColors={observed:"#08765a",restored:"#e39a22",estimated:"#cf5646"};
+  function railStatus(a,b) {
+    if (a==="observed" && b==="observed") return "observed";
+    return [a,b].every(k=>k==="observed" || k==="restored") ? "restored" : "estimated";
+  }
   const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 
   function compile(world) {
@@ -82,13 +87,18 @@ const Roads=(()=>{
         s+=len;
       }
     }
-    const spans=(world.viaducts?.spans || []).map(s=>({...s,
-      path:s.path.map(p=>{const [x,y,z]=world.xy(p);return [x,y,z-world.base];}),
-      piers:s.piers.map(([lon,lat,foot,cap,r])=>{
+    const localSpan=s=>({...s,
+      path:s.path.map(([lon,lat,z,...metadata])=>{
+        const [x,y]=world.xy([lon,lat]);
+        return [x,y,Number.isFinite(z)?z-world.base:null,...metadata];
+      }),
+      piers:(s.piers || []).map(([lon,lat,foot,cap,r])=>{
         const [x,y]=world.xy([lon,lat]);
         return [x,y,foot-world.base,cap-world.base,r];
-      })}));
-    return {nodes,edges,turns,spans,ordered};
+      })});
+    const spans=(world.viaducts?.spans || []).map(localSpan);
+    const rebuilt=(world.reconstruction?.runs || []).map(localSpan);
+    return {nodes,edges,turns,spans,ordered,rebuilt};
   }
 
   // Dijkstra over (junction, incoming edge). Arriving at one node on two
@@ -177,6 +187,51 @@ const Roads=(()=>{
     });
   }
 
+  // Each end faces out from its node. Share a miter between adjoining runs
+  // regardless of way orientation. A plan crossing alone cannot join them.
+  function railSegments(runs) {
+    const nodes=new Map(), segments=[], bevels=[];
+    function end(p,n,run,status,length) {
+      const key=p[5]==null ? p : JSON.stringify([p[5],p[0],p[1],p[2]]);
+      if (!nodes.has(key)) nodes.set(key,[]);
+      const item={p,n,run,status,length,cap:false};
+      nodes.get(key).push(item);
+      return item;
+    }
+    for (const run of runs) {
+      for (let i=1;i<run.path.length;i++) {
+        const a=run.path[i-1], b=run.path[i], len=distance(a,b);
+        if (!(len>1e-5) || !Number.isFinite(a[2]) || !Number.isFinite(b[2])) continue;
+        const x=(a[1]-b[1])/len, y=(b[0]-a[0])/len, status=railStatus(a[4],b[4]);
+        segments.push([end(a,[x,y],run,status,len),end(b,[-x,-y],run,status,len)]);
+      }
+    }
+    const angle=e=>Math.atan2(e.n[1],e.n[0]);
+    for (const ends of nodes.values()) {
+      if (ends.length===1) {ends[0].cap=true;continue;}
+      if (ends.length===2) {
+        const [a,b]=ends, u=a.n, v=b.n, dot=u[0]*v[0]+u[1]*v[1];
+        // Limit the reach to half the shorter chord so neighboring joins
+        // cannot fold a short strip back on itself.
+        const reach=a.run.width_m*Math.abs(u[0]*v[1]-u[1]*v[0]);
+        if (dot<=0 && reach<Math.min(a.length,b.length)*(1-dot)) {
+          a.n=[(u[0]-v[0])/(1-dot),(u[1]-v[1])/(1-dot)];
+          b.n=[-a.n[0],-a.n[1]];
+          continue;
+        }
+      }
+      // At a fork or a tight bend, fill just the outside wedge. A full disc
+      // would obscure the adjacent status colors with overlapping faces.
+      ends.sort((a,b)=>angle(a)-angle(b));
+      for (let i=0;i<ends.length;i++) {
+        const a=ends[i], b=ends[(i+1)%ends.length];
+        const arc=angle(b)-angle(a)+(i===ends.length-1 ? Math.PI : -Math.PI);
+        if (arc>1e-7) bevels.push({a,b,arc});
+      }
+    }
+    return {segments,bevels};
+  }
+
   function geometry(world,paint) {
     const groups=new Map(), model=world.transport;
     let buffer, index;
@@ -198,9 +253,9 @@ const Roads=(()=>{
         if (low!=null) quad(a,b,at(i+1,low),at(i,low),color.map(v=>v*(.74+.18*Math.cos(i*Math.PI/6))));
       }
     }
-    function strip(path,width,depth,color,lanes,rails=false) {
+    function strip(path,width,depth,color,lanes,rails=false,ends=null) {
       if (path.length<2) return;
-      const normals=offsets(path), half=width/2;
+      const normals=ends ? [ends[0].n,ends[1].n.map(v=>-v)] : offsets(path), half=width/2;
       const at=(i,u,h=0)=>[path[i][0]+normals[i][0]*u,path[i][1]+normals[i][1]*u,path[i][2]+h];
       const side=color.map(v=>v*.65), dark=color.map(v=>v*.45);
       let along=0;
@@ -212,13 +267,24 @@ const Roads=(()=>{
         if (depth) {
           const p=at(i,half,-depth), q=at(i,-half,-depth), r=at(j,-half,-depth), s=at(j,half,-depth);
           quad(a,d,s,p,side);quad(b,c,r,q,side);quad(p,s,r,q,dark);
-          if (!i) quad(a,p,q,b,side);
-          if (j===path.length-1) quad(d,c,r,s,side);
+          if (!i && (!ends || ends[0].cap)) quad(a,p,q,b,side);
+          if (j===path.length-1 && (!ends || ends[1].cap)) quad(d,c,r,s,side);
         }
         if (rails) {
           for (const sign of [-1,1]) {
             const u=sign*(half-.12);
             quad(at(i,u),at(j,u),at(j,u,.38),at(i,u,.38),side);
+            if (ends) {
+              const rim=sign*half;
+              quad(at(i,rim),at(j,rim),at(j,rim,.38),at(i,rim,.38),side);
+              quad(at(i,u,.38),at(j,u,.38),at(j,rim,.38),at(i,rim,.38),color);
+              // Schematic rail lines. Use a single plausible gauge in millimeters
+              // when supplied. The small drawing offset has no survey meaning.
+              const gauge=Number(world.features[index].attrs.gauge);
+              const track=sign*(gauge>=600 && gauge<=2000 ? gauge/2000 : .54);
+              quad(at(i,track+.045,.04),at(i,track-.045,.04),
+                   at(j,track-.045,.04),at(j,track+.045,.04),[.89,.89,.82]);
+            }
           }
         } else if (Math.floor(along/3)%2===0) {
           for (let lane=1;lane<lanes;lane++) {
@@ -255,11 +321,33 @@ const Roads=(()=>{
       strip(span.path,span.width_m,span.depth_m,paint("#ba7750"),0,true);
       for (const [x,y,bottom,top,r] of span.piers) disc([x,y,top],r,paint("#b6a899"),bottom);
     }
+    const {segments,bevels}=railSegments(model.rebuilt);
+    for (const [a,b] of segments) {
+      const {feature,width_m,depth_m}=a.run;
+      start("rebuilt",feature);
+      strip([a.p,b.p],width_m,depth_m,paint(railColors[a.status]),0,true,[a,b]);
+    }
+    for (const {a,b,arc} of bevels) {
+      start("rebuilt",a.run.feature);
+      const [x,y,z]=a.p, radius=a.run.width_m/2, low=z-a.run.depth_m;
+      const color=paint(railColors[railStatus(a.status,b.status)]);
+      const count=Math.ceil(arc/(Math.PI/6)), angle=Math.atan2(a.n[1],a.n[0]);
+      const rim=(k,h)=>[x+radius*Math.cos(angle+arc*k/count),y+radius*Math.sin(angle+arc*k/count),h];
+      for (let k=0;k<count;k++) {
+        tri([x,y,z],rim(k,z),rim(k+1,z),color);
+        tri([x,y,low],rim(k+1,low),rim(k,low),color.map(v=>v*.45));
+        quad(rim(k,z),rim(k+1,z),rim(k+1,low),rim(k,low),color.map(v=>v*.65));
+      }
+    }
+    for (const run of model.rebuilt) {
+      start("rebuilt",run.feature);
+      for (const [x,y,bottom,top,r] of run.piers) disc([x,y,top],r,paint("#b6a899"),bottom);
+    }
     return [...groups].map(([layer,values])=>({layer,vertices:new Float32Array(values)}));
   }
   function offsetLine(path,offset) {
     return offsets(path).map(([nx,ny],i)=>[path[i][0]+offset*nx,path[i][1]+offset*ny]);
   }
-  return {compile,materials,search,example,geometry,offsetLine};
+  return {compile,materials,search,example,geometry,offsetLine,railColors,railStatus};
 })();
 if (typeof module!=="undefined") module.exports=Roads;

@@ -23,7 +23,14 @@ The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep 
 
 Open [Roads](../../docs/world/ROADS.md) to follow the [third map stage](../../docs/world/ROADMAP.md). **Route → Example** checks a path through the current window. Choose two dots to change the endpoints. **Reverse** checks the opposite direction. **Surface** shows materials, estimated widths and lane counts. Click a road for its sources and profile. **Locate → Edobashi** opens **Levels** for a schematic interchange with 50 crossings. Use **Review** to examine unresolved levels. Switch to **3D scene** to see the separation.
 
-In Akihabara, **Crossings → Piers** focuses on [trial railway supports](../../docs/world/VIADUCTS.md). **Layers** can hide proposed spans or reconstructed streets. Heights in the separate level diagram, divider positions and proposed structures are illustrative. Keep actual clearance and rail elevation unknown.
+### Compare rail heights
+
+In Akihabara select **Crossings → Survey gaps**, switch to **3D scene** and hide **Buildings**. Change **Rail heights** without moving the camera. The same controls work in **2D map** and on the selected **Rail profile**.
+
+- **Observed** shows the screened airborne returns. Missing readings leave holes. The raw cross section remains available under **Open section**.
+- **Reconstructed** is the default. Green marks unchanged observations, amber marks restored intervals and red marks estimates for review. Hover over the legend for lengths. Try **Piers** to see trial supports. Use **Layers → Continuous rail decks** to hide the model.
+
+The [height model](../../docs/world/VIADUCTS.md#continuous-rail-profiles) follows visible elevated tracks and short qualifying embankments. The measurements describe reflecting surfaces. Actual rail head elevation, underside and usable clearance remain unknown. The schematic interchange in **Roads → Levels** stays separate.
 
 ### What loads
 
@@ -41,9 +48,9 @@ The local server binds to IPv4 loopback. It serves the viewer, local JSON endpoi
 
 The local projection approximates east and north in meters. Only usable nonvertical CityGML triangles contribute road and bridge elevations. The viewer resolves local LOD3 road polygon links and samples LOD2 outer floor and ceiling faces by linear interpolation. It skips missing geometry, holes, nontriangular faces and all-zero groups. A road can include a sidewalk or median. A bridge underside can include a support. Road samples every 0.5 m stop at the rectangle. Airborne sections can extend beyond it into the available sheets.
 
-Use the **Sōbu**, **Chūō** and **Yasukuni** shortcuts to frame three observed crossings. **Gaps** steps through unsupported positions. **Rail profile** and **Road profile** show the selected ways along their length and explain rejected samples. The green strips represent continuous screened airborne observations. Blue strips use supported road elevations. Open [the measurement notes](../../docs/world/PROFILES.md) for the thresholds, profile coverage and examples.
+Use the **Sōbu**, **Chūō** and **Yasukuni** shortcuts to frame three observed crossings. **Survey gaps** steps through unsupported positions. **Rail profile** and **Road profile** show the selected ways along their length and explain rejected samples. The green strips represent continuous screened airborne observations. Blue strips use supported road elevations. Open [the measurement notes](../../docs/world/PROFILES.md) for the thresholds, profile coverage and examples.
 
-The **Diagram guides** checkbox controls schematic rails, street centerlines and route lines in 3D. There are two display planes for elevated rail. An upper guide requires a direct plan crossing with a lower tagged viaduct or a same-name continuation from that crossing. Equal, missing or conflicting levels can overlap. The offsets and ribbon widths are illustrative. OSM layers describe order only. Airborne points are an independent overlay and can show through buildings. Compare the measured bands in the section before deciding what a structure represents.
+The **Diagram guides** checkbox controls schematic rails, street centerlines and route lines in 3D. Select **Observed** before enabling elevated rail guides. Changing the rail comparison turns guides off. There are two display planes for elevated rail. An upper guide requires a direct plan crossing with a lower tagged viaduct or a same-name continuation from that crossing. Equal, missing or conflicting levels can overlap. The offsets and ribbon widths are illustrative. OSM layers describe order only. Airborne points are an independent overlay and can show through buildings. Compare the measured bands in the section before deciding what a structure represents.
 
 The scene extrudes building outlines by known height, falling back to local relief at the first vertex or the scene base where a ground face is missing. Missing heights stay flat. The relief mesh starts hidden where measured road profiles are available, since independent ground samples may obscure a road surface. Toggle **Relief** to compare. Gray roads without surface models, fields and cover use approximate vertex draping. Water, schematic routes, furniture and unmeasured bridge outlines use display planes. Geometry is clipped for inspection and can have open sides. No resulting value certifies a passage or enters driving physics.
 
@@ -140,6 +147,7 @@ All fields in this example except `query` are required. Optional metadata such a
 python3 -m unittest discover -s tools/world-store -v
 node tools/world-store/test_scene.js
 node tools/world-store/test_roads.js
+node tools/world-store/test_reconstructed.js
 node tools/world-store/test_terrain.js
 ```
 
