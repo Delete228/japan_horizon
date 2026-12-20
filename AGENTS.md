@@ -28,6 +28,8 @@ Write in clear English for an international audience. Follow the spelling in the
 - Keep road connectivity, driving surfaces and visual detail consistent. World compilation is reproducible. Multiplayer does not require identical physics on every device.
 - Only add crates when they have a real user. Avoid unrelated framework migrations or speculative services.
 
+For offline building generators, transport structures and authored districts, follow the [Building Studio instructions](tools/world-builder/AGENTS.md) and [map handoff](docs/art/authoring/MAP_HANDOFF.md). Keep work on the map producer and the asset kit in their assigned worktrees.
+
 ## Shared devices and agent control
 
 - Read docs/DEBUG.md before operating the game. Prefer headless tests first. Use the opt-in debug build for live automated tests on Mac or AYN Thor. Never assume a running game is free for input.

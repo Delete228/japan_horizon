@@ -1,0 +1,9 @@
+id = "retail_box"
+district = "rural"
+generator = "facade_v1"
+floors = 2
+floor_m = 4.5
+bay_m = 3.0
+roof = "flat"
+wall = "clad"
+window = "window_03"

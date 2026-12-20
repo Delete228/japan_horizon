@@ -1,0 +1,9 @@
+id = "residential_tower"
+district = "electric"
+generator = "facade_v1"
+floors = 20
+floor_m = 3.1
+bay_m = 3.0
+roof = "flat"
+wall = "tile"
+window = "window_02"

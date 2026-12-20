@@ -1,0 +1,5 @@
+id = "sign_01"
+size_m = [2, 0.5, 0]
+kind = "panel"
+materials = ["sign_01"]
+mount = "wall"

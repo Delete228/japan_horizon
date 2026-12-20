@@ -1,0 +1,5 @@
+id = "lamp_01"
+size_m = [1.5, 6, 0.35]
+kind = "glb"
+materials = ["METAL", "SOLID"]
+mount = "base"

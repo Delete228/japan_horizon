@@ -1,0 +1,5 @@
+id = "door_02"
+size_m = [1, 2.1, 0]
+kind = "panel"
+materials = ["door_02"]
+mount = "wall"

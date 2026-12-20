@@ -1,0 +1,58 @@
+{
+  "schema": "jh.building.v1",
+  "id": "b_loading",
+  "grid": "demo_grid",
+  "anchor_m": [
+    -60,
+    -30,
+    1.25
+  ],
+  "yaw_deg": 180,
+  "style": "warehouse",
+  "use": "storage",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -6,
+          0
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          6,
+          18
+        ],
+        [
+          -6,
+          18
+        ]
+      ],
+      "faces": [
+        {
+          "id": "loading",
+          "edge": 0,
+          "role": "front"
+        }
+      ]
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "span_v1",
+    "params": {
+      "spans": 4,
+      "door_spans": [
+        0,
+        3
+      ],
+      "door_m": [
+        2.4,
+        2.6
+      ]
+    }
+  }
+}

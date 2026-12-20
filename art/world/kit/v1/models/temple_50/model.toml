@@ -1,0 +1,14 @@
+id = "temple_50"
+styles = ["temple_hall"]
+bounds_m = [[-7.775, 0.0, -10.3], [7.775, 7.0, -0.099]]
+entrances_m = [[0.0, 0.54, -1.0]]
+
+[[parts]]
+id = "main"
+outer_m = [[-6.875, 1], [6.875, 1], [6.875, 9.4], [-6.875, 9.4]]
+holes_m = []
+base_m = 0
+height_m = 7.0
+floors = 1
+roof = "irimoya"
+rise_m = 2.4

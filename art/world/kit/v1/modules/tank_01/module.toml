@@ -1,0 +1,5 @@
+id = "tank_01"
+size_m = [1.5, 1.8, 1.5]
+kind = "glb"
+materials = ["METAL"]
+mount = "roof"

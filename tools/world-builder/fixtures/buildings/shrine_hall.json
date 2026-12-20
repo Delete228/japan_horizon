@@ -1,0 +1,71 @@
+{
+  "schema": "jh.building.v1",
+  "id": "shrine_hall",
+  "grid": "demo_grid",
+  "anchor_m": [
+    0,
+    0,
+    0
+  ],
+  "yaw_deg": 0,
+  "style": "shrine_hall",
+  "use": "religious",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -6.0,
+          0
+        ],
+        [
+          6.0,
+          0
+        ],
+        [
+          6.0,
+          9
+        ],
+        [
+          -6.0,
+          9
+        ]
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 2
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 1.5
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 1.5
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "alley",
+          "clear_m": 1.5
+        }
+      ]
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "default",
+    "params": {
+      "column": "column_02",
+      "platform_m": 0.72,
+      "bays_x": 3
+    }
+  }
+}

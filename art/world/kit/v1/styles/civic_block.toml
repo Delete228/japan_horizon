@@ -1,0 +1,9 @@
+id = "civic_block"
+district = "old_town"
+generator = "facade_v1"
+floors = 3
+floor_m = 4.0
+bay_m = 3.0
+roof = "flat"
+wall = "brick"
+window = "window_02"

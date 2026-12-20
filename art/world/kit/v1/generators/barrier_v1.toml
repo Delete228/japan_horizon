@@ -1,0 +1,6 @@
+id = "barrier_v1"
+schema = "jh.generator.v1"
+params_version = 1
+shapes = ["run"]
+roofs = []
+slots = []

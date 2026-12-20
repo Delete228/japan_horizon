@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>District review · Japan Horizon</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="district.css">
+<script type="module" src="district.js"></script>
+</head>
+<body>
+<header>
+  <a href="/" title="Building Studio"><img src="mark.svg" width="33" height="33" alt="Building Studio"></a>
+  <strong>Japan Horizon</strong><span class="line"></span><h1>District review</h1>
+  <div class="spacer"></div>
+  <button id="open">Import</button>
+  <button id="save" disabled>Save project</button>
+  <button class="primary" id="build" disabled>Export build ↓</button>
+</header>
+<main>
+  <aside>
+    <label for="library" class="caps">Study</label>
+    <select id="library"></select>
+    <section id="editor" hidden>
+      <h2>Authoring</h2>
+      <div id="parameters"></div>
+      <div class="row"><button id="reset">Reset</button><button id="apply" class="primary">Apply edits</button></div>
+      <details><summary>Edit files</summary>
+        <select id="files" aria-label="Edit file"></select>
+        <textarea id="code" aria-label="Project edit JSON" spellcheck="false" wrap="off"></textarea>
+      </details>
+    </section>
+    <section id="scope">
+      <h2>Assembly</h2>
+      <div id="members"></div>
+      <details><summary id="joinCount">Connections</summary><div id="ports"></div></details>
+      <details><summary>Diagnostics</summary><div id="log"></div></details>
+    </section>
+  </aside>
+  <div id="stage">
+    <canvas id="scene" tabindex="0" aria-label="Orbit review. Drag to rotate. Shift-drag to pan. Scroll to zoom."></canvas>
+    <canvas id="car-guide" width="400" height="300" hidden></canvas>
+    <div class="top">
+      <div class="group" id="compare">
+        <button data-mode="base">Original</button><button data-mode="edit" aria-pressed="true">Authored</button>
+      </div>
+      <div class="group" id="lod">
+        <button data-lod="near" aria-pressed="true">Near</button><button data-lod="mid">Mid</button><button data-lod="far">Far</button>
+      </div>
+      <button id="snap" title="Save preview as PNG">PNG ↓</button>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <div class="bottom">
+      <div class="group">
+        <button data-camera="orbit" aria-pressed="true">Orbit</button><button data-camera="top">Plan</button>
+        <button data-camera="street">Street</button><button data-camera="chase">Chase</button>
+      </div>
+      <div class="group" id="distance">
+        <button data-m="30">30 m</button><button data-m="100">100 m</button><button data-m="230">230 m</button>
+        <select id="speed" aria-label="Approach speed"><option>40</option><option>100</option></select>
+        <button id="play">Drive by</button>
+      </div>
+    </div>
+  </div>
+</main>
+<footer><span id="status" role="status">Loading</span><span class="spacer"></span><span id="stats"></span></footer>
+<dialog id="dialog">
+  <h2>Import for local review</h2>
+  <p>Choose the unzipped project folder and the matching export root. Only listed inputs are read. Sources stay on this computer.</p>
+  <label>Project folder<input id="folder" type="file" webkitdirectory></label>
+  <label>Export root<input id="baseFolder" type="file" webkitdirectory></label>
+  <p>Or open one standalone scene.</p>
+  <label>Scene JSON<input id="single" type="file" accept=".json"></label>
+  <p id="importError" role="alert"></p>
+  <div class="row"><button id="cancel">Cancel</button><button id="accept" class="primary">Open review</button></div>
+</dialog>
+</body></html>

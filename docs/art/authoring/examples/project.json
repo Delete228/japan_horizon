@@ -1,0 +1,47 @@
+{
+  "schema": "jh.district_edit.v1",
+  "id": "station_corner",
+  "grid": "demo_grid",
+  "world_key": "japan_horizon",
+  "kit_revision": 2,
+  "boundary": {
+    "outer_m": [
+      [
+        -24,
+        -24
+      ],
+      [
+        26,
+        -24
+      ],
+      [
+        26,
+        24
+      ],
+      [
+        -24,
+        24
+      ]
+    ],
+    "holes_m": []
+  },
+  "buildings": {
+    "b_shop_demo": {
+      "site_sha256": "1cd54da182225b5f180c7dd397ee7d70cb85bf89da5c989bdc8c479c0400dee5",
+      "traits_sha256": "9804bd6562d53ce4a1d084b3a3469645c30cab840d74ded0db9d57805eefd7e1",
+      "edit_sha256": "39ba3de12f4ad1260073b29d84a568910bf4564b715d61d508b48ffc77d06542"
+    }
+  },
+  "scenes": {
+    "s_underpass": {
+      "site_sha256": "89f186dcdc404019a2893b10e68418d65ce70e11080726361f1f7c9dffd76589",
+      "edit_sha256": "2995b8f2eab21d9bd3371066d4c5c975c70f57c7df2892a3051dfaff55348f7c",
+      "external_ports": [
+        "east",
+        "north",
+        "south",
+        "west"
+      ]
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": "jh.building.v1",
+  "id": "b_tower",
+  "grid": "demo_grid",
+  "anchor_m": [
+    220,
+    60,
+    4
+  ],
+  "yaw_deg": 0,
+  "style": "civic_block",
+  "use": "entertainment",
+  "tags": [
+    "landmark"
+  ],
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -15,
+          0
+        ],
+        [
+          15,
+          0
+        ],
+        [
+          15,
+          30
+        ],
+        [
+          -15,
+          30
+        ]
+      ],
+      "height_m": 180
+    }
+  ],
+  "build": {
+    "mode": "landmark",
+    "id": "harbor_observatory"
+  }
+}
