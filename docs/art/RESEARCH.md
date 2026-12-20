@@ -36,3 +36,33 @@ Which details evoke mid-2000s racing games on a modern display? The team suggest
 | Mountain roads and vegetation | Initial D Street Stage |
 
 For each image, link to the original source. Describe what players can see from the driving camera, which technique to try and how it might interfere with driving. Collect HUD examples separately. Test the chosen technique by staging a similar view on the test map using original assets and compare it with the current game.
+
+## R-003
+
+**Building fronts and silhouettes · 20 December 2026 · Japan Horizon contributors · Offline trial**
+
+Can the same shop adapt to a wide corner lot and keep a single identifiable entrance? Does removing facade details preserve the building's color and outline? See the [building kit plan and references](BUILDING_KIT_PLAN.md) and [original artwork credits](../../art/CREDITS.md). Use [Building Studio](../../tools/world-builder/README.md) to reproduce the views. Both captures show synthetic lots. They contain no survey imagery.
+
+| [Shop stack](comparisons/R-003/shop_stack-near.png) · Orbit · Near | [Asakusa](comparisons/R-003/asakusa-near.png) · Street · 30 m · Near |
+|---|---|
+| ![Six stories with a single convenience store below the apartments](comparisons/R-003/shop_stack-near.png) | ![Kaminari-mon between two timber shops with sign textures hidden](comparisons/R-003/asakusa-near.png) |
+
+On macOS 26.5.2 ARM64 with Python 3.14.11 and the local WebGL 2 preview, start with the default 12 × 10 m shop. Redraw the outline with six points and a 24.5 m front. The L-shaped version measured 156.25 m². Both had one street entrance and the longer version filled the additional bays with displays. The geometry test also compares 12, 32 and 80 m fronts.
+
+Compare the three fictional streets with lettering disabled, using Near at 30 m, Mid at 100 m and Far at 230 m. The gate and lantern remain visible in Asakusa. The stripe on the Chiba shop survives the loss of its windows. In Akihabara the distant office initially changed from blue glass to the district wall tint. The simplified front now keeps the same glazing tint across all three levels. The repeating office grid is still conspicuous up close. Tokyo Skytree retains both decks in the 1.2 km view. Chase uses the stationary camera lens and height with an original silhouette guide. The 30 and 90 km/h passes are straight approaches in the preview.
+
+| Example | Near triangles | Mid | Far |
+|---|---:|---:|---:|
+| Shop stack | 3,726 | 898 | 46 |
+| Corner shop | 514 | 258 | 42 |
+| Timber hall | 1,034 | 470 | 68 |
+| Loading bays | 602 | 62 | 14 |
+| Temple pool, default key | 1,198 | 698 | 60 |
+| Tokyo Skytree | 13,680 | 6,180 | 2,280 |
+| Tokyo Tower | 5,808 | 2,784 | 1,824 |
+| Kaminari-mon | 4,014 | 2,766 | 1,478 |
+| Tokyo Station, Marunouchi | 12,338 | 6,938 | 1,258 |
+
+The 422 source and asset files under the kit occupy 9,933,109 bytes. The 22 new PNGs use 87,642 bytes on disk. At native size with all mip levels, their estimated RGBA8 cost is 6,447,320 bytes before alignment, excluding existing shared materials. One sequential pass over the 39 gallery examples with the kit already open took 0.64 s. This timed Python generation of all individual building levels and the near street scenes, excluding file export and rendering.
+
+No new assets are bundled with the game. A controlled drive through a turn, stability of fine window frames in motion, game draw calls, frame times and peak memory on Mac, Windows and Thor remain to be checked after integration. No change to the art direction is proposed.

@@ -4,7 +4,7 @@
 
 **Authoring contract for the desktop world builder.** The builder takes stable, surveyed objects and approved edits. It selects a building recipe or a reusable model, assembles transport structures and fills in the neighborhood. It checks the whole site before baking. The game loads the result offline.
 
-This document defines the first kit and its input format. The proposed folders, generators and world importer are future work. The current [starter importer](../../crates/art/src/lib.rs) still uses its three district palettes, fixed material slots, vending machine and cars. Existing game assets and formats stay unchanged.
+This document defines the first kit and its input format. The [offline building tool and studio](../../tools/world-builder/README.md) implement the building kit and local review scenes. Transport, landscape, surveyed district import and game integration remain future work. The current [starter importer](../../crates/art/src/lib.rs) still uses its three district palettes, fixed material slots, vending machine and cars. Existing game assets and formats stay unchanged.
 
 ## Start here
 
@@ -655,4 +655,4 @@ Each result has the following logical fields. Lists may be empty. All references
 | 7. Repeat build | Shuffle input order and change worker count. Compare normalized checksums. Edit one corner building and compare the incremental result with a clean build. Repeat near a cell seam, including a negative coordinate. |
 | 8. Art review | Compare a busy Akihabara block, a quiet Asakusa street and a Chiba roadside scene with lettering hidden. Check the same approach before and after simplification. Record unresolved height, lighting and visibility issues. |
 
-The current repository checks in the [README](../../README.md#checking-changes) and [artist guide](../../ART_GUIDE.md) still cover the existing game and starter pack. The cases above specify what future generator and asset contributions must demonstrate. No district data, generator implementation or new art ships with this document.
+The current repository checks in the [README](../../README.md#checking-changes) and [artist guide](../../ART_GUIDE.md) still cover the existing game and starter pack. The [building tests](../../tools/world-builder/README.md#verification) cover the building records, local generator output, frozen models and preview. Transport and landscape cases remain acceptance targets. The starter pack and the building kit have separate checks.
