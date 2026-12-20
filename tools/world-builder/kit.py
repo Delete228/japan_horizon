@@ -35,7 +35,7 @@ ROOT = HERE.parents[1]
 ART = ROOT / "art"
 DEFAULT = ART / "world/kit/v1"
 FAMILIES = "styles materials modules models pools landmarks generators"
-VERSION = "jh-buildings-1"
+VERSION = "jh-buildings-2"
 
 
 def digest(data):

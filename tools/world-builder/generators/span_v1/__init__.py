@@ -1,6 +1,6 @@
 """Workshops and industrial buildings have a separate loading-bay layout."""
 
-from .. import placement, roofs
+from .. import placement, roofs, variation
 from ..surfaces import EPS, Edge
 
 
@@ -21,6 +21,76 @@ def _shutter(mesh, edge, rect, lod):
         edge.quad(mesh, rect, "METAL", "#929B9F", tile=True)
 
 
+def _loading_trim(mesh, ctx, part, face, edge, rect, bay, lod, steel):
+    l, b, r, t = rect
+    # Stop tracks at the jambs. The declared opening remains fully clear.
+    for start in (l - 0.16, r):
+        strip = (start, b, start + 0.16, t + 0.12)
+        if not placement.permitted(ctx, ctx.r, part, face, edge, strip, 0.152):
+            continue
+        edge.block(mesh, strip, 0, 0.14, "METAL", steel)
+        if lod != "near":
+            continue
+        ctx.reserve(edge.corners(strip, 0.152))
+        p = edge.point
+        for i in range(min(6, int((t - b) / 0.24))):
+            y = b + 0.24 * i
+            mesh.quad(
+                p(start, y, 0.152),
+                p(start + 0.16, y + 0.09, 0.152),
+                p(start + 0.16, y + 0.21, 0.152),
+                p(start, y + 0.12, 0.152),
+                "SOLID",
+                "#F6B92C",
+            )
+    x = (l + r) / 2
+    lamp = (x - 0.44, t + 0.015, x + 0.44, t + 0.112)
+    if placement.permitted(ctx, ctx.r, part, face, edge, lamp, 0.25):
+        if lod == "near":
+            ctx.reserve(edge.corners(lamp, 0.25))
+        lit = variation.enabled(
+            variation.sample(ctx, f"loading/{bay}")[0], ctx.r["appearance"]["streetscape"]["lights"]
+        )
+        edge.block(mesh, lamp, 0, 0.24, "METAL", steel)
+        edge.quad(
+            mesh,
+            (x - 0.39, t + 0.025, x + 0.39, t + 0.101),
+            "glow" if lit else "SOLID",
+            "#FFF1B7" if lit else "#CCCFCE",
+            0.25,
+        )
+
+
+def _clerestory(mesh, ctx, edge, cuts, face, mid, spring, pitch, bay, lod):
+    """Group clerestory panes into strips over individual working bays."""
+    window = ctx.r["appearance"]["window"]
+    w, h, _ = ctx.modules[window]["size_m"]
+    total = (
+        max(1, min(5, int((pitch - 0.3) / (w + 0.075))))
+        if ctx.r["appearance"].get("streetscape")
+        else 1
+    )
+    path = f"part/{ctx.r['parts'][0]['id']}/face/{face['id']}/floor/1"
+    for i in range(total):
+        center = mid + (i - (total - 1) / 2) * (w + 0.075)
+        rect = (center - w / 2, spring - h - 0.3, center + w / 2, spring - 0.3)
+        cuts.append(rect)
+        variation.pane(mesh, ctx, edge, rect, window, path, 5 * bay + i, lod)
+
+
+def _ribs(mesh, ctx, part, face, edge, count, spring, steel, lod):
+    base = part["base_m"]
+    if edge.width / count < 1.5:
+        return
+    for i in range(count + 1):
+        x = (edge.width - 0.10) * i / count
+        panel = (x, base, x + 0.10, spring - 0.16)
+        if placement.permitted(ctx, ctx.r, part, face, edge, panel, 0.08):
+            if lod == "near":
+                ctx.reserve(edge.corners(panel, 0.08))
+            edge.block(mesh, panel, 0, 0.08, "METAL", steel)
+
+
 def generate(record, style, params, ctx, mesh, lod):
     part = record["parts"][0]
     faces = {f["edge"]: f for f in part["faces"]}
@@ -36,6 +106,12 @@ def generate(record, style, params, ctx, mesh, lod):
     appearance = record["appearance"]
     window = appearance["window"]
     w, h, _ = ctx.modules[window]["size_m"]
+    details = appearance.get("streetscape")
+    steel = (
+        ctx.palette_color("steel", "steel", ("#456478", "#994B39", "#507A71", "#546475"))
+        if details
+        else "#445764"
+    )
     service = placement.details(mesh, ctx, record, part, lod)
     office = next((i for i in range(count) if i not in params["door_spans"]), -1)
     holes = []
@@ -51,6 +127,8 @@ def generate(record, style, params, ctx, mesh, lod):
                 top = (rect[0] - 0.1, rect[3], rect[2] + 0.1, rect[3] + 0.12)
                 street.quad(mesh, top, "METAL", ctx.accent(), tile=True)
                 holes.append(top)
+                if details:
+                    _loading_trim(mesh, ctx, part, faces[front], street, rect, bay, lod, steel)
         elif style["id"] == "workshop" and bay == office and width >= 1 and spring - base >= 2.26:
             ctx.socket(f"{part['id']}_office", street.point(mid, base), street.normal, "service")
             if lod != "far":
@@ -72,8 +150,7 @@ def generate(record, style, params, ctx, mesh, lod):
         if style["id"] == "workshop" and bay == office:
             lower = 2.3
         if width >= w + 0.4 and spring - base >= lower + h + 0.3:
-            holes.append((mid - w / 2, spring - h - 0.3, mid + w / 2, spring - 0.3))
-            street.quad(mesh, holes[-1], window)
+            _clerestory(mesh, ctx, street, holes, faces[front], mid, spring, width, bay, lod)
             fitted_window = True
     for i in range(4):
         wall = Edge.of(part, i)
@@ -84,8 +161,7 @@ def generate(record, style, params, ctx, mesh, lod):
             for bay in range(n):
                 mid = (bay + 0.5) * wall.width / n
                 if spring - base >= h + 0.5:
-                    cuts.append((mid - w / 2, spring - h - 0.3, mid + w / 2, spring - 0.3))
-                    wall.quad(mesh, cuts[-1], window)
+                    _clerestory(mesh, ctx, wall, cuts, face, mid, spring, wall.width / n, bay, lod)
                     fitted_window = True
         if lod != "far":
             for item, rect in service.get(i, []):
@@ -93,7 +169,11 @@ def generate(record, style, params, ctx, mesh, lod):
                     wall.quad(mesh, rect, item)
                     cuts.append(rect)
             band = (0, spring - 0.16, wall.width, spring)
-            wall.quad(mesh, band, "METAL", "#445764", tile=True)
+            wall.quad(mesh, band, "METAL", steel, tile=True)
+            if details and i == front and width >= max(dw + 0.56, 1.24):
+                _ribs(mesh, ctx, part, face, wall, count, spring, steel, lod)
+            if details and face.get("role") == "side":
+                _ribs(mesh, ctx, part, face, wall, max(n, 1), spring, steel, lod)
             cuts.append(band)
         wall.fill(mesh, (0, base, wall.width, spring), appearance["wall"], ctx.wall_color, cuts)
     if lod == "near" and ctx.explicit_window and not fitted_window:

@@ -114,6 +114,7 @@ class Context:
         self.palette = kit.palettes[record["district"]]
         self.colors = {}
         self.projected = []
+        self.frontage = []
         self.dependencies = {"code", "catalog.toml"}
         self.reserves = reserves
         self.transform = grid_transform(record)

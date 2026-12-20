@@ -28,6 +28,23 @@ class BuildingArtTests(unittest.TestCase):
                 self.assertEqual(self.kit.modules[name]["size_m"], [w, h, 0])
                 self.assertEqual(self.kit.modules[name]["materials"], [name])
 
+    def test_street_art_is_reproducible_and_matches_the_catalog(self):
+        from make_art import street_paint
+
+        with TemporaryDirectory() as tmp:
+            seen = set()
+            for name, canvas in street_paint():
+                with self.subTest(name=name):
+                    self.assertNotIn(name, seen)
+                    seen.add(name)
+                    path = Path(tmp) / (name + ".png")
+                    canvas.write(path)
+                    dimensions = {"v": (64, 256), "h": (256, 64), "p": (192, 256)}
+                    expected = dimensions[name[3]] if name.startswith("ad_") else None
+                    validate_png(path, expected)
+                    validate_png(self.kit.materials[name], expected)
+            self.assertEqual(set(self.kit.catalog["materials"]), set(REPEATS) | set(PANELS) | seen)
+
     def test_fitting_bounds_and_allowed_shape_axes(self):
         self.assertEqual(len(FITTINGS), 7)
         self.assertEqual(len(SHAPES), 6)
@@ -96,7 +113,7 @@ class BuildingArtTests(unittest.TestCase):
             write_kit(a)
             write_kit(b)
             files = [p.relative_to(a) for p in a.rglob("*") if p.is_file()]
-            self.assertEqual(len(files), 22 + 27 + 6 + 14 + 5 * 4)
+            self.assertEqual(len(files), 67 + 27 + 6 + 14 + 5 * 4)
             for file in files:
                 self.assertTrue((a / file).read_bytes() == (b / file).read_bytes(), file)
 

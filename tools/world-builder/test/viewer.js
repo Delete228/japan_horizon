@@ -3,8 +3,8 @@
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 const sub = (a, b) => a.map((x, i) => x - b[i]);
-const sign = id => /^(sign_|plaque_)/.test(id);
-const panel = id => /_\d\d$/.test(id);
+const sign = id => /^(sign_|plaque_|ad_)/.test(id);
+const panel = id => /^(ad_|.*_\d\d$)/.test(id);
 
 function basis(yaw, pitch) {
   const c = Math.cos(yaw), s = Math.sin(yaw), a = Math.cos(pitch), b = Math.sin(pitch);
@@ -80,7 +80,7 @@ precision highp sampler2DShadow;
 uniform sampler2D image;
 uniform sampler2DShadow sunDepth;
 uniform vec3 color, center;
-uniform bool floorPass, labelsOff, gridOn, shadowOn;
+uniform bool floorPass, labelsOff, gridOn, shadowOn, luminous;
 uniform float radius, pitch, groundY;
 in vec3 localPos, lightPos;
 in vec2 st;
@@ -120,7 +120,7 @@ void main() {
     light += .09*normal.y;
     light *= .92 + .08*smoothstep(0.,1.8,localPos.y+center.y-groundY);
     vec3 texel = texture(image,st).rgb;
-    outColor = vec4(light * color * (labelsOff ? vec3(.9) : texel),1.);
+    outColor = vec4((luminous ? vec3(1.) : light) * color * (labelsOff ? vec3(.9) : texel),1.);
   }
 }`;
 
@@ -252,6 +252,7 @@ function renderer(gl) {
     gl.uniform1i(L("floorPass"),0);
     for (const b of batches) {
       gl.bindTexture(gl.TEXTURE_2D,textures.get(b.id) ?? textures.get("SOLID"));
+      gl.uniform1i(L("luminous"), /^(lit_|ad_|glow$)/.test(b.id));
       gl.uniform1i(L("labelsOff"), !state.labels && sign(b.id));
       gl.uniform3fv(L("color"), b.color);
       gl.drawArrays(gl.TRIANGLES,b.first,b.count);

@@ -26,7 +26,7 @@ class Contracts(unittest.TestCase):
                 len(self.kit.catalog[k])
                 for k in ("styles", "materials", "modules", "models", "landmarks", "generators")
             ],
-            [24, 22, 27, 50, 5, 3],
+            [24, 67, 27, 50, 5, 3],
         )
         for key in self.kit.styles:
             with self.subTest(style=key):

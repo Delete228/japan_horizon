@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from builder import example, generate
 from mesh import Mesh
-from records import LODS, enum
+from records import LODS, PROFILES, enum
 
 STREETS = {
     "akihabara": [
@@ -44,7 +44,28 @@ def catalog(kit):
     records = {
         k: ({"street": k} if k in STREETS else example(k, kit)) for ids in groups.values() for k in ids
     }
+    # The examples in the editor opt in. User-supplied records keep their own settings.
+    for profile, names in {
+        "akihabara": "tile_office",
+        "asakusa": "temple_hall shrine_hall timber_shop",
+        "yanaka": "row_house compact_house walkup",
+        "denenchofu": "siding_house tile_house farmhouse",
+        "danchi": "gallery_block balcony_slab",
+        "toyosu": "residential_tower",
+        "marunouchi": "glass_office civic_block",
+        "makuhari": "shop_stack school_bar",
+        "ginza": "hotel_grid",
+        "chiba": "corner_store retail_box workshop",
+        "harbor": "warehouse factory farm_shed",
+    }.items():
+        for name in names.split():
+            record = records[name]
+            appearance = record.setdefault("appearance", {})
+            appearance["streetscape"] = {"profile": profile}
+            appearance.pop("balcony", None)
+    records["tile_office"]["use"] = "retail"
     return dict(
+        profiles=PROFILES,
         styles=list(kit.styles.values()),
         materials={k: f"/assets/{k}.png" for k, p in kit.materials.items() if p},
         examples=records,
@@ -66,7 +87,7 @@ def shopping_street(r, i):
     r["use"] = "mixed"
     r["appearance"] = {
         "wall_color": ["#DAE6E4", "#AFBAC3", "#E6D1BE", "#E3DACC", "#F8E0BD", "#BEC8D5"][i],
-        "sign": "auto" if i == 1 else "sign_02",
+        "sign": "auto",
     }
     p["faces"] = [
         dict(id="street", edge=0, role="front", clear_m=1.4),
@@ -79,7 +100,9 @@ def shopping_street(r, i):
     p["occupancy"] = []
     for idx, (start, end) in enumerate(bands):
         tenant, use, accent = tenants[(idx + i) % len(tenants)]
-        p["occupancy"].append({"from": start, "to": end, "use": use, "tenant": tenant, "accent": accent})
+        p["occupancy"].append(
+            {"from": start, "to": end, "use": use, "tenant": tenant, "accent": accent}
+        )
 
 
 def street(key, kit, lod):
@@ -93,6 +116,8 @@ def street(key, kit, lod):
         r.update(id=f"{key}_{i}", generation_key=str(i), anchor_m=[0, 0, 0], yaw_deg=0)
         if key == "akihabara" and r["style"] == "shop_stack":
             shopping_street(r, i)
+        if r["build"]["mode"] == "generator":
+            r.setdefault("appearance", {})["streetscape"] = {"profile": key}
         item = generate(r, kit)
         mesh = item["geometry"][lod]
         lo, hi = item["bounds_m"]
@@ -149,5 +174,8 @@ def response(result, lod):
     mesh = result["geometry"][lod]
     visible = ("id", "sockets", "diagnostics", "choices", "parts", "producer")
     return dict(
-        **{k: result[k] for k in visible}, bounds=mesh.bounds(), triangles=len(mesh), mesh=mesh.batches()
+        **{k: result[k] for k in visible},
+        bounds=mesh.bounds(),
+        triangles=len(mesh),
+        mesh=mesh.batches(),
     )

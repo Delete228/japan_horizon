@@ -17,6 +17,29 @@ DISTRICTS = "electric old_town rural".split()
 LODS = ("near", "mid", "far")
 EPS = 1e-8
 
+STREET_CONTROLS = ("windows", "lights", "balconies", "signs", "neon")
+# Percentages. Keep these shared by headless builds and the editor.
+PROFILES = {
+    name: dict(zip(STREET_CONTROLS, values))
+    for name, *values in [
+        ("akihabara", 80, 62, 32, 98, 87),
+        ("kabukicho", 85, 57, 28, 95, 100),
+        ("omoide", 90, 83, 70, 93, 48),
+        ("nakano", 74, 55, 53, 91, 70),
+        ("asakusa", 75, 41, 50, 82, 15),
+        ("yanaka", 88, 12, 78, 42, 8),
+        ("denenchofu", 60, 8, 30, 12, 0),
+        ("danchi", 95, 18, 88, 20, 5),
+        ("makuhari", 78, 24, 65, 52, 18),
+        ("toyosu", 97, 44, 42, 18, 20),
+        ("ginza", 48, 66, 20, 68, 53),
+        ("marunouchi", 80, 63, 12, 21, 19),
+        ("chiba", 64, 30, 45, 83, 46),
+        ("monorail", 76, 22, 50, 62, 23),
+        ("harbor", 62, 20, 10, 40, 13),
+    ]
+}
+
 
 def require(ok, path, message):
     if not ok:
@@ -446,9 +469,16 @@ def resolve_generator(r, style, kit):
         a,
         "appearance",
         "",
-        "wall roof_material wall_color accent window details"
+        "wall roof_material wall_color accent window details streetscape"
         + ("" if specialist else " shop awning balcony sign"),
     )
+    if "streetscape" in a:
+        settings = a["streetscape"]
+        path = "appearance.streetscape"
+        closed(settings, path, "profile", " ".join(STREET_CONTROLS))
+        profile = enum(settings["profile"], PROFILES, path + ".profile")
+        for name, default in PROFILES[profile].items():
+            integer(settings.setdefault(name, default), path + "." + name, 0, 100)
     a.setdefault("wall", style["wall"])
     for k in ["wall", "roof_material"]:
         if k in a:

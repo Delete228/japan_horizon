@@ -4,6 +4,18 @@ Sketch a footprint, try a different shop or roof and export the result. The same
 
 [Building specification](../../docs/art/WORLD_GENERATOR_SPEC.md) · [Implementation plan](../../docs/art/BUILDING_KIT_PLAN.md) · [Kit](../../art/world/kit/v1) · [Artwork credits](../../art/CREDITS.md) · [Review and measurements](../../docs/art/RESEARCH.md#r-003)
 
+## Browse the 15 street studies
+
+Build a single offline file from the repository root.
+
+```sh
+python3 tools/world-builder/street_review.py output/street-scenes/tokyo-streets.html
+```
+
+Open the result directly in a browser with WebGL 2 and DecompressionStream. All meshes, materials and controls are embedded. Use the arrow keys to change places, **View** to switch angles and **All scenes** to compare the whole set. Drag to look around, scroll to zoom and press R to reset the camera. **Save sheet** exports a contact sheet for the selected camera. [See the two comparison sheets](../../docs/art/RESEARCH.md#r-004).
+
+[streets.py](streets.py) assembles fictional blocks with the regular building API. [street_props.py](street_props.py) supplies scale references such as utility poles, trees, cars and people. The road, transit structures, props, times of day, shadows and reflections belong to this art review. The scenes have no gameplay, routes or surveyed positions. The HTML output stays under the ignored output directory.
+
 ## Open the studio
 
 On macOS, double-click [BuildingStudio.command](test/BuildingStudio.command). It finds a compatible Python interpreter, opens a free local port and launches your browser. Closing that terminal stops the server.
@@ -15,6 +27,14 @@ python3 tools/world-builder/test/server.py --open
 ```
 
 The default address is [127.0.0.1:18797](http://127.0.0.1:18797/). Use `--port 0` to choose a free port. Press Ctrl+C to stop the server. A modern browser with WebGL 2 is recommended. Software preview is available with simpler shading.
+
+### Try a street profile
+
+Open **Materials → Streetscape**. Try **Tile office** for stacked retail signs, **Balcony slab** for household details or **Warehouse** for loading bays. Pick **Off** to compare with the base building at the same camera position. The 24 editable style examples start with a profile. The original JSON fixtures keep their original defaults.
+
+The profile sets defaults for window variety, lit windows, balcony contents, sign density and neon trim. Values range from 0 to 100. Keep the balcony module on **Auto** to vary its construction. Lights can vary across rooms or across groups of office windows. A sign needs an eligible occupant, a permitted projection and a free mount. Changing the profile preserves the use of the building. To advertise upstairs, set **Facade → Building use** to **Retail** and leave **Sign** on **Auto**. Halls and industrial spans expose window and light controls.
+
+In a headless build, include an optional block like `"appearance": {"streetscape": {"profile": "akihabara", "signs": 85, "neon": 70}}`. The [specification](../../docs/art/WORLD_GENERATOR_SPEC.md#street-profiles) lists the profile IDs. The same record and world key recreate the same windows, balconies and storefronts.
 
 ### Try a street corner
 
@@ -69,7 +89,7 @@ python3 tools/world-builder/make_art.py output/building-art
 python3 tools/world-builder/freeze.py output/temple-collection
 ```
 
-The first command generates the 22 original PNGs, 27 modules and five landmark assets, including the synthetic tower. The second freezes 50 reproducible hall designs with inputs, credits, descriptors and all three mesh levels. Compare the resulting folders with the active kit before adopting a change. Both commands protect existing files by default. A normal build reads frozen models directly.
+The first command generates the 67 original PNGs, 27 modules and five landmark assets, including the synthetic tower. The second freezes 50 reproducible hall designs with inputs, credits, descriptors and all three mesh levels. Compare the resulting folders with the active kit before adopting a change. Both commands protect existing files by default. A normal build reads frozen models directly.
 
 Panel texture paths are `materials/<module_id>/albedo.png` under the kit root. Replace an image at the same dimensions to redesign a panel. Use the original physical size and mounting point for replacement geometry. Each asset must be present in [catalog.toml](../../art/world/kit/v1/catalog.toml). Existing starter tokens resolve to the shared materials under `art/materials/`.
 

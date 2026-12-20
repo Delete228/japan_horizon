@@ -22,7 +22,7 @@ This document defines the first kit and its input format. The [offline building 
 | A particular site | Use a reviewed edit against its building ID. A fixed temple can appear in many districts. A landmark replaces one building, including all of its parts. |
 | Integration | Run the [acceptance cases](#checks) against the same pinned kit and input revisions. |
 
-**Building kit.** There are 24 style presets, three building generators, four construction modes, 22 new PNG sources and 27 reusable modules. A separate test uses 50 temple models. Start with the small kit in [section 5](#modules). Styles are art presets for this game. They do not classify ownership, religion, structural safety or actual tenants.
+**Building kit.** There are 24 style presets, three building generators, four construction modes, 67 PNG sources at kit revision 2 and 27 reusable modules. A separate test uses 50 temple models. Start with the small kit in [section 5](#modules). Styles are art presets for this game. They do not classify ownership, religion, structural safety or actual tenants.
 
 **World kit.** There are 20 generator contracts in total. The 17 [other generators](#register) share the same registry, material IDs, variation keys, validation and output format. Their module inventory is separate from the building counts. The format describes a compiler interface. It does not promise complete real-world coverage.
 
@@ -231,11 +231,13 @@ Start with muted daylight colors, simple silhouettes and low-resolution surfaces
 
 ### Material budget
 
-Create **eight seamless materials** named `plaster`, `tile`, `siding`, `brick`, `slat`, `clad`, `ceramic` and `sheet`. Each `albedo.png` covers a 2 × 2 m repeat. `tile` is facade tile and `ceramic` is roof tile. Orient vertical slats and horizontal siding consistently. Add **14 panel PNGs** named by their exact module IDs below, one image per panel, covering the entire face once. This makes 22 new source images. Reference existing `CONCRETE`, `GLASS`, `WOOD`, `METAL` and `ROOF` slots directly. `SOLID` is the reserved flat-color token. Uppercase slot tokens are reserved and exempt from the ID rule.
+Create **eight seamless materials** named `plaster`, `tile`, `siding`, `brick`, `slat`, `clad`, `ceramic` and `sheet`. Each `albedo.png` covers a 2 × 2 m repeat. `tile` is facade tile and `ceramic` is roof tile. Orient vertical slats and horizontal siding consistently. Add **14 panel PNGs** named by their exact module IDs below, one image per panel, covering the entire face once. These 22 base images remain available without a profile. Reference existing `CONCRETE`, `GLASS`, `WOOD`, `METAL` and `ROOF` slots directly. `SOLID` is the reserved flat-color token. Uppercase slot tokens are reserved and exempt from the ID rule.
 
 Use single-frame RGB8 or fully opaque RGBA8 PNGs within the [artist guide limits](../../ART_GUIDE.md#materials-and-districts). Start with 256² repeats and 256 pixels on the longer side of a panel, preserving its aspect ratio to the nearest pixel. Use 256 × 64 for `sign_01`. Keep a light neutral base for tinting. Paint the appearance of glazing on an opaque surface. No baked brand names on reusable walls. Preserve the base color texture without directional shadows from neighboring objects.
 
 Keep tiling materials in separate mipmapped layers. An optional future build step can pack unique decals using per-mip edge padding. Author separate images regardless. At 256² RGBA8 with full mips, 22 additional layers would use about 7.33 MiB. The [design brief](../../art/AGENTS.md#fitting-a-large-city-on-thor) suggests a 32 MiB shared set and 16–32 MiB for all visible district additions as trial targets. These are estimates. Measure the complete scene on the target hardware.
+
+Kit revision 2 adds 45 independent paint sources for the optional street profiles. `ad_h01`–`ad_h16` and `ad_v01`–`ad_v16` are paired 256 × 64 and 64 × 256 sign faces. `ad_p01`–`ad_p08` are 192 × 256 posters. Map each face once. `lit_01`–`lit_04` keep the dimensions of their corresponding window panels. `glow` is a 1 × 1 white swatch tinted by geometry. These are material IDs for generated surfaces. The preview interprets brightness locally. The GLB retains material IDs and tint as before.
 
 ### Module inventory
 
@@ -304,6 +306,7 @@ Posts resize to the specified square section and clear column height. Beams resi
 | `wall_color`, `accent` | Uppercase `#RRGGBB`. Otherwise select one of the district's six walls and five accents independently. Explicit tenant accent wins for its signs. |
 | `window` | Exact window module ID, default from the table. |
 | `shop`, `awning`, `balcony`, `sign` | Exact module in that family, `auto` (default) or `none`. |
+| `streetscape` | Optional profile and percentage overrides below. Absent keeps the original treatment. |
 | `details` | Distinct subset of `stair_01`, `ac_01`, `tank_01`, `vent_01`. Default empty. |
 
 For `facade_v1`, assign tenants before choosing modules. Each named front or side has full bays. Use one principal entry on the front, a door or storefront on the first floor, windows on occupied upper floors and a service door on an alley when it fits. Party walls have no openings. Rear and alley walls can receive vents and AC units. Keep courtyard walls plain in v1. On a retail, food, service or entertainment frontage, `auto` allows a shop panel, awning and sign. For housing it allows balconies above floor 1. Otherwise these automatic families are off. Unresolved uses receive no tenant identity. A vertical sign runs along one reserved free strip. A repeated tenant uses one accent on its directory plaque and floor sign.
@@ -311,6 +314,15 @@ For `facade_v1`, assign tenants before choosing modules. Each named front or sid
 Place an entrance before other panels. Center panels horizontally in the bay. Doors, shops and shutters start at the floor line. Center windows vertically. Reserve the band above shop panels for the awning and fascia. Whenever candidates compete, keep entrances, then explicitly requested details, then automatic shop panels, windows, balconies, awnings and signs in that order. Reject conflicts between required elements. Omit an optional element that cannot fit and record the reason. `none` always suppresses its family. Specialist generators use wall, roof, color, window and applicable service details. Reject shop, awning, balcony and sign overrides on specialists. A required entrance cannot be omitted for lack of space.
 
 For `facade_v1` use `door_01` for the principal opening and `door_02` for service entrances. The principal opening is required on a declared front. Without a front, omit the entry and record a warning. For `auto` choose one fitting alternative from the listed family per eligible bay using section 7. If no candidate fits, keep the infill and record an omission. Automatic candidates come only from modules listed in the pinned catalog. The first handoff can therefore run with one awning and one shop variant. An explicit module requires at least one valid placement per applicable part. Fixed and landmark models retain their own meshes and finishes.
+
+<a id="street-profiles"></a>
+### Street profiles
+
+Kit revision 2 and `jh-buildings-2` accept an optional closed `appearance.streetscape` object on the three generated routes. Its required `profile` is one of `akihabara`, `kabukicho`, `omoide`, `nakano`, `asakusa`, `yanaka`, `denenchofu`, `danchi`, `makuhari`, `toyosu`, `ginza`, `marunouchi`, `chiba`, `monorail` or `harbor`. It describes a visual style independently of the district palette, land use, footprint and entrances.
+
+Each other field is an optional integer from 0 to 100. Resolve omitted values from [PROFILES](../../tools/world-builder/records.py). `windows` varies glazing, shades and details. `lights` selects lit rooms, office groups, lanterns or loading lights. Facades also use `balconies` for plants, condensers and drying racks, `signs` for the density of attached advertisements and `neon` for the share of luminous trims. Percentages govern eligible placements. Zero suppresses that treatment. Explicit module selections still take priority.
+
+With an automatic balcony, the building shares a guard design across bays. The checked volume includes the contents. A commercial frontage may add projecting panels, a campaign across consecutive commercial floors, framed rooftop signs and counter fittings. Check the space left by the base assembly, keeping each mounted object inside the site's and face's allowances. Draw the same planned mounts at reduced detail for mid and simplify or omit them for far. Standard whole models and landmarks retain their original art.
 
 <a id="geometry"></a>
 ## 6. Dimensions, anchors and assembly
@@ -368,6 +380,8 @@ Use `jh.building.v1` for buildings and `jh.scene.v1` for other objects. A purpos
 | Tree or prop variant | `placement/<slot>/model` and the model ID. Use the planting slot ID or the furniture object ID. |
 
 The pool ID, release digest, cell index, thread index, processing order and build time do not enter the score. Inputs and rule revisions belong in the build manifest and cache key. A new eligible variant can win its own choice without reshuffling unrelated choices. An author who wants a permanent result pins the model.
+
+For profile percentages and continuous detail variation, hash the same ASCII input with `sample` as the candidate and a purpose for the building, tenant, floor, bay or fitting. [variation.py](../../tools/world-builder/generators/variation.py) uses separate bytes as stable channels. A percentage test passes when `byte * 100 // 256 < percent`. Reuse the same purpose across levels of detail. Independent controls keep their separate samples.
 
 **Portable test.** With schema `jh.building.v1`, world `world_demo`, building `b_0001`, key `0`, purpose `prefab` and all 50 IDs `temple_01` through `temple_50` eligible, the winner is **`temple_30`**. If only that candidate fails fit, the winner is `temple_04`. The winning digest for the complete set is
 

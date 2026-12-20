@@ -27,3 +27,5 @@ Japan Horizon contributors created the [building kit](world/kit/v1) and [local s
 [Rebuilding the editable originals](../tools/world-builder/README.md#rebuild-the-source-artwork) leaves the shared game materials unchanged.
 
 The [offline review captures](../docs/art/comparisons/R-003/) are original exports from Building Studio by Japan Horizon contributors, shared under the same license. The chase reference silhouette is drawn in [viewer.js](../tools/world-builder/test/viewer.js).
+
+Kit revision 2 adds original, GPL-3.0-only [hand-drawn shop lettering, posters and illuminated panes](world/kit/v1/source/materials/street.py) by Japan Horizon contributors. The [street props](../tools/world-builder/street_props.py), [review locations](../tools/world-builder/streets.py) and [contact sheets](../docs/art/comparisons/R-004/) are original project work under the same terms. The [visual references](../docs/art/RESEARCH.md#r-004) informed scale, colors, signs and lighting. The project includes no photographic pixels, external fonts, brand logos or imported geometry from those references.

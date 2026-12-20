@@ -289,7 +289,7 @@ function choose(parent, title, value, options, set, texture=false) {
   return select;
 }
 
-function numeric(parent,title,value,min,max,step,set,style="unit") {
+function numeric(parent,title,value,min,max,step,set,style="unit",unit="m") {
   const group = node(parent,"div","label",title);
   const holder = style === "range" ? node(group,"div","range") : group;
   let slider, active = false;
@@ -329,7 +329,7 @@ function numeric(parent,title,value,min,max,step,set,style="unit") {
   if (style === "stepper") stepButton(-1);
   const field = input();
   if (style === "stepper") stepButton(1);
-  else node(row,"span","","m");
+  else node(row,"span","",unit);
 }
 
 function variation(parent) {
@@ -494,6 +494,20 @@ function settingsPanel() {
       });
     }
   } else {
+    const street = section("Streetscape");
+    const settings = appearance.streetscape;
+    const profiles = catalog.profiles;
+    choose(street, "Profile", settings?.profile ?? "off", ["off", ...Object.keys(profiles)],
+      profile => look("streetscape", profile === "off" ? undefined : {profile}));
+    if (settings) {
+      const defaults = profiles[settings.profile];
+      for (const [key, title] of Object.entries({windows:"Window variety", lights:"Lit windows",
+        balconies:"Balcony details", signs:"Sign density", neon:"Neon"})) {
+        if (!facade && !["windows", "lights"].includes(key)) continue;
+        numeric(street,title,settings[key] ?? defaults[key],0,100,1,
+          v => { settings[key] = v; },"range","%");
+      }
+    }
     const surfaces = section("Surfaces");
     const options = ["plaster","tile","siding","brick","slat","clad","ceramic","sheet","CONCRETE","METAL","GLASS","WOOD","ROOF","SOLID"];
     const cover = roof === "flat" ? "ROOF" : ["mono","sawtooth"].includes(roof) ? "sheet" : "ceramic";

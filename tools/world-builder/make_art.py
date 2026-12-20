@@ -16,8 +16,17 @@ from mesh import write_glb
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from art.world.kit.v1.source.landmarks.tokyo import LANDMARKS, landmark, model_parts
+from art.world.kit.v1.source.materials.street import arch, street_paint
 from art.world.kit.v1.source.materials.surfaces import PANELS, REPEATS, panel, repeat
 from art.world.kit.v1.source.modules.fittings import FITTINGS, SHAPES, fitting, pieces
+
+
+def portal():
+    """A review-only insert on the night district gate."""
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "arch.png"
+        arch().write(path)
+        return path.read_bytes()
 
 
 def fields(path, **entries):
@@ -38,6 +47,8 @@ def write_kit(path):
             mount=mount,
         )
 
+    for name, artwork in street_paint():
+        artwork.write(path / "materials" / name / "albedo.png")
     for name in REPEATS:
         repeat(name).write(path / "materials" / name / "albedo.png")
     for name, (width, height) in PANELS.items():
