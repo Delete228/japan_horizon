@@ -1,15 +1,18 @@
 //! Fixed-step driving simulation. All public telemetry uses SI units except rpm and gear.
 mod collision;
 mod district;
+mod flat;
 mod obstacles;
 pub use district::{District, Plot, Rail, Road, RoadKind};
+pub use flat::FlatRun;
 pub use obstacles::PostState;
+mod presets;
 mod setup;
 mod track;
 mod vehicle;
 
 use model::Input;
-pub use setup::{Base, Drive, Setup, TorqueCurve};
+pub use setup::{Base, Drive, GearRatios, Setup, TorqueCurve, VehicleSpec};
 use std::sync::Arc;
 use track::wrap;
 pub use track::{Point, Track};

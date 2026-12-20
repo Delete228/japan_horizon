@@ -34,6 +34,9 @@ impl District {
             (seed >> 8) as usize
         };
         for road in &self.roads {
+            if road.kind == RoadKind::Proving {
+                continue;
+            }
             let rural = matches!(
                 road.kind,
                 RoadKind::Rural | RoadKind::Gravel | RoadKind::Hill

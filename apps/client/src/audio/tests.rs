@@ -1,4 +1,5 @@
 use super::*;
+use simulation::Base;
 
 #[test]
 fn drift_follows_wheel_contact_and_slip() {
@@ -32,6 +33,160 @@ fn drift_follows_wheel_contact_and_slip() {
 }
 
 #[test]
+fn loose_wheelspin_and_engine_load_survive_the_same_snapshot() {
+    let mut sim = Simulation::with_setup(Base::Drift.setup()).unwrap();
+    sim.travel(simulation::RoadKind::Gravel, 0.);
+    sim.car.gear = -1;
+    sim.car.wheels[2].longitudinal_slip = -2.5;
+    sim.car.wheels[2].longitudinal_force = -sim.setup().mass_kg * 9.81 * 0.5;
+    let input = Input {
+        brake: 1.,
+        ..Default::default()
+    };
+    let p = Targets::unpack(Targets::from_vehicle(&sim, input).pack());
+    assert_eq!(p.voice, Voice::Rotary);
+    assert_eq!((p.gear, p.throttle, p.spin), (-1, 1., 1.));
+    assert!((p.load - 0.5).abs() < 0.01);
+    // A stationary burnout has no rolling noise, even on gravel.
+    assert_eq!((p.gravel, p.loose), (0., 1.));
+    assert!(p.skid > 0.5);
+}
+
+#[test]
+fn different_cars_sound_distinct_at_identical_rpm_and_pedal() {
+    let clips = Base::PLAYABLE.map(|car| {
+        let mut synth = Synth::new(48000);
+        let voice = Voice::for_car(car);
+        let target = Targets::unpack(
+            Targets {
+                rpm: 4200.,
+                throttle: 0.7,
+                voice,
+                gear: 3,
+                ..Default::default()
+            }
+            .pack(),
+        );
+        assert_eq!(target.voice, voice);
+        (0..9600).map(|_| synth.next(target)).collect::<Vec<_>>()
+    });
+    for (i, a) in clips.iter().enumerate() {
+        for b in &clips[..i] {
+            let power: f32 = a.iter().map(|x| x * x).sum();
+            let diff: f32 = a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum();
+            assert!(
+                diff > power * 0.03,
+                "indistinct voice {}",
+                Base::PLAYABLE[i].id()
+            );
+        }
+    }
+}
+
+#[test]
+fn firing_order_and_bank_balance_follow_shaft_speed() {
+    // Measure coherent tones over 200 ms of sustained power. Each
+    // selected shaft speed gives a whole number of cycles per window.
+    for (car, rpm, order) in [
+        (Base::B600, 4200., 2.),
+        (Base::Suv, 3600., 2.),
+        (Base::Rally, 6000., 2.),
+        (Base::Drift, 7800., 3.),
+        (Base::Supercar, 7200., 6.),
+        (Base::Supercar, 9000., 6.),
+    ] {
+        let mut synth = Synth::new(48000);
+        let target = Targets {
+            rpm,
+            voice: Voice::for_car(car),
+            throttle: 1.,
+            load: 0.8,
+            ..Default::default()
+        };
+        for _ in 0..14400 {
+            synth.next(target);
+        }
+        let samples: Vec<_> = (0..9600).map(|_| synth.next(target)).collect();
+        let energy: f32 = samples.iter().map(|x| x * x).sum();
+        let fraction = |multiple: f32| {
+            let step = std::f32::consts::TAU * rpm * multiple / (60. * 48000.);
+            let (mut re, mut im) = (0., 0.);
+            for (i, sample) in samples.iter().enumerate() {
+                let (sin, cos) = (i as f32 * step).sin_cos();
+                re += sample * cos;
+                im += sample * sin;
+            }
+            2. * (re * re + im * im) / (energy * samples.len() as f32)
+        };
+        let firing = fraction(order);
+        assert!(firing > 0.05, "{car:?} at {rpm} RPM, firing {firing}");
+        if car == Base::Supercar {
+            let bank = fraction(3.);
+            let upper = fraction(12.);
+            assert!(
+                bank > 2. * firing && upper < 0.03,
+                "{rpm} RPM, bank {bank}, firing {firing}, upper {upper}"
+            );
+        }
+    }
+}
+
+#[test]
+fn all_voices_keep_headroom_at_maximum_load() {
+    for rate in [8000, 48000] {
+        let mut synth = Synth::new(rate);
+        for car in Base::PLAYABLE {
+            let target = Targets {
+                rpm: car.setup().redline_rpm,
+                voice: Voice::for_car(car),
+                throttle: 1.,
+                load: 1.,
+                skid: 1.,
+                spin: 1.,
+                ..Default::default()
+            };
+            let mut energy = 0.;
+            for _ in 0..rate / 4 {
+                let sample = synth.next(target);
+                assert!(sample.abs() < 0.8, "{car:?} at {rate} Hz");
+                energy += sample * sample;
+            }
+            assert!(energy > rate as f32 * 0.0002);
+        }
+    }
+}
+
+#[test]
+fn load_and_shifts_change_the_note_without_a_step() {
+    let target = Targets {
+        rpm: 4300.,
+        gear: 2,
+        throttle: 0.5,
+        ..Default::default()
+    };
+    let power = |gear, load| {
+        let mut synth = Synth::new(48000);
+        let mut energy = 0.;
+        for i in 0..19200 {
+            let x = synth.next(Targets {
+                gear: if i < 14400 { 2 } else { gear },
+                load,
+                ..target
+            });
+            if (15360..16800).contains(&i) {
+                energy += x * x;
+            }
+        }
+        energy
+    };
+    // Compare the torque cut and rev blip with a steady gear.
+    let steady = power(2, 0.);
+    assert!(power(2, 1.) > steady * 1.2);
+    assert!(power(3, 0.) < steady * 0.85);
+    assert!(power(1, 0.) > steady * 1.15);
+}
+
+#[test]
 fn bounded_audio_and_fade_to_silence() {
     for rate in [8000, 44100, 48000, 96000] {
         let mut synth = Synth::new(rate);
@@ -42,7 +197,7 @@ fn bounded_audio_and_fade_to_silence() {
                 throttle: 1.,
                 skid: 1.,
                 spin: 1.,
-                gravel: 0.,
+                ..Default::default()
             });
             assert!(x.abs() < 1.);
             energy += x * x;
@@ -165,29 +320,43 @@ fn listening() {
     let Some(path) = std::env::var_os("JH_AUDIO_PREVIEW") else {
         return;
     };
-    let mut synth = Synth::new(48000);
     let mut pcm = Vec::new();
-    for (ms, from, to, throttle, skid) in [
-        (800, 900., 900., 0., 0.),
-        (2000, 900., 7100., 1., 0.),
-        (170, 7100., 4500., 0., 0.),
-        (1700, 4500., 6500., 1., 0.),
-        (530, 6500., 3950., 0., 0.4),
-        (1250, 3950., 6200., 0.75, 0.92),
-        (1000, 6200., 4000., 0.2, 0.35),
-        (1250, 4000., 1500., 0., 0.),
-        (100, 0., 0., 0., 0.),
-    ] {
-        for i in 0..ms * 48 {
-            let rpm = from + (to - from) * i as f32 / (ms * 48) as f32;
-            let sample = synth.next(Targets {
-                rpm,
-                throttle,
-                skid,
-                spin: 0.,
-                gravel: 0.,
-            });
-            pcm.extend_from_slice(&((sample * 32767.) as i16).to_le_bytes());
+    for car in Base::PLAYABLE {
+        let setup = car.setup();
+        let mut synth = Synth::new(48000);
+        for (stage, (ms, from, to, throttle, skid)) in [
+            (800, 900., 900., 0., 0.),
+            (2000, 900., 7100., 1., 0.),
+            (170, 7100., 4500., 0., 0.),
+            (1700, 4500., 6500., 1., 0.),
+            (530, 6500., 3950., 0., 0.4),
+            (1250, 3950., 6200., 0.75, 0.92),
+            (1000, 6200., 4000., 0.2, 0.35),
+            (1250, 4000., 1500., 0., 0.),
+            (100, 0., 0., 0., 0.),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for i in 0..ms * 48 {
+                let rev = from + (to - from) * i as f32 / (ms * 48) as f32;
+                let rpm = if rev == 0. {
+                    0.
+                } else {
+                    setup.idle_rpm + (setup.shift_up_rpm - setup.idle_rpm) * ((rev - 900.) / 6200.)
+                };
+                let sample = synth.next(Targets {
+                    rpm,
+                    throttle,
+                    gear: if (2..7).contains(&stage) { 2 } else { 1 },
+                    voice: Voice::for_car(car),
+                    load: throttle * 0.8,
+                    speed_mps: (rev - 900.) / 240.,
+                    skid,
+                    ..Default::default()
+                });
+                pcm.extend_from_slice(&((sample * 32767.) as i16).to_le_bytes());
+            }
         }
     }
     std::fs::write(path, pcm).unwrap();

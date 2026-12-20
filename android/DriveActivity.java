@@ -28,6 +28,51 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
 
     private DisplayManager manager;
     private Presentation panel;
+    private int frameLimit;
+
+    // Called by android_main on a preference change, even on single-screen devices.
+    public void setFrameLimit(final int fps) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                frameLimit = fps;
+                if (manager != null) applyRefreshRate(frameLimit);
+            }
+        });
+    }
+
+    private void applyRefreshRate(int fps) {
+        Window window = getWindow();
+        WindowManager.LayoutParams params = window.getAttributes();
+        int modeId = 0;
+        float preferred = 0;
+        if (fps > 0) {
+            Display display = getWindowManager().getDefaultDisplay();
+            Display.Mode current = display.getMode();
+            // Never change resolution. Allow fractional rates such as 119.88 Hz.
+            float best = Float.POSITIVE_INFINITY;
+            for (Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() != current.getPhysicalWidth()
+                        || mode.getPhysicalHeight() != current.getPhysicalHeight()) continue;
+                float hz = mode.getRefreshRate();
+                if (Math.abs(hz - fps) < 0.5f) {
+                    modeId = mode.getModeId();
+                    break;
+                }
+                // Older systems need a real mode. Keep pacing at the requested
+                // cap even when the panel only offers a faster rate.
+                if (Build.VERSION.SDK_INT < 34 && hz > fps && hz < best) {
+                    best = hz;
+                    modeId = mode.getModeId();
+                }
+            }
+            // Android 14 can accept a content rate with no exact display mode.
+            if (modeId == 0 && Build.VERSION.SDK_INT >= 34) preferred = fps;
+        }
+        if (params.preferredDisplayModeId == modeId && params.preferredRefreshRate == preferred) return;
+        params.preferredDisplayModeId = modeId;
+        params.preferredRefreshRate = preferred;
+        window.setAttributes(params);
+    }
     // Display.getType() is not in the public SDK. Restrict the fallback to
     // positively identified internal panels, never the first presentation.
     private static final Pattern TYPE = Pattern.compile("\\btype[ =]+([A-Z_]+)\\b");
@@ -52,6 +97,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         manager = getSystemService(DisplayManager.class);
         if (manager != null) {
             manager.registerDisplayListener(this, null);
+            applyRefreshRate(frameLimit);
             refresh();
         }
     }
@@ -59,13 +105,19 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
     @Override protected void onPause() {
         if (manager != null) manager.unregisterDisplayListener(this);
         manager = null;
+        applyRefreshRate(0);
         closePanel();
         super.onPause();
     }
 
     @Override public void onDisplayAdded(int id) { refresh(); }
     @Override public void onDisplayRemoved(int id) { refresh(); }
-    @Override public void onDisplayChanged(int id) { refresh(); }
+    @Override public void onDisplayChanged(int id) {
+        if (manager != null && id == getWindowManager().getDefaultDisplay().getDisplayId()) {
+            applyRefreshRate(frameLimit);
+        }
+        refresh();
+    }
 
     private void closePanel() {
         if (panel != null) panel.dismiss();
@@ -111,16 +163,18 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int BG = 0xff090f19, TILE = 0xff131f30, TEXT = 0xfff3f7fc;
         private static final int SOFT = 0xffa4b8cf, MINT = 0xff54ead0, ORANGE = 0xffff794f;
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[] data = new float[19];
-        // Same layout as panel.rs. MENU = 0 shows the map, 1..5 selects a row.
+        private final float[] data = new float[22];
+        // Same layout as panel.rs. MENU = 0 shows the map, 1..8 selects a row.
         private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, RESET = 17, AGENT = 18;
+        private static final int FPS_LIMIT = 19, SPEED_FOV = 20, CHASE_LAG = 21;
         // Palette and packed geometry come from panel.rs. Build paths once;
         // a map frame only changes the world-to-screen transform.
         private static final int[] ROAD = {
-            0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5
+            0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5,
+            0xff66b9b6, 0xffb4895e
         };
         private static final String[] AREA = {
-            "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "MOUNTAINS"
+            "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "MOUNTAINS", "PROVING GROUND"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {
@@ -308,8 +362,11 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             for (int layer = 0; layer < 2; layer++) {
                 for (int i = streets.size() - 1; i >= 0; i--) {
                     Street s = streets.get(i);
-                    if (layer == 0) stroke(c, s.path, BG, s.width + 5 / zoom);
-                    else stroke(c, s.path, ROAD[s.kind], s.width);
+                    // Negative widths encode flat-ended pads.
+                    ink.setStrokeCap(s.width < 0 ? Paint.Cap.BUTT : Paint.Cap.ROUND);
+                    float width = Math.abs(s.width);
+                    if (layer == 0) stroke(c, s.path, BG, width + 5 / zoom);
+                    else stroke(c, s.path, ROAD[s.kind], width);
                 }
             }
             ink.setStrokeCap(Paint.Cap.BUTT);
@@ -336,20 +393,21 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         }
 
         private static final String[] ACTIONS = {
-            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "Return to start"
+            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "FPS limit", "Speed FOV", "Chase lag", "Return to start"
         };
         private static final String[] HINTS = {
-            "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tires", ""
+            "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tires",
+            "Maximum frames per second", "View widening at speed", "Delay when following a slide", ""
         };
         private static final int AMBER = 0xffffcc6a;
-        private static final float MENU_TOP = 0.17f, PITCH = 0.143f;
+        private static final float MENU_TOP = 0.125f, PITCH = 0.102f, GAP = 7;
         private int pressedRow = -1, pressedDelta;
 
         private int hitRow(float x, float y) {
             if (x < 26 || x >= 874 || y < 0) return -1;
             float pitch = panelHeight() * PITCH;
             int row = (int) (y / pitch);
-            return row < ACTIONS.length && y - row * pitch < pitch - 10 ? row : -1;
+            return row < ACTIONS.length && y - row * pitch < pitch - GAP ? row : -1;
         }
 
         private float panelScale() {
@@ -366,7 +424,8 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             float x = (e.getX() - getWidth() * .5f) / scale + 450;
             float y = (e.getY() - getHeight() * .5f) / scale + h * (.5f - MENU_TOP);
             int row = hitRow(x, y);
-            int delta = row > 0 && row < 4 && x >= 554 ? (x < 655 ? -1 : x >= 762 ? 1 : 0) : 0;
+            int delta = row > 0 && row < ACTIONS.length - 1 && x >= 554
+                    ? (x < 655 ? -1 : x >= 762 ? 1 : 0) : 0;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     pressedRow = row;
@@ -396,6 +455,14 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             c.drawLine(x - direction * 6, y + 11, x + direction * 5, y, ink);
         }
 
+        private String setting(int row) {
+            if (row == 3) return data[AUDIO] == 1 ? "On" : "Off";
+            if (row == 4) return data[FPS_LIMIT] == 0 ? "Auto" : Integer.toString((int) data[FPS_LIMIT]);
+            if (row == 5 || row == 6) return (int) data[row == 5 ? SPEED_FOV : CHASE_LAG] + "%";
+            float value = data[row == 1 ? MSAA : AF];
+            return value == 4 ? "4×" : value == 2 ? "2×" : "Off";
+        }
+
         private void drawPause(Canvas c, float h) {
             int area = (int) data[12];
             float header = h * MENU_TOP / 2;
@@ -409,17 +476,18 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             float pitch = h * PITCH;
             for (int i = 0; i < ACTIONS.length; i++) {
                 float top = h * MENU_TOP + i * pitch;
-                float mid = top + (pitch - 10) / 2;
+                float mid = top + (pitch - GAP) / 2;
                 boolean selected = i + 1 == data[MENU];
-                boolean reset = i == 4 && data[RESET] != 0;
+                boolean resetRow = i == ACTIONS.length - 1;
+                boolean reset = resetRow && data[RESET] != 0;
                 boolean enabled = !(i == 1 && data[MSAA] == 0 || i == 2 && data[AF] == 0);
                 int accent = reset ? AMBER : MINT;
-                int fg = selected ? BG : i == 4 ? AMBER : TEXT;
+                int fg = selected ? BG : resetRow ? AMBER : TEXT;
                 int sub = selected ? 0xff204b50 : SOFT;
                 ink.setColor(selected ? accent : TILE);
-                c.drawRoundRect(26, top, 874, top + pitch - 10, 15, 15, ink);
+                c.drawRoundRect(26, top, 874, top + pitch - GAP, 15, 15, ink);
                 ink.setTextAlign(Paint.Align.LEFT);
-                if (i == 0 || i == 4) {
+                if (i == 0 || resetRow) {
                     label(c, reset ? "Confirm reset" : ACTIONS[i], 60, mid + 11, 32, fg);
                     if (reset) {
                         ink.setTextAlign(Paint.Align.RIGHT);
@@ -429,8 +497,8 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     }
                     continue;
                 }
-                label(c, ACTIONS[i], 60, mid - 3, 30, fg);
-                label(c, HINTS[i], 60, mid + 24, 21, sub);
+                label(c, ACTIONS[i], 60, mid - 3, 28, fg);
+                label(c, HINTS[i], 60, mid + 21, 19, sub);
                 ink.setTextAlign(Paint.Align.CENTER);
                 if (!enabled) {
                     label(c, "Unavailable", 708, mid + 9, 24, sub);
@@ -438,10 +506,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 }
                 chevron(c, 605, mid, -1, fg);
                 chevron(c, 812, mid, 1, fg);
-                float value = data[MSAA + i - 1];
-                String setting = i == 3 ? (data[AUDIO] == 1 ? "On" : "Off")
-                        : value == 4 ? "4×" : value == 2 ? "2×" : "Off";
-                label(c, setting, 708, mid + 11, 32, selected ? BG : MINT);
+                label(c, setting(i), 708, mid + 11, 32, selected ? BG : MINT);
             }
             ink.setTextAlign(Paint.Align.CENTER);
             if (data[AGENT] != 0) {

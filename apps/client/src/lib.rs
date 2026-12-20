@@ -1,7 +1,8 @@
-use model::{Input, MenuButton, STEP};
+use model::{Input, MenuButton, STEP, StickResponse};
 mod audio;
 mod controls;
 mod menu;
+mod pacing;
 use presentation::{FrameResult, Renderer, Stats};
 use simulation::Simulation;
 use std::time::{Duration, Instant};
@@ -43,6 +44,7 @@ impl PhysicsWindow {
 
 struct Client {
     menu: menu::Menu,
+    stick_response: StickResponse,
     renderer: Option<Renderer>,
     sim: Simulation,
     camera: presentation::DriverCamera,
@@ -63,6 +65,7 @@ impl Default for Client {
     fn default() -> Self {
         Self {
             menu: menu::Menu::default(),
+            stick_response: StickResponse::default(),
             sim: Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design"),
             renderer: None,
             camera: Default::default(),
@@ -126,6 +129,19 @@ impl Client {
             self.input = input;
         }
     }
+    fn toggle_stick_response(&mut self) {
+        if self.paused() || self.stats.agent_control {
+            return;
+        }
+        #[cfg(feature = "debug-api")]
+        if self.debug.agent_active() {
+            return;
+        }
+        self.stick_response = match self.stick_response {
+            StickResponse::Progressive => StickResponse::Linear,
+            StickResponse::Linear => StickResponse::Progressive,
+        };
+    }
     fn vehicle_buttons(&mut self, left: bool, right: bool, hat: f32) {
         let direction = self.selector.edge(left, right, hat);
         if self.paused() || direction == 0 || self.stats.agent_control {
@@ -144,9 +160,10 @@ impl Client {
         self.pending = None;
         self.accumulator = 0.;
     }
-    fn frame(&mut self, foreground: bool) {
+    /// A skipped surface can return immediately. Let the event loop wait for it.
+    fn frame(&mut self, foreground: bool) -> bool {
         if self.renderer.is_none() {
-            return;
+            return false;
         }
         #[cfg(target_os = "android")]
         if let Some((row, delta)) = panel::take_tap()
@@ -166,6 +183,9 @@ impl Client {
             self.agent_menu();
         }
         let renderer = self.renderer.as_mut().expect("active surface");
+        self.stats.stick_response = self.stick_response;
+        renderer.view.fov_percent = self.menu.prefs.fov_percent;
+        renderer.view.chase_percent = self.menu.prefs.chase_percent;
         self.menu.prefs.graphics = renderer.set_graphics(self.menu.prefs.graphics);
         self.stats.menu = self
             .menu
@@ -231,6 +251,7 @@ impl Client {
                 .feedback(renderer.view.camera, renderer.view.look, stream, skid);
         }
         let result = renderer.draw(&self.sim, input, &self.stats);
+        let skipped = matches!(&result, FrameResult::Skipped);
         self.elapsed += dt as f32;
         match result {
             FrameResult::Presented => {
@@ -247,10 +268,7 @@ impl Client {
                 }
             }
             FrameResult::Lost => self.renderer = None,
-            FrameResult::Skipped => {
-                // Hidden windows may return immediately, without waiting for vsync.
-                std::thread::sleep(std::time::Duration::from_millis(16));
-            }
+            FrameResult::Skipped => {}
         }
         if self.elapsed >= 0.5 {
             self.stats.fps = self.samples as f32 / self.elapsed;
@@ -262,6 +280,7 @@ impl Client {
             self.samples = 0;
             self.elapsed = 0.;
         }
+        skipped
     }
 }
 

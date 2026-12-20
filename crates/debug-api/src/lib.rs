@@ -21,6 +21,9 @@ pub struct MenuState {
     pub msaa: u8,
     pub af: u8,
     pub sound: bool,
+    pub fps_limit: u16,
+    pub fov_percent: u16,
+    pub chase_percent: u16,
 }
 
 pub struct Debug {
@@ -405,7 +408,8 @@ impl Debug {
         if self.server.is_some() {
             v["menu"] = json!({"row":self.menu.row, "confirm":self.menu.confirming,
                 "lower_panel":self.menu.lower_panel, "msaa":self.menu.msaa,
-                "af":self.menu.af, "sound":self.menu.sound});
+                "af":self.menu.af, "sound":self.menu.sound,
+                "fps_limit":self.menu.fps_limit, "fov_percent":self.menu.fov_percent, "chase_percent": self.menu.chase_percent});
             v["local_input"] = axes(self.local);
             v["audio"] = json!({"active": self.audio.0, "skid": self.audio.1});
             v["display"] = json!({

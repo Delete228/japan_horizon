@@ -3,6 +3,10 @@ use model::STEP;
 use simulation::{Base, Car, Simulation};
 use std::f32::consts::PI;
 
+fn wrap(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(2. * PI) - PI
+}
+
 // Build reversed Z directly. Computing 1 - depth after projection would
 // already have rounded distant window panes to the depth of their walls.
 pub(super) fn reversed_perspective(fov: f32, aspect: f32) -> Mat4 {
@@ -52,7 +56,6 @@ impl DriverCamera {
 
     pub fn update(&mut self, view: &mut View, dt: f32) {
         let alpha = 1. - (-15. * dt.clamp(0., 0.1)).exp();
-        let wrap = |angle: f32| (angle + PI).rem_euclid(2. * PI) - PI;
         self.look[0] = wrap(self.look[0] + alpha * wrap(self.target[0] - self.look[0]));
         self.look[1] += alpha * (self.target[1] - self.look[1]);
         view.camera = self.mode;
@@ -60,9 +63,13 @@ impl DriverCamera {
     }
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct View {
     pub camera: u8,
+    /// Percentage of the speed and acceleration widening in driving views.
+    pub fov_percent: u16,
+    /// Chase inertia. Zero selects the original body-relative camera.
+    pub chase_percent: u16,
     /// View yaw to the right and pitch down in radians.
     pub look: [f32; 2],
     pub overlay: bool,
@@ -70,33 +77,110 @@ pub struct View {
     pub target: [f32; 3],
 }
 
-fn chase_angle(c: &Car) -> f32 {
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            camera: 0,
+            fov_percent: 150,
+            chase_percent: 100,
+            look: [0.; 2],
+            overlay: false,
+            eye: [0.; 3],
+            target: [0.; 3],
+        }
+    }
+}
+
+fn chase_angle(c: &Car, softness: f32) -> f32 {
     // The center moves sideways even in a clean turn. Follow rear-axle slip,
     // fading it out at walking speed where a small bump can dominate heading.
     let speed = c.speed.abs();
     let rear_side = c.side_speed + c.yaw_rate * c.hub_offset(2)[1];
-    let drift = rear_side.atan2(speed.max(6.)) * ((speed - 1.) / 5.).clamp(0., 1.);
-    let trail = 0.08 * c.yaw_rate * (speed / 4.).min(1.);
-    (trail - drift * 0.52).clamp(-0.286, 0.286)
+    if softness == 0. {
+        let trail = 0.08 * c.yaw_rate * (speed / 4.).min(1.);
+        let drift = rear_side.atan2(speed.max(6.)) * ((speed - 1.) / 5.).clamp(0., 1.);
+        return (trail - drift * 0.52).clamp(-0.286, 0.286);
+    }
+    // Blend toward the direction the rear axle travels. Use total speed for
+    // the fade so a sideways slide still shows the flank. Keeping a positive
+    // longitudinal reference avoids flipping the boom when backing up.
+    let fade = ((speed.hypot(c.side_speed) - 1.) / 5.).clamp(0., 1.);
+    let slip = rear_side.atan2(speed.hypot(4.));
+    -slip * fade * (0.61 + 0.14 * softness)
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub(super) struct ChasePose {
     angle: f32,
     pace: f32,
+    fast: f32,
     pull: f32,
     braking: f32,
 }
 
 impl ChasePose {
-    fn at_speed(car: &Car, speed: f32) -> Self {
+    fn initial(car: &Car, softness: f32) -> Self {
+        // Seed the turn lag for a view with no history. During play it comes
+        // from the motion of the boom itself.
+        let trail = if softness > 0. {
+            0.08 * car.yaw_rate * (car.speed.abs() / 4.).min(1.)
+        } else {
+            0.
+        };
+        Self::at_speed(
+            car.speed.hypot(car.side_speed),
+            chase_angle(car, softness) + trail,
+        )
+    }
+
+    fn at_speed(speed: f32, angle: f32) -> Self {
         Self {
-            angle: chase_angle(car),
-            // Reach the widest lens at 216 km/h, independently of engine RPM.
+            angle,
+            // The boom settles at 216 km/h. Widen the lens more gently
+            // between 216 and 360 km/h, independently of engine RPM.
             pace: (speed / 60.).clamp(0., 1.),
+            fast: ((speed - 60.) / 40.).clamp(0., 1.),
             pull: 0.,
             braking: 0.,
         }
+    }
+}
+
+#[derive(Default)]
+struct ChaseHeading {
+    yaw: f32,
+    rate: f32,
+    goal: f32,
+}
+
+impl ChaseHeading {
+    fn reset(&mut self, yaw: f32, angle: f32, target: f32) {
+        self.yaw = yaw - angle;
+        self.goal = yaw - target;
+        self.rate = 0.;
+    }
+
+    fn advance(&mut self, goal: f32, ticks: u64, softness: f32) {
+        // Work in world space. A sudden reversal of the car must not drag
+        // the camera through the same angular step. Interpolate the target
+        // between rendered samples and integrate at the simulation cadence.
+        let arc = wrap(goal - self.goal);
+        let dt = STEP as f32;
+        let lag = 0.04 + 0.075 * softness;
+        let acceleration = 28. - 6. * softness; // rad/s²
+        let response = 1. - (-4. * dt / lag).exp();
+        let max_step = acceleration * dt;
+        for tick in 0..ticks {
+            let target = self.goal + arc * ((tick as f32 + 0.5) / ticks as f32);
+            let error = wrap(target - self.yaw);
+            // Keep enough braking distance for a soft stop after a long spin.
+            let limit = (acceleration * error.abs()).sqrt().min(4. - 0.7 * softness);
+            let desired = (error / lag).clamp(-limit, limit);
+            let change = ((desired - self.rate) * response).clamp(-max_step, max_step);
+            self.yaw = wrap(self.yaw + (self.rate + 0.5 * change) * dt);
+            self.rate += change;
+        }
+        self.goal = goal;
     }
 }
 
@@ -106,12 +190,14 @@ impl ChasePose {
 pub(super) struct Chase {
     previous: Option<(u64, Vec3, f32)>,
     pose: ChasePose,
+    heading: ChaseHeading,
 }
 
 impl Chase {
-    pub(super) fn update(&mut self, sim: &Simulation) -> ChasePose {
+    pub(super) fn update(&mut self, sim: &Simulation, chase_percent: u16) -> ChasePose {
+        let softness = chase_percent.min(200) as f32 / 100.;
         let speed = sim.car.speed.hypot(sim.car.side_speed);
-        let target = ChasePose::at_speed(&sim.car, speed);
+        let target = ChasePose::at_speed(speed, chase_angle(&sim.car, softness));
         let position = Vec3::new(sim.car.x, sim.car.y, sim.car.z);
         let previous = self.previous.replace((sim.ticks, position, speed));
         if let Some((tick, origin, previous_speed)) = previous
@@ -124,11 +210,20 @@ impl Chase {
             if dt == 0. {
                 return self.pose;
             }
-            // A rail impact can flip slip and yaw rate in a single tick.
-            let change = (target.angle - self.pose.angle) * (1. - (-24. * dt).exp());
-            let limit = 1.2 * dt;
-            self.pose.angle += change.clamp(-limit, limit);
-            self.pose.pace += (target.pace - self.pose.pace) * (1. - (-5. * dt).exp());
+            if softness == 0. {
+                let change = (target.angle - self.pose.angle) * (1. - (-24. * dt).exp());
+                let limit = 1.2 * dt;
+                self.pose.angle += change.clamp(-limit, limit);
+                self.heading
+                    .reset(sim.car.yaw, self.pose.angle, target.angle);
+            } else {
+                let goal = sim.car.yaw - target.angle;
+                self.heading.advance(goal, ticks, softness);
+                self.pose.angle = wrap(sim.car.yaw - self.heading.yaw);
+            }
+            let response = 1. - (-5. * dt).exp();
+            self.pose.pace += (target.pace - self.pose.pace) * response;
+            self.pose.fast += (target.fast - self.pose.fast) * response;
             // Let the car surge ahead of the camera under acceleration. Use
             // ground speed so shifting, wheelspin and yaw cannot shake the view.
             let acceleration = (speed - previous_speed) / dt;
@@ -145,7 +240,9 @@ impl Chase {
             let rate = if pull > self.pose.pull { 9. } else { 3.5 };
             self.pose.pull += (pull - self.pose.pull) * (1. - (-rate * dt).exp());
         } else {
-            self.pose = target;
+            self.pose = ChasePose::initial(&sim.car, softness);
+            self.heading
+                .reset(sim.car.yaw, self.pose.angle, target.angle);
         }
         self.pose
     }
@@ -192,7 +289,7 @@ impl View {
         self.matrices_with_chase(
             sim,
             aspect,
-            ChasePose::at_speed(&sim.car, sim.car.speed.hypot(sim.car.side_speed)),
+            ChasePose::initial(&sim.car, self.chase_percent.min(200) as f32 / 100.),
         )
     }
 
@@ -206,8 +303,9 @@ impl View {
         let origin = Vec3::new(c.x, c.y, c.z);
         let chassis = Mat4::from_rotation_y(-c.yaw) * Mat4::from_rotation_x(c.pitch);
         let car = Mat4::from_translation(origin) * chassis * Mat4::from_rotation_z(-c.roll);
-        // Keep the SUV, telemetry overlay and survey cameras on their fixed lens.
-        let strength = if self.overlay || matches!(self.camera, 2 | 4) {
+        let fixed = self.overlay || matches!(self.camera, 2 | 4);
+        // Keep the chase boom independent of the driver's lens preference.
+        let strength = if fixed {
             0.
         } else {
             match sim.setup().base {
@@ -219,10 +317,14 @@ impl View {
         let pace = strength * chase.pace;
         let pull = strength * chase.pull;
         let brake = if self.overlay { 0. } else { chase.braking };
-        // Preserve the existing lens through 216 km/h. On the mile the
-        // field of view opens another three degrees without pulsing on shifts.
-        let fast = ((c.speed.hypot(c.side_speed) - 60.) / 40.).clamp(0., 1.);
-        let fov = 0.96 + 0.145 * pace + 0.025 * pull + 0.052 * strength * fast;
+        // All driving cameras share a 55-degree vertical lens at rest.
+        // Only the widening scales, so 0% is a fixed lens on every car.
+        let widening = 0.145 * chase.pace + 0.025 * chase.pull + 0.052 * chase.fast;
+        let fov = if fixed {
+            0.96
+        } else {
+            0.96 + widening * (self.fov_percent.min(200) as f32 / 100.)
+        };
         let perspective = reversed_perspective(fov, aspect);
         if self.camera == 2 {
             let eye = if sim.road_kind().is_some() {
@@ -356,19 +458,19 @@ mod tests {
         let mut sim = Simulation::default();
         sim.teleport(720., 26.);
         let mut chase = Chase::default();
-        let start = chase.update(&sim);
+        let start = chase.update(&sim, 100);
         for _ in 0..18 {
             sim.tick(model::Input {
                 brake: 1.,
                 ..Default::default()
             });
-            chase.update(&sim);
+            chase.update(&sim, 100);
         }
         assert!(chase.pose.braking > 0.4);
         let eye = |pose| View::default().matrices_with_chase(&sim, 1.78, pose).2;
         assert!(eye(start).distance(eye(chase.pose)) > 0.1);
         sim.teleport(720., 26.);
-        assert_eq!(chase.update(&sim).braking, 0.);
+        assert_eq!(chase.update(&sim, 100).braking, 0.);
     }
 
     #[test]
@@ -376,24 +478,24 @@ mod tests {
         for stride in [1, 2, 4] {
             let mut sim = Simulation::with_setup(simulation::Setup::supercar()).unwrap();
             let mut chase = Chase::default();
-            let rest = chase.update(&sim);
+            let rest = chase.update(&sim, 100);
             for tick in (stride..=36).step_by(stride) {
                 sim.ticks = tick as u64;
                 sim.car.speed = tick as f32 * 0.1; // 12 m/s²
-                chase.update(&sim);
+                chase.update(&sim, 100);
             }
             let launch = chase.pose;
             assert!((0.92..0.95).contains(&launch.pull));
-            assert_eq!(launch, chase.update(&sim));
+            assert_eq!(launch, chase.update(&sim, 100));
             let view = View::default();
             let eye_at = |pose| view.matrices_with_chase(&sim, 1.78, pose).2;
             assert!((0.30..0.41).contains(&eye_at(launch).distance(eye_at(rest))));
             sim.ticks += 2;
             sim.car.speed = 0.; // collision
-            let after = chase.update(&sim);
+            let after = chase.update(&sim, 100);
             assert!(after.pull < launch.pull && after.pull > 0.85);
             sim.teleport(720., 0.);
-            assert_eq!(chase.update(&sim), rest);
+            assert_eq!(chase.update(&sim, 100), rest);
         }
     }
 
@@ -409,6 +511,7 @@ mod tests {
         for camera in [0, 1, 2, 3, 4, 5] {
             let view = View {
                 camera,
+                fov_percent: 100,
                 ..View::default()
             };
             let (base, body, _) = view.matrices_with_chase(&sim, 1.78, idle);
@@ -417,9 +520,17 @@ mod tests {
             if matches!(camera, 2 | 4) {
                 assert_eq!(base, wide);
             } else {
-                // Horizontal projection scale is cot(FOV/2) / aspect.
+                // Compare the original 100% lens and the 150% default.
                 let ratio = wide.row(0).truncate().length() / base.row(0).truncate().length();
                 assert!((0.80..0.84).contains(&ratio));
+                let default = View {
+                    camera,
+                    ..View::default()
+                };
+                let wider = default.matrices_with_chase(&sim, 1.78, fast).0;
+                let ratio = wider.row(0).truncate().length() / base.row(0).truncate().length();
+                let expected = (0.96_f32 / 2.).tan() / (1.215_f32 / 2.).tan();
+                assert!((ratio - expected).abs() < 1e-5);
             }
             let debug = View {
                 overlay: true,
@@ -428,11 +539,61 @@ mod tests {
             assert_eq!(debug.matrices_with_chase(&sim, 1.78, fast).0, base);
         }
         sim.select_vehicle(Base::Suv);
-        let view = View::default();
+        let view = View {
+            fov_percent: 0,
+            ..View::default()
+        };
         assert_eq!(
             view.matrices_with_chase(&sim, 1.78, idle),
             view.matrices_with_chase(&sim, 1.78, fast)
         );
+    }
+
+    #[test]
+    fn speed_fov_scales_only_the_lens_on_every_driving_camera() {
+        // The length of the second row is cot(vertical field of view / 2).
+        let lens = |vp: Mat4| 2. * vp.row(1).truncate().length().recip().atan();
+        let mut sim = Simulation::default();
+        assert_eq!(View::default().fov_percent, 150);
+        for car in Base::PLAYABLE {
+            sim.select_vehicle(car);
+            for (speed, widening) in [(0., 0.), (30., 0.0725), (60., 0.145), (105., 0.197)] {
+                sim.car.speed = speed;
+                for camera in [0, 1, 3, 5] {
+                    let mut view = View {
+                        camera,
+                        ..View::default()
+                    };
+                    let (_, body, eye) = view.matrices(&sim, 1.78);
+                    for percent in [0, 50, 100, 150, 200, u16::MAX] {
+                        view.fov_percent = percent;
+                        let (vp, car, position) = view.matrices(&sim, 1.78);
+                        assert_eq!((car, position), (body, eye));
+                        let expected = 0.96 + widening * percent.min(200) as f32 / 100.;
+                        assert!((lens(vp) - expected).abs() < 1e-5);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fast_lens_closes_on_simulation_time_and_resets_on_teleport() {
+        for ticks_per_frame in [1, 2, 4] {
+            let mut sim = Simulation::default();
+            let mut chase = Chase::default();
+            sim.car.speed = 100.;
+            assert_eq!(chase.update(&sim, 100).fast, 1.);
+            sim.car.speed = 60.;
+            while sim.ticks < 24 {
+                sim.ticks += ticks_per_frame;
+                let pose = chase.update(&sim, 100);
+                assert_eq!(pose, chase.update(&sim, 100));
+            }
+            assert!((chase.pose.fast - (-1_f32).exp()).abs() < 1e-5);
+            sim.teleport(0., 30.);
+            assert_eq!(chase.update(&sim, 100).fast, 0.);
+        }
     }
 
     #[test]
@@ -443,40 +604,168 @@ mod tests {
         sim.ticks = 40;
         sim.car.side_speed = -10.;
         sim.car.yaw_rate = 1.;
-        let before = chase.update(&sim);
+        let before = chase.update(&sim, 100);
         sim.ticks += 2;
         sim.car.side_speed = 10.;
         sim.car.yaw_rate = -1.;
-        assert!(before.angle - chase_angle(&sim.car) > 0.5);
-        let after = chase.update(&sim);
+        assert!(before.angle - chase_angle(&sim.car, 1.) > 0.5);
+        let after = chase.update(&sim, 100);
         assert!((0.0..0.021).contains(&(before.angle - after.angle)));
-        assert_eq!(chase.update(&sim), after); // paused
+        assert_eq!(chase.update(&sim, 100), after); // paused
         sim.reset();
-        assert_eq!(chase.update(&sim).angle, 0.);
+        assert_eq!(chase.update(&sim, 100).angle, 0.);
         sim.car.speed = 0.3;
         sim.car.side_speed = 5.;
-        assert_eq!(chase_angle(&sim.car), 0.);
+        assert_eq!(chase_angle(&sim.car, 0.), 0.);
+        sim.car.side_speed = 0.4;
+        assert_eq!(chase_angle(&sim.car, 1.), 0.);
     }
 
     #[test]
-    fn clean_turn_settles_quickly_at_different_frame_rates() {
+    fn original_clean_turn_settles_quickly_at_different_frame_rates() {
         for ticks_per_frame in [1, 2, 4] {
             let mut sim = Simulation::default();
             sim.teleport(0., 12.);
             let mut chase = Chase::default();
-            chase.update(&sim);
+            chase.update(&sim, 0);
             sim.car.yaw_rate = 0.5;
             sim.car.side_speed = -sim.car.yaw_rate * sim.car.hub_offset(2)[1];
-            let target = chase_angle(&sim.car);
+            let target = chase_angle(&sim.car, 0.);
             while sim.ticks < 12 {
                 sim.ticks += ticks_per_frame;
-                let angle = chase.update(&sim).angle;
+                let angle = chase.update(&sim, 0).angle;
                 assert!(angle > 0. && angle < target);
             }
             assert!(chase.pose.angle > 0.9 * target); // within 100 ms
             sim.teleport(130., 18.);
             sim.ticks = 14; // even a jump forward must discard old camera history
-            assert_eq!(chase.update(&sim).angle, 0.);
+            assert_eq!(chase.update(&sim, 0).angle, 0.);
+        }
+    }
+
+    #[test]
+    fn inertial_chase_tracks_a_clean_turn_across_the_yaw_wrap_then_resets() {
+        for stride in [1, 2, 4] {
+            let mut sim = Simulation::default();
+            for sign in [-1., 1.] {
+                sim.teleport(0., 20.);
+                let mut chase = Chase::default();
+                let car = &mut sim.car;
+                car.yaw = sign * (PI - 0.2);
+                car.yaw_rate = 0.5 * sign;
+                car.side_speed = -car.yaw_rate * car.hub_offset(2)[1];
+                chase.update(&sim, 100);
+                while sim.ticks < 120 {
+                    sim.ticks += stride;
+                    sim.car.yaw =
+                        wrap(sim.car.yaw + sim.car.yaw_rate * stride as f32 * STEP as f32);
+                    let pose = chase.update(&sim, 100);
+                    assert!((0.03..0.08).contains(&(pose.angle * sign)));
+                    assert_eq!(pose, chase.update(&sim, 100));
+                }
+                let lag = chase.pose.angle / sim.car.yaw_rate;
+                assert!((0.105..0.120).contains(&lag), "turn lag {lag} s");
+                sim.teleport(130., 18.);
+                sim.ticks = 122;
+                assert_eq!(chase.update(&sim, 100).angle, 0.);
+                assert_eq!(chase.heading.rate, 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn both_chases_hold_a_side_view_and_smooth_a_reversal_and_full_spin() {
+        let mut sim = Simulation::default();
+        sim.teleport(0., 20.);
+        sim.car.pitch = 0.;
+        for camera in [0, 3] {
+            for stride in [1, 2, 4] {
+                let mut previous_exposure = 0.;
+                for chase_percent in [0, 50, 100, 150, 200] {
+                    let view = View {
+                        camera,
+                        chase_percent,
+                        ..View::default()
+                    };
+                    let mut chase = Chase::default();
+                    let dt = stride as f32 * STEP as f32;
+                    let mut last = 0.;
+                    let mut rate = 0.;
+                    let mut peak_accel = 0_f32;
+                    // Keep traveling straight while the body swings both ways,
+                    // spins once, then holds steady for the camera to catch up.
+                    for tick in (0..=840).step_by(stride) {
+                        let t = tick as f32 * STEP as f32;
+                        let (angle, spin) = if tick < 240 {
+                            let phase = PI * t;
+                            (phase.sin(), PI * phase.cos())
+                        } else if tick < 480 {
+                            (PI * (t - 2.), PI)
+                        } else {
+                            (0., 0.)
+                        };
+                        sim.ticks = tick;
+                        sim.car.yaw = wrap(angle);
+                        sim.car.yaw_rate = spin;
+                        sim.car.speed = 20. * angle.cos();
+                        sim.car.side_speed = -20. * angle.sin();
+                        let pose = chase.update(&sim, chase_percent);
+                        let (vp, body, _) = view.matrices_with_chase(&sim, 1.78, pose);
+                        let axis = vp.row(3);
+                        let yaw = axis.x.atan2(-axis.z);
+                        let next_rate = wrap(yaw - last) / dt;
+                        if tick >= 2 * stride as u64 {
+                            peak_accel = peak_accel.max((next_rate - rate).abs() / dt);
+                        }
+                        if tick == 60 {
+                            let exposure = wrap(angle - yaw);
+                            assert!(exposure > previous_exposure);
+                            previous_exposure = exposure;
+                        }
+                        if matches!(tick, 60 | 180) && chase_percent > 0 {
+                            assert!(wrap(angle - yaw) * angle > 0.55);
+                        }
+                        let roof = (vp * body).project_point3(Vec3::Y * 1.4);
+                        assert!(roof.x.abs() < 0.01 && roof.y.abs() < 0.5);
+                        last = yaw;
+                        rate = next_rate;
+                    }
+                    assert!(last.abs() < 0.002);
+                    if chase_percent == 0 {
+                        assert!(peak_accel > 30.);
+                    } else {
+                        assert!(peak_accel < 26.);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stick_orbits_the_frozen_chase_and_switching_inertia_preserves_heading() {
+        let mut sim = Simulation::default();
+        sim.teleport(0., 12.);
+        sim.ticks = 42;
+        sim.car.pitch = 0.;
+        sim.car.side_speed = -17.;
+        let mut chase = Chase::default();
+        let mut view = View::default();
+        let mut driver = DriverCamera::default();
+        let pose = chase.update(&sim, view.chase_percent);
+        driver.stick(1., 0.);
+        for _ in 0..30 {
+            driver.update(&mut view, 1. / 60.);
+            let axis = view.matrices_with_chase(&sim, 1.78, pose).0.row(3);
+            let gaze = wrap(axis.x.atan2(-axis.z) - (sim.car.yaw - pose.angle));
+            assert!((gaze - view.look[0]).abs() < 1e-5);
+        }
+        let mut last = pose;
+        for setting in [0, 200, 50, 100] {
+            assert_eq!(chase.update(&sim, setting), last);
+            sim.ticks += 1;
+            let next = chase.update(&sim, setting);
+            assert!((next.angle - last.angle).abs() < 0.011);
+            last = next;
         }
     }
 
@@ -513,7 +802,7 @@ mod tests {
             sim.car.yaw_rate = yaw_rate;
             sim.car.side_speed = -yaw_rate * sim.car.hub_offset(2)[1];
             // Pure rotation about the rear axle leaves only the normal turn lag.
-            assert!((chase_angle(&sim.car) - yaw_rate * 0.08).abs() < 1e-6);
+            assert!((chase_angle(&sim.car, 0.) - yaw_rate * 0.08).abs() < 1e-6);
             for camera in [0, 3] {
                 let view = View {
                     camera,

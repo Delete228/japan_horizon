@@ -1,15 +1,20 @@
-use super::setup::GravelTyre;
-use super::{Drive, Point, Setup, TorqueCurve, Tune, wrap};
+#[cfg(test)]
+use super::Setup;
+use super::VehicleSpec;
+use super::{Drive, Point, TorqueCurve, Tune, wrap};
 use model::{Input, STEP};
 use std::f32::consts::TAU;
 
 const DT: f32 = STEP as f32;
 #[cfg(test)]
-pub(crate) const MASS: f32 = Setup::stock().mass_kg;
+pub(crate) const MASS: f32 = Setup::stock().spec.mass_kg;
 #[cfg(test)]
-pub(crate) const YAW_INERTIA: f32 = Setup::stock().yaw_inertia_kg_m2;
-const RADIUS: f32 = Setup::stock().wheel_radius_m;
+pub(crate) const YAW_INERTIA: f32 = Setup::stock().spec.yaw_inertia_kg_m2;
+// Nominal mesh radius and suspension test mass in SI units.
+const RADIUS: f32 = VehicleSpec::DEFAULT.wheel_radius_m;
+const REFERENCE_MASS: f32 = 1130.;
 const G: f32 = 9.81;
+const WHEEL_INERTIA: f32 = 1.65; // kg·m²
 
 fn transition(value: f32, low: f32, high: f32) -> f32 {
     let t = ((value - low) / (high - low)).clamp(0., 1.);
@@ -18,30 +23,43 @@ fn transition(value: f32, low: f32, high: f32) -> f32 {
 
 // Base tire parameters. Axle grip and alignment come from the car setup.
 struct Tyre {
+    post_peak_loss: f32,
     friction: f32,
     cornering_stiffness: f32,
-    post_peak_loss: f32,
 }
 
 const FRONT: Tyre = Tyre {
+    post_peak_loss: 0.35,
     friction: 1.12,
     cornering_stiffness: 10.2,
-    post_peak_loss: 0.35,
 };
 const REAR: Tyre = Tyre {
+    post_peak_loss: 0.03,
     friction: 1.21,
     cornering_stiffness: 11.4,
-    post_peak_loss: 0.03,
 };
 
 struct Axle {
-    gravel: GravelTyre,
+    gravel_retention: f32,
+    gravel_bite: f32,
+    gravel_cornering: f32,
+    gravel_stiffness: f32,
     front: bool,
     fraction: f32,
     spring: f32,
     damping: f32,
+    wheel_inertia: f32,
     differential: f32,
+    brake_rear_loss: f32,
+    spin_loss: f32,
+    handbrake_nm: f32,
+    locked_grip: f32,
+    abs_slip_margin: f32,
+    tread_blend: f32,
+    post_peak_loss: f32,
     roll_force: f32,
+    recovery_loss: f32,
+    recovery_length_m: f32,
     brake_bias: f32,
     grip: f32,
     cornering_grip: f32,
@@ -49,7 +67,7 @@ struct Axle {
 }
 
 impl Axle {
-    fn new(s: &Setup, front: bool, wheels: &[Wheel]) -> Self {
+    fn new(s: &VehicleSpec, front: bool, wheels: &[Wheel]) -> Self {
         let f = s.front_fraction();
         let fraction = if front { f } else { 1. - f };
         let lock = if front { s.front_diff } else { s.rear_diff };
@@ -61,10 +79,25 @@ impl Axle {
             0.
         };
         Self {
-            gravel: GravelTyre::for_setup(s),
+            gravel_retention: s.gravel_retention,
+            gravel_bite: s.gravel_bite,
+            gravel_cornering: s.gravel_cornering,
+            gravel_stiffness: if front { 1. } else { s.gravel_rear_stiffness },
             front,
             fraction,
+            wheel_inertia: WHEEL_INERTIA,
             differential,
+            brake_rear_loss: if front { 0. } else { s.brake_rear_loss },
+            spin_loss: s.spin_loss,
+            handbrake_nm: s.handbrake_nm,
+            locked_grip: s.locked_grip,
+            abs_slip_margin: s.abs_slip_margin,
+            tread_blend: 0.,
+            post_peak_loss: if front {
+                s.front_falloff
+            } else {
+                s.rear_falloff
+            },
             spring: if front { s.front_spring } else { s.rear_spring },
             damping: if front {
                 s.front_damping
@@ -72,6 +105,12 @@ impl Axle {
                 s.rear_damping
             },
             roll_force: s.anti_roll * (wheels[1].compression - wheels[0].compression),
+            recovery_loss: if front {
+                s.front_recovery_loss
+            } else {
+                s.rear_recovery_loss
+            },
+            recovery_length_m: s.recovery_length_m,
             brake_bias: if front {
                 s.brake_bias
             } else {
@@ -85,6 +124,7 @@ impl Axle {
 }
 
 #[derive(Clone, Copy, Default, Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct Wheel {
     pub load: f32,
     /// Lateral slip angle in radians.
@@ -98,9 +138,12 @@ pub struct Wheel {
     pub longitudinal_force: f32,
     pub lateral_force: f32,
     spring_speed: f32,
+    // Recent lateral saturation of this contact patch, from zero to one.
+    lateral_saturation: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 struct Geometry {
     wheelbase: f32,
     half_track: f32,
@@ -110,7 +153,7 @@ struct Geometry {
 }
 
 impl Geometry {
-    fn new(setup: &Setup) -> Self {
+    fn new(setup: &VehicleSpec) -> Self {
         Self {
             wheelbase: setup.wheelbase_m,
             half_track: setup.track_m * 0.5,
@@ -133,11 +176,12 @@ impl Geometry {
 
 impl Default for Geometry {
     fn default() -> Self {
-        Self::new(&Setup::stock())
+        Self::new(&VehicleSpec::DEFAULT)
     }
 }
 
 #[derive(Clone, Copy, Default, Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub struct Car {
     pub x: f32,
     pub y: f32,
@@ -159,8 +203,12 @@ pub struct Car {
     pub(crate) pitch_bias: f32,
     pub(crate) roll_bias: f32,
     shift_time: f32,
+    boost: f32,
+    pulling_away: bool,
     reverse_progress: f32,
     parking_hold: f32,
+    lever_pressure: f32,
+    lever_recovery: f32,
     launch_slip: f32,
     redline: f32,
     toe: f32,
@@ -176,7 +224,7 @@ impl Car {
     }
 
     /// Mounts for prebuilding the bodywork around a vehicle's wheel wells.
-    pub fn setup_hub_offset(setup: &Setup, i: usize) -> [f32; 2] {
+    pub fn setup_hub_offset(setup: &VehicleSpec, i: usize) -> [f32; 2] {
         Geometry::new(setup).hub(i)
     }
 
@@ -208,6 +256,11 @@ impl Car {
         self.redline
     }
 
+    /// Current rear parking brake pressure, normalized to full application.
+    pub fn handbrake_pressure(&self) -> f32 {
+        self.lever_pressure
+    }
+
     /// A light pull on the lever must not abruptly bypass launch control.
     pub fn launch_active(&self, handbrake: f32) -> bool {
         self.gear == 1 && (self.speed.abs() < 7. || self.launch_slip > 0.) && handbrake < 1.
@@ -218,7 +271,7 @@ impl Car {
         Self::with_setup(p, speed, &Setup::stock())
     }
 
-    pub(crate) fn with_setup(p: Point, speed: f32, setup: &Setup) -> Self {
+    pub(crate) fn with_setup(p: Point, speed: f32, setup: &VehicleSpec) -> Self {
         let mut car = Self {
             x: p.x,
             y: p.y,
@@ -235,48 +288,87 @@ impl Car {
         };
         for (i, w) in car.wheels.iter_mut().enumerate() {
             w.omega = speed / setup.wheel_radius_m;
-            w.load = setup.mass_kg * G * 0.5 * axle_weight(i < 2, setup);
+            w.load = static_load(i < 2, setup);
             w.compression = w.load
                 / if i < 2 {
                     setup.front_spring
                 } else {
                     setup.rear_spring
                 };
+            w.load += aero_load(i < 2, speed, setup);
         }
-        while car.gear < 5 && car.shaft_rpm(setup) > setup.shift_up_rpm - 150. {
+        while car.gear < setup.gears.top() && car.shaft_rpm(setup) > setup.shift_up_rpm * 0.96 {
             car.gear += 1;
         }
         car.rpm = car.shaft_rpm(setup).max(setup.idle_rpm);
         car
     }
 
-    fn ratio(&self, setup: &Setup) -> f32 {
+    fn ratio(&self, setup: &VehicleSpec) -> f32 {
         let gear = if self.gear < 0 {
             3.5
         } else {
-            setup.gears[self.gear as usize - 1]
+            setup.gears.as_slice()[self.gear as usize - 1]
         };
         gear * setup.final_drive
     }
 
-    fn shaft_rpm(&self, setup: &Setup) -> f32 {
-        let front = setup.front_fraction();
+    fn shaft_rpm(&self, setup: &VehicleSpec) -> f32 {
+        let front = match setup.drive {
+            Drive::Awd => {
+                let split = setup.shaft_front.unwrap_or(setup.front_share);
+                split + self.lever_pressure * (1. - split)
+            }
+            _ => setup.front_fraction(),
+        };
         let [fl, fr, rl, rr] = &self.wheels;
         let sum = front * (fl.omega + fr.omega) + (1. - front) * (rl.omega + rr.omega);
         sum.abs() * 0.5 * self.ratio(setup) * 60. / TAU
     }
 
     // Signed output torque and opposing drag at the final drive, in Nm.
-    fn axle_torques(&mut self, gas: f32, power: f32, setup: &Setup) -> (f32, f32) {
+    fn axle_torques(
+        &mut self,
+        pedal: f32,
+        braking: bool,
+        power: f32,
+        setup: &VehicleSpec,
+    ) -> (f32, f32) {
         let shaft = self.shaft_rpm(setup);
         self.shift_time = (self.shift_time - DT).max(0.);
-        if self.shift_time == 0. && self.gear > 0 {
+        if self.shift_time == 0. && self.gear > 0 && self.lever_pressure == 0. {
             // Require road speed to confirm a shift. A spinning or locked axle
             // can cross the RPM thresholds without the car changing speed.
             let rolling = self.speed.abs() / setup.wheel_radius_m * self.ratio(setup) * 60. / TAU;
-            let next = if shaft.min(rolling * 1.10) > setup.shift_up_rpm && self.gear < 5 {
+            // On the brakes, choose a lower gear when it can accept the
+            // current road speed without over-revving on release.
+            let braking_shift = braking && self.gear > 1 && {
+                let step = setup.gears.as_slice()[self.gear as usize - 2] * setup.final_drive
+                    / self.ratio(setup);
+                rolling.max(shaft) * step < setup.shift_up_rpm * 0.94
+            };
+            // Above first gear a sustained pull can reach the limiter with
+            // road speed lagging both rear tires. Keep the ordinary speed
+            // check during a drift, a single-wheel flare or a gear change.
+            let allowance = if self.gear >= 2
+                && setup.spin_shift_margin > 0.
+                && setup.drive != Drive::Fwd
+            {
+                let straight = (1.
+                    - transition(self.side_speed.abs() / self.speed.max(1.), 0.06, 0.20))
+                    * (1. - transition(self.yaw_rate.abs(), 0.15, 0.60));
+                transition(pedal, 0.5, 0.9) * transition(self.rear_spin(), 0.08, 0.28) * straight
+            } else {
+                self.launch_slip
+            };
+            let headroom = 1.10 + (setup.shift_headroom(self.gear == 1) - 1.10) * allowance;
+            let next = if shaft.min(rolling * headroom) > setup.shift_up_rpm
+                && self.gear < setup.gears.top()
+            {
                 self.gear + 1
-            } else if shaft.max(rolling * 0.9) < setup.shift_down_rpm && self.gear > 1 {
+            } else if braking_shift
+                || (shaft.max(rolling * 0.9) < setup.shift_down_rpm && self.gear > 1)
+            {
                 self.gear - 1
             } else {
                 self.gear
@@ -287,12 +379,47 @@ impl Car {
                 self.launch_slip = 0.;
             }
         }
-        let launch = setup.idle_rpm + gas * (setup.launch_rpm - setup.idle_rpm);
-        let target = self.shaft_rpm(setup).max(launch);
+        // Stall speed applies only while taking up the clutch. Once coupled,
+        // pedal travel requests torque and the wheels set engine speed.
+        let gas = pedal * (1. - setup.pedal_curve * (1. - pedal));
+        let speed = self.speed.hypot(self.side_speed);
+        // A rolling throttle application must not reopen a clutch that
+        // has already taken up drive. Creep still allows controlled slip.
+        let has_inertia = setup.engine_inertia_kg_m2 > 0.;
+        self.pulling_away = has_inertia
+            && self.gear == 1
+            && pedal > 0.
+            && !braking
+            && (speed < 0.3 || self.pulling_away && speed < 8.);
+        let takeup = if has_inertia && !self.pulling_away {
+            // Fade out slip around the road speed at geared idle. A tall
+            // gear during a downshift must not turn a roll into a launch.
+            let creep =
+                (setup.idle_rpm * TAU / 60. * setup.wheel_radius_m / self.ratio(setup)).min(5.);
+            1. - transition(speed, 0.5 * creep, 1.2 * creep)
+        } else {
+            1. - transition(speed, 3., 8.)
+        };
+        let stall_fraction = self.launch_slip.max(takeup);
+        let launch = setup.idle_rpm + gas * stall_fraction * (setup.launch_rpm - setup.idle_rpm);
+        let coupled_rpm = self.shaft_rpm(setup);
+        let target = coupled_rpm.max(launch);
         // A high-stall launch builds RPM before transmitting torque. As
         // wheel speed catches the engine, converter multiplication fades.
         let stall = self.launch_slip * (1. - shaft / launch).max(0.);
-        self.rpm += (target - self.rpm) * DT * (18. - 7. * stall);
+        // A disconnected rear axle cannot pull the engine straight to idle.
+        // Let it coast on release of the throttle or flare on a rear-drive car.
+        let mut rate = (target - self.rpm) * (18. - 7. * stall);
+        if self.lever_pressure > 0. && setup.drive != Drive::Fwd {
+            let coast = ((setup.idle_rpm - self.rpm) * 2.).max(-1600.);
+            let free = if setup.drive == Drive::Rwd {
+                coast + gas * 7000. * ((self.redline - self.rpm) / 450.).clamp(0., 1.)
+            } else {
+                rate.max(coast)
+            };
+            rate += self.lever_pressure * (free - rate);
+        }
+        self.rpm += DT * rate;
         let curve = match setup.torque_curve {
             TorqueCurve::Plateau => {
                 let deficit = (1. - self.rpm / (0.80 * self.redline)).abs();
@@ -305,8 +432,29 @@ impl Car {
         };
         let torque = curve.min(setup.peak_power_kw * 60000. / (self.rpm.max(1.) * TAU));
         let clutch = (1. - self.shift_time / setup.shift_time_s.max(DT)).clamp(0., 1.);
-        let limiter = ((self.redline - self.rpm) / 450.).clamp(0., 1.);
-        let ratio = clutch * self.ratio(setup) * 0.91;
+        // Approximate the buildup of boost after a load step. The stall
+        // model already accounts for torque during clutch take-up. The
+        // instantaneous pedal still gates drive even with residual boost.
+        let available = if setup.boost_share > 0. {
+            let request = transition(pedal, 0.1, 0.6);
+            let tau = if request > self.boost {
+                setup.boost_time_s
+            } else {
+                0.12
+            };
+            self.boost += (request - self.boost) * DT / (tau + DT);
+            1. - setup.boost_share * (1. - self.boost) * (1. - stall_fraction)
+        } else {
+            1.
+        };
+        // A spinning axle can reach the cut before engine speed settles.
+        let ceiling = if has_inertia {
+            self.rpm.max(coupled_rpm)
+        } else {
+            self.rpm
+        };
+        let limiter = ((self.redline - ceiling) / 450.).clamp(0., 1.) * available;
+        let ratio = clutch * self.ratio(setup) * setup.driveline_efficiency;
         let engagement = 1. - self.launch_slip * (1. - transition(self.rpm / launch, 0.9, 1.));
         let drive = gas
             * power.clamp(0.2, 2.5)
@@ -314,10 +462,10 @@ impl Car {
             * limiter
             * ratio
             * engagement
-            * (1. + 0.18 * stall);
+            * (1. + 0.18 * self.launch_slip * (1. - transition(shaft / launch, 0., 1.2)));
         // Fade drag over the first 20% of pedal travel. The clutch releases
         // progressively below 3 m/s so idle RPM cannot drive the car backward.
-        let lift = (1. - gas * 5.).max(0.);
+        let lift = (1. - pedal * 5.).max(0.);
         let engaged = (self.speed.abs() / 3.).min(1.);
         let rpm = self.rpm.min(self.redline);
         let loss = (setup.engine_drag_base_nm + setup.engine_drag_nm_per_rpm * rpm).max(0.);
@@ -328,20 +476,29 @@ impl Car {
     // Steering travel in radians. Blend in the extra high-speed range between
     // 17 and 37 m/s. A sliding tire already has slip angle, so adding more
     // lock in that direction would make it scrub instead of changing course.
-    fn steering_range(&self, tune: Tune, setup: &Setup, authority: f32) -> f32 {
-        let blend = transition(self.speed.abs(), 17., 37.);
-        let base = (0.56 / (1. + 0.0105 * self.speed.powi(2)) + 0.010)
+    fn steering_range(&self, tune: Tune, setup: &VehicleSpec, authority: f32) -> f32 {
+        // A broadside car still travels at speed. Its forward component can
+        // cross zero without suddenly gaining parking-speed steering lock.
+        let speed = self.speed.hypot(self.side_speed);
+        let blend = transition(speed, 17., 37.);
+        let base = (0.56 / (1. + 0.0105 * speed.powi(2)) + 0.010)
             * tune.steer_gain.clamp(0.5, 1.5)
             * setup.steering;
         let high = base * (1. + blend * (setup.high_speed_steering - 1.));
         base + (high - base) * authority
     }
 
-    pub(crate) fn steer_limit(&self, tune: Tune, setup: &Setup) -> f32 {
+    pub(crate) fn steer_limit(&self, tune: Tune, setup: &VehicleSpec) -> f32 {
         self.steering_range(tune, setup, 1.)
     }
 
-    fn steer(&mut self, cmd: Input, tune: Tune, setup: &Setup) {
+    fn rear_spin(&self) -> f32 {
+        self.wheels[2]
+            .longitudinal_slip
+            .min(self.wheels[3].longitudinal_slip)
+    }
+
+    fn steer(&mut self, cmd: Input, tune: Tune, setup: &VehicleSpec, loose: f32) {
         let stick = cmd.steer * (1. + (1. - setup.steering_curve) * (1. - cmd.steer.abs()));
         let slip = self.side_speed.atan2(self.speed.max(6.));
         // At about four degrees of sideslip, halve the extra high-speed
@@ -357,11 +514,89 @@ impl Car {
             0.
         };
         let full_lock = 0.57 * tune.steer_gain.clamp(0.5, 1.5) * setup.steering;
-        let desired = (limit + extra).min(full_lock) * stick;
+        // On lift, more lock into an existing slide scrubs the front tires.
+        // Ease that request while the chassis is still moving sideways.
+        // Countersteering keeps its travel and powered slides remain available.
+        let coast = (1. - transition(cmd.gas, 0.05, 0.50))
+            * (1. - loose)
+            * (1. - self.lever_recovery.max(self.lever_pressure))
+            * transition(self.speed, 8., 16.);
+        let scrub = transition(slip.abs(), 0.05, 0.21)
+            * (1. - transition(slip * stick.signum(), 0.03, 0.16));
+        let driver =
+            (limit + extra).min(full_lock) * stick * (1. - setup.coast_scrub * coast * scrub);
+        let speed = self.speed.hypot(self.side_speed);
+        // Hold the catch while rear grip returns after a lever pull.
+        // The driver can still link slides on loose ground at full stick.
+        let fading = 1. - transition(slip.abs(), 0.04, 0.24);
+        self.lever_recovery = self
+            .lever_pressure
+            .max(self.lever_recovery - DT * (0.08 + 3. * fading));
+        let fast_correction = (1. - transition(slip.abs(), 0.16, 0.37))
+            * transition(speed, 28., 31.)
+            * (1. - transition(stick.abs(), 0.1, 0.9));
+        let gain = (setup.slide_assist
+            * self.lever_recovery
+            * (1. + 0.20 * transition(slip.abs(), 0.6, 0.86)))
+        .max(loose * setup.gravel_assist * fast_correction);
+        let assist = gain.min(1.)
+            * transition(speed, 16., 21.)
+            * transition(self.speed, 6., 15.)
+            * transition(slip.abs(), 0.065, 0.18);
+        // Predict sideslip over the rack response time. Assist steers only
+        // through the front contact patches and leaves room for driver input.
+        let predicted = slip - self.yaw_rate * 0.32;
+        // Preserve opposite lock. Once rotation follows the stick, ease the
+        // correction while both rear tires are spinning on pavement.
+        let spin =
+            transition(self.rear_spin(), 0.10, 0.45) * (1. - loose) * setup.spin_steering_damping;
+        let catch =
+            transition(slip * stick, 0., 0.06) * transition(self.yaw_rate * stick, 0., 0.65);
+        // Leave tight circles and broadside slides free of correction.
+        let correction = spin
+            * catch
+            * (1. - transition(slip.abs(), 0.42, 0.57))
+            * transition(self.speed, 12., 17.)
+            * (1. - transition(self.speed, 26., 33.));
+        // A quick reversal at speed can build the opposite lock before
+        // yaw crosses zero. Ease the catch only when steering into slip.
+        let catch_at_speed = if setup.spin_catch > 0. {
+            let approaching =
+                transition(slip * stick, 0., 0.10) * transition(stick * self.yaw_rate, -0.8, -0.3);
+            setup.spin_catch
+                * approaching
+                * transition(self.rear_spin(), 0.12, 0.45)
+                * (1. - loose)
+                * transition(self.speed, 24., 29.)
+                * (1. - transition(slip.abs(), 0.43, 0.63))
+        } else {
+            0.
+        };
+        // Keep light corrections near center unchanged on a loose shoulder.
+        let loose_lock = setup.gravel_steering
+            * loose
+            * transition(self.speed, 3., 10.)
+            * transition(stick.abs(), 0.15, 0.65);
+        let driver = driver * (1. - correction.max(catch_at_speed)) * (1. + loose_lock);
+        let desired =
+            (driver * (1. - assist * 0.5) + assist * predicted).clamp(-full_lock, full_lock);
         // Unwind quickly even when the driver crosses center in one tick.
         let crossing = self.steering * desired < 0.;
         let unwinding = desired.abs() < self.steering.abs() || crossing;
-        let rate = if unwinding { 12. } else { 7.5 };
+        // Braking slows outward rack travel. Unwind stays free on both
+        // surfaces, as does opposite lock on pavement during a slide.
+        let rate = if unwinding {
+            12.
+        } else {
+            let dry = if countersteering && slip.abs() > 0.04 {
+                0.
+            } else {
+                setup.brake_steering_damping
+            };
+            let damping = dry * (1. - loose) + loose * setup.gravel_brake_damping;
+            let braking = cmd.brake * transition(self.speed, 8., 17.) * (1. - cmd.handbrake);
+            7.5 * (1. - damping * braking)
+        };
         let speed = ((self.speed - 17.) / 16.).clamp(0., 1.);
         let response =
             1. + (setup.steering_response - 1.) * (0.3 + speed * 0.7) * (1. - cmd.handbrake);
@@ -371,7 +606,7 @@ impl Car {
         // reversal the wheel can cross zero within this step. Return to
         // full response when the driver is catching a developed slide.
         if tune.smooth_steering && (!unwinding || crossing && next * desired > 0.) {
-            let catch = if countersteering {
+            let catch = if countersteering || assist > 0. && desired * slip > 0. {
                 transition(slip.abs(), 0.035, 0.10)
             } else {
                 0.
@@ -413,7 +648,7 @@ impl Car {
                 self.shift_time = 0.;
             } else {
                 std::mem::swap(&mut cmd.gas, &mut cmd.brake);
-                cmd.gas = cmd.gas.min(0.55) * ((12. + self.speed) / 2.).clamp(0., 1.);
+                cmd.gas = cmd.gas.min(0.68) * ((12. + self.speed) / 2.).clamp(0., 1.);
             }
         }
         cmd
@@ -425,7 +660,13 @@ impl Car {
     }
 
     #[cfg(test)]
-    pub(crate) fn integrate_setup(&mut self, cmd: Input, tune: Tune, road: Point, setup: &Setup) {
+    pub(crate) fn integrate_setup(
+        &mut self,
+        cmd: Input,
+        tune: Tune,
+        road: Point,
+        setup: &VehicleSpec,
+    ) {
         self.integrate_surface(cmd, tune, road, setup, [0.; 4]);
     }
 
@@ -435,7 +676,7 @@ impl Car {
         cmd: Input,
         tune: Tune,
         road: Point,
-        setup: &Setup,
+        setup: &VehicleSpec,
         loose: [f32; 4],
     ) {
         let mass = setup.mass_kg;
@@ -445,12 +686,18 @@ impl Car {
         // not relaunch the car. At speed the front axle can pull through.
         let speed = self.speed.hypot(self.side_speed);
         let parking = 1. - transition(speed, 8.5, 14.);
+        // Squeeze the lever progressively while moving. At a standstill the
+        // parking brake engages immediately. Release never latches the lever.
+        self.lever_pressure = cmd
+            .handbrake
+            .min(self.lever_pressure + DT / (0.035 + 0.065 * cmd.gas) + parking);
         self.parking_hold = (cmd.handbrake * parking).max(self.parking_hold - DT / 0.35);
         cmd.gas *= (1. - self.parking_hold).powi(2);
         // Arm only from rest. AWD needs straight wheels to launch. RWD
         // can spin the rear wheels without losing front steering grip.
         // Releasing the parking brake must not restart the stall phase.
-        if self.gear != 1
+        if !setup.launch_wheelspin
+            || self.gear != 1
             || cmd.handbrake > 0.
             || cmd.brake > 0.
             || tune.tcs
@@ -463,20 +710,37 @@ impl Car {
                 demand *= 1. - transition(cmd.steer.abs(), 0.05, 0.4);
             }
             self.launch_slip = if speed < 0.3 {
-                transition(setup.launch_rpm, 4500., 5000.) * demand
+                demand
             } else {
                 self.launch_slip.min(demand)
             };
         }
-        self.steer(cmd, tune, setup);
-        let (torque, drag) = self.axle_torques(cmd.gas, tune.power, setup);
+        let loose_fraction = loose.iter().sum::<f32>() * 0.25;
+        self.steer(cmd, tune, setup, loose_fraction);
+        // Keep the partial pedal responsive while both rear tires are
+        // spinning. Use the previous contact state, never the target RPM.
+        let pedal = if setup.spin_throttle > 0. && setup.drive != Drive::Fwd && !tune.tcs {
+            let spin = transition(self.rear_spin(), 0.38, 0.9)
+                * transition(self.rpm / self.redline, 0.7, 0.9)
+                * transition(self.speed, 5., 11.)
+                * (1. - loose_fraction)
+                * (1. - transition(cmd.gas, 0.53, 0.70));
+            cmd.gas + cmd.gas * (1. - cmd.gas) * spin * setup.spin_throttle
+        } else {
+            cmd.gas
+        };
+        let (torque, drag) =
+            self.axle_torques(pedal, cmd.brake > 0.65 && cmd.gas < 0.1, tune.power, setup);
+        // Effective roll reaction at the driveline mounts under launch load.
+        // Apply equal and opposite changes in tire load, never a yaw impulse.
+        let reaction = setup.launch_roll * (torque / setup.final_drive) * self.launch_slip;
         // Ordinary starts limit slip until walking speed. The high-stall
         // launch intentionally spins the wheels unless the driver uses TCS.
         let launch = self.launch_active(cmd.handbrake) && self.speed.abs() < 7.;
         // On a high-stall RWD car the driver can also break traction by
         // rolling onto the throttle after moving off, without rearming stall.
         let free_spin =
-            self.launch_slip >= 0.5 || (setup.drive == Drive::Rwd && setup.launch_rpm >= 5000.);
+            self.launch_slip >= 0.5 || (setup.drive == Drive::Rwd && setup.launch_wheelspin);
         let launch_assist = launch && !free_spin && !tune.tcs;
         let mut fx = 0.;
         let mut fy = 0.;
@@ -486,18 +750,75 @@ impl Car {
         // Split total service torque over both wheels of each axle. Only
         // service pedal travel changes the braking side of the tire ellipse.
         // Progressive hydraulic assist, with travel left for modulation.
-        let pressure = cmd.brake * (1. + 0.55 * (1. - cmd.brake));
+        let pressure = cmd.brake * (1. + setup.brake_curve * (1. - cmd.brake));
         let service = pressure * (0.5 * setup.brake_torque_nm);
-        let braking_grip = 1. + pressure * (setup.braking_grip - 1.);
-        let axles = [
+        let braking_grip = 1. + cmd.brake * (setup.braking_grip - 1.);
+        let loose_braking = 1. + cmd.brake * (setup.gravel_braking - 1.);
+        let lock_fraction =
+            setup.coast_lock + (1. - setup.coast_lock) * transition(cmd.gas, 0., 0.6);
+        let mut axles = [
             Axle::new(setup, true, &self.wheels[..2]),
             Axle::new(setup, false, &self.wheels[2..]),
         ];
         let [fl, fr, rl, rr] = &self.wheels;
+        let power_loss =
+            setup.power_rear_loss * transition(speed, 24., 29.) * transition(cmd.gas, 0.5, 0.9);
+        // On a locked rear axle, sliding drag uses some front cornering
+        // authority. As the lever comes off, the rear needs travel to recover.
+        let rear_deficit = -0.5 * (rl.longitudinal_slip + rr.longitudinal_slip);
+        let release_speed = transition(self.speed, 15., 23.);
+        let front_loss = setup.lever_front_loss
+            * self.lever_recovery
+            * transition(rear_deficit, 0.05, 0.8)
+            * release_speed;
+        let rear_loss = setup.lever_rear_loss
+            * self.lever_recovery
+            * (1. - self.lever_pressure)
+            * release_speed;
+        // Reflect the engine through the squared overall ratio and
+        // distribute its effective inertia over the driven contact patches.
+        // The clutch unloads on a lift, a shift or a brake application.
+        let reflected = setup.engine_inertia_kg_m2
+            * self.ratio(setup).powi(2)
+            * (1. - self.shift_time / setup.shift_time_s).clamp(0., 1.)
+            * (1. - cmd.brake)
+            * (1. - self.lever_pressure)
+            * transition(cmd.gas, 0.3, 0.95)
+            * (1. - self.launch_slip);
+        for axle in &mut axles {
+            axle.wheel_inertia += reflected * axle.fraction * 0.5;
+            axle.differential *= lock_fraction;
+            axle.tread_blend = self.launch_slip;
+        }
+        // A rolling power slide can spin both tires well above road speed.
+        // Use total speed so rotating the car sideways cannot masquerade as
+        // wheelspin. Let the lateral sliding law take over near broadside.
+        if setup.spin_scrub > 0. && setup.drive != Drive::Fwd && !tune.tcs {
+            let slower_tread = rl.omega.min(rr.omega) * setup.wheel_radius_m;
+            let scale = speed.max(4.);
+            let scrub = setup.spin_scrub
+                * (1. - transition(self.side_speed.abs() / scale, 0.7, 0.87))
+                * transition(cmd.gas, 0.75, 1.)
+                * transition((slower_tread - speed) / scale, 0.75, 1.5);
+            axles[1].tread_blend = axles[1].tread_blend.max(scrub);
+        }
         // A limited-slip center coupling transfers equal and opposite
         // torque between axles to spin both pairs under load.
         let centre = if setup.drive == Drive::Awd {
-            ((rl.omega + rr.omega - fl.omega - fr.omega) * 7.).clamp(-200., 200.) * self.launch_slip
+            let delta = (rl.omega + rr.omega - fl.omega - fr.omega) * 0.5;
+            // Let the axles work independently at low speed. Tighten on
+            // fast paved exits while retaining slip on loose surfaces.
+            let grip = 1. - loose_fraction;
+            let road_lock = 0.35 + 0.65 * transition(speed, 24., 32.);
+            let rate = setup.center_coupling * lock_fraction * (0.08 + (road_lock - 0.08) * grip);
+            let rate = rate + (14. - rate) * self.launch_slip;
+            // A large shaft speed difference loads the center clutch as
+            // the lever comes off. Tire forces still limit the recovery.
+            let slower_rear = -delta * self.speed.signum() * setup.wheel_radius_m;
+            let preload = transition(slower_rear, 2., 8.) * grip;
+            let rate = rate + preload * setup.center_coupling;
+            let cap = 200. + 240. * preload;
+            (delta * rate).clamp(-cap, cap) * (1. - self.lever_pressure)
         } else {
             0.
         };
@@ -510,21 +831,20 @@ impl Car {
             let drive_transfer = if front { centre } else { -centre };
             let transfer = mass * setup.cg_height_m * self.forward_accel / (2. * setup.wheelbase_m);
             let lateral = mass * setup.cg_height_m * share * self.lateral_accel / (setup.track_m);
-            let load =
-                mass * G * share * 0.5 + if front { -transfer } else { transfer } - sign * lateral;
-            w.suspend(
-                load.clamp(200., 6300. * (mass / Setup::stock().mass_kg)),
-                axle,
-                mass,
-                sign,
-            );
+            let load = static_load(front, setup)
+                + if front { -transfer } else { transfer }
+                + sign * (share * reaction / setup.track_m - lateral);
+            w.suspend(clamp_load(load, mass), axle, mass, sign);
+            // Apply aerodynamic load directly at the contact. The mechanical
+            // travel limit must not cap tire capacity as airspeed rises.
+            w.load += aero_load(front, self.speed, setup);
             let angle = if front { self.steering } else { 0. } - sign * self.toe;
             let (sin, cos) = angle.sin_cos();
             let u = self.speed - self.yaw_rate * across;
             let v = self.side_speed + self.yaw_rate * along;
             let forward = u * cos + v * sin;
             let side = v * cos - u * sin;
-            let handbrake = if front { 0. } else { cmd.handbrake };
+            let handbrake = if front { 0. } else { self.lever_pressure };
             // Decouple the driven rear axle progressively under handbrake.
             // The front axle of an AWD car can still pull it out of the slide.
             let coupled = 0.5 * axle.fraction * (1. - handbrake);
@@ -547,10 +867,17 @@ impl Car {
                 loose,
                 launch_assist,
                 pressure,
-                braking_grip: braking_grip + loose * (1. - braking_grip),
+                braking_grip: braking_grip + loose * (loose_braking - braking_grip),
             };
             let (traction, cornering) =
                 w.forces((forward, side), drive, brake, handbrake, tune, wheel);
+            let loss = if front { front_loss } else { rear_loss };
+            let cornering = cornering * (1. - loss * (1. - loose));
+            let cornering = if !front && power_loss > 0. {
+                cornering * (1. - power_loss * transition(w.slip.abs(), 0.06, 0.26) * (1. - loose))
+            } else {
+                cornering
+            };
             let f = traction * cos - cornering * sin;
             let l = traction * sin + cornering * cos;
             w.longitudinal_force = f;
@@ -573,15 +900,21 @@ impl Car {
         self.lateral_accel = fy / mass;
         let u = self.speed;
         let v = self.side_speed;
-        self.speed += DT * (self.forward_accel - gravity * c + self.yaw_rate * v);
-        self.side_speed += DT * (self.lateral_accel + gravity * s - self.yaw_rate * u);
         if tune.stability && u > 4. {
             let target = (u * self.steering.tan() / setup.wheelbase_m).clamp(-10. / u, 10. / u);
             let limit = 0.7 * (1. - cmd.handbrake);
             moment += ((target - self.yaw_rate) * 2100. + v * 440.).clamp(-3100., 3100.) * limit;
         }
         self.yaw_rate = (self.yaw_rate + DT * moment / setup.yaw_inertia_kg_m2).clamp(-4., 4.);
-        self.yaw = wrap(self.yaw + self.yaw_rate * DT);
+        // Apply forces in the old body frame, then express the velocity in
+        // the new one. A heading change alone must preserve kinetic energy.
+        let turn = self.yaw_rate * DT;
+        self.yaw = wrap(self.yaw + turn);
+        let (sin, cos) = turn.sin_cos();
+        let forward = u + DT * (self.forward_accel - gravity * c);
+        let side = v + DT * (self.lateral_accel + gravity * s);
+        self.speed = forward * cos + side * sin;
+        self.side_speed = side * cos - forward * sin;
         // Stop cleanly when rolling resistance can hold the car. Steeper
         // grades still roll after the driver releases the brakes.
         let can_hold =
@@ -610,7 +943,24 @@ struct ContactPatch<'a> {
     braking_grip: f32,
 }
 
-fn axle_weight(front: bool, setup: &Setup) -> f32 {
+fn static_load(front: bool, setup: &VehicleSpec) -> f32 {
+    setup.mass_kg * G * axle_weight(front, setup) * 0.5
+}
+
+fn aero_load(front: bool, speed: f32, setup: &VehicleSpec) -> f32 {
+    let aero = if front {
+        setup.front_downforce
+    } else {
+        setup.rear_downforce
+    };
+    aero * speed.max(0.).powi(2) * 0.5
+}
+
+fn clamp_load(load: f32, mass: f32) -> f32 {
+    load.clamp(200., 6300. * (mass / REFERENCE_MASS))
+}
+
+fn axle_weight(front: bool, setup: &VehicleSpec) -> f32 {
     if front {
         setup.front_weight
     } else {
@@ -619,15 +969,45 @@ fn axle_weight(front: bool, setup: &Setup) -> f32 {
 }
 
 impl Wheel {
+    /// A laterally saturated contact takes distance to recover. Keep the
+    /// history unsigned so old forces never pull the tire into a new slide.
+    fn rolling_stiffness(&mut self, forward: f32, loose: f32, lock: f32, axle: &Axle) -> f32 {
+        if self.load <= 0. || forward.abs() < 0.1 {
+            self.lateral_saturation = 0.;
+            return 1.;
+        }
+        // Use last tick's tread slip. Locked, spinning and loose contacts
+        // already have their own force limits below.
+        let rolling = (1. - transition(self.longitudinal_slip.abs(), 0.05, 0.26))
+            * transition(forward.abs(), 6., 15.)
+            * (1. - loose)
+            * (1. - lock);
+        let sliding = transition(self.slip.abs(), 0.07, 0.26);
+        let target = rolling * sliding;
+        // Build over one meter, then decay over the tire's recovery length.
+        // The implicit update stays bounded at every speed.
+        let length = if target > self.lateral_saturation {
+            1.
+        } else {
+            axle.recovery_length_m
+        };
+        let distance = forward.abs() * DT;
+        self.lateral_saturation +=
+            (target - self.lateral_saturation) * distance / (distance + length);
+        // At large ongoing slip, the post-peak curve dominates the force.
+        let loss = self.lateral_saturation * rolling * (1. - 0.7 * sliding);
+        1. - loss * axle.recovery_loss
+    }
+
     // Sprung quarter mass driven by longitudinal and lateral weight transfer.
     fn suspend(&mut self, target: f32, axle: &Axle, mass: f32, sign: f32) {
         let reaction = self.compression * axle.spring
             + self.spring_speed * axle.damping
             + sign * axle.roll_force;
         self.spring_speed += DT * (target - reaction) / (mass / 4.);
-        let travel = 0.20 * (mass / Setup::stock().mass_kg) * (34000. / axle.spring);
+        let travel = 0.20 * (mass / REFERENCE_MASS) * (34000. / axle.spring);
         self.compression = (self.compression + DT * self.spring_speed).clamp(0., travel);
-        self.load = reaction.clamp(0., 6800. * (mass / Setup::stock().mass_kg));
+        self.load = reaction.clamp(0., 6800. * (mass / REFERENCE_MASS));
     }
 
     fn forces(
@@ -644,20 +1024,24 @@ impl Wheel {
         self.slip = side.atan2(scale);
         let tyre = if patch.axle.front { &FRONT } else { &REAR };
         let loose = patch.loose;
-        let gravel = patch.axle.gravel;
-        let churn = loose * (1. - gravel.bite);
+        let churn = loose * (1. - patch.axle.gravel_bite);
         // Soft ground shears before it transmits the full tread load. A
         // slick needs much more slip to reach its lower peak than a lugged tire.
         let stiffness = 1. - 0.12 * loose - 0.32 * churn;
-        let cornering = tyre.cornering_stiffness * stiffness;
+        let cornering = tyre.cornering_stiffness
+            * stiffness
+            * (1. + loose * (patch.axle.gravel_stiffness - 1.));
         let grip = self.load
-            * (1. - loose * (1. - gravel.retention))
+            * (1. - loose * (1. - patch.axle.gravel_retention))
             * tyre.friction
             * tune.grip.clamp(0.5, 1.8)
             * patch.axle.grip
             * patch.camber.cos();
         let beyond = (self.slip.abs() - 0.16 - loose * 0.04).max(0.);
-        let loss = tyre.post_peak_loss + churn * 0.12;
+        let sliding = transition(self.slip.abs(), 0.33, 0.65) * (1. - loose);
+        let loss = tyre.post_peak_loss
+            + sliding * (patch.axle.post_peak_loss - tyre.post_peak_loss)
+            + churn * 0.12;
         let falloff = 1. - loss * (beyond * 3.).tanh();
         // A locked tire drags against its travel direction. Blend according to
         // tread speed at the start of this tick, including when a brake has just
@@ -674,13 +1058,29 @@ impl Wheel {
         // Camber thrust points toward the leaning side of a rolling tire.
         // Suppress the static bias at zero speed, especially with toe-in.
         let camber_slip = patch.sign * patch.camber * 0.14 * (forward.abs() / scale);
+        let recovery = self.rolling_stiffness(forward, loose, lock, patch.axle);
+        let cornering = cornering * recovery;
         let lateral = |stiffness: f32| {
             -((self.slip - camber_slip) * stiffness).tanh() * falloff * (1. - lock)
                 - self.slip.sin() * lock
         };
         // A locked tire slides along its velocity vector. Reserve its full
         // transverse component so longitudinal drag cannot consume it.
-        let side_demand = lateral(cornering);
+        // A rapidly spinning contact slides along the tread velocity.
+        // During clutch take-up or sustained wheelspin use that direction
+        // for both force components, including the longitudinal reserve.
+        let tread = self.omega * patch.axle.radius - forward;
+        let skid = if tread * forward > 0. {
+            transition(tread.abs() / scale, 0.35, 0.95) * (1. - loose) * patch.axle.tread_blend
+        } else {
+            0.
+        };
+        let scrub = -side / tread.hypot(side).max(1.);
+        let demand = |stiffness| {
+            let rolling = lateral(stiffness);
+            rolling + skid * (scrub - rolling)
+        };
+        let side_demand = demand(cornering);
         // Reserve more lateral capacity as rear drive torque increases.
         // Fade the extra reserve out when the tire locks.
         let rear_reserve = if !patch.axle.front && drive * forward > 0. {
@@ -690,6 +1090,7 @@ impl Wheel {
             0.
         };
         let reserve = 0.84 + 0.16 * lock + rear_reserve * (1. - lock);
+        let grip = grip * (1. - (1. - patch.axle.locked_grip) * lock * handbrake);
         let longitudinal = grip * (1. - (reserve * side_demand).powi(2)).max(0.).sqrt();
         let drive = if tune.tcs || patch.launch_assist {
             let limit = drive.signum() * drive.abs().min(longitudinal * patch.axle.radius * 0.87);
@@ -712,7 +1113,21 @@ impl Wheel {
             };
             // Loose ground would otherwise saturate ABS at low pedal travel.
             let target = target * (1. - loose * 0.45 * (1. - patch.pressure));
-            brake.min(longitudinal * patch.braking_grip * patch.axle.radius * target)
+            // Release service pressure as wheel speed falls far below road
+            // speed. The independent lever still locks the rear axle.
+            let margin = patch.axle.abs_slip_margin
+                * (1. - loose)
+                * transition(patch.pressure, 0.9, 1.)
+                * transition(forward.abs(), 6., 22.)
+                * (1. - transition(self.slip.abs(), 0.02, 0.11));
+            let release =
+                transition(deficit - margin, 0.26, 0.55) * transition(forward.abs(), 3., 9.);
+            // Close the loop on tread speed only under hard braking.
+            let target = target + (0.18 + margin - deficit).clamp(-0.3, 0.3) * margin * 6.;
+            // ABS limits net braking torque when the driver overlaps the pedals.
+            let opposing = drive * (forward / 4.).clamp(-1., 1.);
+            let available = longitudinal * patch.braking_grip * patch.axle.radius * target;
+            brake.min((available + opposing).max(0.)) * (1. - release)
         } else {
             brake
         };
@@ -725,12 +1140,21 @@ impl Wheel {
             // Only expand the axis opposing travel, including in reverse.
             // Preserve the small-slip slope when changing its peak force.
             let axis = if forward * self.longitudinal_slip < 0. {
-                patch.braking_grip
+                // The braking peak falls as the tread slides on asphalt.
+                let slide = transition(self.longitudinal_slip.abs(), 0.22, 0.38);
+                patch.braking_grip * (1. - 0.08 * patch.pressure * (1. - loose) * slide)
             } else {
                 1.
             };
             // A tire spinning through gravel excavates the contact patch.
             // Locked tires meet the same loss when sliding over loose stones.
+            let spin = if forward * self.longitudinal_slip > 0. {
+                patch.axle.spin_loss
+                    * (1. - loose)
+                    * transition(self.longitudinal_slip.abs(), 0.16, 0.7)
+            } else {
+                0.
+            };
             let shear = if loose > 0. {
                 1. - (0.06 * loose + 0.21 * churn)
                     * transition(self.longitudinal_slip.abs(), 0.38, 1.)
@@ -740,12 +1164,17 @@ impl Wheel {
             let f = longitudinal
                 * axis
                 * (self.longitudinal_slip * 11. * stiffness / axis).tanh()
-                * shear;
+                * shear
+                * (1. - spin);
             force += f * 0.25;
-            let omega = self.omega + (drive - f * patch.axle.radius) * SUB / 1.65;
+            let omega =
+                self.omega + (drive - f * patch.axle.radius) * SUB / patch.axle.wheel_inertia;
             let start = self.omega;
-            self.omega =
-                omega.signum() * (omega.abs() - (brake + handbrake * 2600.) * SUB / 1.65).max(0.);
+            self.omega = omega.signum()
+                * (omega.abs()
+                    - (brake + handbrake * patch.axle.handbrake_nm) * SUB
+                        / patch.axle.wheel_inertia)
+                    .max(0.);
             self.angle_rad += (start + self.omega) * 0.5 * SUB;
         }
         self.angle_rad = wrap(self.angle_rad);
@@ -755,7 +1184,7 @@ impl Wheel {
         let side_demand = if patch.axle.fraction > 0. && forward * self.longitudinal_slip > 0. {
             let spin = (self.longitudinal_slip * 6.1).tanh();
             let loss = (0.535 + 0.18 * churn) * spin.powi(2);
-            lateral(cornering * (1. - loss))
+            demand(cornering * (1. - loss))
         } else {
             side_demand
         };
@@ -767,14 +1196,21 @@ impl Wheel {
             force
         };
         let remaining = (grip * grip - used * used).max(0.).sqrt();
-        let lateral = (grip * side_demand).clamp(-remaining, remaining);
+        // Rear tires under combined braking and cornering can lose lateral
+        // support before straight-line ABS releases the service brake.
+        let trail = transition(patch.pressure, 0.68, 1.)
+            * (1. - loose)
+            * transition(forward.abs(), 6., 13.)
+            * transition(self.slip.abs(), 0.02, 0.10);
+        let lateral = (grip * side_demand).clamp(-remaining, remaining)
+            * (1. - trail * patch.axle.brake_rear_loss);
         // Displacing stones consumes energy even while coasting. Resolve
         // this drag per contact so a shoulder can pull on just one side.
         let rolling = self.load * 0.035 * loose * forward.clamp(-1., 1.);
         let cornering_grip = patch.axle.cornering_grip;
         (
             force - rolling,
-            lateral * (cornering_grip + loose * (1. - cornering_grip)),
+            lateral * (cornering_grip + loose * (patch.axle.gravel_cornering - cornering_grip)),
         )
     }
 }
@@ -796,6 +1232,248 @@ mod tests {
     }
 
     #[test]
+    fn lift_reduces_lock_into_a_slide_without_limiting_the_catch() {
+        let road = crate::Track::default().sample(720.);
+        let setup = Setup::b600();
+        for sign in [-1., 1.] {
+            let rack = |scrub, steer, gas, loose, lever| {
+                let spec = VehicleSpec {
+                    coast_scrub: scrub,
+                    ..setup.spec
+                };
+                let mut car = Car::with_setup(road, 25., &spec);
+                car.side_speed = sign * 6.;
+                car.lever_pressure = lever;
+                car.steer(
+                    Input {
+                        steer,
+                        gas,
+                        ..Input::default()
+                    },
+                    Tune::default(),
+                    &spec,
+                    loose,
+                );
+                car.steering * sign
+            };
+            let direct = rack(0., -sign, 0., 0., 0.);
+            let reduced = rack(0.8, -sign, 0., 0., 0.);
+            assert!(direct < reduced && reduced < 0.);
+            for (steer, gas, loose, lever) in [
+                (sign, 0., 0., 0.),
+                (-sign, 1., 0., 0.),
+                (-sign, 0., 1., 0.),
+                (-sign, 0., 0., 1.),
+            ] {
+                assert_eq!(
+                    rack(0.8, steer, gas, loose, lever),
+                    rack(0., steer, gas, loose, lever)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn wheelspin_throttle_only_sustains_partial_power_on_both_rear_tires() {
+        let road = crate::Track::default().sample(720.);
+        let setup = Setup::drift();
+        let change = |gas, rpm_fraction, right_slip, loose, tcs| {
+            let mut car = Car::with_setup(road, 17., &setup);
+            car.rpm = car.redline * rpm_fraction;
+            car.wheels[2].longitudinal_slip = 1.;
+            car.wheels[3].longitudinal_slip = right_slip;
+            let run = |mut car: Car, gain| {
+                let mut spec = setup.spec;
+                spec.spin_throttle = gain;
+                car.integrate_surface(
+                    Input {
+                        gas,
+                        ..Input::default()
+                    },
+                    Tune {
+                        tcs,
+                        ..Tune::default()
+                    },
+                    road,
+                    &spec,
+                    [loose; 4],
+                );
+                car.wheels[2].omega
+            };
+            run(car, setup.spin_throttle) - run(car, 0.)
+        };
+        assert!(change(0.5, 0.9, 1., 0., false) > 0.);
+        for gas in [0., 0.7, 1.] {
+            assert_eq!(change(gas, 0.9, 1., 0., false), 0.);
+        }
+        assert_eq!(change(0.5, 0.5, 1., 0., false), 0.);
+        assert_eq!(change(0.5, 0.9, 0., 0., false), 0.);
+        assert_eq!(change(0.5, 0.9, 1., 1., false), 0.);
+        assert_eq!(change(0.5, 0.9, 1., 0., true), 0.);
+    }
+
+    #[test]
+    fn residual_boost_cannot_drive_the_car_after_a_lift() {
+        let road = crate::Track::default().sample(720.);
+        let setup = Setup::drift();
+        let mut car = Car::with_setup(road, 14., &setup);
+        // Hold the shaft speed fixed to isolate torque response from tire slip.
+        let (cold, _) = car.axle_torques(1., false, 1., &setup);
+        for _ in 0..120 {
+            car.axle_torques(1., false, 1., &setup);
+        }
+        let (loaded, _) = car.axle_torques(1., false, 1., &setup);
+        assert!(cold > 0. && loaded > 1.8 * cold);
+        let mut previous = car.boost;
+        for _ in 0..60 {
+            let (drive, _) = car.axle_torques(0., false, 1., &setup);
+            assert_eq!(drive, 0.);
+            assert!(car.boost < previous);
+            previous = car.boost;
+        }
+        assert!(car.boost < 0.03);
+        let (reapplied, _) = car.axle_torques(1., false, 1., &setup);
+        assert!((reapplied - cold).abs() < cold * 0.05);
+    }
+
+    #[test]
+    fn wheelspin_shift_requires_a_straight_pull_on_both_rear_tires() {
+        let road = crate::Track::default().sample(720.);
+        let setup = Setup::drift();
+        let shift = |side, yaw, spin, pedal| {
+            let mut car = Car::with_setup(road, 35., &setup);
+            assert_eq!(car.gear, 2);
+            car.side_speed = side;
+            car.yaw_rate = yaw;
+            for wheel in &mut car.wheels[2..] {
+                wheel.omega = 140.;
+                wheel.longitudinal_slip = 0.30;
+            }
+            car.wheels[3].longitudinal_slip = spin;
+            car.axle_torques(pedal, false, 1., &setup);
+            car.gear
+        };
+        assert_eq!(shift(0., 0., 0.3, 1.), 3);
+        assert_eq!(shift(0., 0., 0., 1.), 2);
+        assert_eq!(shift(0., 0., 0.3, 0.4), 2);
+        for sign in [-1., 1.] {
+            assert_eq!(shift(9. * sign, 0., 0.3, 1.), 2);
+            assert_eq!(shift(0., 0.9 * sign, 0.3, 1.), 2);
+        }
+    }
+
+    #[test]
+    fn fast_catch_softens_only_a_powered_pavement_reversal() {
+        let road = crate::Track::default().sample(720.);
+        let setup = Setup::drift();
+        for sign in [-1., 1.] {
+            let change = |speed, steer, yaw, spin, loose| {
+                let rack = |gain| {
+                    let mut spec = setup.spec;
+                    spec.spin_catch = gain;
+                    let mut car = Car::with_setup(road, speed, &spec);
+                    car.side_speed = sign * 6.;
+                    car.yaw_rate = sign * yaw;
+                    car.wheels[2].longitudinal_slip = 0.6;
+                    car.wheels[3].longitudinal_slip = spin;
+                    let cmd = Input {
+                        steer: sign * steer,
+                        gas: 1.,
+                        ..Input::default()
+                    };
+                    car.steer(cmd, Tune::default(), &spec, loose);
+                    car.steering * sign
+                };
+                rack(0.) - rack(setup.spin_catch)
+            };
+            assert!(change(30., 1., -0.2, 0.6, 0.) > 0.);
+            assert_eq!(change(30., -1., -0.2, 0.6, 0.), 0.);
+            assert_eq!(change(30., 1., -1., 0.6, 0.), 0.);
+            assert_eq!(change(30., 1., -0.2, 0., 0.), 0.);
+            assert_eq!(change(30., 1., -0.2, 0.6, 1.), 0.);
+            assert_eq!(change(20., 1., -0.2, 0.6, 0.), 0.);
+        }
+    }
+
+    #[test]
+    fn wheelspin_damping_keeps_opposite_lock_and_never_steers_on_its_own() {
+        let road = crate::Track::default().sample(720.);
+        let setup = Setup::drift();
+        for sign in [-1., 1.] {
+            let rack = |steer, yaw, spin, loose, gain| {
+                let mut spec = setup.spec;
+                spec.spin_steering_damping = gain;
+                let mut car = Car::with_setup(road, 20., &spec);
+                car.side_speed = sign * 5.;
+                car.yaw_rate = sign * yaw;
+                car.wheels[2].longitudinal_slip = 1.;
+                car.wheels[3].longitudinal_slip = spin;
+                let input = Input {
+                    steer: sign * steer,
+                    gas: 1.,
+                    ..Input::default()
+                };
+                car.steer(input, Tune::default(), &spec, loose);
+                sign * car.steering
+            };
+            let gain = setup.spin_steering_damping;
+            let caught = rack(1., 1., 1., 0., gain);
+            assert!(caught > 0. && caught < rack(1., 1., 1., 0., 0.));
+            assert_eq!(rack(0., 1., 1., 0., gain), 0.);
+            for (yaw, spin, loose) in [(-1., 1., 0.), (1., 0., 0.), (1., 1., 1.)] {
+                assert_eq!(
+                    rack(1., yaw, spin, loose, gain),
+                    rack(1., yaw, spin, loose, 0.)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rolling_contact_recovers_over_distance_and_forgets_a_lost_contact() {
+        let axle = Axle::new(&Setup::b600(), false, &[Wheel::default(); 2]);
+        let after_slide = |slip| {
+            let mut wheel = Wheel {
+                load: 3000.,
+                slip,
+                ..Wheel::default()
+            };
+            for _ in 0..30 {
+                wheel.rolling_stiffness(20., 0., 0., &axle);
+            }
+            wheel.slip = 0.;
+            wheel
+        };
+        let mut tire = after_slide(0.3);
+        assert_eq!(tire, after_slide(-0.3));
+        assert!((0.95..=1.).contains(&tire.lateral_saturation));
+        let recover = |speed, steps| {
+            let mut wheel = tire;
+            let mut stiffness = 0.;
+            for _ in 0..steps {
+                let next = wheel.rolling_stiffness(speed, 0., 0., &axle);
+                assert!(next > stiffness && next <= 1.);
+                stiffness = next;
+            }
+            stiffness
+        };
+        assert!((recover(20., 30) - recover(40., 15)).abs() < 0.01);
+        assert!(recover(20., 30) < recover(40., 30));
+        assert_eq!(tire.rolling_stiffness(20., 1., 0., &axle), 1.);
+        assert_eq!(tire.rolling_stiffness(20., 0., 1., &axle), 1.);
+        tire.longitudinal_slip = 0.5;
+        assert_eq!(tire.rolling_stiffness(20., 0., 0., &axle), 1.);
+        for (load, speed) in [(0., 20.), (3000., 0.)] {
+            let mut wheel = Wheel {
+                load,
+                ..after_slide(0.3)
+            };
+            assert_eq!(wheel.rolling_stiffness(speed, 0., 0., &axle), 1.);
+            assert_eq!(wheel.lateral_saturation, 0.);
+        }
+    }
+
+    #[test]
     fn spinning_a_slick_on_gravel_sheds_thrust_and_tcs_prevents_digging_in() {
         let setup = Setup::supercar();
         let axle = Axle::new(&setup, true, &[Wheel::default(); 2]);
@@ -813,7 +1491,8 @@ mod tests {
                 .forces((20., 0.), 0., 0., 0., Tune::default(), contact)
                 .0
         };
-        assert!(thrust(0., 1.5) > thrust(0., 0.36));
+        // A slick also loses road traction at extreme spin, but digs in deeper on gravel.
+        assert!(thrust(0., 1.5) > 0.85 * thrust(0., 0.36));
         assert!(thrust(1., 1.5) < 0.82 * thrust(1., 0.36));
 
         let road = crate::Track::default().sample(720.);
@@ -1006,7 +1685,7 @@ mod setup_tests {
     use crate::Track;
 
     #[test]
-    fn supercar_finishes_the_standing_mile_in_fifth() {
+    fn supercar_finishes_the_standing_mile_in_top_gear() {
         let mut sim = crate::Simulation::with_setup(Setup::supercar()).unwrap();
         sim.travel(crate::RoadKind::Mile, 0.);
         for _ in 0..(24 * 120) {
@@ -1019,8 +1698,8 @@ mod setup_tests {
             }
         }
         assert!(sim.car.x <= -1919. && sim.contacts == 0);
-        assert_eq!(sim.car.gear, 5);
-        assert!((350.0..360.).contains(&(sim.car.speed * 3.6)));
+        assert_eq!(sim.car.gear, Setup::supercar().gears.top());
+        assert!((380.0..400.).contains(&(sim.car.speed * 3.6)));
     }
 
     #[test]
@@ -1078,6 +1757,7 @@ mod setup_tests {
                     },
                     smooth,
                     &setup,
+                    0.,
                 );
             }
             assert!((car.steering - car.steer_limit(direct, &setup)).abs() < 1e-5);
@@ -1089,8 +1769,8 @@ mod setup_tests {
                 };
                 let (mut a, mut b) = (car, car);
                 for _ in 0..24 {
-                    a.steer(cmd, direct, &setup);
-                    b.steer(cmd, smooth, &setup);
+                    a.steer(cmd, direct, &setup, 0.);
+                    b.steer(cmd, smooth, &setup, 0.);
                     assert_eq!(a.steering, b.steering);
                 }
                 if steer < 0. {
@@ -1138,7 +1818,7 @@ mod setup_tests {
                     assert!(car.gear == -1 && car.speed < 0.);
                 }
             }
-            assert!(car.speed < -1. / 3.6);
+            assert!(car.speed < -1. / 3.6, "{:?} {}", setup.base, car.speed);
             for _ in 0..90 {
                 step(&mut car, brake);
             }
@@ -1242,10 +1922,19 @@ mod setup_tests {
     }
 
     #[test]
-    fn countersteering_needs_driver_input_and_forward_motion() {
-        let setup = Setup::b600();
+    fn extra_driver_lock_needs_input_and_forward_motion() {
+        let setup = Setup {
+            spec: VehicleSpec {
+                slide_assist: 0.,
+                ..Setup::b600().spec
+            },
+            ..Setup::b600()
+        };
         let plain = Setup {
-            countersteer_gain: 0.,
+            spec: VehicleSpec {
+                countersteer_gain: 0.,
+                ..setup.spec
+            },
             ..setup
         };
         let wheel = |speed, steer, setup: Setup| {
@@ -1258,6 +1947,7 @@ mod setup_tests {
                 },
                 Tune::default(),
                 &setup,
+                0.,
             );
             c.steering
         };
@@ -1272,11 +1962,14 @@ mod setup_tests {
     #[test]
     fn extreme_steering_and_load_keep_contact_forces_finite() {
         let setup = Setup {
-            cornering_grip: 1.35,
-            steering: 1.5,
-            steering_response: 1.8,
-            countersteer_gain: 2.,
-            high_speed_steering: 3.,
+            spec: VehicleSpec {
+                cornering_grip: 1.35,
+                steering: 1.5,
+                steering_response: 1.8,
+                countersteer_gain: 2.,
+                high_speed_steering: 3.,
+                ..Setup::b600().spec
+            },
             ..Setup::b600()
         };
         let road = Track::default().sample(720.);
@@ -1354,7 +2047,7 @@ mod setup_tests {
             ..Default::default()
         };
         let stall = run(s, 0., gas, 24);
-        assert!(stall.speed < 0.4 && (4200.0..5000.).contains(&stall.rpm));
+        assert!(stall.speed < 0.4 && (0.84..1.).contains(&(stall.rpm / s.launch_rpm)));
         for ramp in [1., 30.] {
             for tcs in [false, true] {
                 let mut car = Car::with_setup(road, 0., &s);
@@ -1385,7 +2078,11 @@ mod setup_tests {
                             .all(|w| w.longitudinal_slip.abs() < 0.2)
                     );
                 } else {
-                    assert!(car.rpm > 6500. && car.rpm < 8000.);
+                    assert!(
+                        (0.85..1.08).contains(&(car.rpm / s.redline_rpm)),
+                        "RPM {}",
+                        car.rpm
+                    );
                     assert!(car.wheels[2..].iter().all(|w| w.longitudinal_slip > 1.));
                 }
             }
@@ -1424,6 +2121,109 @@ mod setup_tests {
             }
             assert!(slip(&recover).abs() < 5.);
         }
+    }
+
+    #[test]
+    fn launch_load_transfer_is_reversible_and_needs_wheelspin() {
+        let setup = Setup::b600();
+        let road = Point {
+            yaw: 0.,
+            ..Track::default().sample(720.)
+        };
+        let launch = |launch_roll, gas, tcs| {
+            let spec = Setup {
+                spec: VehicleSpec {
+                    launch_roll,
+                    ..setup.spec
+                },
+                ..setup
+            };
+            let mut car = Car::with_setup(road, 0., &spec);
+            for _ in 0..390 {
+                car.integrate_setup(
+                    Input {
+                        gas,
+                        ..Input::default()
+                    },
+                    Tune {
+                        tcs,
+                        ..Tune::default()
+                    },
+                    road,
+                    &spec,
+                );
+            }
+            car
+        };
+        let left = launch(setup.launch_roll, 1., false);
+        let right = launch(-setup.launch_roll, 1., false);
+        assert!(left.yaw < -0.13 && right.yaw > 0.13);
+        assert!((left.yaw + right.yaw).abs() < 0.001);
+        assert!((left.speed - right.speed).abs() < 0.01);
+        for car in [
+            launch(0., 1., false),
+            launch(setup.launch_roll, 0.6, false),
+            launch(setup.launch_roll, 1., true),
+        ] {
+            assert!(car.speed > 5. && car.yaw.abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn fast_rotation_preserves_velocity_after_tire_impulses_and_limits_steering() {
+        let setup = Setup::b600();
+        let road = Point {
+            pitch: 0.,
+            ..Track::default().sample(720.)
+        };
+        for sign in [-1., 1.] {
+            let mut car = Car::with_setup(road, 25., &setup);
+            let limit = car.steer_limit(Tune::default(), &setup);
+            car.speed = 0.;
+            car.side_speed = sign * 25.;
+            car.yaw_rate = sign * 3.9;
+            assert_eq!(car.steer_limit(Tune::default(), &setup), limit);
+            car.integrate_setup(Input::default(), Tune::default(), road, &setup);
+            let forward = DT * car.forward_accel;
+            let side = sign * 25. + DT * car.lateral_accel;
+            let turn = DT * car.yaw_rate;
+            let (sin, cos) = turn.sin_cos();
+            assert!((car.speed * cos - car.side_speed * sin - forward).abs() < 1e-5);
+            assert!((car.side_speed * cos + car.speed * sin - side).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn moving_lever_pulses_release_cleanly_and_keep_the_engine_running() {
+        let setup = Setup::b600();
+        let road = Track::default().sample(720.);
+        let input = Input {
+            gas: 1.,
+            handbrake: 1.,
+            ..Input::default()
+        };
+        let short = run(setup, 32., input, 12);
+        assert!(short.wheels[2..].iter().all(|w| w.omega > 0.));
+        let mut long = run(setup, 32., input, 44);
+        assert!(long.wheels[2..].iter().all(|w| w.omega == 0.));
+        assert!(long.wheels[..2].iter().all(|w| w.omega > 0.));
+        assert!(long.rpm > 4000.);
+        long.integrate_setup(Input::default(), Tune::default(), road, &setup);
+        assert_eq!(long.lever_pressure, 0.);
+        for _ in 0..30 {
+            long.integrate_setup(Input::default(), Tune::default(), road, &setup);
+        }
+        assert!(
+            long.wheels[2..]
+                .iter()
+                .all(|w| w.omega * setup.wheel_radius_m > long.speed * 0.85)
+        );
+        let drift = Setup::drift();
+        let coasting = Input { gas: 0., ..input };
+        let start = Car::with_setup(road, 30., &drift);
+        let locked = run(drift, 30., coasting, 60);
+        assert!(locked.wheels[2..].iter().all(|w| w.omega == 0.));
+        assert!((start.rpm - 1000. ..start.rpm).contains(&locked.rpm));
     }
 
     #[test]
@@ -1529,7 +2329,7 @@ mod setup_tests {
             ..Input::default()
         };
         // Sustained full-pedal targets on level ground in m/s and m/s².
-        let mut bands = [(50., 13.0), (25., 12.), (12.5, 11.8)]
+        let mut bands = [(50., 11.3), (25., 10.55), (12.5, 10.15)]
             .into_iter()
             .peekable();
         for _ in 0..840 {
@@ -1572,12 +2372,18 @@ mod setup_tests {
             "{speeds:?}"
         );
         let weak = Setup {
-            brake_torque_nm: 2500.,
+            spec: VehicleSpec {
+                brake_torque_nm: 2500.,
+                ..s.spec
+            },
             ..s
         };
         assert!(brake(weak, 0.5, 0.).speed > speeds[2] + 0.5);
         let baseline = Setup {
-            braking_grip: 1.,
+            spec: VehicleSpec {
+                braking_grip: 1.,
+                ..s.spec
+            },
             ..s
         };
         assert!(brake(baseline, 1., 0.).speed > speeds[4] + 0.5);
@@ -1591,8 +2397,11 @@ mod setup_tests {
     fn brake_upgrade_cannot_boost_drive_coasting_or_handbrake() {
         let setup = Setup::b600();
         let upgraded = Setup {
-            brake_torque_nm: 6500.,
-            braking_grip: 1.3,
+            spec: VehicleSpec {
+                brake_torque_nm: 6500.,
+                braking_grip: 1.3,
+                ..setup.spec
+            },
             ..setup
         };
         for (gas, handbrake) in [(1., 0.), (0., 0.), (0., 1.)] {
@@ -1615,7 +2424,10 @@ mod setup_tests {
     fn driven_axles_pull_and_free_axles_roll() {
         for drive in [Drive::Fwd, Drive::Rwd, Drive::Awd] {
             let s = Setup {
-                drive,
+                spec: VehicleSpec {
+                    drive,
+                    ..Setup::b600().spec
+                },
                 ..Setup::b600()
             };
             let c = run(
@@ -1642,14 +2454,17 @@ mod setup_tests {
     #[test]
     fn heavy_soft_suspension_supports_static_weight_and_offsets_follow_chassis() {
         let s = Setup {
-            mass_kg: 2300.,
-            front_weight: 0.65,
-            track_m: 1.8,
-            wheelbase_m: 3.2,
-            wheel_radius_m: 0.39,
-            front_spring: 22000.,
-            rear_spring: 22000.,
-            toe_deg: 0.3,
+            spec: VehicleSpec {
+                mass_kg: 2300.,
+                front_weight: 0.65,
+                track_m: 1.8,
+                wheelbase_m: 3.2,
+                wheel_radius_m: 0.39,
+                front_spring: 22000.,
+                rear_spring: 22000.,
+                toe_deg: 0.3,
+                ..Setup::stock().spec
+            },
             ..Setup::stock()
         };
         let c = run(s, 0., Input::default(), 240);
@@ -1671,7 +2486,7 @@ mod setup_tests {
         };
         let launch = run(s, 0., gas, 390);
         assert!((23.0..34.).contains(&launch.speed));
-        assert!(launch.yaw_rate.abs() < 0.001);
+        assert!((-0.05..0.).contains(&launch.yaw_rate));
         let low = run(s, 9., Input::default(), 240);
         let high = run(s, 55., Input::default(), 180);
         assert!((7.5..8.7).contains(&low.speed));
@@ -1710,7 +2525,10 @@ mod setup_tests {
         let baseline = run(s, 20., gas, 60);
         let capped = run(
             Setup {
-                peak_power_kw: 65.,
+                spec: VehicleSpec {
+                    peak_power_kw: 65.,
+                    ..s.spec
+                },
                 ..s
             },
             20.,
@@ -1720,7 +2538,10 @@ mod setup_tests {
         assert!(baseline.speed > capped.speed + 1.);
         let tall = run(
             Setup {
-                wheel_radius_m: 0.4,
+                spec: VehicleSpec {
+                    wheel_radius_m: 0.4,
+                    ..s.spec
+                },
                 ..s
             },
             20.,
@@ -1734,7 +2555,18 @@ mod setup_tests {
             ..Default::default()
         };
         let c = run(s, 17., input, 30);
-        let gentle = run(Setup { steering: 0.7, ..s }, 17., input, 30);
+        let gentle = run(
+            Setup {
+                spec: VehicleSpec {
+                    steering: 0.7,
+                    ..s.spec
+                },
+                ..s
+            },
+            17.,
+            input,
+            30,
+        );
         assert!(c.steering > gentle.steering && c.yaw_rate > gentle.yaw_rate);
     }
 }

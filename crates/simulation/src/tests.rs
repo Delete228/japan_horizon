@@ -520,9 +520,12 @@ fn tangent_and_separating_motion_remain_free() {
 fn tuning_is_atomic_and_cannot_rebase_its_parts_budget() {
     let mut sim = Simulation::default();
     let first = Setup {
-        front_grip: 1.2,
-        rear_grip: 1.2,
-        drive: Drive::Awd,
+        spec: VehicleSpec {
+            front_grip: 1.2,
+            rear_grip: 1.2,
+            drive: Drive::Awd,
+            ..Setup::stock().spec
+        },
         ..Setup::stock()
     };
     sim.apply_tune(first).unwrap();
@@ -531,15 +534,24 @@ fn tuning_is_atomic_and_cannot_rebase_its_parts_budget() {
     let before = sim.car;
     for rejected in [
         Setup {
-            peak_power_kw: 250.,
+            spec: VehicleSpec {
+                peak_power_kw: 250.,
+                ..first.spec
+            },
             ..first
         },
         Setup {
-            wheelbase_m: 2.42,
+            spec: VehicleSpec {
+                wheelbase_m: 2.42,
+                ..first.spec
+            },
             ..first
         },
         Setup {
-            rear_damping: f32::NAN,
+            spec: VehicleSpec {
+                rear_damping: f32::NAN,
+                ..first.spec
+            },
             ..first
         },
     ] {
@@ -551,7 +563,10 @@ fn tuning_is_atomic_and_cannot_rebase_its_parts_budget() {
     }
     sim.tune.grip = 1.4;
     let second = Setup {
-        drive: Drive::Fwd,
+        spec: VehicleSpec {
+            drive: Drive::Fwd,
+            ..Setup::stock().spec
+        },
         ..Setup::stock()
     };
     sim.apply_tune(second).unwrap();

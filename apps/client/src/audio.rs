@@ -1,15 +1,17 @@
 //! Vehicle feedback. Game state flows one way into the audio callback.
+mod engine;
 mod synth;
 
 use cpal::{
     Device, FromSample, SizedSample, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use engine::Voice;
 use model::Input;
 use simulation::Simulation;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
+    atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
 };
 use synth::Synth;
 
@@ -17,11 +19,18 @@ use synth::Synth;
 struct Targets {
     rpm: f32,
     throttle: f32,
+    voice: Voice,
+    gear: i8,
+    /// Positive tractive force as a fraction of static weight.
+    load: f32,
+    speed_mps: f32,
     skid: f32,
     /// Locked contact (-1), sideways scrub (0) or powered wheelspin (+1).
     spin: f32,
     /// Rolling noise on loose aggregate, independent of tire slip.
     gravel: f32,
+    /// Fraction of sliding contact power on loose ground.
+    loose: f32,
 }
 
 fn fade(value: f32, start: f32, end: f32) -> f32 {
@@ -35,7 +44,12 @@ impl Targets {
         let speed = car.speed.hypot(car.side_speed);
         let mut power = 0.;
         let mut spin = 0.;
-        for wheel in &car.wheels {
+        let mut loose_power = 0.;
+        let mut weight_sum = 0.;
+        let mut gravel_load = 0.;
+        let mut traction = 0.;
+        let loose = sim.track.district.wheel_surfaces(car);
+        for (wheel, coverage) in car.wheels.iter().zip(loose) {
             // Estimate tread speed relative to the ground in m/s. A locked wheel
             // quiets as the car stops, but a stationary burnout can still roar.
             let (sin, cos) = wheel.slip.abs().sin_cos();
@@ -47,56 +61,69 @@ impl Targets {
             let longitudinal =
                 fade(ratio, 0.17, 0.68) * fade(ratio * (speed * cos).max(4.), 1.5, 8.);
             // Sum contact power, with two loaded tires enough for full volume.
-            let weight = wheel.load / 5200.;
+            let weight = wheel.load.max(0.) / 5200.;
             let drag = weight * longitudinal * longitudinal;
-            power += drag + weight * lateral * lateral;
+            let contact = drag + weight * lateral * lateral;
+            power += contact;
+            loose_power += contact * coverage;
+            weight_sum += weight;
+            gravel_load += weight * coverage;
+            traction += wheel.longitudinal_force;
             spin += drag * wheel.longitudinal_slip.signum() * (car.gear as f32).signum();
         }
         Self {
             rpm: car.rpm.clamp(650., 16383.),
             throttle: if car.gear < 0 { input.brake } else { input.gas },
+            voice: Voice::for_car(sim.setup().base),
+            gear: car.gear,
+            load: (traction * car.gear.signum() as f32 / (sim.setup().mass_kg * 9.81))
+                .clamp(0., 1.),
+            speed_mps: speed,
             skid: power.min(1.).sqrt(),
             spin: spin / power.max(0.001),
-            gravel: fade(speed, 0.5, 18.)
-                * sim.track.district.wheel_surfaces(car).iter().sum::<f32>()
-                * 0.25,
+            gravel: fade(speed, 0.5, 18.) * gravel_load / weight_sum.max(0.001),
+            loose: loose_power / power.max(0.001),
         }
     }
 
-    // A single atomic frame on every ABI. RPM (14 bits, zero means muted),
-    // throttle (8), scrub level (6), contact character (4). Codes 0..8
-    // encode signed spin on asphalt, 9..15 encode loose gravel intensity.
-    fn pack(self) -> u32 {
-        let throttle = (self.throttle.clamp(0., 1.) * 255.).round() as u32;
-        let skid = (self.skid * 63.).round() as u32;
-        let gravel = (self.gravel * 7.).round() as u32;
-        let contact = if gravel > 0 {
-            8 + gravel
-        } else {
-            (self.spin * 4. + 4.).round() as u32
-        };
-        self.rpm as u32 | (throttle << 14) | (skid << 22) | (contact << 28)
+    // One coherent snapshot on every target ABI. RPM zero means muted.
+    // Preserve spin and surface separately even with two tires off the road.
+    fn pack(self) -> u64 {
+        let field = |value: f32, max: f32| value.clamp(0., max).round() as u64;
+        field(self.rpm, 16383.)
+            | (field(self.throttle * 255., 255.) << 14)
+            | (field(self.skid * 127., 127.) << 22)
+            | (field(15. + self.spin * 15., 30.) << 29)
+            | (field(self.gravel * 63., 63.) << 34)
+            | (field(self.speed_mps, 127.) << 40)
+            | (((self.gear + 1) as u64 & 15) << 47)
+            | ((self.voice as u64) << 51)
+            | (field(self.load * 63., 63.) << 54)
+            | (field(self.loose * 15., 15.) << 60)
     }
 
-    fn unpack(value: u32) -> Self {
-        let contact = value >> 28;
+    fn unpack(value: u64) -> Self {
+        if value == 0 {
+            return Self::default();
+        }
         Self {
             rpm: (value & 16383) as f32,
             throttle: ((value >> 14) & 255) as f32 / 255.,
-            skid: ((value >> 22) & 63) as f32 / 63.,
-            spin: if contact > 8 {
-                0.
-            } else {
-                (contact as f32 - 4.) / 4.
-            },
-            gravel: contact.saturating_sub(8) as f32 / 7.,
+            skid: ((value >> 22) & 127) as f32 / 127.,
+            spin: ((value >> 29) & 31) as f32 / 15. - 1.,
+            gravel: ((value >> 34) & 63) as f32 / 63.,
+            speed_mps: ((value >> 40) & 127) as f32,
+            gear: ((value >> 47) & 15) as i8 - 1,
+            voice: Voice::decode(((value >> 51) & 7) as u8),
+            load: ((value >> 54) & 63) as f32 / 63.,
+            loose: (value >> 60) as f32 / 15.,
         }
     }
 }
 
 #[derive(Default)]
 struct Shared {
-    targets: AtomicU32,
+    targets: AtomicU64,
     failed: AtomicBool,
 }
 
