@@ -107,3 +107,61 @@ ui.reset();
 assert.equal(find(panel,"Review proposals · 2"),undefined);
 assert.equal(find(describe(1),"OpenCode · Task t1"),undefined);
 console.log("Accepted and proposed building filters, focus, inspection and unchanged Studio export passed.");
+
+// A structure can be the only editable member of a window. Preserve the source view,
+// and replace only the covered proxy after all of the requested assets have loaded.
+(async()=>{
+  const StudioView=require("./studio_view.js");
+  const source={proxy:true,layer:"rebuilt"}, unclaimed={layer:"rebuilt"};
+  const bridge={generator:"bridge_v1",origin:[10,12,6],near:"automatic",mid:"mid",far:"far"};
+  const scene={bounds:[[5,8,5],[15,16,7]],sources:["line"],child_sources:{bridge:"line"},
+    objects:{bridge},coverage:{tile:{rail:[0]}},checks:["Check the north pier"]};
+  const edited={...scene,objects:{bridge:{...bridge,near:"edited"}},checks:[]};
+  world.environment.buildings=[];
+  Object.assign(world,{xy:p=>p,base:4,window:"tile",features:[{index:0,world_id:"line",kind:"railway"}],
+    transport:{rebuilt:[{}]},batch:{run:"demo",studio:{generated:{},authored:{},scenes:{main:scene},
+      authoredScenes:{main:edited},kit_revision:3}}});
+  const messages=[];
+  Object.assign(context,{StudioView,AbortController,renderer:null,meshes:[],
+    mode:on=>{context.spatial=on;},tab:id=>{context.page=id;},visible:()=>true,
+    Scenery:{mesh:()=>[]},rgb(){},triangulate(){},radians:d=>d*Math.PI/180,show(){},message:text=>messages.push(text),
+    RailView:{enabled:()=>true},camera:{stretch:1}});
+  nodes.returnArea={};
+  global.StudioMesh={decode:mesh=>[{mesh,studio:true,vertices:new Float32Array(21)}]};
+  global.fetch=async(_,opts)=>{
+    const {digest}=JSON.parse(opts.body);
+    return {ok:digest!=="far",arrayBuffer:()=>digest};
+  };
+  const draw=()=>{
+    if (!context.meshes.length) context.meshes.push(source,unclaimed);
+    ui.extend();
+    return Array.from(ui.groups(),g=>g.mesh || (g.proxy?"proxy":"unclaimed"));
+  };
+  ui.reset();
+  assert.ok(find(panel,"Explore structures · 1"));
+  await ui.openScene("main");
+  assert.deepEqual(draw(),["unclaimed","edited"]);
+  assert.equal(find(panel,"Potential overlaps · 1"),undefined);
+  const camera={...context.camera};
+  assert.ok(Object.values(camera).every(Number.isFinite));
+  find(panel,"Source layers").click();
+  assert.deepEqual(draw(),["proxy","unclaimed"]);
+  find(panel,"Generated").click();
+  await find(panel,"Automatic").onclick();
+  assert.deepEqual(draw(),["unclaimed","automatic"]);
+  assert.ok(find(panel,"Potential overlaps · 1"));
+  assert.ok(find(panel,"Check the north pier"));
+  assert.deepEqual(context.camera,camera);
+  find(panel,"Isolate structure").click();
+  assert.deepEqual(draw(),["automatic"]);
+  await find(panel,"Mid").onclick();
+  assert.deepEqual(draw(),["mid"]);
+  await find(panel,"Far").onclick();
+  assert.equal(messages.length,1);
+  assert.deepEqual(draw(),["mid"]);
+  nodes.returnArea.onclick();
+  assert.deepEqual(draw(),["unclaimed","mid"]);
+  find(panel,"Proxies").click();
+  assert.equal(world.studioCoverage,undefined);
+  console.log("Scene focus, isolated details, proxy removal, source comparison and failed reload passed.");
+})().catch(error=>{console.error(error);process.exitCode=1;});

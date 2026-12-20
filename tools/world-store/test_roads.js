@@ -68,4 +68,21 @@ const network=prepare(stack).transport;
 const lower=network.edges.get("fast").guide;
 assert.equal(lower[lower.length-1][2],network.edges.get("end").guide[0][2]);
 assert.equal(network.edges.get("fast").points[0][2],5);
+const covered=prepare(fixture());
+covered.studioCoverage={road:new Map([[0,"first"]]),rail:new Map()};
+const drawing=mesh(covered);
+assert.ok(drawing.find(g=>g.layer==="carriage" && g.proxy).vertices.length);
+for (const layer of ["carriage","laneGuide"]) {
+  const regular=drawing.find(g=>g.layer===layer && !g.proxy).vertices;
+  assert.ok(regular.length);
+  assert.ok(regular.every((v,i)=>i%7!==6 || v!==0));
+  const all=mesh(prepare(fixture())).find(g=>g.layer===layer).vertices.length;
+  assert.equal(all,regular.length+drawing.find(g=>g.layer===layer && g.proxy).vertices.length);
+}
+assert.ok(drawing.find(g=>g.layer==="roadGuide" && !g.proxy).vertices.some((v,i)=>i%7===6 && v===0));
+const owners=covered.studioCoverage.road;
+for (const i of [1,2,3]) owners.set(i,"other");
+assert.ok(mesh(covered).some(g=>g.layer==="carriage" && !g.proxy && g.vertices.length));
+owners.set(0,"other");
+assert.ok(mesh(covered).filter(g=>g.layer==="carriage").every(g=>g.proxy));
 console.log("Turn-aware paths, one-way travel, profile gaps, rail supports and diagram levels passed.");

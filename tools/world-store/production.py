@@ -458,8 +458,9 @@ def snapshot(root, request):
     return dict(data, batch=detail, online=False)
 
 
-def export_sites(root, state, target):
+def export_sites(root, state, target, *, selection=None, frames=None):
     """Export one site/traits pair per assembled owner from the last published result."""
+    import studio_store, studio_scenes
     target = target.expanduser().resolve()
     if target.is_relative_to(HERE.parents[1]) or target.exists():
         raise ValueError("Choose a new output folder outside the repository")
@@ -492,18 +493,33 @@ def export_sites(root, state, target):
                 site = row.get("record")
                 if not site or owners.get(site["id"]) != key:
                     continue
+                if selection is not None and site["id"] not in selection["buildings"]:
+                    continue
                 if site["grid"] != grid["id"] or row["owner"] != site["id"]:
                     raise ValueError("Site and owning grid disagree")
                 files = environment.write_site(output, row)
                 entries[site["id"]] = dict(window=key, hashes=files, review=row.get("review", {}))
-        if entries.keys() != owners.keys():
+        if entries.keys() != (owners.keys() if selection is None else selection["buildings"].keys()):
             raise ValueError("Incomplete owner export")
         index = dict(schema="jh.grid_sites.v1", result=state["result"], world_key=world_key,
                      catalog_sha256=environment.digest(building_traits.CATALOG), grids=grids, entries=entries)
         (output/"catalog.json").write_bytes(encode(building_traits.CATALOG).encode())
         (output/"grid.json").write_bytes(encode(index).encode())
+        if frames:
+            (Path(tmp)/"frames.json").write_bytes(encode(frames).encode())
+        current = studio_store.pointer(root, state)
+        count = 0
+        if current:
+            preview = studio_store.read(root, state, current["base"])
+            count = studio_scenes.export(root, preview, Path(tmp),
+                                         None if selection is None else selection["scenes"])
+        if selection is not None and count != len(selection["scenes"]):
+            raise ValueError("Incomplete scene export")
         Path(tmp).rename(target)
-    return dict(sites=len(entries), tiles=len(grids), result=state["result"], world_key=world_key)
+    summary = dict(sites=len(entries), tiles=len(grids), result=state["result"], world_key=world_key)
+    if count:
+        summary["scenes"] = count
+    return summary
 
 
 def commands(root, args):

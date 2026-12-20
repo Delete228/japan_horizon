@@ -103,7 +103,9 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   assert.match(text(nodes.batchInfo),/4 automatic left/);
   center.review.remaining_auto=3;
   run.queue.counts.pending=7;
+  Object.assign(run.studio,{published:true,completed:100,scenes:5,flagged:2});
   await timer();
+  assert.match(text(nodes.studioTotals),/100 of 100 ready · 12 reused · 5 scenes · 2 flagged/);
   assert.equal(nodes.batchGrid.children[1],button);
   assert.match(text(nodes.batchInfo),/3 automatic left/);
   assert.match(text(nodes.batchQueue),/Automatic tasks left 3/);

@@ -18,7 +18,7 @@ This checklist tracks the desktop map project. [PLAN.md](../../PLAN.md) covers t
   - [x] **5.6.** Apply repeatable facade rules and reuse exact verified decisions. Keep unmatched photo observations separate from road properties.
   - [x] **5.7.** Prepare [private projects](AUTHORING.md) for individual buildings and street frontages. Stage, inspect, accept and undo compatible visual revisions.
   - [x] **5.8.** Preview actual Studio buildings at three distances. Cache unchanged models and track compiled owners in the viewer.
-  - [ ] **5.7–5.8 extension.** Wait for the district generator to supply validated scene ports and physical envelopes before replacing bridges, elevated roads, passages or a whole transport complex.
+  - [x] **5.7–5.8 district preview.** Assemble supported rail and street structures with kit 3, screen neighboring envelopes, export complete scene inputs, stage constrained structural and passage edits, inspect three detail levels and retain rollback. Keep provisional spans, route changes and [unresolved district conflicts](AUTHORING.md#coverage-and-clearance) separate from runtime approval.
 - [ ] **6. Bake the world and integrate it into the game.** Deferred. Validate runtime surfaces, joins, level selection, offline packaging, provenance, driving and device limits before shipping anything.
 - [ ] **7. Expand coverage.** Deferred. Grow contiguous Tokyo districts first, then compare regions across Japan.
 

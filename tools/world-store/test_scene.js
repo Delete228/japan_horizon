@@ -88,7 +88,10 @@ const gl=new Proxy({
   deleteTexture(t){ textures.push(t); },deleteBuffer(b){ buffers.push(b); }
 },{get(obj,key){return obj[key]??(()=>{});}});
 const renderer=gpu({getContext:()=>gl,width:800,height:600});
-const second={...fitted};
+const second={...fitted,layer:"rebuilt"};
+assert.equal(pick([second],cam,crop,cursor)[0].id,7);
+software({width:800,height:600,getContext:()=>brush},crop,[second],cam,[7]);
+assert.equal(fills[2],"rgb(128,0,0)");
 renderer.render(crop,[source,fitted,outside,second],cam,[7]);
 assert.deepEqual(draws,[[1,7],[0,-1],[0,7],[0,-1]]);
 renderer.render(crop,[fitted],cam,[7]);

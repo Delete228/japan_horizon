@@ -53,7 +53,7 @@ function prepare(data) {
   const base = bases[Math.floor(bases.length / 2)] ?? 0;
   data.crossings.forEach(p => { p.xy = xy([p.lon,p.lat]); });
   const upper=upperGuides(data);
-  const world={...data, xy, geo, rx, ry, base, upper};
+  const world={...data, xy, geo, rx, ry, base, upper, metersPerDegree:[mx,110950]};
   world.relief=makeRelief(world);
   world.transport=roadTools.compile(world);
   return world;
@@ -382,7 +382,7 @@ function gpu(canvas) {
       for (const group of groups) {
         // Keep evidence colors stable when a track is selected.
         const selected=group.studio || group.layer==="rebuilt" || group.layer==="bands" ? [] : chosen;
-        gl.uniform1i(uniform("clipExtent"),group.layer==="architecture"?0:1);
+        gl.uniform1i(uniform("clipExtent"),group.studio || group.layer==="architecture"?0:1);
         gl.uniform2f(uniform("chosen"),selected[0] ?? -1,selected[1] ?? -1);
         // Give surface profiles priority over coincident road faces without changing Z.
         if (group.layer==="carriage") {
@@ -417,12 +417,12 @@ function projected(groups,cam,visit) {
 
 function pick(groups,cam,world,xy) {
   const hits = new Map();
-  projected(groups,cam,(a,b,c,v,i,layer) => {
+  projected(groups,cam,(a,b,c,v,i,layer,studio) => {
     if (v[i+6]<0) return;
     const t = weights(a,b,c,xy);
     if (!t) return;
     const at = j => t[0]*v[i+j] + t[1]*v[i+7+j] + t[2]*v[i+14+j];
-    if (layer!=="architecture" && (Math.abs(at(0))>world.rx || Math.abs(at(1))>world.ry)) return;
+    if (!studio && layer!=="architecture" && (Math.abs(at(0))>world.rx || Math.abs(at(1))>world.ry)) return;
     const depth = t[0]*a[2]+t[1]*b[2]+t[2]*c[2], id = v[i+6];
     if (!hits.has(id) || depth > hits.get(id).depth) hits.set(id,{id,depth,z:at(2)+world.base});
   });
@@ -436,7 +436,7 @@ function software(canvas,world,groups,cam,chosen) {
   ctx.clearRect(0,0,cam.width,cam.height);
   projected(groups,cam,(a,b,c,v,i,layer,studio) => {
     let poly=[a,b,c];
-    if (layer!=="architecture" && [0,7,14].some(k => Math.abs(v[i+k])>world.rx || Math.abs(v[i+k+1])>world.ry)) {
+    if (!studio && layer!=="architecture" && [0,7,14].some(k => Math.abs(v[i+k])>world.rx || Math.abs(v[i+k+1])>world.ry)) {
       let pts = [0,7,14].map(k => [...v.subarray(i+k,i+k+3)]);
       for (const [axis,sign,limit] of [[0,1,world.rx],[0,-1,world.rx],[1,1,world.ry],[1,-1,world.ry]]) {
         const next=[];

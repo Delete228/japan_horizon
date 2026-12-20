@@ -7,41 +7,47 @@ const WorldPanel=(()=>{
   const enabled=new Set(Object.keys(labels));
   let draft=false, available=false, sites, items, built=false, candidate=0, filter="";
   let isolated=null;
-  let studio=null, pendingStudio=null;
+  let studio=null, pendingStudio=null, places=[];
   function clearStudio(update) {
     pendingStudio?.abort();pendingStudio=null;
-    if (studio) {
-      if (update) {
-        restore();
-        if (renderer) renderer.dispose(meshes);
-        meshes=[];built=false;
-        delete world.studioIds;
-      }
-      studio.close();studio=null;
+    if (update) {
+      restore();
+      if (renderer) renderer.dispose(meshes);
+      meshes=[];built=false;
+      delete world.studioIds;
+      delete world.studioCoverage;
     }
+    studio?.close();studio=null;
   }
   async function loadStudio(row,lod="near",authored=true,move=true) {
     pendingStudio?.abort();
     const task=pendingStudio=new AbortController(), source=world;
-    draft=true;enabled.add("architecture");toggleLayer("building",true);layerControls();
+    const selection=row.scene ? null : row;
     mode(true);tab("surroundings");
-    restore();
-    if (move) focus(row);
-    render(row);
+    render(selection);
     try {
       const block=await StudioView.load(source,row,lod,authored,task.signal,!!renderer);
       if (task.signal.aborted || source!==world) {block.close();return;}
       pendingStudio=null;
+      const solo=!move && !!isolated;
       clearStudio(true);
       studio=block;
-      if (built && renderer) renderer.dispose(meshes);
-      meshes=[];built=false;
       world.studioIds=block.ids;
-      render(row);paint();
+      world.studioCoverage=block.coverage;
+      draft=true;
+      if (move) {
+        enabled.add("architecture");toggleLayer("building",true);
+        if (row.scene) {
+          if (block.coverage.rail.size && !RailView.enabled()) el("rebuilt").click();
+          toggleLayer("rebuilt",true);toggleLayer("carriage",true);
+        }
+        layerControls();focus(row);
+      } else if (solo) isolate(row);
+      render(selection);paint();
     } catch (error) {
       if (task.signal.aborted || source!==world) return;
       pendingStudio=null;
-      message("Building Studio · "+error.message);render(row);
+      message("Building Studio · "+error.message);render();
     }
   }
   function openSite(id) {
@@ -50,18 +56,80 @@ const WorldPanel=(()=>{
     if (world.batch?.studio?.generated[id]) loadStudio(row);
     else {mode(true);change(true);render(row);focus(row);}
   }
+  async function openScene(id,passage=0) {
+    const row=places.find(p=>p.scene===id);
+    if (!row) {message("No matching structure in this tile.");return;}
+    await loadStudio(row,studio?.lod,studio?.authored);
+    if (studio?.center===row && row.passages[passage-1]) inspectPassage(row,passage-1);
+  }
+  function inspectPassage(row,index) {
+    const {point,angle,top,bottom}=row.passages[index];
+    change(true);mode(true);isolate(row);
+    camera.yaw=angle+radians(24);
+    camera.pitch=radians(16);
+    camera.scale=Math.min(canvas.clientWidth,canvas.clientHeight)/Math.max(35,(top-bottom)*camera.stretch*2.4);
+    const shift=(point[2]-world.base)*camera.stretch/Math.tan(camera.pitch);
+    camera.x=point[0]-Math.sin(camera.yaw)*shift;
+    camera.y=point[1]+Math.cos(camera.yaw)*shift;
+    paint();
+  }
+  function sceneControls(panel) {
+    add(panel,"h3","Explore structures · "+fmt(places.length));
+    const bar=add(panel,"div",null,"actions");
+    const select=add(bar,"select");
+    select.setAttribute("aria-label","Transport structure");
+    for (const [i,p] of places.entries())
+      add(select,"option",(i+1)+" · "+p.title+(p.edited?" · edited":"")).value=p.scene;
+    const id=studio?.center.scene || places[0].scene;
+    select.value=id;
+    action(bar,"View in 3D",()=>openScene(select.value)).disabled=!!pendingStudio;
+    add(panel,"p","Preview from reconstructed heights. Observed mode hides generated tracks.");
+    if (!studio?.center.scene) return;
+    const index=world.batch.studio;
+    const entry=studio.authored && index.authoredScenes?.[id];
+    if (entry?.project) pair(panel,"Project",entry.project);
+    const row=studio.center;
+    for (const [i,p] of row.passages.entries()) {
+      action(panel,"Inspect underpass "+(i+1),()=>inspectPassage(row,i),"inspectSite");
+      add(panel,"p","Rail reference "+p.top.toFixed(2)+" m ("+p.status+") · road "+
+        p.bottom.toFixed(2)+" m. The gap also depends on deck depth.","sub");
+    }
+    const checks=entry?.checks ?? index.scenes[id].checks ?? [];
+    if (checks.length) {
+      const warning=details(panel,"Potential overlaps · "+fmt(checks.length));
+      warning.className="note";
+      for (const text of checks.slice(0,3)) add(warning,"p",text,"sub");
+      if (checks.length>3) add(warning,"p","Showing the first three checks.");
+    }
+    const info=details(panel,"Scene ID and local link");
+    add(info,"p",id,"sub");
+    if (typeof window!=="undefined" && window.location) {
+      const link=new URL(window.location.href);
+      link.search=new URLSearchParams({run:world.batch.run,window:world.window,scene:id});
+      link.hash="";
+      add(info,"a","Open this structure in 3D").href=link.href;
+      for (const [i] of row.passages.entries()) {
+        link.searchParams.set("passage",String(i+1));
+        add(add(info,"p"),"a","Open underpass "+(i+1)).href=link.href;
+      }
+    }
+    add(info,"code","python3.14 tools/world-store/authoring.py --run "+world.batch.run+
+      ' init --project "$JH_WORLD_STORE/authoring/'+id+'" --id '+id+" --scene "+id);
+  }
   function studioControls(panel) {
     const index=world.batch?.studio;
     if (!index) return;
     const rows=[...sites.values()].filter(r=>r.record && index.generated[r.owner]);
-    if (!rows.length) return;
+    if (!rows.length && !places.length) return;
     const featured=rows.find(r=>r.owner===index.focus);
     const edited=rows.find(r=>index.authored[r.owner]);
-    const center=studio?.center || edited || featured || rows.reduce((a,b)=>
-      Math.hypot(...a.record.anchor_m.slice(0,2))<=Math.hypot(...b.record.anchor_m.slice(0,2)) ? a:b);
+    const hasEdits=edited || places.some(p=>p.edited);
+    const center=studio?.center || edited || featured || (rows.length ? rows.reduce((a,b)=>
+      Math.hypot(...a.record.anchor_m.slice(0,2))<=Math.hypot(...b.record.anchor_m.slice(0,2)) ? a:b) : places[0]);
     add(panel,"h3","Building Studio · kit "+index.kit_revision);
     const bar=add(panel,"div",null,"actions");
-    action(bar,"Studio block",()=>loadStudio(center,studio?.lod,studio?.authored)).disabled=!!pendingStudio;
+    action(bar,center.scene?"Focus structure":"Studio block",()=>loadStudio(center,studio?.lod,studio?.authored))
+      .disabled=!!pendingStudio;
     if (studio || pendingStudio) action(bar,"Proxies",()=>{clearStudio(true);render();paint();});
     if (pendingStudio) add(panel,"p","Loading local models…");
     else if (studio) {
@@ -69,20 +137,24 @@ const WorldPanel=(()=>{
       for (const lod of ["near","mid","far"])
         action(level,name(lod),()=>loadStudio(center,lod,studio.authored,false))
           .setAttribute("aria-pressed",String(studio.lod===lod));
-      if (edited) {
+      if (hasEdits) {
         const version=add(panel,"div",null,"switch");
         for (const [label,on] of [["Automatic",false],["Authored",true]])
           action(version,label,()=>loadStudio(center,studio.lod,on,false))
             .setAttribute("aria-pressed",String(studio.authored===on));
       }
-      add(panel,"p",fmt(studio.ids.size)+" models · "+fmt(studio.triangles)+" triangles"+
-        (edited?" · "+studio.changes+" authored":"")+(renderer?"":" · software colors only"));
-      action(panel,"Isolate Studio model",()=>{change(true);mode(true);focus(center,true);});
+      add(panel,"p",fmt(studio.ids.size)+" buildings · "+fmt(studio.scenes.size)+" scenes · "+
+        fmt(studio.triangles)+" triangles"+(hasEdits?" · "+studio.changes+" authored":"")+
+        (renderer?"":" · software colors only"));
+      action(panel,center.scene?"Isolate structure":"Isolate Studio model",()=>{
+        change(true);mode(true);focus(center,true);
+      },"inspectSite");
     } else {
-      add(panel,"p",fmt(rows.length)+" models available. Load nearby buildings in 3D. Other sites keep their simple shapes.");
+      add(panel,"p",fmt(rows.length)+" buildings available. Load a local block in 3D. Other sites keep their simple shapes.");
     }
     if (edited) action(panel,"View authored site",()=>loadStudio(edited));
     if (featured && featured!==center) action(panel,"View featured site",()=>loadStudio(featured));
+    if (places.length) sceneControls(panel);
   }
   const activeDraft=()=>available && draft && !["check","network"].includes(page);
   const name=s=>s.replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
@@ -110,17 +182,21 @@ const WorldPanel=(()=>{
   }
   function isolate(row) {
     restore();
-    isolated=studio?.ids.has(row.feature) ? studio.groups.filter(g=>g.vertices[6]===row.feature) :
+    isolated=row.scene ? studio.groups.filter(g=>g.scene===row.scene) :
+      studio?.ids.has(row.feature) ? studio.groups.filter(g=>!g.scene && g.vertices[6]===row.feature) :
       Scenery.mesh({base:world.base, environment:{buildings:[row],objects:[]}},rgb,triangulate);
     show("returnArea",true);
     el("returnArea").onclick=()=>focus(row);
   }
   function groups() {
-    return isolated || meshes.filter(g=>visible(g.layer));
+    if (isolated) return isolated;
+    const generated=activeDraft();
+    return meshes.filter(g=>visible(g.layer) && !(generated ? g.proxy : g.studio));
   }
   function reset() {
     restore();clearStudio(false);
     sites=new Map();items=new Map();candidate=0;filter="";built=false;draft=false;
+    places=world.batch?.studio?.scenes ? StudioView.places(world) : [];
     const env=world.environment;
     available=env?.schema==="jh.environment.v1";
     el("surroundings").disabled=!available;
@@ -134,6 +210,7 @@ const WorldPanel=(()=>{
   }
   function change(on) {
     restore();
+    if (!on) {pendingStudio?.abort();pendingStudio=null;}
     draft=on;
     render();
     paint();
@@ -199,12 +276,12 @@ const WorldPanel=(()=>{
   function focus(row,solo=false) {
     restore();
     const r=row.record, a=row.approach;
-    const points=r?Scenery.ring(r):world.features[row.feature].lines[0];
+    const points=row.bounds || (r?Scenery.ring(r):world.features[row.feature].lines[0]);
     if (!points?.length) return;
     const extent=i=>points.map(p=>p[i]);
     const center=i=>(Math.max(...extent(i))+Math.min(...extent(i)))*.5;
     camera.x=center(0);camera.y=center(1);
-    const height=r?.parts[0].height_m || 6;
+    const height=row.scene ? points[1][2]-points[0][2] : r?.parts[0].height_m || 6;
     const width=Math.max(...points.map(p=>Math.hypot(p[0]-camera.x,p[1]-camera.y)))*2;
     camera.scale=Math.min(canvas.clientWidth,canvas.clientHeight)/(solo ? Math.max(10,width*1.24,height*1.48) : Math.max(42,width*2,height*2.3));
     if (spatial) {
@@ -212,8 +289,14 @@ const WorldPanel=(()=>{
         const p=points[a.edge], q=points[(a.edge+1)%points.length];
         camera.yaw=Math.atan2(q[1]-p[1],q[0]-p[0])-.22;
       }
+      if (row.scene) {
+        camera.yaw=radians(points[1][0]-points[0][0]>points[1][1]-points[0][1]?22:68);
+        camera.scale=Math.min(canvas.clientWidth,canvas.clientHeight)/
+          Math.max(22,width*(solo?1.2:1.5),height*camera.stretch*1.6);
+      }
       camera.pitch=radians(solo?18:34);
-      const shift=((r?.anchor_m[2]??world.base)-world.base+height*.4)*camera.stretch/Math.tan(camera.pitch);
+      const up=row.scene ? row.anchor[2] : (r?.anchor_m[2]??world.base)+height*.4;
+      const shift=(up-world.base)*camera.stretch/Math.tan(camera.pitch);
       camera.x-=Math.sin(camera.yaw)*shift;camera.y+=Math.cos(camera.yaw)*shift;
     }
     if (spatial && solo) isolate(row);
@@ -342,6 +425,13 @@ const WorldPanel=(()=>{
         if (o.issues?.length) add(entry,"p",o.issues.join(" · "));
       }
     }
+    if (f.world_id) for (const place of places) {
+      const scene=world.batch.studio.scenes[place.scene];
+      if (scene.sources.includes(f.world_id)) {
+        pair(panel,"Scene",place.scene);
+        action(panel,"View "+place.title.toLowerCase(),()=>openScene(place.scene),"inspectSite");
+      }
+    }
     if (!row) return;
     const r=row.record;
     compare(panel,row);
@@ -407,5 +497,5 @@ const WorldPanel=(()=>{
     add(evidence,"p","Direction base SHA-256 · "+row.base_sha256);
     action(evidence,"Save full evidence",()=>save(r.id+"_review",row),"inspectSite");
   }
-  return {reset,change,visibility,extend,plan,describe,activeDraft,restore,groups,openSite};
+  return {reset,change,visibility,extend,plan,describe,activeDraft,restore,groups,openSite,openScene};
 })();

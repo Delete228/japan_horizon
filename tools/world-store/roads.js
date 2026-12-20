@@ -233,11 +233,13 @@ const Roads=(()=>{
   }
 
   function geometry(world,paint) {
-    const groups=new Map(), model=world.transport;
-    let buffer, index;
-    function start(key,id) {
-      if (!groups.has(key)) groups.set(key,[]);
-      buffer=groups.get(key);index=id;
+    const groups=new Map(), proxies=new Map(), model=world.transport;
+    const coverage=world.studioCoverage;
+    let buffer, index, target;
+    function start(key,id,replaced=false) {
+      target=replaced ? proxies : groups;
+      if (!target.has(key)) target.set(key,[]);
+      buffer=target.get(key);index=id;
     }
     function tri(a,b,c,color) {
       for (const p of [a,b,c]) buffer.push(...p,...color,index);
@@ -288,7 +290,7 @@ const Roads=(()=>{
           }
         } else if (Math.floor(along/3)%2===0) {
           const previous=buffer;
-          if (lanes>1 && buffer===groups.get("carriage")) start("laneGuide",index);
+          if (lanes>1 && buffer===target.get("carriage")) start("laneGuide",index,target===proxies);
           for (let lane=1;lane<lanes;lane++) {
             const u=half-width*lane/lanes;
             quad(at(i,u+.06,.035),at(i,u-.06,.035),at(j,u-.06,.035),at(j,u+.06,.035),[.96,.95,.85]);
@@ -302,7 +304,7 @@ const Roads=(()=>{
       const d=edge.design, color=paint(materials[d.surface] || materials.unknown);
       start("roadGuide",edge.feature);
       strip(edge.guide,d.width_m,edge.level ? 1 : 0,paint(edge.color),d.lanes);
-      start("carriage",edge.feature);
+      start("carriage",edge.feature,coverage?.road.has(edge.feature));
       let run=[];
       for (const p of edge.points.concat([null])) {
         if (p) run.push(p);
@@ -316,7 +318,9 @@ const Roads=(()=>{
       if (n.ports.length<2 || n.grade_conflict || n.position_conflict) continue;
       const p=n.ports.reduce((a,b)=>a.width>b.width?a:b);
       if (n.ports.some(port=>Math.abs(port.z-p.z)>.02)) continue;
-      start("carriage",p.feature);
+      // Keep a shared junction fill unless one scene owns every approach.
+      const owner=coverage?.road.get(p.feature);
+      start("carriage",p.feature,owner && n.ports.every(port=>coverage.road.get(port.feature)===owner));
       disc([n.xy[0],n.xy[1],p.z],p.width/2,paint(materials[world.features[p.feature].design.surface]));
     }
     for (const span of model.spans) {
@@ -327,11 +331,12 @@ const Roads=(()=>{
     const {segments,bevels}=railSegments(model.rebuilt);
     for (const [a,b] of segments) {
       const {feature,width_m,depth_m}=a.run;
-      start("rebuilt",feature);
+      start("rebuilt",feature,coverage?.rail.has(a.run));
       strip([a.p,b.p],width_m,depth_m,paint(railColors[a.status]),0,true,[a,b]);
     }
     for (const {a,b,arc} of bevels) {
-      start("rebuilt",a.run.feature);
+      const owner=coverage?.rail.get(a.run);
+      start("rebuilt",a.run.feature,owner && coverage.rail.get(b.run)===owner);
       const [x,y,z]=a.p, radius=a.run.width_m/2, low=z-a.run.depth_m;
       const color=paint(railColors[railStatus(a.status,b.status)]);
       const count=Math.ceil(arc/(Math.PI/6)), angle=Math.atan2(a.n[1],a.n[0]);
@@ -343,10 +348,14 @@ const Roads=(()=>{
       }
     }
     for (const run of model.rebuilt) {
-      start("rebuilt",run.feature);
+      start("rebuilt",run.feature,coverage?.rail.has(run));
       for (const [x,y,bottom,top,r] of run.piers) disc([x,y,top],r,paint("#b6a899"),bottom);
     }
-    return [...groups].map(([layer,values])=>({layer,vertices:new Float32Array(values)}));
+    // Preserve the complete reconstruction for source, profile and network comparisons.
+    const result=[...groups].map(([layer,values])=>({layer,vertices:new Float32Array(values)}));
+    for (const [layer,values] of proxies)
+      result.push({layer,proxy:true,vertices:new Float32Array(values)});
+    return result;
   }
   function offsetLine(path,offset) {
     return offsets(path).map(([nx,ny],i)=>[path[i][0]+offset*nx,path[i][1]+offset*ny]);

@@ -891,10 +891,12 @@ new ResizeObserver(paint).observe(el("map"));
 request("/api/status").then(info=>{
   pilot=info.pilot;
   const params=window.location && new URLSearchParams(window.location.search);
-  const run=params?.get("run"), tile=params?.get("window"), id=params?.get("site");
+  const run=params?.get("run"), tile=params?.get("window"), id=params?.get("site"), scene=params?.get("scene");
   if (run && tile && /^[a-z][a-z0-9_]{0,47}$/.test(run) && /^[a-f0-9]{20}$/.test(tile)) {
     loadArea(pilot,tile,run).then(()=>{
-      if (id && world?.batch?.run===run && world.window===tile) WorldPanel.openSite(id);
+      if (world?.batch?.run!==run || world.window!==tile) return;
+      if (scene) WorldPanel.openScene(scene,Number(params.get("passage")));
+      else if (id) WorldPanel.openSite(id);
     });
   } else loadArea(pilot,info.savedPilot);
 }).catch(error=>message(error.message));

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Offline Building Studio previews and reviewed, reversible building projects."""
+"""Offline Studio previews and reversible building and transport projects."""
 
 import argparse
 from hashlib import sha256
@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 import building_traits
 import environment
 import production as p
+import studio_scenes
 import studio_store as store
 from world_store import encode
 
@@ -36,6 +37,16 @@ def open_studio(root):
     code = {str(f.relative_to(source)): sha256(f.read_bytes()).hexdigest()
             for f in sorted(source.rglob("*.py")) if "test" not in f.relative_to(source).parts}
     kit = builder.default_kit()
+    # Lazy mesh reads extend kit.hashes. Pin the same complete inputs in every worker,
+    # regardless of the order of earlier builder calls in this process.
+    for key, module in kit.modules.items():
+        if module["kind"] == "glb":
+            for lod in ("near", "mid"):
+                kit.mesh("modules", key, lod)
+    for category in ("models", "landmarks"):
+        for key in kit.catalog[category]:
+            for lod in records.LODS:
+                kit.mesh(category, key, lod)
     return builder, batch, records, kit, environment.digest([code, kit.hashes, building_traits.CATALOG])
 
 
@@ -74,35 +85,59 @@ def convert(point, source, target):
 
 
 def init(root, state, studio, args):
-    builder, _, records, kit, _ = studio
+    import district_gate
+
+    builder, _, records, kit, fingerprint = studio
     records.ident(args.id, "project.id")
     output = args.project.resolve()
     require(not output.exists() and not output.is_relative_to(p.HERE.parents[1]),
             "Choose a fresh project outside the repository")
     ids = set(args.site or [])
-    require(ids or args.bbox, "Select at least one site ID or a geographic rectangle")
+    requested = set(getattr(args, "scene", None) or [])
+    require(ids or args.bbox or requested, "Select a site, scene or geographic rectangle")
     if args.bbox:
         w, s, e, n = args.bbox
         require(122 <= w < e <= 154 and 20 <= s < n <= 46, "Expected west south east north in Japan")
+
+    def intersects(low, high):
+        return high[0] >= w and low[0] <= e and high[1] >= s and low[1] <= n
+
     target = None
-    entries, bounds, context, grids = {}, [], {}, {}
-    for uid, site, companion, grid in buildings(root, state):
-        if not target:
-            target = grid
-        points = [builder.grid_transform(site)((x, 0, -d))[:2]
-                  for part in site["parts"] for x, d in part["outer_m"]]
-        if args.bbox:
-            xs, ys = [[grid["origin_lon_lat"][i]+pt[i]/grid["meters_per_degree"][i]
-                       for pt in points] for i in (0, 1)]
-            if min(xs) > e or max(xs) < w or min(ys) > n or max(ys) < s:
+    entries, bounds, scenes, grids = {}, [], {}, {}
+    if requested or (args.bbox and not getattr(args, "buildings_only", False)):
+        current = store.pointer(root, state)
+        base = store.read(root, state, current["base"]) if current else {}
+        candidates = {uid for uid, item in base.get("scenes", {}).items()
+                      if (intersects(*item["bounds"]) if args.bbox else uid in requested)}
+        require(requested <= candidates, "Missing scene. Check the preview revision and selection")
+        if candidates:
+            require(base["studio_sha256"] == fingerprint, "Rebuild the district with this Studio checkout")
+            for uid, row in sorted(studio_scenes.inputs(root, base, candidates).items()):
+                grid = row["grid"]
+                target = target or grid
+                grids[grid["id"]] = grid
+                scenes[uid] = dict(site_sha256=environment.digest(row["site"]),
+                                   external_ports=row["external_ports"])
+                ids.update(row["site"].get("buildings", []))
+                for pt in base["scenes"][uid]["bounds"]:
+                    bounds.append([round((pt[i]-target["origin_lon_lat"][i])*target["meters_per_degree"][i], 3)
+                                   for i in (0, 1)])
+    if ids or args.bbox:
+        for uid, site, companion, grid in buildings(root, state):
+            if not args.bbox and uid not in ids:
                 continue
-        elif uid not in ids:
-            continue
-        entries[uid] = dict(site_sha256=environment.digest(site), traits_sha256=environment.digest(companion))
-        bounds.extend(convert(pt, grid, target) for pt in points)
-        context[uid] = {"sites": site, "traits": companion}
-        grids[grid["id"]] = grid
-    require(entries and ids <= entries.keys(), "No match or requested owner missing from the selection")
+            points = [builder.grid_transform(site)((x, 0, -d))[:2]
+                      for part in site["parts"] for x, d in part["outer_m"]]
+            if args.bbox:
+                xy = [[grid["origin_lon_lat"][i]+pt[i]/grid["meters_per_degree"][i]
+                       for pt in points] for i in (0, 1)]
+                if not intersects(list(map(min, xy)), list(map(max, xy))):
+                    continue
+            target = target or grid
+            entries[uid] = dict(site_sha256=environment.digest(site), traits_sha256=environment.digest(companion))
+            bounds.extend(convert(pt, grid, target) for pt in points)
+            grids[grid["id"]] = grid
+    require(target and ids <= entries.keys(), "No match or requested owner missing from the selection")
     if args.bbox:
         x, y = target["origin_lon_lat"]
         dx, dy = target["meters_per_degree"]
@@ -112,114 +147,86 @@ def init(root, state, studio, args):
         xs, ys = zip(*bounds)
         lo, hi, bottom, top = min(xs), max(xs), min(ys), max(ys)
     boundary = dict(outer_m=[[lo, bottom], [hi, bottom], [hi, top], [lo, top]], holes_m=[])
-    records.outline(boundary, "boundary")
+    records.outline(boundary, "boundary", limit=1e9)
     project = dict(schema="jh.district_edit.v1", id=args.id, grid=target["id"],
                    world_key=target["world_key"], kit_revision=kit.revision,
-                   boundary=boundary, buildings=entries, scenes={})
+                   boundary=boundary, buildings=entries, scenes=scenes)
+    compatible = {k: g for k, g in grids.items() if g["meters_per_degree"] == target["meters_per_degree"]}
+    frames = district_gate.frames(compatible, target["id"])
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as tmp:
         dest = Path(tmp)
-        for sub in ("edits", "traits"):
-            (dest/"buildings"/"v1"/sub).mkdir(parents=True)
-        # Context files can be opened directly in Studio. Never use these copies as the trusted base.
-        for uid, pair in context.items():
-            for sub, doc in pair.items():
-                p.atomic(dest/"context"/"buildings"/"v1"/sub/(uid+".json"), encode(doc).encode())
-        grids[target["id"]] = target
+        for sub in ("buildings/v1/edits", "buildings/v1/traits", "scenes/v1/edits"):
+            (dest/sub).mkdir(parents=True)
+        # The artist may use context as an offline export. Stage reads trusted originals again.
+        p.export_sites(root, state, dest/"context", selection=project, frames=frames)
         snapshot = dict(result=state["result"], run=state["run"], grids=grids,
-                        sources={t["window"]: t["source"] for t in state["tiles"]})
+                        sources={t["window"]: t["source"] for t in state["tiles"]},
+                        nonrigid_grids=sorted(grids.keys()-compatible.keys()))
         (dest/"context"/"snapshot.json").write_bytes(encode(snapshot).encode())
         (dest/"project.json").write_bytes(encode(project).encode())
         (dest/"brief.md").write_text(f"# {args.id}\n\nSource result `{state['result']}`\n\n"
             "Record scope, reference credits, unchanged connections and review here.\n", encoding="utf-8")
         (dest/"AGENTS.md").write_text(
-            "# Local building project\n\n"
-            "Read the project brief and docs/world/AUTHORING.md in the map checkout. "
-            "Keep context and original hashes intact. Limit changes to agreed IDs. "
-            "Use buildings/v1/edits for full site replacements and buildings/v1/traits for companions. "
+            "# Local district project\n\n"
+            "Read the brief, docs/world/AUTHORING.md and docs/art/authoring/PROJECTS.md. "
+            "Keep context, original hashes and external ports intact. Limit changes to agreed IDs. "
+            "Use buildings/v1/edits for full site replacements, buildings/v1/traits for companions "
+            "and scenes/v1/edits for full scene edits. Keep carriers and reserves fixed. "
+            "Review nonrigid_grids in context/snapshot.json before combining physical changes. "
             "Run pin and stage, inspect all three distances, and report the revision. "
             "Only the designated reviewer activates a staged set. Keep imported data outside Git.\n",
             encoding="utf-8")
         dest.rename(output)
-    return dict(id=args.id, members=len(entries), grid=target["id"], result=state["result"])
+    return dict(id=args.id, members=len(entries), scenes=len(scenes), grid=target["id"],
+                nonrigid_grids=snapshot["nonrigid_grids"], result=state["result"])
 
 
 def project_files(path, records, kit, refresh=False):
-    """Read only explicit membership. Hash updates never change either original digest."""
-    path = path.resolve()
-    manifest = path/"project.json"
-    require(not manifest.is_symlink(), "Unsafe project manifest")
-    obj = records.strict_json(manifest.read_bytes())
+    """Pin replacements using the same closed schema and fixed paths as the district CLI."""
+    from project_inputs import Source, parse_project
+
+    source = Source(path)
+    obj = records.strict_json(source.read("project.json"))
     records.closed(obj, "project", "schema id grid world_key kit_revision boundary buildings scenes")
-    records.ident(obj["id"], "id")
-    require(obj["schema"] == "jh.district_edit.v1" and type(obj["kit_revision"]) is int
-            and obj["kit_revision"] == kit.revision, "Wrong schema or kit revision")
-    records.closed(obj["boundary"], "boundary", "outer_m holes_m")
-    records.outline(obj["boundary"], "boundary")
-    require(obj["scenes"] == {} and not (path/"scenes").exists(),
-            "Structural edits require a scene builder and external port checks")
-    members = obj["buildings"]
-    require(isinstance(members, dict) and members, "Empty project")
-    for uid, entry in members.items():
-        records.ident(uid, "member")
-        records.closed(entry, uid, "site_sha256 traits_sha256", "edit_sha256 replacement_traits_sha256")
-        for v in entry.values():
-            store.checksum(v)
     edits = {}
-    for sub, field in (("edits", "edit_sha256"), ("traits", "replacement_traits_sha256")):
-        directory = path/"buildings"/"v1"/sub
-        require(directory.resolve() == directory, "Unsafe project path")
-        files = set(directory.iterdir()) if directory.exists() else set()
-        for uid, entry in members.items():
-            file = directory/(uid+".json")
+    for group, sub, field in (("buildings", "edits", "edit_sha256"),
+                              ("buildings", "traits", "replacement_traits_sha256"),
+                              ("scenes", "edits", "edit_sha256")):
+        folder = f"{group}/v1/{sub}"
+        files = source.names(folder)
+        require(isinstance(obj[group], dict), "Bad project members")
+        for uid, entry in obj[group].items():
+            records.ident(uid, "member")
+            require(isinstance(entry, dict), "Bad project entry")
+            name = folder+"/"+uid+".json"
             digest = None
-            if file in files:
-                files.remove(file)
-                require(file.is_file() and not file.is_symlink(), "Unsafe project file")
-                raw = file.read_bytes()
-                digest = sha256(raw).hexdigest()
-                data = records.strict_json(raw, metric_precision=sub == "edits")
+            if name in files:
+                files.remove(name)
+                data = records.strict_json(source.read(name), metric_precision=group == "buildings" and sub == "edits")
+                digest = source.hashes[name]
                 require(isinstance(data, dict) and data.get("id") == uid, "Wrong file identity")
                 if sub == "edits":
                     records.closed(data, "edit", "id base_sha256 replacement reason")
-                    require(data["base_sha256"] == entry["site_sha256"]
-                            and isinstance(data["replacement"], dict) and data["replacement"].get("id") == uid, "Stale site edit")
-                edits.setdefault(uid, {})[sub] = data if sub == "edits" else raw
+                    require(data["base_sha256"] == entry.get("site_sha256")
+                            and isinstance(data["replacement"], dict) and data["replacement"].get("id") == uid,
+                            "Stale site edit")
+                edits.setdefault(uid, {})[sub] = digest
             if refresh:
                 entry.pop(field, None)
                 if digest:
                     entry[field] = digest
             require(entry.get(field) == digest, "Unpinned, changed or missing project file for "+uid)
-        require(not files, "Unlisted project file in "+sub)
-    require(edits, "The project only contains context")
+        require(not files, "Unlisted project file in "+folder)
+    raw = encode(obj).encode()
+    parse_project(raw, kit.revision)
     if refresh:
-        p.atomic(manifest, encode(obj).encode())
+        p.atomic(source.path("project.json"), raw)
     return obj, edits
 
 
-def resolve_projects(paths, records, kit, sites):
-    changes, projects = {}, {}
-    for path in paths:
-        obj, edits = project_files(path, records, kit)
-        name = obj["id"]
-        require(name not in projects, "Duplicate project "+name)
-        require(obj["grid"] in {v[2]["id"] for v in sites.values()}, "Unknown project grid")
-        projects[name] = environment.digest(obj)
-        for uid, entry in obj["buildings"].items():
-            require(uid in sites, "Missing owner "+uid)
-            site, companion, grid = sites[uid]
-            require(grid["world_key"] == obj["world_key"] and entry["site_sha256"] == environment.digest(site)
-                    and entry["traits_sha256"] == environment.digest(companion), "Stale project member "+uid)
-            if uid not in edits:
-                continue
-            if uid in changes:
-                raise ValueError(f"{uid} is claimed by {changes[uid]['project']} and {name}")
-            changes[uid] = dict(edits[uid], project=name)
-    return projects, changes
-
-
 def check_fit(before, after):
-    # Restrict this bridge to visual revisions. The map has no replacement routes or sockets yet.
+    # Only the district clearance check can permit an edited physical opening.
     for field in ("grid", "anchor_m", "yaw_deg", "parts", "obstacles", "projections", "sockets",
                   "movements", "surfaces", "bounds_m"):
         require(before.get(field) == after.get(field), "Edit changes physical field "+field)
@@ -246,7 +253,7 @@ def render_one(studio, task):
             return builder.generate(site, kit, world_key=grid["world_key"], traits=appearance,
                                     original_bytes=raw, edit=edit)
         result = generate(change.get("edits"), change.get("traits", traits))
-        if change:
+        if change and not change.get("passage_checked"):
             check_fit(generate(None, traits), result)
         files = batch.package(result)
     except ValueError as exc:
@@ -292,17 +299,23 @@ def render_all(studio, tasks, jobs):
 def compile_models(root, state, studio, paths, focus=None, jobs=1):
     builder, batch, records, kit, fingerprint = studio
     sites = {uid: (site, t, grid) for uid, site, t, grid in buildings(root, state)}
-    require(sites and (focus is None or focus in sites), "Unknown preview focus or empty grid")
-    projects, changes = resolve_projects(paths, records, kit, sites)
+    require(focus is None or focus in sites, "Unknown preview focus")
+    import district_gate, map_scenes
     current = store.pointer(root, state)
     if paths:
         require(current, "Build the generated preview before staging edits")
         base = store.read(root, state, current["base"])
         require(base["studio_sha256"] == fingerprint, "Studio changed. Rebuild generated models first.")
-    elif current and current["active"] != current["base"]:
-        raise ValueError("Restore the generated preview before replacing its base")
+        rows = studio_scenes.inputs(root, base)
+        projects, changes, scene_changes = district_gate.resolve(
+            paths, sites, rows, kit, result=state["result"],
+            bounds={k: item["bounds"] for k, item in base.get("scenes", {}).items()})
+    else:
+        require(not current or current["active"] == current["base"],
+                "Restore the generated preview before replacing its base")
+        projects, changes, scene_changes = {}, {}, None
     build = dict(schema="jh.studio_preview.v1", result=state["result"], studio_sha256=fingerprint,
-                 kit_revision=kit.revision, projects=projects, textures={}, models={}, focus=focus)
+                 kit_revision=kit.revision, projects=projects, textures={}, models={}, scenes={}, focus=focus)
     if paths:
         build["base"] = current["base"]
     selected = sorted(changes if paths else sites)
@@ -319,18 +332,25 @@ def compile_models(root, state, studio, paths, focus=None, jobs=1):
     for count, (uid, model, materials, hit) in enumerate(render_all(studio, tasks, jobs), 1):
         reused += hit
         build["models"][uid] = model
-        for material in sorted(materials):
-            if material not in build["textures"]:
-                build["textures"][material] = store.put(root, kit.materials[material].read_bytes(), "png")
+        studio_scenes.textures(root, kit, build, materials)
         if count % 100 == 0 or count == len(selected):
             if not paths:
                 store.progress(root, state, count, len(selected), reused)
             print(f"Building Studio · {count}/{len(selected)}", file=sys.stderr, flush=True)
+    if not paths:
+        rows, build["scene_report"] = map_scenes.prepare(root, state, kit)
+        require(sites or rows, "No supported buildings or transport structures")
+    studio_scenes.compile_scenes(root, state, kit, build, sites, rows, scene_changes)
+    if paths:
+        store.validate(root, build)
     revision = p.pin(store.store(root, state), build)
     if not paths:
         store.switch(root, state, revision)
-        store.progress(root, state, len(selected), len(selected), reused, published=True)
-    return dict(models=len(selected), projects=projects, revision=revision, active=not paths, reused=reused)
+        store.progress(root, state, len(selected), len(selected), reused, published=True,
+                       report=build["scene_report"])
+    return dict(models=len(selected), projects=projects, revision=revision, active=not paths,
+                reused=reused, scenes=len(build["scenes"]),
+                children=sum(len(s["objects"]) for s in build["scenes"].values()))
 
 
 def write_bundle(root, state, revision, output):
@@ -351,13 +371,19 @@ def write_bundle(root, state, revision, output):
                 (path/(name+".json")).write_bytes(encode(value).encode())
             for lod in ("near", "mid", "far"):
                 (path/(lod+".glb")).write_bytes(store.serve(root, dict(kind="glb", digest=model[lod])))
+        for uid, scene in build.get("scenes", {}).items():
+            require(building_traits.identifier(uid), "Unsafe scene ID")
+            for name, data in studio_scenes.files(root, scene):
+                path = dest/"scenes"/uid/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
         for digest in set(build["textures"].values()):
             path = dest/"textures"/(store.checksum(digest)+".png")
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(store.serve(root, dict(kind="png", digest=digest)))
         (dest/"build.json").write_bytes(encode(build).encode())
         dest.rename(output)
-    return dict(revision=revision, models=len(build["models"]))
+    return dict(revision=revision, models=len(build["models"]), scenes=len(build.get("scenes", {})))
 
 
 def main():
@@ -374,6 +400,9 @@ def main():
     start.add_argument("--id", required=True)
     start.add_argument("--site", action="append")
     start.add_argument("--bbox", nargs=4, type=float)
+    scope = start.add_mutually_exclusive_group()
+    scope.add_argument("--scene", action="append", help="Require a complete Studio scene by ID")
+    scope.add_argument("--buildings-only", action="store_true", help="Omit structures from a rectangle")
     modes.add_parser("pin").add_argument("--project", type=Path, required=True)
     modes.add_parser("stage").add_argument("--project", action="append", type=Path, required=True)
     bundle = modes.add_parser("bundle", help="Write a staged preview to a new private directory")
@@ -382,6 +411,7 @@ def main():
     modes.add_parser("activate").add_argument("--revision", required=True)
     modes.add_parser("rollback")
     modes.add_parser("status")
+    modes.add_parser("scenes", help="List generated scene IDs, windows and coverage")
     args = parser.parse_args()
     if not args.store:
         parser.error("Specify --store or set JH_WORLD_STORE")
@@ -395,6 +425,14 @@ def main():
             command = args.command
             if command == "status":
                 out = store.pointer(root, state)
+            elif command == "scenes":
+                current = store.pointer(root, state)
+                require(current, "Build a Studio preview first")
+                build = store.read(root, state, current["base"])
+                out = dict(revision=current["base"], kit_revision=build["kit_revision"],
+                           report=build.get("scene_report", {}),
+                           scenes={k: {name: v[name] for name in ("windows", "bounds", "sources", "checks") if name in v}
+                                   for k, v in build.get("scenes", {}).items()})
             elif command == "bundle":
                 out = write_bundle(root, state, args.revision, args.output.resolve())
             elif command in ("activate", "rollback"):

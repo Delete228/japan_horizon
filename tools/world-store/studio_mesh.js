@@ -42,11 +42,12 @@ const StudioMesh=(()=>{
     }
   }
 
-  function decode(buffer,record,worldBase,featureIndex) {
+  function decode(buffer,record,worldBase,featureIndex,[eastScale,northScale]=[1,1]) {
     const {doc,groups,data}=parse(buffer);
     const [east,north,up]=record.anchor_m, angle=record.yaw_deg*Math.PI/180;
-    check([east,north,up,worldBase,angle].every(Number.isFinite) &&
-      Number.isInteger(featureIndex) && featureIndex>=0 && featureIndex<2**24);
+    check([east,north,up,worldBase,angle,eastScale,northScale].every(Number.isFinite) &&
+      eastScale>0 && northScale>0 &&
+      Number.isInteger(featureIndex) && (featureIndex===-2 || featureIndex>=0) && featureIndex<2**24);
     const c=Math.cos(angle), s=Math.sin(angle);
     let offset=0;
     const meshes=groups.map((group,i)=>{
@@ -68,8 +69,8 @@ const StudioMesh=(()=>{
         const x=data.getFloat32(offset,true), y=data.getFloat32(offset+4,true), z=data.getFloat32(offset+8,true);
         const k=7*j;
         // Studio GLB axes are right, up and negative depth. Yaw is clockwise.
-        vertices[k]=east+x*c-z*s;
-        vertices[k+1]=north-x*s-z*c;
+        vertices[k]=east+(x*c-z*s)*eastScale;
+        vertices[k+1]=north-(x*s+z*c)*northScale;
         vertices[k+2]=up+y-worldBase;
         vertices[k+6]=featureIndex;
         uv[j*2]=data.getFloat32(offset+12,true);

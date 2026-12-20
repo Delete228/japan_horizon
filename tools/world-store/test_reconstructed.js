@@ -69,4 +69,20 @@ const separate=build([run(0,point(-8,0),point(-4,0)),run(0,point(4,0),point(8,0)
 assert.equal(separate.hits(0,0).length,0);
 const invalid=build([run(0,point(-8,0),point(-4,0),point(0,0,null,"estimated",null),point(8,0))]);
 assert.equal(invalid.hits(0,0).length,0);
+// Only one of two separate runs belonging to the same source receives a Studio span.
+const preview={transport:{rebuilt:separate.rebuilt,edges:new Map(),nodes:new Map(),spans:[]},
+  features:[{attrs:{}}],studioCoverage:{rail:new Map([[separate.rebuilt[0],"one"]])}};
+const stacks=Roads.geometry(preview,rgb);
+assert.equal(stacks.length,2);
+for (const group of stacks) {
+  assert.equal(group.layer,"rebuilt");
+  assert.ok(group.vertices.every((v,i)=>i%7!==0 || (group.proxy ? v<0 : v>0)));
+}
+const forks=fork.rebuilt;
+preview.transport.rebuilt=forks;
+preview.features=forks.map(()=>({attrs:{}}));
+preview.studioCoverage.rail=new Map(forks.map((r,i)=>[r,"span"+i]));
+assert.ok(Roads.geometry(preview,rgb).some(g=>!g.proxy && g.vertices.length));
+preview.studioCoverage.rail=new Map(forks.map(r=>[r,"same"]));
+assert.ok(Roads.geometry(preview,rgb).every(g=>g.proxy));
 console.log("Rail deck continuity, status colors, forks, picking and clipped runs passed.");

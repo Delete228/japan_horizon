@@ -82,10 +82,11 @@ const BatchPanel=(()=>{
     show("studioWork",!!studio);
     if (studio) {
       const progress=el("studioProgress");
-      progress.max=studio.total;
-      progress.value=studio.completed;
+      progress.max=studio.total || 1;
+      progress.value=studio.total ? studio.completed : Number(studio.published);
       set("studioTotals",number(studio.completed)+" of "+number(studio.total)+
-        (studio.published?" ready":" in last checkpoint")+" · "+number(studio.reused)+" reused");
+        (studio.published?" ready":" in last checkpoint")+" · "+number(studio.reused)+" reused"+
+        (studio.scenes?" · "+number(studio.scenes)+" scenes · "+number(studio.flagged)+" flagged":""));
     }
     show("batchWork",!!q?.automatic?.total);
     if (q?.automatic?.total) {

@@ -38,7 +38,7 @@ A first pass checks the individual road cuts. The second pass compares compact r
 
 Start `python3 tools/world-store/serve.py --open` and choose **Grid**. The panel polls local status every five seconds while open. The first bar counts completed windows. The second counts processed automatic tasks, including local rule proposals and abstentions. When a worker holds a lease the panel shows its type, task and tile. Area is an approximation in square kilometers using the latitude of each cell. The queue separates source diagnostics from routine choices and shows accepted and deferred decisions. **Buildings reviewed** counts sites with an applied decision. **Buildings changed** counts the subset whose values differ from the initial draft on the owning tile. Processing a question does not imply that a change was made. Hover or focus a cell for its counts. Open it to switch between the survey and generated surroundings in 2D or 3D. **Layers** shows the input and adjusted heights for repaired rail endpoints. Closing the panel stops polling. Opening a cell never dispatches a model request.
 
-The Studio bar tracks compiled owners and cache hits. An interrupted job leaves the last checkpoint visible. Open the tile again after publication. The grid is a map of saved drafts. Full buildings appear in neighboring previews for context. The [assembly](TILE_SEAMS.md) names one owner for each complete building and point prop and checks neighboring road, rail and terrain boundaries. Its shared vertices do not create turns or certify clearance. The game still uses its own test road. Stage 6 covers baking and runtime verification.
+The Studio bar tracks compiled owners and cache hits. After publication it also shows the number of provisional scenes and how many have a neighborhood warning. An interrupted job leaves the last checkpoint visible. Open the tile again after publication. The grid is a map of saved drafts. Full buildings appear in neighboring previews for context. The [assembly](TILE_SEAMS.md) names one owner for each complete building and point prop and checks neighboring road, rail and terrain boundaries. Its shared vertices do not create turns or certify clearance. The game still uses its own test road. Stage 6 covers baking and runtime verification.
 
 ## Add Qwen to a run
 
@@ -101,6 +101,8 @@ python3 tools/world-store/production.py --store STORE --run RUN export --output 
 
 The export contains one file per unique resolved building in each of `buildings/v1/sites`, `traits` and `evidence`. The three share an ID and filename. The separate `grid.json` index records the owning window, per-window transform and credits, per-file digests and applied review references. Use its `world_key` when building. Unresolved outlines and unapproved suggestions stay out of the pairs. Keep the export private.
 
+After a [kit 3 preview](AUTHORING.md), the same export includes the base scene records under `scenes/v1/sites` and `scenes/v1/grid.json` (`jh.grid_scenes.v1`). The index pins the result, builder fingerprint, per-scene digest, owner, source IDs, window coverage, observed and estimated sample counts, exterior ports and provisional warnings. The building grid index retains the frame and source credits even for a scene-only project. Use the bounded project’s `context` export with its matching `frames.json` for multi-window structural review. The active author overlay stays separate.
+
 Import matching files from `sites` and `traits` together in Building Studio. With the kit installed, its Python 3.11+ CLI also discovers the companion automatically under this layout. Substitute a real ID and a new private output path. The example uses the default map world key.
 
 ```sh
@@ -147,3 +149,20 @@ This second pilot reused the same nine pinned source windows on macOS ARM64. Sep
 - The final validation accepted 331 decisions and deferred 32. It reviewed 291 buildings and changed 122. The other 1,217 diagnostics included 828 lower-priority entries. They remain visible without entering the model queue. The outcome measures internal consistency, with no independent survey of accuracy.
 - A separate offline replay of the same sources, with the decision history and identical worker profile, reproduced the same result digest and counts with zero calls. The replay used 55 verified answers, 28 prior abstentions, two rechecked use conflicts and 278 local rules. Changing evidence may require fresh decisions.
 - Building Studio kit revision 2 produced all three distances for 6,629 owners. The last correction changed a single shop input. Its preview reused 6,628 existing models. The map tool checked the file digests for each exported site, appearance companion and evidence record. The pilot also prepared private project contexts for a single shop and 32 candidate buildings near the station. These studies have no active authored replacements.
+
+## Akihabara district preview with kit 3
+
+The same nine-window result was compiled on macOS ARM64 using Python 3.14.11 and the district kit merged at `86ac6fa`. No source or model requests were needed. Rebuilding with two CPU workers and then one reproduced the same Studio digest. The second pass reused 6,629 building models. The private export retained the original site, companion and evidence hashes.
+
+| Local check | Result |
+| --- | --- |
+| Building owners | 6,629 at all three distances |
+| Covered input pieces | 80 rail and 17 road pieces, including 6 confirmed window joins |
+| Rail continuations | 33 shared nodes joined before constructing the deck |
+| Kit outputs | 51 groups with 43 rail, 15 road and 46 bridge children, 312 structural GLBs |
+| Supports and street reserves | 99 proposed piers and 7 lower roads in 5 groups |
+| Neighborhood screen | 44 groups flagged, 7 without a detected conflict |
+
+The 44 flags count **groups**, not errors. There were 22 pairs of intersecting deck volumes. Sixteen of these pairs meet at the same node but have different layer or line metadata. The other pair checks identified four track obstructions and two reserve conflicts. In addition, 26 groups had a building conflict. A group can appear in several categories. Screening stops at the first failure per pair or set of adjacent buildings. Ninety rail chains with estimates only stayed in the reconstruction layer. Seventeen missing terminal road samples stayed open.
+
+The map owner prepared private studies of a single shop, 32 station frontages with four nearby structures, one rail crossing group and a road bridge. A temporary copy accepted a slab-to-girder edit, packaged all three levels and exposed the replacement beside the original. The working map retained its generated version. A separate synthetic test rejected a pier inside a road reserve, verified a legal pier move and restored the prior revision. These tests measure consistency of the desktop preview. They leave unresolved station envelopes, turnouts, real vertical datum corrections and gameplay checks open.

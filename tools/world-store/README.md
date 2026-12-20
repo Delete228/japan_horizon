@@ -32,12 +32,13 @@ Add `--online` for missing public map sources. After [configuring Qwen through O
 
 Reuse a published grid with `python3 tools/world-store/production.py --store STORE --run district_v2 reprocess --from-run district`. The new run keeps the previous results available. Add `--online --photos 20` at collection time to request a bounded set of eligible road images.
 
-### Preview Building Studio models
+### Preview Studio buildings and structures
 
-Choose **Grid → ready tile → World → Studio block**. Select **Near**, **Mid** or **Far**, or use **Inspect → Load Studio block** for any other building. For initial compilation use Python 3.11 or later and a trusted Studio checkout. Follow the [project workflow](../../docs/world/AUTHORING.md) to stage building or street frontage changes and roll back an accepted revision.
+Choose **Grid → ready tile → World → Studio block**. Select **Near**, **Mid** or **Far**, or use **Inspect → Load Studio block** for any other building. For a bridge or viaduct use **Explore structures → View in 3D → Isolate structure**. For initial compilation use Python 3.11 or later and a trusted checkout with Studio kit 3. Follow the [project workflow](../../docs/world/AUTHORING.md) to inspect possible overlaps, stage changes to a building, street or structural scene and roll back an accepted revision.
 
 ```sh
 python3 tools/world-store/authoring.py --store STORE --run RUN --studio CHECKOUT preview --jobs 4
+python3 tools/world-store/authoring.py --store STORE --run RUN scenes
 ```
 
 ### Generate the surroundings
@@ -186,7 +187,7 @@ node tools/world-store/test_proposal_panel.js
 node tools/world-store/test_transport_panel.js
 node tools/world-store/test_studio_mesh.js
 node tools/world-store/test_studio_view.js
-JH_STUDIO_ROOT=CHECKOUT python3 -B -m unittest discover -s tools/world-store -p test_authoring.py
+JH_STUDIO_ROOT=CHECKOUT python3 -B -m unittest discover -s tools/world-store
 ```
 
 The tests use synthetic records. Node.js is only needed for the scene tests. The original private pilot contains 13 files and 10,292 records. Its 500 m preview includes 1,077 records, with 15 reference records initially hidden. Buildings whose ground geometry or roof proxy bounds touch the window are included, so the count can exceed the [428 buildings selected by roof center](../../docs/world/AKIHABARA.md).
