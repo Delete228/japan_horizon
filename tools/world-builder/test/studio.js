@@ -1,7 +1,7 @@
 import { editAppearance, editTrait, keepEdits, material, origin, readImport, traitGroups, useSiteValues } from "./traits.js";
 import { footprint } from "./plan.js";
 import { createViewer } from "./viewer.js";
-import { floorCount, rectangular, resizeFloors, rises, roofTypes, round, setGround } from "./model.js";
+import { setSpring, floorCount, rectangular, resizeFloors, rises, roofTypes, round, setGround } from "./model.js";
 
 const $ = id => document.getElementById(id);
 const all = s => document.querySelectorAll(s);
@@ -44,6 +44,7 @@ const iconButton = (id,key,title) => `<button class="icon mini" id="${id}" title
 all("[data-icon]").forEach(el => el.insertAdjacentHTML("afterbegin",icon(el.dataset.icon)));
 
 const titles = {
+  b_arch_passage:"Arched passage", b_passage:"Straight passage", b_courtyards:"Twin courts",
   b_0001:"Temple pool", b_fixed:"Fixed temple", b_shop:"Corner shop", b_courtyard:"Courtyard",
   b_hall:"Timber hall", b_tower:"Harbor observatory", b_setback:"Setback", b_loading:"Loading bays",
   tokyo_tower:"Tokyo Tower", tokyo_skytree:"Tokyo Skytree", tokyo_station_marunouchi:"Tokyo Station",
@@ -80,7 +81,7 @@ const styleOf = r => {
 const family = record => {
   if (record.street) return "Street study";
   if (record.build.mode !== "generator") return label(record.build.mode);
-  return {facade_v1:"Facade",span_v1:"Industrial",hall_v1:"Hall"}[styleOf(record).generator];
+  return {arch_passage_v1:"Arch passage",facade_v1:"Facade",span_v1:"Industrial",hall_v1:"Hall"}[styleOf(record).generator];
 };
 const subject = r => {
   if (r.street) return "road";
@@ -525,6 +526,11 @@ function settingsPanel() {
     node(title,"small","","—").id = "height-note";
     if (lastResult && lastResult.id === current.id && lastResult.parts?.[partIndex]) {
       $("height-note").textContent = lastResult.parts[partIndex].height_m+" m";
+    }
+    if (generator === "arch_passage_v1") {
+      numeric(form,"Spring height",cfg.spring_m,.001,100,"any",v=>setSpring(current,v));
+      node(form,"small","","The spring sets the start of the curve. Moving it also moves the lintel. All three parts share a fixed opening.");
+      return;
     }
     if (facade) {
       numeric(form,"Floors",count,1,200,1,v => resizeFloors(part,v,style),"stepper");

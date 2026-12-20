@@ -1,0 +1,5 @@
+id = "bollard_01"
+size_m = [0.15, 0.85, 0.15]
+kind = "glb"
+materials = ["METAL"]
+mount = "base"

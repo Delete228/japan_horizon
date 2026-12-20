@@ -103,7 +103,8 @@ class StreetTest(unittest.TestCase):
 
     def test_bay_rounding_and_moved_entrance(self):
         self.assertEqual(
-            bays(8, {"bay_m": 2.4, "margin_m": 0.3}), [(1.5335, 2.467), (4.0005, 2.467), (6.467, 2.466)]
+            bays(8, {"bay_m": 2.4, "margin_m": 0.3}),
+            [(1.5335, 2.467), (4.0005, 2.467), (6.467, 2.466)],
         )
         shop = example("b_shop")
         shop["build"]["params"]["entrance_bay"] = 2
@@ -179,6 +180,50 @@ class ShellTest(unittest.TestCase):
             with self.subTest(name=name):
                 for mesh in generate(example(name))["geometry"].values():
                     self.assertAlmostEqual(roof_area(mesh, 10.9), area)
+
+    def test_two_courts_keep_roof_and_obstacles_open(self):
+        site = example("b_courtyards")
+        holes = site["parts"][0]["holes_m"]
+        reserves = [{"outer_m": ring[::-1], "bottom_m": 0, "top_m": 12} for ring in holes]
+        result = generate(site, reserves=reserves)
+        self.assertEqual(result["obstacles"][0]["holes_m"], holes)
+        for mesh in result["geometry"].values():
+            self.assertAlmostEqual(roof_area(mesh, 10.9), 24 * 20 - 7 * (12 + 8))
+        for x in (-17, -12, -8, -4):
+            with self.subTest(edge=x), self.assertRaisesRegex(ValueError, "holes_m"):
+                holes[1] = [[x, 6], [x, 14], [x + 3, 14], [x + 3, 6]]
+                generate(site)
+
+    def test_passage_has_a_downward_soffit_only_over_the_opening(self):
+        for mesh in generate(example("b_passage"))["geometry"].values():
+            soffit = [tri for tri in triangles(mesh) if all(y == 5 for _, y, _ in tri)]
+            area = 0
+            for a, b, c in soffit:
+                self.assertTrue(all(6 <= p[0] <= 12 for p in (a, b, c)))
+                signed = (b[2] - a[2]) * (c[0] - a[0]) - (c[2] - a[2]) * (b[0] - a[0])
+                self.assertLess(signed, 0)
+                area -= signed / 2
+            self.assertAlmostEqual(area, 6 * 12)
+
+    def test_passage_clearance_survives_a_grid_transform_and_street_door(self):
+        site = example("b_passage")
+        site["parts"][0]["faces"] = [{"id": "shop", "edge": 0, "role": "front", "clear_m": 1}]
+        ring = [[6.2, -1], [11.8, -1], [11.8, 13], [6.2, 13]]
+        for rotated in (False, True):
+            if rotated:
+                site.update(anchor_m=[-60, 45, -4], yaw_deg=90)
+                ring = [[d - 60, round(45 - x, 3)] for x, d in ring]
+            base = site["anchor_m"][2]
+            reserve = {"outer_m": ring, "bottom_m": base, "top_m": round(base + 4.8, 3)}
+            result = generate(site, reserves=[reserve])
+            self.assertEqual(len(result["sockets"]), 1)
+            self.assertLess(result["sockets"][0]["position"][0], 6)
+            reserve["top_m"] = round(base + 5.2, 3)
+            with self.assertRaisesRegex(ValueError, "lintel"):
+                generate(site, reserves=[reserve])
+        site["parts"][2]["base_m"] = 4.999
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            generate(site)
 
     def test_concave_roof_retains_the_recess_and_sloped_edge(self):
         site = example("b_courtyard")

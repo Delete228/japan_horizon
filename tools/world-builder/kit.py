@@ -16,6 +16,7 @@ from records import (
     DISTRICTS,
     LODS,
     ROOFS,
+    SCENE_STARTER,
     STARTER,
     closed,
     color,
@@ -115,10 +116,16 @@ class Kit:
             for k in sequence(c[family], "catalog." + family, 0, 2000, True):
                 ident(k, family)
         self.materials = {k: self.path / "materials" / k / "albedo.png" for k in c["materials"]}
-        for key in STARTER:
-            self.materials[key] = (
-                None if key == "SOLID" else ART / "materials" / (key.lower() + ".png")
-            )
+        for key in STARTER + SCENE_STARTER:
+            base = "vegetation" if key in {"BARK", "FOLIAGE"} else "materials"
+            self.materials[key] = ART / base / (key.lower() + ".png")
+        self.materials["SOLID"] = None
+        self.materials["VENDING_ELECTRIC"] = ART / "props/vending_machine/electric/front.png"
+
+        from generators import GENERATORS
+
+        self.building_generators = {}
+        self.scene_generators = {}
         self.generators = self.entries("generators", "schema params_version shapes roofs slots")
         for name, g in self.generators.items():
             require(
@@ -126,10 +133,18 @@ class Kit:
                 name,
                 "unsupported generator",
             )
-            for roof in sequence(g["roofs"], name, distinct=True):
+            building = name in GENERATORS
+            registry = self.building_generators if building else self.scene_generators
+            registry[name] = g
+            for roof in sequence(
+                g["roofs"], name, int(building), len(ROOFS) if building else 0, True
+            ):
                 enum(roof, ROOFS, name)
-            for shape in sequence(g["shapes"], name, distinct=True):
-                enum(shape, "rectangle polygon", name)
+            shapes = "rectangle polygon" if building else "port run patch reserve object point"
+            for shape in sequence(g["shapes"], name, 1, distinct=True):
+                enum(shape, shapes, name)
+            for slot in sequence(g["slots"], name, distinct=True):
+                ident(slot, name + ".slots")
         self.modules = self.entries("modules", "kind size_m mount materials", "/module")
         self.shapes = {}
         for name, m in self.modules.items():
@@ -167,7 +182,7 @@ class Kit:
             "styles", "district generator floors floor_m bay_m roof wall window"
         )
         for k, s in self.styles.items():
-            enum(s["generator"], self.generators, k)
+            enum(s["generator"], self.building_generators, k)
             enum(s["district"], DISTRICTS, k)
             integer(s["floors"], k, 1, 200)
             length(s["floor_m"], k, 2)

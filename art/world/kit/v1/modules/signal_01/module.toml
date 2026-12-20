@@ -1,0 +1,5 @@
+id = "signal_01"
+size_m = [1.1, 0.45, 0.3]
+kind = "glb"
+materials = ["METAL", "SOLID"]
+mount = "base"

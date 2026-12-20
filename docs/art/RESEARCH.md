@@ -131,3 +131,25 @@ The offline compiler produced the following triangle counts and GLB sizes for `s
 | Switchback | 6,794 | 457,332 | 1,704 | 121,552 |
 
 Both stairs use [existing materials](../../art/CREDITS.md#building-kit-v1). The comparison images stay in documentation. No new textures or game assets ship with this change. The offline checks cover reserved space and repeated exports. A drive past neighboring buildings, shimmer in motion, frame times and peak memory on game devices remain untested.
+
+## R-007
+
+**Can a shop and a viaduct change together without narrowing the street?** The [district demo](authoring/README.md#review-a-district) uses an invented shop, road and railway in `demo_grid`. The authored version changes the shop variation from `0` to `corner_02` and moves the west support from east −10 m to −12 m. The track and entrance should stay fixed. Both versions use kit revision 3 and the same camera for each pair.
+
+| View | Original | Authored |
+| --- | --- | --- |
+| Orbit | ![Original rail span and shop](comparisons/R-007/base-orbit.jpg) | ![West pier moved two meters](comparisons/R-007/review-orbit.jpg) |
+| Street at 30 m, near | ![Original approach](comparisons/R-007/base-near.jpg) | ![Authored approach](comparisons/R-007/review-near.jpg) |
+| Street at 100 m, mid | ![Original approach at mid detail](comparisons/R-007/base-mid.jpg) | ![Authored approach at mid detail](comparisons/R-007/review-mid.jpg) |
+| Street at 230 m, far | ![Original span silhouette](comparisons/R-007/base-far.jpg) | ![Authored span silhouette](comparisons/R-007/review-far.jpg) |
+
+The gap stays open through all three distances. The road surface at 4 m and the underside at 11 m leave 7 m clear. Moving the same support to station 20 m fails the protected passage check. The change in shop detail is easiest to see near the building. The support position remains visible in the simplified span.
+
+| Synthetic assembly | Near triangles | Mid triangles | Far triangles | Combined GLB bytes across all levels |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 4,248 | 1,534 | 124 | 412,376 |
+| Authored | 4,226 | 1,534 | 124 | 411,600 |
+
+Inspect the [arched passage](comparisons/R-007/arch.jpg), [station approach](comparisons/R-007/station.jpg), [pedestrian bridge](comparisons/R-007/footbridge.jpg) and [interchange](comparisons/R-007/interchange.jpg) from the same Studio session. The arch uses the same 16 segments for its visible curve and its obstacle boundary. Legal lane transitions come from the supplied junctions and ports.
+
+Captured in Building Studio on macOS ARM64 with WebGL 2. The 40 and 100 km/h approach previews move a camera. Game driving on these structures, checkpoint and recovery behavior, device frame times and AYN Thor rendering remain untested. [Credits](../../art/CREDITS.md#building-kit-v1).

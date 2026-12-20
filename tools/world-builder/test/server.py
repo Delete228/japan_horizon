@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 STATIC = Path(__file__).resolve().parent
 sys.path.insert(0, str(STATIC.parent))
 
+from district_review import review, sample, samples
 from gallery import catalog, preview, response
 from kit import Kit, canonical
 from mesh import glb_bytes
@@ -76,6 +77,7 @@ class Studio(ThreadingHTTPServer):
         self.kit = kit or Kit()
         self.kit.validate_all()
         self.info = catalog(self.kit)
+        self.info["scenes"] = ["station_corner", *samples()]
         self.files = {
             "/" + p.name: (p, MIME[p.suffix]) for p in STATIC.iterdir() if p.suffix in MIME
         }
@@ -134,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route == "/api/catalog":
             self.send(200, self.server.info, "application/json")
+        elif route.startswith("/api/sample/") and route[12:] in self.server.info["scenes"]:
+            self.send(200, sample(route[12:], self.server.kit), "application/json")
         elif route in self.server.files:
             path, mime = self.server.files[route]
             self.send(200, path.read_bytes(), mime)
@@ -144,12 +148,20 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return
         route = urlsplit(self.path).path
-        if route not in ("/api/generate", "/api/glb", "/api/traits", "/api/import"):
+        if route not in (
+            "/api/generate",
+            "/api/glb",
+            "/api/traits",
+            "/api/import",
+            "/api/district",
+        ):
             return self.send(404, {"error": "Unknown operation"}, "application/json")
         if self.headers.get_content_type() != "application/json":
             return self.send(415, {"error": "Expected JSON"}, "application/json")
         length = self.headers.get("Content-Length", "")
         limit = MAX_IMPORT if route == "/api/import" else MAX_REQUEST
+        if route == "/api/district":
+            limit = 16 * 1024 * 1024
         if not length.isdecimal() or len(length) > 8 or int(length) > limit:
             return self.send(
                 413, {"error": f"Request exceeds {limit // 1024} KiB"}, "application/json"
@@ -159,6 +171,11 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(int(length)).decode("utf-8")
             data = strict_json(raw, metric_precision=False)
             kit = self.server.kit
+            if route == "/api/district":
+                content = review(data, kit)
+                if isinstance(content, bytes):
+                    return self.send(200, content, "application/zip", data["operation"] + ".zip")
+                return self.send(200, content, "application/json")
             if route == "/api/traits":
                 exact(data, "request", {"record", "profile"})
                 record = data["record"]

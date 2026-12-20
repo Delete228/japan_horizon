@@ -58,7 +58,14 @@ def catalog(kit):
     groups = {
         "Styles": list(kit.styles),
         "Landmarks": [k for k in kit.catalog["landmarks"] if k != "harbor_observatory"],
-        "Fixtures": [*FIXTURE_IDS, "shop_front", *ESCAPES],
+        "Fixtures": [
+            *FIXTURE_IDS,
+            "shop_front",
+            *ESCAPES,
+            "b_courtyards",
+            "b_passage",
+            "b_arch_passage",
+        ],
         "Streets": list(STREETS),
     }
     records = {

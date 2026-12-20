@@ -496,6 +496,20 @@ export function createViewer(input, changed) {
   return {
     gpu:!!gpu,
     setCamera, fit, zoom,
+    setApproach(angle) { streetAngle=angle; },
+    view() {
+      const { camera, yaw, pitch, zoom, meters, pan } = state;
+      return {camera,yaw,pitch,zoom,meters,pan:[...pan]};
+    },
+    restore(v) {
+      if (!v || !["orbit","front","top","chase","street"].includes(v.camera) ||
+          !Array.isArray(v.pan) || v.pan.length !== 2 || v.zoom <= 0 ||
+          ![v.yaw,v.pitch,v.zoom,v.meters,...v.pan].every(n=>Number.isFinite(n) && Math.abs(n)<1e6)) return;
+      Object.assign(state,{camera:v.camera,yaw:v.yaw,pitch:v.pitch,zoom:v.zoom,meters:v.meters,
+        pan:[...v.pan],fit:null,speed:0,spin:false});
+      changed(state);
+      refresh();
+    },
     setFront(part) {
       const i = part?.faces?.find(f => f.role === "front")?.edge;
       let angle = 0;

@@ -61,6 +61,22 @@ class BuildingArtTests(unittest.TestCase):
             self.assertEqual(self.kit.modules[name]["size_m"], list(size))
             self.assertEqual(self.kit.shapes[name]["resize"], list(axes))
 
+    def test_scene_modules_use_the_declared_base_and_size(self):
+        from make_art import STREET_MODULES
+
+        self.assertEqual(len(STREET_MODULES), 9)
+        for name, (w, h, d) in STREET_MODULES.items():
+            with self.subTest(module=name):
+                spec = self.kit.modules[name]
+                self.assertEqual(spec["mount"], "base")
+                self.assertEqual(spec["size_m"], [w, h, d])
+                for lod in ("near", "mid"):
+                    mesh = self.kit.mesh("modules", name, lod)
+                    self.check_triangles(mesh)
+                    low, high = mesh.bounds()
+                    self.assertAlmostEqual(low[1], 0, delta=0.001)
+                    self.assertAlmostEqual(high[1], h, delta=0.001)
+
     def check_triangles(self, mesh):
         for group in mesh.groups.values():
             for i in range(0, len(group), 15):
@@ -113,7 +129,7 @@ class BuildingArtTests(unittest.TestCase):
             write_kit(a)
             write_kit(b)
             files = [p.relative_to(a) for p in a.rglob("*") if p.is_file()]
-            self.assertEqual(len(files), 67 + 27 + 6 + 14 + 5 * 4)
+            self.assertEqual(len(files), 67 + 36 + 6 + 32 + 5 * 4)
             for file in files:
                 self.assertTrue((a / file).read_bytes() == (b / file).read_bytes(), file)
 

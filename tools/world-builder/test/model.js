@@ -3,6 +3,7 @@ export const round = n => Math.round(n * 1000) / 1000;
 export const rises = { flat: .4, mono: 1, gable: 1.8, hip: 1.8, irimoya: 2.4, sawtooth: 1.2 };
 export const roofTypes = {
   facade_v1: ["flat", "mono", "gable", "hip"],
+  arch_passage_v1: ["flat"],
   hall_v1: ["irimoya", "gable", "hip"],
   span_v1: ["gable", "mono", "sawtooth"]
 };
@@ -36,8 +37,33 @@ export function rectangular(points) {
 export function floorCount(part, style) {
   if (part.floors) return part.floors;
   if (part.floor_heights_m) return part.floor_heights_m.length;
-  if (part.height_m == null || style.generator !== "facade_v1") return style.floors;
+  if (part.height_m == null || !["facade_v1", "arch_passage_v1"].includes(style.generator)) return style.floors;
   return Math.max(1, Math.round((part.height_m - (part.rise_m ?? rises[part.roof ?? style.roof])) / style.floor_m));
+}
+
+// A spring edit moves both jamb tops and the lintel together. Keep the lower
+// story heights and the surveyed footprint when a side has explicit floors.
+export function setSpring(record, value) {
+  if (record.build?.mode !== "generator" || record.build.id !== "arch_passage_v1") return false;
+  const params = record.build.params;
+  const {left, right, lintel} = Object.fromEntries(record.parts.map(part => [part.id,part]));
+  if (!left || !right || !lintel || !Number.isFinite(value) || value <= 0 || round(value) !== value) return false;
+  const height = round(lintel.base_m - params.spring_m + value);
+  if (!Number.isFinite(height) || height > 10000) return false;
+  const sides = [left,right];
+  const lastHeights = sides.map(part => {
+    const floors = part.floor_heights_m;
+    if (!floors) return height / (part.floors ?? 1);
+    return round(height - floors.slice(0,-1).reduce((sum,h) => sum + h,0));
+  });
+  if (lastHeights.some(h => h < 2)) return false;
+  sides.forEach((part,i) => {
+    if (part.floor_heights_m) part.floor_heights_m[part.floor_heights_m.length-1] = lastHeights[i];
+    part.height_m = height;
+  });
+  lintel.base_m = height;
+  params.spring_m = value;
+  return true;
 }
 
 export function resizeFloors(part, count, style) {

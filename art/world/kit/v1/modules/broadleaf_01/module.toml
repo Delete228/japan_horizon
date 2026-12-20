@@ -1,0 +1,5 @@
+id = "broadleaf_01"
+size_m = [1, 1, 1]
+kind = "glb"
+materials = ["BARK", "FOLIAGE"]
+mount = "base"

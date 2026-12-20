@@ -4,6 +4,8 @@ Sketch a footprint, try a different shop or roof and export the result. The same
 
 [Building specification](../../docs/art/WORLD_GENERATOR_SPEC.md) · [Implementation plan](../../docs/art/BUILDING_KIT_PLAN.md) · [Kit](../../art/world/kit/v1) · [Artwork credits](../../art/CREDITS.md) · [Review and measurements](../../docs/art/RESEARCH.md#r-003)
 
+For the next generator tasks, read the [agent instructions](AGENTS.md) and [district authoring guide](../../docs/art/authoring/README.md). Try the [shop and viaduct](../../docs/art/authoring/README.md#review-a-district) to edit a building and a connected structure in one project.
+
 ## Browse the 15 street studies
 
 Build a single offline file from the repository root.
@@ -27,6 +29,12 @@ python3 tools/world-builder/test/server.py --open
 ```
 
 The default address is [127.0.0.1:18797](http://127.0.0.1:18797/). Use `--port 0` to choose a free port. Press Ctrl+C to stop the server. A modern browser with WebGL 2 is recommended. Software preview is available with simpler shading.
+
+### Try an opening or a district
+
+Choose **Library → Fixtures** and try **Twin courts**, **Straight passage** and **Arched passage**. Use **Shape** to change the spring height on the arch. The crown follows the opening radius and the lintel moves with the crown. The editor locks the linked footprint. For different widths edit all three rectangles in the [source record](fixtures/buildings/b_arch_passage.json) together and reimport.
+
+Open **Districts ↗** for the [editable shop and viaduct](../../docs/art/authoring/README.md#review-a-district) and seven independent scene studies. Review ports and lane movements, compare editions, save projects or export the meshes. See the [transport contracts](../../docs/art/authoring/STRUCTURES.md) and [review captures](../../docs/art/RESEARCH.md#r-007).
 
 ### Try a street profile
 
@@ -59,7 +67,7 @@ python3 tools/world-builder/world_builder.py generate --example spiral_escape \
 1. Start on **Shop stack**. The first floor has a convenience store and the apartments above it have balconies. Increase **Width** or drag a corner in **Footprint**. The shop gains display windows and keeps one principal entrance. An alley can have a separate service door.
 2. Try **L shape** and **Court**. Use **Draw** for a new outline, then close the ring. Drag a point, click a plus to split an edge or enter coordinates under **Points**. Change **Front edge** to move the principal entrance. Set another edge to **Party wall** to leave it blank. Use the undo and redo arrows to compare changes.
 3. A flat roof supports concave outlines and courtyards. Pitched roofs, halls and industrial spans use rectangles. The editor switches an irregular facade to a flat roof. The Python API rejects incompatible input. If a required detail cannot fit, review the error and change the corresponding clearance, height or detail.
-4. Change **Ground floor**, the structure, materials or variation key. A key change can repeat a choice. **Library** includes 24 editable styles, four Tokyo landmarks, 11 test buildings and three fictional street studies. The temple pool picks a compatible frozen model. **Fixed temple** lets you pin one of 50 choices. A landmark retains its authored proportions.
+4. Change **Ground floor**, the structure, materials or variation key. A key change can repeat a choice. **Library** includes 24 editable styles, four Tokyo landmarks, 14 test buildings and three fictional street studies. The temple pool picks a compatible frozen model. **Fixed temple** lets you pin one of 50 choices. A landmark retains its authored proportions.
 5. Drag the model to orbit, Shift-drag to pan and scroll to zoom. Press **F** to fit. Compare **Near**, **Mid** and **Far** with the same camera. Use **Street** to compare approach distances or frame the skyline at 1.2 km. **Chase** places a car silhouette in front of the building using the stationary chase camera height and lens. Both views replay a straight approach from 230 to 30 m at 30 or 90 km/h. The guide is visible in PNGs and excluded from GLB geometry. The studio does not simulate driving.
 6. **Save JSON** preserves the editable input. **Import** validates it before changing the current view. The camera button saves a PNG. **Export GLB** saves the selected level at full scale with named material slots and UVs. Kit GLBs reference separate textures. A generic model viewer shows the color multipliers until you bind the PNGs.
 
@@ -99,7 +107,7 @@ print(len(result["geometry"]["near"]), "triangles")
 files = package(result)
 ```
 
-The three generators live in [facade_v1](generators/facade_v1), [hall_v1](generators/hall_v1) and [span_v1](generators/span_v1). The common entry point applies the [record and choice rules](../../docs/art/WORLD_GENERATOR_SPEC.md#record) first. JSON points use local right and depth in meters. The exterior runs counterclockwise and holes run clockwise, without a closing point. The front follows the named edge. Mesh axes are right, up and negative depth. Use the anchor and yaw for placement. Bounds and socket `grid_m` use grid east, north and up.
+The four building generators live in [facade_v1](generators/facade_v1), [hall_v1](generators/hall_v1), [span_v1](generators/span_v1) and [arch_passage_v1](generators/arch_passage_v1). The common entry point applies the [record and choice rules](../../docs/art/WORLD_GENERATOR_SPEC.md#record) first. JSON points use local right and depth in meters. The exterior runs counterclockwise and holes run clockwise, without a closing point. The front follows the named edge. Mesh axes are right, up and negative depth. Use the anchor and yaw for placement. Bounds and socket `grid_m` use grid east, north and up.
 
 - Pass `traits=raw_bytes` or `traits=doc` and `world_key="japan_horizon"` to `generate` for the example pair. Use bytes when exact file digests matter. A dictionary is hashed in canonical form. For batches use `Batch(world_key="japan_horizon").run(records, traits={site_id: raw_bytes})`. Missing entries retain their plain site behavior.
 - Inspect `trait_status`, `trait_conflicts` and `frontage_requests` on a paired result. The companion stays intact in `result["traits"]`. Apply the reported site values before calling `package`. Profiles are resolved only on an explicit authoring request such as `traits.companion(record, "akihabara")`. The [local presets](trait_presets.py) serve the editor and review scenes. The map supplies its own resolved choices.
@@ -115,7 +123,7 @@ python3 tools/world-builder/make_art.py output/building-art
 python3 tools/world-builder/freeze.py output/temple-collection
 ```
 
-The first command generates the 67 original PNGs, 27 modules and five landmark assets, including the synthetic tower. The second freezes 50 reproducible hall designs with inputs, credits, descriptors and all three mesh levels. Compare the resulting folders with the active kit before adopting a change. Both commands protect existing files by default. A normal build reads frozen models directly.
+The first command generates the 67 original PNGs, 36 modules and five landmark assets, including the synthetic tower. The second freezes 50 reproducible hall designs with inputs, credits, descriptors and all three mesh levels. Compare the resulting folders with the active kit before adopting a change. Both commands protect existing files by default. A normal build reads frozen models directly.
 
 Panel texture paths are `materials/<module_id>/albedo.png` under the kit root. Replace an image at the same dimensions to redesign a panel. Use the original physical size and mounting point for replacement geometry. Each asset must be present in [catalog.toml](../../art/world/kit/v1/catalog.toml). Existing starter tokens resolve to the shared materials under `art/materials/`.
 

@@ -1,0 +1,14 @@
+{
+  "schema":"jh.building.v1","id":"b_courtyards","grid":"demo_grid",
+  "anchor_m":[0,0,0],"yaw_deg":0,"style":"tile_office","use":"office",
+  "parts":[{
+    "id":"main","outer_m":[[-12,0],[12,0],[12,20],[-12,20]],
+    "holes_m":[
+      [[-9,4],[-9,16],[-2,16],[-2,4]],
+      [[2,6],[2,14],[9,14],[9,6]]
+    ],
+    "faces":[{"id":"street","edge":0,"role":"front","clear_m":1.4}],
+    "floors":3,"roof":"flat"
+  }],
+  "build":{"mode":"generator","id":"facade_v1"}
+}
