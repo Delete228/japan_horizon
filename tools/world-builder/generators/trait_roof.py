@@ -8,7 +8,7 @@ from math import ceil, cos, sin, tau
 
 from records import planar
 
-from . import placement, roofs
+from . import fire_escape, placement, roofs
 from .surfaces import EPS, Edge, overlaps
 
 
@@ -259,7 +259,7 @@ def _utility(edge, rect, depth, kind, ctx, mesh, lod):
         edge.block(mesh, rect, 0, depth, "METAL", "#606B79")
 
 
-def _wall_mount(ctx, part, face, edge, spring, rect, depth, kind):
+def _wall_mount(ctx, part, face, edge, spring, rect, depth, kind, draw=_utility):
     l, low, r, high = rect
     if r <= l or l < 0 or r > edge.width or low < part["base_m"] or high > spring + EPS:
         return False
@@ -268,7 +268,44 @@ def _wall_mount(ctx, part, face, edge, spring, rect, depth, kind):
         return False
     if not placement.permitted(ctx, ctx.r, part, face, edge, rect, depth):
         return False
-    return _reserve(ctx, edge.corners(rect, depth), _utility, edge, rect, depth, kind)
+    return _reserve(ctx, edge.corners(rect, depth), draw, edge, rect, depth, kind)
+
+
+def _escape(ctx, part, kind):
+    """One complete service stair per part, fitted before optional pipes and AC."""
+    key = "services.fire_escape"
+    heights = part["floor_heights_m"]
+    if len(heights) < 2 or abs(part["base_m"]) > EPS:
+        ctx.omitted("A stair needs a ground-level base and an upper story.", key)
+        return
+    if any(h < 2.25 or h > 4.5 for h in heights[:-1]) or heights[-1] < 2.1:
+        ctx.omitted("The floor heights leave no room for this stair and its landing doors.", key)
+        return
+    width, depth = fire_escape.SIZE[kind]
+    base = part["base_m"]
+    spring = base + sum(heights)
+    top = spring - heights[-1] + fire_escape.LANDING_CLEARANCE
+    draw = partial(fire_escape.draw, heights)
+    for face in sorted(part["faces"], key=lambda item: item["edge"]):
+        if face["role"] not in ("rear", "alley") or face["clear_m"] + EPS < depth:
+            continue
+        edge = Edge.of(part, face["edge"])
+        if edge.width < width:
+            continue
+        gap = edge.width - width
+        margin = min(0.18, gap / 2)
+        for x in dict.fromkeys([gap / 2, margin, gap - margin, gap / 4, 3 * gap / 4]):
+            if _wall_mount(
+                ctx, part, face, edge, spring, (x, base, x + width, top), depth, kind, draw
+            ):
+                ctx.applied(key)
+                if len(heights) > fire_escape.DETAILED_STORIES:
+                    ctx.warn("traits." + key, "Simplified the stair on a tall building.")
+                return
+    ctx.omitted(
+        f"Needs a clear {width:g} m rear or alley wall with {depth:g} m of clearance through all landings.",
+        key,
+    )
 
 
 def _walls(ctx, part):
@@ -288,10 +325,10 @@ def _walls(ctx, part):
     ac = [count] * len(heights)
     ac[0] -= int("ac_01" in details)
     escape = v["services.fire_escape"]
-    if escape in ("spiral", "switchback"):
-        ctx.omitted("The kit only provides a straight flight of stairs.", "services.fire_escape")
     if "stair_01" in details:
         ctx.omitted("The site supplies an exterior stair.", "services.fire_escape")
+    elif escape in fire_escape.SIZE:
+        _escape(ctx, part, escape)
     stair = (
         escape == "straight"
         and "stair_01" not in details

@@ -108,3 +108,26 @@ The [review scenes](../../tools/world-builder/streets.py) contain 225 building p
 In Studio, importing the supplied pair in reverse order loaded the 10 m retail frontage below five office floors. Changing the width to 15 m flagged the stale front length and blocked export until synchronization. The tint regression keeps the same entrance, parts, bounds, projections and generation key. For the plain site route, all three GLB byte digests, socket data and choices matched the previous kit at `7700cdd` across 41 cases including legacy street settings.
 
 External objects await world placement. The straight exterior stair needs a matching 3 m flight. Spiral and switchback requests retain a diagnostic. Very large buildings can simplify upper details to stay within the local mesh budget. The preview uses opaque tints for lamp temperature and brightness. No driving, mobile performance or runtime integration was tested in this study.
+
+## R-006
+
+**Exterior fire escapes · 20 December 2026 · Building Studio on macOS ARM64**
+
+Can the stair silhouette distinguish a compact spiral from two opposing flights on the same service wall? In the WebGL 2 viewer, start with [Spiral escape](../../tools/world-builder/README.md#compare-fire-escapes) and change only `services.fire_escape`. The site has four 3 m stories, an 11 m rear wall and 3 m of clearance. Each row uses the same viewing direction with Studio fitting the building bounds. The clear wall shows the previous appearance for both requests in [R-005](#r-005).
+
+| Near view | No stair | Spiral | Switchback |
+| --- | --- | --- | --- |
+| Orbit | ![Bare rear wall](comparisons/R-006/none-orbit.jpg) | ![Spiral and landing doors](comparisons/R-006/spiral-orbit.jpg) | ![Two flights per story](comparisons/R-006/switchback-orbit.jpg) |
+| Opposite corner | ![Wall from below](comparisons/R-006/none-reverse.jpg) | ![Central mast and curved rail](comparisons/R-006/spiral-reverse.jpg) | ![Half landings and braces](comparisons/R-006/switchback-reverse.jpg) |
+
+The amber rail traces a turn around the mast or a change of direction at each half landing. The lower view separates the landings from the wall. At mid detail the switchback retains both slopes. At far detail both treatments leave the same shell.
+
+The offline compiler produced the following triangle counts and GLB sizes for `spiral_escape` with world key `japan_horizon`. Each far mesh has 36 triangles and uses 4,468 bytes.
+
+| Setting | Near triangles | Near GLB bytes | Mid triangles | Mid GLB bytes |
+| --- | ---: | ---: | ---: | ---: |
+| None | 3,944 | 283,996 | 1,206 | 89,380 |
+| Spiral | 6,467 | 437,696 | 1,586 | 114,476 |
+| Switchback | 6,794 | 457,332 | 1,704 | 121,552 |
+
+Both stairs use [existing materials](../../art/CREDITS.md#building-kit-v1). The comparison images stay in documentation. No new textures or game assets ship with this change. The offline checks cover reserved space and repeated exports. A drive past neighboring buildings, shimmer in motion, frame times and peak memory on game devices remain untested.

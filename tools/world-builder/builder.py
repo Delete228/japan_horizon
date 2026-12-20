@@ -29,6 +29,7 @@ from records import (
 from traits import TraitUsage
 
 FIXTURES = HERE / "fixtures/buildings"
+ESCAPES = {"spiral_escape": "spiral", "switchback_escape": "switchback"}
 
 
 @lru_cache(maxsize=1)
@@ -38,6 +39,20 @@ def default_kit():
 
 def example(name, kit=None):
     ident(name, "example")
+    if name in ESCAPES:
+        # Show the service wall in the default Studio orbit for both examples.
+        r = example("walkup", kit)
+        r.update(id=name, appearance={"wall_color": "#DECDB8", "accent": "#385968"})
+        r["parts"][0].update(
+            floor_heights_m=[3] * 4,
+            faces=[
+                {"id": "back", "edge": 0, "role": "rear", "clear_m": 3},
+                {"id": "right", "edge": 1, "role": "side", "clear_m": 1.4},
+                {"id": "street", "edge": 2, "role": "front", "clear_m": 1.4},
+                {"id": "left", "edge": 3, "role": "side", "clear_m": 1.4},
+            ],
+        )
+        return r
     if name == "shop_front":
         from traits import EXAMPLES
 

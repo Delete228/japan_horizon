@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 
 from batch import package
-from builder import example, generate
-from gallery import catalog, preview
+from builder import ESCAPES, example, generate
+from gallery import catalog, escape_traits, preview
 from kit import Kit
 from records import LODS, strict_json
 
@@ -49,13 +49,16 @@ def run(args):
         sibling = args.record.parent.parent / "traits" / args.record.name
         if sibling.exists():
             source = sibling
+    traits = source.read_bytes() if source else None
+    if traits is None and args.example in ESCAPES:
+        traits = escape_traits(r, ESCAPES[args.example], kit)
     result = generate(
         r,
         kit,
         world_key=args.world_key,
         edit=edit,
         original_bytes=original,
-        traits=source.read_bytes() if source else None,
+        traits=traits,
     )
     files = package(result)
     if args.output:

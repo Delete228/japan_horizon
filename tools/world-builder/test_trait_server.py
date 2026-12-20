@@ -43,7 +43,8 @@ class TraitServerTests(unittest.TestCase):
         self.assertEqual(set(catalog["traitFields"]), set(self.traits["values"]))
         self.assertEqual(len(catalog["traitProfiles"]), 15)
         self.assertEqual(
-            set(catalog["traitExamples"]), {*catalog["groups"]["Styles"], "shop_front"}
+            set(catalog["traitExamples"]),
+            {*catalog["groups"]["Styles"], "shop_front", "spiral_escape", "switchback_escape"},
         )
         self.assertEqual(catalog["examples"]["shop_front"], self.site)
         self.assertEqual(catalog["traitExamples"]["shop_front"], self.traits)
@@ -51,6 +52,22 @@ class TraitServerTests(unittest.TestCase):
             site = catalog["examples"][key]
             self.assertNotIn("traits", site)
             self.assertEqual(doc["id"], site["id"])
+
+    def test_escape_fixtures_preview_the_same_site_with_different_stairs(self):
+        _, catalog = self.request("/api/catalog")
+        sites = catalog["examples"]
+        self.assertEqual(sites["spiral_escape"]["parts"], sites["switchback_escape"]["parts"])
+        field = "services.fire_escape"
+        for kind in ("spiral", "switchback"):
+            with self.subTest(kind=kind):
+                key = f"{kind}_escape"
+                self.assertIn(key, catalog["groups"]["Fixtures"])
+                doc = catalog["traitExamples"][key]
+                self.assertIn(field, doc["origins"]["authored"])
+                self.assertEqual(doc["values"][field], kind)
+                _, scene = self.request("/api/generate", body={"record": sites[key], "traits": doc})
+                self.assertEqual(scene["trait_conflicts"], {})
+                self.assertEqual(scene["trait_status"][field]["status"], "applied")
 
     def test_import_pair_in_either_order_or_onto_open_site(self):
         expected = {"record": self.site, "traits": self.traits}
