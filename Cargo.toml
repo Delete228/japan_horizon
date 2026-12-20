@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/client", "crates/art", "crates/model", "crates/presentation", "crates/simulation", "crates/debug-api", "tools/mcp", "tools/drive-log"]
+members = ["apps/client", "crates/art", "crates/model", "crates/presentation", "crates/simulation", "crates/debug-api", "tools/mcp", "tools/drive-log", "tools/physics-lab"]
 resolver = "3"
 default-members = ["apps/client"]
 

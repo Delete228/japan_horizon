@@ -22,7 +22,31 @@ In `--bind` mode, the receiver listens on the specified private IPv4 address. Th
 1. Extract the ZIP file to a folder you can write to. Run `jh-drive-log.exe` on the same PC as the game. Leave the window open.
 2. Open Settings → HUD and Gameplay and enable Data Out. Enter IP address `127.0.0.1` and port `49000`. If you used another telemetry app, note the previous settings so you can restore them after the drive.
 3. Start driving within five minutes. The app records for up to two minutes from the first matching packet, including pauses. To stop early, switch to the app window and press Enter. Wait for the message showing the file name before closing the window.
-4. Send the `jh-drive-*.csv` file from the indicated folder, the car’s name, any changes from stock and the assists you had enabled. Note when the car felt particularly good. After the drive, you can disable Data Out or restore your previous settings.
+4. Keep the `jh-drive-*.csv` file from the indicated folder with the car’s name, any changes from stock and the assists you had enabled. Note when the car felt particularly good. After the drive, you can disable Data Out or restore your previous settings.
+
+## Record a path for handling comparisons
+
+Add `--trajectory` to include the car’s path in the game world. This uses the standard Data Out packets and requires no game modification. For example, on a Mac with the example address above, run
+
+```sh
+cargo run --locked -p jh-drive-log -- --bind 192.168.1.20 --seconds 600 --trajectory
+```
+
+On the Windows PC, run `jh-drive-log.exe --trajectory` to record on loopback. Keep the resulting CSV private. The default and `--dynamics` formats both omit coordinates and car model IDs.
+
+`--trajectory` includes `--dynamics` and appends these fields in order. Wheel groups follow front left, front right, rear left and rear right.
+
+| Fields | Meaning |
+|---|---|
+| `position_x_m`, `position_y_m`, `position_z_m` | Game world coordinates in meters |
+| `yaw_rad`, `pitch_rad`, `roll_rad` | Orientation in radians |
+| `car_ordinal`, `smash_dv_mps` | Car make/model ID and speed lost to a smashable object in m/s. Other collisions can go unmarked. |
+| `received_ms` | Elapsed milliseconds since the receiver accepted its first packet, measured on its monotonic clock |
+| `suspension_*_m`, `combined_slip_*` | Suspension travel in meters and normalized combined tire slip at each wheel |
+| `boost_psi`, `clutch` | Boost above atmospheric pressure in psi and clutch input from 0 to 255 |
+| `puddle_*`, `rumble_strip_*` | One flag per wheel, 1 on the feature and 0 elsewhere |
+
+Use `t_ms` from the game for [headless replay and comparison plots](../physics-lab/README.md). Rows are written in arrival order. Compare `received_ms` to `t_ms` to spot gaps or delayed packets. Check for pauses, rewinds, car changes, collisions and position jumps before comparing a run. Keep one clean approach per maneuver. A straight approach followed by a gentle right turn helps verify the coordinate axes. The path shows where the car went. The road centerline, bank and surface still need a separate check.
 
 ## What to drive
 
