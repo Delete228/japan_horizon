@@ -41,12 +41,25 @@ The editor uses the shared [catalog](../world-store/building_traits.json). Profi
 
 The earlier **Materials → Streetscape** controls remain available on plain records. For example, `"appearance": {"streetscape": {"profile": "akihabara", "signs": 85, "neon": 70}}` uses the original percentages. A companion supersedes those controls without editing the input site.
 
+### Compare fire escapes
+
+Open **Library → Fixtures → Spiral escape** or **Switchback escape**. The rear wall faces the camera. To keep the same building ID and window variations, stay on one fixture and change **Traits → Services → Fire escape**. Compare [both views](../../docs/art/RESEARCH.md#r-006), then reduce **Clearance** on edge 1 → 2 to see the omission reason.
+
+The spiral needs a clear wall 2.2 m wide and 2.4 m of free space in front of it. The switchback needs 4.4 m and 2.1 m respectively. Both reach the highest occupied floor. **Straight** uses the original single 3 m flight. A required site stair takes priority.
+
+The CLI supplies the matching companion for these two examples unless you pass `--traits`. To export the other shape, replace `spiral_escape` with `switchback_escape` and choose a fresh directory.
+
+```sh
+python3 tools/world-builder/world_builder.py generate --example spiral_escape \
+  --world-key japan_horizon --output output/spiral
+```
+
 ### Try a street corner
 
 1. Start on **Shop stack**. The first floor has a convenience store and the apartments above it have balconies. Increase **Width** or drag a corner in **Footprint**. The shop gains display windows and keeps one principal entrance. An alley can have a separate service door.
 2. Try **L shape** and **Court**. Use **Draw** for a new outline, then close the ring. Drag a point, click a plus to split an edge or enter coordinates under **Points**. Change **Front edge** to move the principal entrance. Set another edge to **Party wall** to leave it blank. Use the undo and redo arrows to compare changes.
 3. A flat roof supports concave outlines and courtyards. Pitched roofs, halls and industrial spans use rectangles. The editor switches an irregular facade to a flat roof. The Python API rejects incompatible input. If a required detail cannot fit, review the error and change the corresponding clearance, height or detail.
-4. Change **Ground floor**, the structure, materials or variation key. A key change can repeat a choice. **Library** includes 24 editable styles, four Tokyo landmarks, nine test buildings and three fictional street studies. The temple pool picks a compatible frozen model. **Fixed temple** lets you pin one of 50 choices. A landmark retains its authored proportions.
+4. Change **Ground floor**, the structure, materials or variation key. A key change can repeat a choice. **Library** includes 24 editable styles, four Tokyo landmarks, 11 test buildings and three fictional street studies. The temple pool picks a compatible frozen model. **Fixed temple** lets you pin one of 50 choices. A landmark retains its authored proportions.
 5. Drag the model to orbit, Shift-drag to pan and scroll to zoom. Press **F** to fit. Compare **Near**, **Mid** and **Far** with the same camera. Use **Street** to compare approach distances or frame the skyline at 1.2 km. **Chase** places a car silhouette in front of the building using the stationary chase camera height and lens. Both views replay a straight approach from 230 to 30 m at 30 or 90 km/h. The guide is visible in PNGs and excluded from GLB geometry. The studio does not simulate driving.
 6. **Save JSON** preserves the editable input. **Import** validates it before changing the current view. The camera button saves a PNG. **Export GLB** saves the selected level at full scale with named material slots and UVs. Kit GLBs reference separate textures. A generic model viewer shows the color multipliers until you bind the PNGs.
 

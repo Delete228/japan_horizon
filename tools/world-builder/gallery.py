@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from builder import example, generate
+from builder import ESCAPES, example, generate
 from mesh import Mesh
 from records import LODS, PROFILES, enum, require, strict_json
 from trait_presets import STUDIES
@@ -36,11 +36,29 @@ STREETS = {
 FIXTURE_IDS = "b_shop b_hall b_loading b_0001 b_fixed b_tower b_courtyard b_setback".split()
 
 
+def escape_traits(record, kind, kit):
+    """Compare stairs against the same finishes and a clear service wall."""
+    doc = companion(record, kit=kit)
+    edits = {
+        "windows.frame": "dark",
+        "windows.tint": "clear",
+        "balcony.rail": "steel",
+        "roof.color": "#566574",
+        "services.fire_escape": kind,
+        "services.cable_density": 0,
+        "services.vent_count": 0,
+        "services.drainpipe_spacing_m": 12,
+    }
+    doc["values"].update(edits)
+    doc["origins"]["authored"] = sorted(set(doc["origins"]["authored"]) | edits.keys())
+    return doc
+
+
 def catalog(kit):
     groups = {
         "Styles": list(kit.styles),
         "Landmarks": [k for k in kit.catalog["landmarks"] if k != "harbor_observatory"],
-        "Fixtures": FIXTURE_IDS,
+        "Fixtures": [*FIXTURE_IDS, "shop_front", *ESCAPES],
         "Streets": list(STREETS),
     }
     records = {
@@ -48,13 +66,13 @@ def catalog(kit):
         for ids in groups.values()
         for k in ids
     }
-    records["shop_front"] = example("shop_front", kit)
-    groups["Fixtures"] = [*FIXTURE_IDS, "shop_front"]
     pairs = {
         "shop_front": strict_json(
             (EXAMPLES / "shop_front.traits.json").read_bytes(), metric_precision=False
         )
     }
+    for name, kind in ESCAPES.items():
+        pairs[name] = escape_traits(records[name], kind, kit)
     records["tile_office"]["use"] = "retail"
     # The examples in the editor opt in. User-supplied records keep their own settings.
     for profile, names in {

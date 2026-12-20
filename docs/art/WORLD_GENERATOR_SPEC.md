@@ -378,6 +378,10 @@ The map exporter already writes the following appearance slots for the generator
 
 When editing, keep explicit site values authoritative. Report a mismatch with a companion and synchronize or re-export the pair before publishing. All additional visual controls remain advisory. Footprint, dimensions, roof shape, occupancy, free space, party walls, entrances, reservations and required modules take precedence. Omit optional details that cannot fit and retain the reason. A sign or awning with zero projection allowance must stay flush or be omitted. Keep fixed models and landmarks intact. Preserve pool selection and use generator guidance only for an eligible fallback. Only apply relevant controls to `hall_v1` and `span_v1`.
 
+For `services.fire_escape`, the current kit treats `none` as no optional stair and keeps the single 3 m flight for `straight`. An explicit `stair_01` takes precedence. The [procedural stairs](../../tools/world-builder/README.md#compare-fire-escapes) reserve one continuous volume per eligible building part on a rear or alley face. The `spiral` needs 2.2 m of wall and 2.4 m of clearance. The `switchback` needs 4.4 m and 2.1 m respectively. Place the entire stair from ground level to the highest occupied floor or report an omission. Landing doors are visual details and add no entrance sockets.
+
+The current meshes allow rises of 2.25–4.5 m between landings and require at least 2.1 m of wall on the top floor. The mid view simplifies treads and rails. Parts above 24 stories also use this simpler stair up close and report a diagnostic. The far view omits the stair. These limits apply to the kit and leave both input formats unchanged.
+
 #### Building acceptance checks
 
 1. Add an optional companion reader and validation alongside `records.py`. Pass the validated input through `builder.py`, the Studio importer, preview and export. Keep the plain site path usable. The map already derives these settings without a model call.
