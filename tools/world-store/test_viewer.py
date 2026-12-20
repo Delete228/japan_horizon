@@ -112,9 +112,24 @@ class ViewerTests(unittest.TestCase):
             ensure.assert_not_called()
             download.assert_not_called()
 
+    def test_local_saved_selection_and_unknown_photo(self):
+        result = json.loads(self.call()[1])
+        listed = json.loads(self.call("/api/windows", method="GET")[1])
+        self.assertEqual(listed["windows"][0]["window"], result["window"])
+        with patch("serve.area", side_effect=AssertionError("unexpected rebuild")):
+            status, data = self.call("/api/window", result["window"])
+            self.assertEqual(status, 200)
+            self.assertTrue(json.loads(data)["saved"])
+        self.assertEqual(self.call("/api/photo", "https://example.org/image")[0], 404)
+        self.assertEqual(self.call("/api/window", "../")[0], 422)
+
     def test_failure_unlocks_server_and_preserves_source_warnings(self):
         self.server.online = True
-        with patch("acquire.ensure", side_effect=[OSError("failed"), ["Partial coverage"]]):
+        with patch("acquire.ensure", side_effect=[OSError("failed"), ["Partial coverage"]]), \
+             patch("landscape.load", return_value=({}, [], {}, [])), \
+             patch("plots.load", return_value=([], {}, [])), \
+             patch("context_layers.load", return_value=([], {}, [])), \
+             patch("rail_samples.cover", return_value=[]):
             self.assertEqual(self.call()[0], 422)
             status, body = self.call()
             self.assertEqual(status, 200)

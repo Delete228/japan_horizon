@@ -8,6 +8,8 @@ This is a source investigation alongside the [development plan](../../PLAN.md). 
 
 **Railways and local storage.** The [rail study](RAILWAYS.md) separates tracks, passenger routes, viaducts and the roads beneath them. The [desktop World Store](../../tools/world-store/README.md) fetches supported layers for a selected rectangle, caches source snapshots and compares 2D and 3D views with [airborne sections](POINT_CLOUD.md). The game still uses its own test district.
 
+The local viewer now saves matched objects, source differences and nearby photo candidates. Compare [terrain and street trees](LANDSCAPE.md), [parcels and fields](PLOTS.md) and [road and railway profiles](PROFILES.md). For a small agent request, use the [combined object lookup](../../tools/world-store/README.md#inspect-a-local-object). Source checks and cached measurements remain separate from the [art generator inputs](../art/WORLD_GENERATOR_SPEC.md).
+
 ## Which source answers each question?
 
 ### Roads and structures

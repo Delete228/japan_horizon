@@ -3,6 +3,7 @@
 """Local desktop map viewer. Keep all source data outside the game and Git."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +17,12 @@ import webbrowser
 from zipfile import BadZipFile
 
 import acquire
+import context_layers
 import heights
+import landscape
+import plots
+import profiles
+import registry
 import rail_samples
 import sections
 import world_store as store
@@ -28,6 +34,7 @@ ASSETS = {
     "/": ("atlas.html", "text/html"),
     "/atlas.css": ("atlas.css", "text/css"),
     "/atlas.js": ("atlas.js", "text/javascript"),
+    "/terrain.js": ("terrain.js", "text/javascript"),
     "/scene.js": ("scene.js", "text/javascript"),
 }
 MAX_FEATURES = 15000
@@ -60,19 +67,51 @@ def area(root, bbox, progress, online):
     features = acquire.deduplicate(result["features"], sources)
     if result["truncated"] or len(features) > MAX_FEATURES:
         raise ValueError("Too many objects. Select a smaller rectangle.")
-    if not features:
-        warnings.append("No local objects in this area. Try another selection or retry online.")
+    keys = {f["source"] for f in features}
+    attribution = {s["key"]: {k: s[k] for k in ("credit", "version", "license", "publisher",
+                                                 "format", "url", "sha256", "crs")}
+                   for s in sources if s["key"] in keys}
     progress("Indexing road and bridge elevations")
     heights.enrich(root, features, bbox)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        parcels = pool.submit(plots.load, root, bbox, progress, online)
+        survey = pool.submit(rail_samples.cover, root, bbox, progress, download=online)
+        # Serialize requests that share an Overpass endpoint.
+        terrain, land, records, notices = landscape.load(root, bbox, progress, online)
+        features.extend(land)
+        attribution.update(records)
+        warnings.extend(notices)
+        for rows, records, notices in (context_layers.load(root, bbox, progress, online), parcels.result()):
+            features.extend(rows)
+            attribution.update(records)
+            warnings.extend(notices)
+        warnings.extend(survey.result())
+    if len(features) > MAX_FEATURES:
+        raise ValueError("Too many objects. Select a smaller rectangle.")
+    if not features:
+        warnings.append("No local objects in this area. Try another selection or retry online.")
+    progress("Matching building outlines and places")
+    features = registry.reconcile(root, features, attribution)
+    registry.neighbors(features, bbox)
     progress("Comparing crossings")
     points = sections.crossings(features, bbox)
-    profiles = [p for p in points if p["kind"] in ("elevated", "tracks")]
-    warnings.extend(rail_samples.enrich(root, profiles, progress, download=online))
+    sites = [p for p in points if p["kind"] in ("elevated", "tracks")]
+    warnings.extend(rail_samples.enrich(root, sites, progress, download=False))
     warnings.extend(rail_samples.profile(root, points, bbox))
-    keys = {f["source"] for f in features}
-    attribution = {s["key"]: {k: s[k] for k in ("credit", "version", "license", "publisher")}
-                   for s in sources if s["key"] in keys}
-    return dict(features=features, crossings=points, sources=attribution, warnings=warnings, bbox=bbox, online=online)
+    warnings.extend(profiles.enrich(root, features, points, bbox, progress))
+    tiles = {tile: spec[3] for tile, spec in rail_samples.TILES.items()
+             if rail_samples._index_path(root / "tokyo-lidar", tile).is_file()}
+    if tiles and (any(p.get("profile") for p in points) or
+                  any(f.get("evidence", {}).get("tiles") for f in features)):
+        attribution["tokyo-lidar"] = dict(
+            publisher="Tokyo Metropolitan Government", version="2024 release", license="CC BY 4.0",
+            credit="Tokyo Metropolitan Government · airborne laser survey · selected returns and bands",
+            url="https://catalog.data.metro.tokyo.lg.jp/dataset/t000029d0000000024", tiles=tiles)
+    result = dict(features=features, crossings=points, terrain=terrain, sources=attribution,
+                  warnings=list(dict.fromkeys(warnings)), bbox=bbox, online=online)
+    progress("Saving the local selection")
+    result["window"] = registry.save(root, result)
+    return result
 
 
 class Viewer(ThreadingHTTPServer):
@@ -97,15 +136,15 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(content, dict):
             content = store.encode(content).encode()
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime == "image/jpeg" else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         images = " https://cyberjapandata.gsi.go.jp" if self.server.online else ""
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-                         "style-src 'self' 'unsafe-inline'; img-src 'self'" + images)
-        if len(content) > 65536 and "gzip" in self.headers.get("Accept-Encoding", ""):
+                         "style-src 'self' 'unsafe-inline'; img-src 'self' blob:" + images)
+        if mime != "image/jpeg" and len(content) > 65536 and "gzip" in self.headers.get("Accept-Encoding", ""):
             content = gzip.compress(content, compresslevel=2)
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(content)))
@@ -121,8 +160,20 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():
             return self.reply(403, {})
         if self.path == "/api/status":
+            saved = None
+            if self.server.status == "Ready":
+                try:
+                    saved = next((s["window"] for s in registry.recent(self.server.root)
+                                  if tuple(s["bbox"]) == PILOT and s["count"]), None)
+                except (sqlite3.Error, ValueError):
+                    pass  # The source selection can still build a fresh window.
             return self.reply(200, {"message": self.server.status, "online": self.server.online,
-                                    "pilot": PILOT})
+                                    "pilot": PILOT, "savedPilot": saved})
+        if self.path == "/api/windows":
+            try:
+                return self.reply(200, {"windows": registry.recent(self.server.root)})
+            except (sqlite3.Error, ValueError):
+                return self.reply(422, {"error": "Cannot read saved areas."})
         if self.path not in ASSETS:
             return self.reply(404, {})
         name, mime = ASSETS[self.path]
@@ -132,21 +183,33 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get("X-World-Viewer") != "1"
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {})
-        if self.path != "/api/area":
+        if self.path not in ("/api/area", "/api/photo", "/api/window"):
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 256:
                 raise ValueError("Expected a small JSON selection.")
             self.connection.settimeout(10)
-            bounds = selection(json.loads(self.rfile.read(length)))
+            value = json.loads(self.rfile.read(length))
+            if self.path == "/api/photo":
+                try:
+                    image = context_layers.thumbnail(self.server.root, value, self.server.online)
+                except acquire.ERRORS:
+                    return self.reply(502, {"error": "Photo preview unavailable."})
+                if not image:
+                    return self.reply(404, {"error": "No cached photo."})
+                return self.reply(200, image, "image/jpeg")
+            bounds = selection(value) if self.path == "/api/area" else None
         except (ValueError, OSError) as exc:
             return self.reply(400, {"error": str(exc)})
         if not self.server.lock.acquire(blocking=False):
             return self.reply(409, {"error": "Another selection is loading. Retry in a moment."})
         try:
             try:
-                result = area(self.server.root, bounds, self.server.progress, self.server.online)
+                if bounds is None:
+                    result = registry.restore(self.server.root, value, self.server.online)
+                else:
+                    result = area(self.server.root, bounds, self.server.progress, self.server.online)
             except (ValueError, OSError, sqlite3.Error, BadZipFile) as exc:
                 return self.reply(422, {"error": str(exc)})
             self.server.progress("Sending geometry")

@@ -42,3 +42,16 @@ assert.deepEqual(mesh(prepare(rail)),before);
 rail.features[0].attrs.layer="unknown";
 assert.equal(prepare(rail).upper.size,0);
 console.log("Scene projection, picking, triangulation and relative guide checks passed.");
+
+const gap=track(0,"9","Observation");
+gap.profile=[[139,35,8,0],[139.0002,35,10,18],[139.0004,35,null,36],[139.0006,35,15,54]];
+const layered=prepare({...data,features:[building,gap],
+  terrain:{cols:2,rows:2,bbox:data.bbox,z_m:[4,4,4,4]}});
+const observed=mesh(layered);
+const band=observed.find(g=>g.layer==="bands").vertices;
+assert.equal(band.length,42);
+assert.equal(Math.min(...band.filter((v,i)=>i%7===2)),5);
+assert.equal(Math.max(...band.filter((v,i)=>i%7===2)),7);
+assert.deepEqual(pick(observed,cam,layered,[400,300]).map(h=>h.id),[0]);
+assert.ok(observed.every(g=>g.vertices.every(Number.isFinite)));
+console.log("Profile gaps, local elevations and terrain picking passed.");

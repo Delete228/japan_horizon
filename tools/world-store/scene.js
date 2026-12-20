@@ -2,7 +2,10 @@
 // Local east/north/up in meters. The map and the orthographic camera share a target.
 "use strict";
 
+const makeRelief = typeof module !== "undefined" ? require("./terrain.js").relief : relief;
 const colors = {
+  tree:"#428460", vegetation:"#8cbb82", field:"#cfb369", parcel:"#9e5c91", terrain:"#a3b994",
+  photo:"#2554ab", place:"#ba6549", outline:"#795c45", bands:"#007456", heights:"#2564a4",
   building: "#c8cdc5", water: "#81bcce", road: "#fffefa", street: "#c5b8a0",
   bridge: "#d89d40", elevated: "#c9492c", railway: "#755141", tunnel: "#8161a2",
   station: "#175947", furniture: "#5f8772", corridor: "#5481a4", candidate: "#158573"
@@ -16,6 +19,13 @@ function layerOf({kind, attrs}) {
   if (kind === "railway") return tag(attrs.tunnel) ? "tunnel" : tag(attrs.bridge) ? "elevated" : kind;
   if (kind === "stop") return "corridor";
   return kind === "crossing" ? "station" : kind;
+}
+
+function coverColor(f) {
+  if (f.attrs.land_type==="paddy" || f.attrs.crop==="rice") return "#79b49d";
+  if (f.attrs.leaf_type==="needleleaved") return "#39785f";
+  if (f.attrs.leaf_cycle==="deciduous") return "#a3bc60";
+  return colors[f.layer];
 }
 
 function prepare(data) {
@@ -35,11 +45,15 @@ function prepare(data) {
     }
     if (f.layer === "building" && f.attrs.z_min_m != null) bases.push(f.attrs.z_min_m);
   });
+  if (!bases.length && data.terrain?.z_m)
+    for (const value of data.terrain.z_m) if (Number.isFinite(value)) bases.push(value);
   bases.sort((a,b) => a-b);
   const base = bases[Math.floor(bases.length / 2)] ?? 0;
   data.crossings.forEach(p => { p.xy = xy([p.lon,p.lat]); });
   const upper=upperGuides(data);
-  return {...data, xy, geo, rx, ry, base, upper};
+  const world={...data, xy, geo, rx, ry, base, upper};
+  world.relief=makeRelief(world);
+  return world;
 }
 
 // Two schematic guide planes keep overlapping viaducts legible. Compare
@@ -139,10 +153,11 @@ function rgb(hex, light=1) {
 // Build geometry only on selection changes. Each vertex carries the source index for picking.
 function mesh(world) {
   const groups = new Map();
+  const localZ = p => (world.relief.sample(p) ?? world.base)-world.base;
   for (const f of world.features) {
     const {attrs,layer} = f;
     if (!groups.has(layer)) groups.set(layer, []);
-    const out = groups.get(layer);
+    let out = groups.get(layer);
     const triangle = (a,b,c,color) => {
       for (const p of [a,b,c]) out.push(...p,...color,f.index);
     };
@@ -153,12 +168,12 @@ function mesh(world) {
       triangle(a,b,c,color);
       triangle(b,c,d,color);
     };
-    const beam = (a,b,z,width,color,depth=0) => {
+    const beam = (a,b,z,width,color,depth=0,endZ=z) => {
       const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy);
       if (!len) return;
       const u=-dy*width/len/2, v=dx*width/len/2;
       const p=[a[0]+u,a[1]+v,z], q=[a[0]-u,a[1]-v,z];
-      const r=[b[0]+u,b[1]+v,z], s=[b[0]-u,b[1]-v,z];
+      const r=[b[0]+u,b[1]+v,endZ], s=[b[0]-u,b[1]-v,endZ];
       triangle(p,q,r,color);
       triangle(q,s,r,color);
       if (depth) {
@@ -167,6 +182,23 @@ function mesh(world) {
         wall(q,s,z-depth,side);
       }
     };
+    if (f.profile?.length) {
+      const key=layer==="street" ? "heights" : "bands";
+      if (!groups.has(key)) groups.set(key,[]);
+      out=groups.get(key);
+      let prev=null;
+      for (const point of f.profile) {
+        const p=point[2]==null ? null : world.xy(point);
+        if (prev && p)
+          beam(prev,p,prev[2]-world.base,key==="bands"?2.6:1.45,rgb(colors[key]),0,p[2]-world.base);
+        prev=p;
+      }
+      out=groups.get(layer);
+    }
+    if (layer==="tree") {
+      if (!attrs.possible_match) world.relief.tree(f,triangle);
+      continue;
+    }
     if (f.faces.deck || f.faces.underside) {
       for (const [label,faces] of Object.entries(f.faces)) {
         const color = rgb(layer === "road" ? "#fbfbf6" : label === "deck" ? "#efad49" : "#784928");
@@ -179,7 +211,7 @@ function mesh(world) {
     }
     for (const path of f.lines) {
       if (layer === "building") {
-        const ground = (attrs.z_min_m ?? world.base) - world.base;
+        const ground = attrs.z_min_m==null ? localZ(path[0]) : attrs.z_min_m-world.base;
         const height = attrs.height_m || 0;
         const top = ground + height;
         flat(path, top, rgb(height ? "#f3eee1" : "#b7b4a8"));
@@ -188,12 +220,24 @@ function mesh(world) {
           const light = 0.81 + 0.18*(u-x+0.5*(v-y))/(Math.hypot(u-x,v-y) || 1);
           wall([x,y,top],[u,v,top],ground,rgb("#c6cec9",light));
         }
+      } else if (["parcel","outline","field","vegetation"].includes(layer)) {
+        const color=rgb(coverColor(f));
+        if (["field","vegetation"].includes(layer) && f.lines.length===1 && path.length<=500) {
+          triangulate(path.map(([x,y])=>[x,y,localZ([x,y])+.06]),(a,b,c)=>triangle(a,b,c,color));
+        }
+        for (let i=1; i<path.length; i++) {
+          const a=path[i-1], b=path[i];
+          beam(a,b,localZ(a)+.2,.5,color,0,localZ(b)+.2);
+        }
       } else if (["road","water","furniture","bridge"].includes(layer)) {
-        flat(path, {road:-0.5, water:-3, furniture:0.2, bridge:0}[layer],
-             rgb(layer === "road" ? "#e1e3de" : colors[layer]));
+        if (layer==="road" && world.terrain?.z_m) {
+          triangulate(path.map(([x,y])=>[x,y,localZ([x,y])+.08]),
+            (a,b,c)=>triangle(a,b,c,rgb("#e1e3de")));
+        } else flat(path, {road:-0.5, water:-3, furniture:0.2, bridge:0}[layer],
+                    rgb(layer === "road" ? "#e1e3de" : colors[layer]));
       } else if (path.length === 1) {
         const [x,y] = path[0];
-        beam([x-2,y],[x+2,y],2,4,rgb(colors[layer]),2);
+        beam([x-2,y],[x+2,y],localZ([x,y])+2,4,rgb(colors[layer]),2);
       } else {
         // Guide planes are purely diagrammatic. OSM layer never supplies metric Z.
         const z = {tunnel:-7, elevated:world.upper.has(f)?14:8, railway:0.5, street:0.05, corridor:0.1}[layer];
@@ -206,7 +250,9 @@ function mesh(world) {
       }
     }
   }
-  return [...groups].map(([layer,values]) => ({layer, vertices:new Float32Array(values)}));
+  const result=[...groups].map(([layer,values]) => ({layer, vertices:new Float32Array(values)}));
+  if (world.terrain?.z_m) result.push({layer:"terrain", vertices:world.relief.mesh()});
+  return result;
 }
 
 function gpu(canvas) {
@@ -263,6 +309,11 @@ function gpu(canvas) {
       gl.uniform2f(uniform("scale"),2*cam.scale/cam.width,2*cam.scale/cam.height);
       gl.uniform2f(uniform("chosen"),chosen[0] ?? -1,chosen[1] ?? -1);
       for (const group of groups) {
+        // Give surface profiles priority over coincident road faces without changing Z.
+        if (group.layer==="heights" || group.layer==="bands") {
+          gl.enable(gl.POLYGON_OFFSET_FILL);
+          gl.polygonOffset(-1,-2);
+        } else gl.disable(gl.POLYGON_OFFSET_FILL);
         if (!group.buffer) {
           group.buffer = gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER,group.buffer);
@@ -288,6 +339,7 @@ function projected(groups,cam,visit) {
 function pick(groups,cam,world,xy) {
   const hits = new Map();
   projected(groups,cam,(a,b,c,v,i) => {
+    if (v[i+6]<0) return;
     const t = weights(a,b,c,xy);
     if (!t) return;
     const at = j => t[0]*v[i+j] + t[1]*v[i+7+j] + t[2]*v[i+14+j];
@@ -335,4 +387,4 @@ function software(canvas,world,groups,cam,chosen) {
   }
 }
 
-if (typeof module !== "undefined") module.exports = {prepare,view,mesh,pick,triangulate,weights};
+if (typeof module !== "undefined") module.exports = {prepare,view,mesh,pick,triangulate,weights,coverColor};

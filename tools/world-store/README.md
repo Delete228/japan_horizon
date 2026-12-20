@@ -16,23 +16,60 @@ The viewer opens [on this computer](http://127.0.0.1:18796/) at Akihabara. Keep 
 2. Choose **3D scene**. Drag to orbit, Shift-drag or right-drag to pan. **Fit** restores the whole selection. Hide buildings to see the crossing. The Z slider exaggerates vertical distance only in the scene. WebGL uses depth testing. The software fallback sorts triangles and can misorder overlapping geometry.
 3. Open **Crossings** and select a category. Use arrows or click a marker. **Focus** frames the crossing. **Open section** shows a 40 m profile along the street or second track, or west to east for a bridge sample. Hover over a point for its position and elevation. Previous and Next follow the active category.
 4. **Layers** controls geometry and markers. **Inspect** shows attributes and source IDs. Click a shape in either view and use **Next** to inspect overlapping objects. **Data credits** lists the sources used. The retry button near the area name checks the last requested rectangle again.
+5. **Aerial** switches the 2D background to GSI photography and dims the fill. **Photos** marks geotagged Wikimedia Commons files in blue. Select a marker or a nearby photo in an object's card for a credited preview. A photo can look in another direction or show a different year.
+6. Choose **Locate → Hachioji** to compare a hillside with 35 agricultural fragments. Use **Layers → Parcel boundaries** to check lots. Open **Locate → Saved areas** to restore a stored selection with its original object order, profiles and source notices. The retry button rebuilds from source layers. The viewer reopens a recent nonempty Akihabara snapshot on startup.
 
 ### What loads
 
-The local server binds to IPv4 loopback. Only the viewer assets and JSON endpoints are served. Online mode sends selected coordinates to the VK Maps Overpass endpoint and mesh codes to the [PLATEAU catalog](https://api.plateauview.mlit.go.jp/datacatalog/citygml/m:53394631). The browser requests visible locator tiles directly from GSI. Successful sources stay in the local catalog. A partial failure leaves a source notice and the usable layers. A cached source is a snapshot. To compare newer releases use a separate store.
+The local server binds to IPv4 loopback. It serves the viewer, local JSON endpoints and approved JPEG previews. Online mode sends selected coordinates to the VK Maps Overpass endpoint and mesh codes to the [PLATEAU catalog](https://api.plateauview.mlit.go.jp/datacatalog/citygml/m:53394631). The browser requests visible locator and aerial tiles directly from GSI. The local loader sends selected bounds to Wikimedia Commons and the selection center to the GSI reverse geocoder. Further requests use municipality codes, public dataset IDs or tile locations. Successful sources stay in the local catalog. A partial failure leaves a source notice and the usable layers. A cached source is a snapshot. To compare newer releases use a separate store.
 
 - OpenStreetMap covers street and railway ways plus railway stations and crossings in the supported queries. A way can be missed if every vertex lies outside the request. For duplicates among overlapping extracts the live viewer keeps the latest returned version per OSM type and ID. This cannot detect deletions.
 - PLATEAU supplies supported CityGML roads, buildings, bridges, water and furniture where published. The downloader takes one file per mesh and layer, preferring recent releases and then record counts and detail. The pilot also includes the neighboring Kanda River water file and the Chiyoda route and station archive. Unsupported files and missing layers are reported. Empty provider results expire after 24 hours.
-- Two [Tokyo LiDAR sheets](../../docs/world/POINT_CLOUD.md) cover part of Akihabara. A crossing or section touching them can trigger a further 226.5 MB of downloads. The separate point cache and derived triangle indexes are outside the source manifest. Keep the original ZIPs with their credits.
-- Select 5 m to 1 km per side and up to 15,000 displayed features. The budget per request is 768 MiB decoded for OSM and PLATEAU combined, including at most 384 MiB per CityGML file and 24 MiB for Overpass. First loading can take minutes. Continued exploration accumulates source files on disk.
+- [GSI terrain, Tokyo street trees and OSM land cover](../../docs/world/LANDSCAPE.md) provide ground elevation, tree dimensions and woodland or crop tags. Hiding the relief mesh leaves terrain lookups available.
+- [Public-coordinate registration maps and agricultural polygons](../../docs/world/PLOTS.md) use a separate spatial index. Only the central municipality is fetched. The MAFF importer requires an independently cleared extract.
+- [Building outlines, shops and photos](#inspect-a-local-object) have separate sanitized snapshots. A selection can add a 16 MiB site extract and 4 MiB of photo metadata. A JPEG preview is limited to 2 MiB and fetched on demand. Locator and aerial tiles require online mode.
+- Four [Tokyo LiDAR sheets](../../docs/world/POINT_CLOUD.md) cover the pilot except for a narrow strip along the northern edge. A new selection can trigger a further 443 MB of downloads. The separate point cache and derived triangle indexes are outside the source manifest. Keep the original ZIPs with their credits.
+- Select 5 m to 1 km per side and up to 15,000 displayed features. The budget per request is 768 MiB decoded for the core OSM transport and PLATEAU CityGML requests combined, including at most 384 MiB per CityGML file and 24 MiB for Overpass. First loading can take minutes. Continued exploration accumulates source files on disk.
 
 ### Reading height evidence
 
 The local projection approximates east and north in meters. Only usable nonvertical CityGML triangles contribute road and bridge elevations. The viewer resolves local LOD3 road polygon links and samples LOD2 outer floor and ceiling faces by linear interpolation. It skips missing geometry, holes, nontriangular faces and all-zero groups. A road can include a sidewalk or median. A bridge underside can include a support. Road samples every 0.5 m stop at the rectangle. Airborne sections can extend beyond it into the available sheets.
 
-The **Schematic rails** checkbox controls visual guides in 3D. There are two display planes for elevated rail. An upper guide requires a direct plan crossing with a lower tagged viaduct or a same-name continuation from that crossing. Equal, missing or conflicting levels can overlap. The offsets and ribbon widths are illustrative. OSM layers describe order only. Airborne points are an independent overlay and can show through buildings. Compare the measured bands in the section before deciding what a structure represents.
+Use the **Sōbu**, **Chūō** and **Yasukuni** shortcuts to frame three observed crossings. **Gaps** steps through unsupported positions. **Rail profile** and **Road profile** show the selected ways along their length and explain rejected samples. The green strips represent continuous screened airborne observations. Blue strips use supported road elevations. Open [the measurement notes](../../docs/world/PROFILES.md) for the thresholds, profile coverage and examples.
 
-The scene extrudes building outlines by known height, using the median local building base where ground is missing. Missing heights stay flat. Water, street centerlines, furniture, reference lines and outlines without elevation faces use display planes. Geometry is clipped for inspection and can have open sides. No resulting value certifies a passage or enters driving physics.
+The **Diagram guides** checkbox controls schematic rails, street centerlines and route lines in 3D. There are two display planes for elevated rail. An upper guide requires a direct plan crossing with a lower tagged viaduct or a same-name continuation from that crossing. Equal, missing or conflicting levels can overlap. The offsets and ribbon widths are illustrative. OSM layers describe order only. Airborne points are an independent overlay and can show through buildings. Compare the measured bands in the section before deciding what a structure represents.
+
+The scene extrudes building outlines by known height, falling back to local relief at the first vertex or the scene base where a ground face is missing. Missing heights stay flat. The relief mesh starts hidden where measured road profiles are available, since independent ground samples may obscure a road surface. Toggle **Relief** to compare. Gray roads without surface models, fields and cover use approximate vertex draping. Water, schematic routes, furniture and unmeasured bridge outlines use display planes. Geometry is clipped for inspection and can have open sides. No resulting value certifies a passage or enters driving physics.
+
+## Inspect a local object
+
+`world_store.py` queries the original catalog. `registry.py` queries the combined records saved by the viewer. Run from the repository root, using your store path. These examples show an original pilot source ID. You can substitute the `obj_…` ID displayed in **Inspect**.
+
+```sh
+export JH_WORLD_STORE="../japan_horizon_world_data"
+python3 tools/world-store/registry.py --store "$JH_WORLD_STORE"
+python3 tools/world-store/registry.py --store "$JH_WORLD_STORE" rail-osm/way/1410539132
+python3 tools/world-store/registry.py --store "$JH_WORLD_STORE" --full rail-osm/way/1410539132
+python3 tools/world-store/registry.py --store "$JH_WORLD_STORE" --photo rail-osm/way/1410539132
+python3 tools/world-store/registry.py --store "$JH_WORLD_STORE" --verify
+```
+
+The default output lists the 50 most recent windows. An ID returns its most recent compact evidence record. Add `--window KEY` to select a particular rectangle. Use `--full` for geometry, source credits, metric frame and samples. Only `--photo` enables a network request in this CLI. It returns `preview_file` for the nearest candidate and writes a JSON credit file alongside the JPEG in `previews/`. With no suitable photo, retain unknown appearance.
+
+### Matching and limitations
+
+- **Buildings.** Compare simple PLATEAU ground exteriors with closed OSM building ways using a 48 × 48 approximate intersection-over-union grid. Require 75% overlap and no competing match at 30% or above in either direction. Only fill missing attributes. Keep original tags, overlap, per-field origin and differences. Reject ambiguous height units and floor ranges. Unpaired OSM outlines stay visible through a separate layer. Multiple exterior parts, holes, missed ways and boundary clipping limit the match.
+- **Nearby features.** Associate shop and amenity nodes only with a unique containing footprint. Preserve explicit level tags. A parcel hint tests the footprint bounding-box center if inside the building. Photo distances also use bounding-box centers. Retain up to two nearby photos within 100 m. None of these tests establishes a tenant's floor, ownership or a camera's subject.
+- **Photo sources.** A [Commons geosearch](https://www.mediawiki.org/wiki/API:Geosearch) requests up to 40 files. Filter [image metadata](https://www.mediawiki.org/wiki/API:Imageinfo) to geotagged JPEGs with creator or attribution and a matching CC BY, CC BY-SA or CC0 link. Review the [individual file and reuse conditions](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) before further use. The browser receives a local thumbnail by cache key. Source links open external sites only when followed.
+- **Pilot.** Our original 499 m selection returned 463 PLATEAU shells, 481 OSM outlines, 607 place nodes and 40 photo references. The matcher combined 208 outline pairs and flagged differences on 41. Of the shells, 196 contained at least one unambiguous place node. These figures describe the local snapshot. The 2,289 displayed records include reference layers and unmerged alternatives.
+
+### Back up the store
+
+Stop the server and copy the entire private store. Do not add any of it to Git. The core manifest alone covers only `catalog.sqlite3` and `objects/`. Keep `context.sqlite3` for sanitized OSM and Commons windows and JPEGs, `landscape/` for terrain and vegetation, `plots/` for registration and agriculture, and `tokyo-lidar/` for the survey archives and indexes. Use both verification commands. The registry check covers SQLite consistency, stored selection and object hashes, context and cached JPEG hashes, landscape payload hashes, survey archive digests and cell ZIP checks. It cannot recheck transient parcel downloads.
+
+`identities.sqlite3` is the durable mapping from source keys to opaque object IDs. Allocate a new ID once during ingestion, then pin this registry for reproducible work. Reuse a matching secondary outline when a primary ID changes and its old primary is absent. Preserve conflicts for review. Independent empty stores allocate independent IDs. Keep the registry across source refreshes and review splits before feeding the [generator pipeline](../../docs/art/WORLD_GENERATOR_SPEC.md). The viewer emits research records with native elevation references. The builder still needs reviewed anchors, datum transforms and style decisions.
+
+`world.sqlite3` stores each selection by its exact bounds. A rebuild replaces that window atomically. Nearby rectangles coexist and may contain different samples of one way. The same selection can have different data after a source refresh. Keep a separate backup before comparing releases. `--offline` suppresses provider requests, including uncached thumbnails. It can still write derived snapshots locally.
 
 ## Open a standalone 2D preview
 
@@ -96,6 +133,7 @@ All fields in this example except `query` are required. Optional metadata such a
 ```sh
 python3 -m unittest discover -s tools/world-store -v
 node tools/world-store/test_scene.js
+node tools/world-store/test_terrain.js
 ```
 
 The tests use synthetic records. Node.js is only needed for the scene tests. The original private pilot contains 13 files and 10,292 records. Its 500 m preview includes 1,077 records, with 15 reference records initially hidden. Buildings whose ground geometry or roof proxy bounds touch the window are included, so the count can exceed the [428 buildings selected by roof center](../../docs/world/AKIHABARA.md).

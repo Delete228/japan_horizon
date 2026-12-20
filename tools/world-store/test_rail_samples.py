@@ -41,7 +41,7 @@ class AirborneTests(unittest.TestCase):
         self.root = Path(temp.name)
 
     def sample(self, raw, crossing):
-        pin = (-6000, len(raw), sha256(raw).hexdigest())
+        pin = (-6000, -33600, len(raw), sha256(raw).hexdigest())
         with patch.dict(lidar.TILES, {TILE: pin}), patch.object(lidar, "urlopen", return_value=BytesIO(raw)):
             warnings = lidar.enrich(self.root, [crossing], lambda message: None, download=True)
         self.assertEqual(warnings, [])
@@ -68,6 +68,31 @@ class AirborneTests(unittest.TestCase):
             index.assert_not_called()
         self.assertEqual(first, second)
 
+    def test_window_loads_south_sheet_even_without_crossings(self):
+        south = (139.7709, 35.6954, 139.7711, 35.6957)
+        with patch.object(lidar, "_cache", return_value=None) as cache:
+            self.assertEqual(lidar.cover(self.root, (135, 34, 135.001, 34.001), print), [])
+            cache.assert_not_called()
+            issues = lidar.cover(self.root, south, print)
+            self.assertEqual(len(issues), 1)
+            self.assertIn("09LD1825", issues[0])
+            cache.assert_called_once_with(self.root / "tokyo-lidar", "09LD1825", False, print)
+
+    def test_south_sheet_origin_and_spatial_support(self):
+        tile = "09LD1825"
+        pos = (139.771, 35.6956)
+        x, y = (round(v * 1000) for v in lidar._project(*pos))
+        points = [(x - EAST + dx, y - NORTH + dy, 12650)
+                  for dx in (-600, 600) for dy in (-600, 600) for _ in range(8)]
+        raw = synthetic(points, tile)
+        key = (*lidar.TILES[tile][:2], len(raw), sha256(raw).hexdigest())
+        point = dict(lon=pos[0], lat=pos[1])
+        with patch.dict(lidar.TILES, {tile: key}), patch.object(lidar, "urlopen", return_value=BytesIO(raw)):
+            self.assertEqual(lidar.enrich(self.root, [point], lambda _: None, download=True), [])
+        self.assertEqual(point["lidar"]["tile"], tile)
+        self.assertEqual(point["lidar"]["z_m"], 12.65)
+        self.assertTrue(point["lidar"]["distributed"])
+
     def test_no_band_in_stacked_returns(self):
         crossing = LOCATION.copy()
         self.sample(synthetic([(0, 0, 5500), (0, 0, 15000)] * 40), crossing)
@@ -79,7 +104,7 @@ class AirborneTests(unittest.TestCase):
         adjacent = "09LD1816"
         other = synthetic([(20000, 1000, 6250)], adjacent)
         archives = {TILE: raw, adjacent: other}
-        pins = {key: (lidar.TILES[key][0], len(data), sha256(data).hexdigest())
+        pins = {key: (*lidar.TILES[key][:2], len(data), sha256(data).hexdigest())
                 for key, data in archives.items()}
         with patch.dict(lidar.TILES, pins), patch.object(lidar, "urlopen") as download:
             download.side_effect = [BytesIO(raw), BytesIO(other)]

@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>World viewer · Japan Horizon</title>
 <link rel="stylesheet" href="/atlas.css">
+<script defer src="/terrain.js"></script>
 <script defer src="/scene.js"></script>
 <script defer src="/atlas.js"></script>
 </head>
@@ -31,17 +32,22 @@
       <div><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></div>
       <button id="fit" title="Fit selection">Fit</button>
     </div>
+    <div id="mapTools" hidden>
+      <button id="aerial" aria-pressed="false">Aerial</button>
+      <button id="photos" aria-pressed="false">Photos</button>
+    </div>
     <div id="sceneTools" hidden>
-      <label><input type="checkbox" id="guides" checked> Schematic rails</label>
+      <label><input type="checkbox" id="guides"> Diagram guides</label>
       <label><input type="checkbox" id="blocks" checked> Buildings</label>
+      <label><input type="checkbox" id="relief"> Relief</label>
       <label>Z <input type="range" id="stretch" min="1" max="4" value="1" step=".5"><output>1×</output></label>
     </div>
     <div id="help" hidden>Drag to orbit · Shift + drag to pan · Scroll to zoom</div>
-    <div id="legend"><span><i class="red"></i>Elevated rail</span><span><i class="purple"></i>Tunnel</span><span><i class="ochre"></i>Bridge</span><span><i class="green"></i>LiDAR</span></div>
+    <div id="legend"><span id="railKey"><i class="red"></i>Elevated rail</span><span id="bandKey"><i class="band"></i>Airborne band</span><span id="roadKey"><i class="blue"></i>Road Z</span><span><i class="ochre"></i>Bridge</span><span><i class="green"></i>LiDAR</span></div>
     <div id="hint"></div>
     <div id="loading" role="status" hidden><div class="spinner"></div><span></span></div>
     <div id="error" role="alert" hidden></div>
-    <div id="bar"><span id="scale"></span><span id="coordinates"></span><span id="base" hidden><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer">地理院タイル · GSI</a></span><button id="credits">Sources</button></div>
+    <div id="bar"><span id="scale"></span><span id="coordinates"></span><span id="ground"></span><span id="base" hidden><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer">地理院タイル · GSI</a></span><button id="credits">Sources</button></div>
   </section>
   <aside>
     <div class="area">
@@ -54,6 +60,7 @@
       <details id="warnings" hidden><summary></summary><div></div></details>
       <section id="checks">
         <select aria-label="Crossing type" id="kind"></select>
+        <div id="sites" hidden></div>
         <div id="step"><button id="previous" aria-label="Previous crossing">←</button><span id="number"></span><button id="next" aria-label="Next crossing">→</button></div>
         <div id="section"></div>
       </section>
@@ -70,7 +77,11 @@
     <label>Latitude<input id="lat" type="number" step="any" min="20" max="46" required></label>
     <label>Longitude<input id="lon" type="number" step="any" min="122" max="154" required></label>
     <label>Side length in meters<input id="size" type="number" min="5" max="1000" value="500" required></label>
-    <div class="actions"><button value="pilot" formnovalidate>Akihabara</button><button value="load" class="strong">Load area</button></div>
+    <div class="actions"><button value="pilot" formnovalidate>Akihabara</button><button value="fields" formnovalidate>Hachioji</button><button value="load" class="strong">Load area</button></div>
+    <label id="past" hidden>Saved areas
+      <select id="saved" aria-label="Saved areas"></select>
+    </label>
+    <button value="restore" id="restore" formnovalidate hidden>Open saved area</button>
     <p>Online selections fetch missing source files. A new area may need several hundred megabytes.</p>
   </form>
 </dialog>
@@ -80,6 +91,7 @@
   <p>For local research. All geometry is processed for the selected window. The locator map loads live <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI tiles</a> online.</p>
   <p><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL 1.0</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/">Project PLATEAU terms</a></p>
   <p><a href="https://catalog.data.metro.tokyo.lg.jp/dataset/t000029d0000000024">Tokyo Metropolitan Government · 23 wards airborne LiDAR (2024 release)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · sampled where available.</p>
+  <p><a href="https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia">Wikimedia Commons</a> · geotagged photos link to their individual credits and licenses. A location does not establish the subject of a photo.</p>
   <div id="records"></div>
 </dialog>
 <dialog id="slice">

@@ -12,12 +12,15 @@ const categories = {
   tunnel:"Rail tunnel × street", other:"Unclassified rail × street"
 };
 const layers = {
+  bands:"Airborne bands",heights:"Road profiles",terrain:"Relief · 3D",photo:"Photo locations",
+  parcel:"Parcel boundaries",field:"Fields",vegetation:"Land cover",tree:"Trees",
+  outline:"OSM reference outlines",place:"Shops & amenities",
   building:"Buildings",road:"Road surfaces",street:"Street centerlines",water:"Water",bridge:"Bridge surfaces",
   elevated:"Elevated rail",railway:"Other rail",tunnel:"Tunnel",station:"Stations & crossings",
   furniture:"Street furniture",corridor:"Reference routes & stops",candidate:"Crossing markers"
 };
-const active = new Set(Object.keys(layers).filter(k=>!["furniture","corridor"].includes(k)));
-let world, pilot, loading=false, spatial=false, selecting=false, pending, selected, group=[], cursor=0;
+const active = new Set(Object.keys(layers).filter(k=>!["furniture","corridor","photo","place","outline","parcel"].includes(k)));
+let aerial=false, world, pilot, loading=false, spatial=false, selecting=false, pending, selected, group=[], cursor=0;
 let inspected=[], hit=0, page="check", chosen=[], meshes=[];
 const camera = {x:0,y:0,yaw:0,pitch:Math.PI/2,scale:1,stretch:1};
 const canvas = el("overlay"), glCanvas = el("model");
@@ -53,29 +56,42 @@ function tab(id) {
 }
 for (const key of ["check","layers","inspect"]) el(key).onclick=()=>tab(key);
 
+function toggleLayer(key,on) {
+  if (on) active.add(key);
+  else active.delete(key);
+  el("blocks").checked=active.has("building");
+  el("relief").checked=active.has("terrain");
+  el("photos").setAttribute("aria-pressed",String(active.has("photo")));
+  paint();
+}
 function layerControls() {
   const panel=el("layerList");
   panel.replaceChildren();
+  if (world.terrain?.z_m) {
+    const {models,spacing_m,z_m}=world.terrain;
+    add(panel,"p",models.join(" + ")+" · "+spacing_m.toFixed(1)+" m grid · "+fmt(z_m.filter(Number.isFinite).length)+" elevations");
+  }
   for (const [key,title] of Object.entries(layers)) {
-    const count=key==="candidate" ? world.crossings.length : world.features.filter(f=>f.layer===key).length;
+    const count=key==="candidate" ? world.crossings.length :
+      key==="terrain" ? (world.terrain?.z_m?.filter(Number.isFinite).length || 0) :
+      ["bands","heights"].includes(key) ?
+        world.features.filter(f=>f.evidence?.valid && (key==="bands")===(f.kind==="railway")).length :
+        world.features.filter(f=>f.layer===key).length;
     const row=add(panel,"label",null,"row");
     const box=add(row,"input");
     box.type="checkbox";
-    box.checked=active.has(key);
+    box.checked=!!count && active.has(key);
     box.disabled=!count;
-    box.onchange=()=>{
-      if (box.checked) active.add(key);
-      else active.delete(key);
-      el("blocks").checked=active.has("building");
-      paint();
-    };
+    box.onchange=()=>toggleLayer(key,box.checked);
     add(row,"i").style.background=colors[key];
     row.append(title);
     add(row,"span",fmt(count));
   }
   const n=world.features.filter(f=>f.kind==="road" && f.faces.deck).length;
   add(panel,"p",fmt(n)+" road objects have modeled elevations. Counts include objects touching the selection.");
-  add(panel,"p","In 3D, turn off schematic rails to compare only mapped surfaces and laser samples.");
+  add(panel,"p","Profile counts include ways with accepted samples. Gaps stay open. Diagram guides show relative order in 3D.");
+  add(panel,"p","Green fields indicate paddy land or rice tags. Gold indicates other or unknown fields. A parcel outline does not establish ownership.");
+  add(panel,"p","Window "+world.window);
 }
 
 function inspect(hits) {
@@ -100,12 +116,40 @@ function describe() {
     tab("inspect");
   });
   add(panel,"p", (hit+1)+" / "+inspected.length+" · "+layers[f.layer]);
-  add(panel,"p",f.id);
+  add(panel,"p",f.world_id);
+  if (f.kind==="photo") {
+    showPhoto(panel,f);
+    return;
+  }
+  if (f.identity_review) add(panel,"p","Check identity against "+f.identity_review,"note");
+  if (f.evidence) longitudinal(panel,f);
+  if (f.outline) {
+    add(panel,"p","OSM outline overlap "+Math.round(f.outline.overlap*100)+"% · "+f.outline.id);
+    for (const [key,value] of Object.entries(f.conflicts || {}))
+      add(panel,"p","Check "+key+" · PLATEAU "+f.attrs[key]+" / OSM "+value,"note");
+  }
+  if (f.nearby) {
+    add(panel,"h3","Nearby photos");
+    add(panel,"p","Location only. The subject may differ.");
+    for (const [d,wid] of f.nearby) related(panel,wid,fmt(d)+" m · ");
+  }
+  for (const key of ["places","parcel_hints","ambiguous"]) if (f[key]) {
+    add(panel,"h3",({places:"Places inside outline",parcel_hints:"Parcel at center",ambiguous:"Possible buildings"})[key]);
+    for (const wid of f[key]) related(panel,wid);
+  }
+  if (f.within) related(panel,f.within,"Inside · ");
+  if (f.alternatives) for (const [wid,score] of Object.entries(f.alternatives))
+    related(panel,wid,"Overlap "+Math.round(100*score)+"% · ");
   if (z!=null && (f.faces.deck || f.faces.underside)) pair(panel,"Selected face",meters(z));
   if (f.kind==="railway") add(panel,"p","OSM layer describes local order. Rail elevation is unknown.","note");
-  for (const [key,value] of Object.entries(f.attrs)) pair(panel,key,value);
+  for (const [key,value] of Object.entries(f.attrs)) pair(panel,key+(f.derived_from?.[key]?" · OSM":""),value);
+  if (f.outline) {
+    const tags=add(panel,"details");
+    add(tags,"summary","Original OSM tags");
+    for (const [key,value] of Object.entries(f.outline.tags)) pair(tags,key,value);
+  }
   for (const [key,faces] of Object.entries(f.faces)) pair(panel,key+" triangles",fmt(faces.length));
-  add(panel,"p",world.sources[f.source].version);
+  add(panel,"p",f.id+" · "+world.sources[f.source].version);
 }
 
 function chart(parent, rows) {
@@ -142,6 +186,19 @@ function section() {
   const p=selected, panel=el("section");
   panel.replaceChildren();
   show("step",!!p);
+  const sites=el("sites");
+  sites.replaceChildren();
+  if (p?.kind==="elevated") {
+    for (const [title,lon,lat] of [["Sōbu",139.7711992,35.6985391],["Chūō",139.7707342,35.6966848],
+      ["Yasukuni",139.7714734,35.6956727]]) {
+      const sample=group.find(c=>Math.abs(c.lon-lon)<.000002 && Math.abs(c.lat-lat)<.000002);
+      if (sample) action(sites,title,()=>choose(sample,true)).setAttribute("aria-pressed",String(p===sample));
+    }
+    const gaps=group.filter(c=>c.evidence?.band_z_m==null);
+    if (gaps.length && gaps.length<group.length)
+      action(sites,"Gaps · "+gaps.length,()=>choose(gaps[(gaps.indexOf(p)+1)%gaps.length],true));
+  }
+  sites.hidden=!sites.childElementCount;
   if (!p) {
     add(panel,"p","No crossings of this type in the selection. Try a larger area.");
     return;
@@ -162,10 +219,17 @@ function section() {
   if (road!=null) rows.push(["Road surface",road,"#485e65"]);
   if (deck!=null) rows.push(["Deck",deck,"#a15a10"]);
   if (bottom!=null) rows.push(["Underside",bottom,"#926435"]);
-  if (p.lidar) rows.push(["LiDAR band",p.lidar.z_m,"#087761"]);
+  if (p.lidar) rows.push([p.evidence && p.evidence.band_z_m==null?"Raw returns":"LiDAR band",
+                         p.lidar.z_m,p.evidence && p.evidence.band_z_m==null?"#935a19":"#087761"]);
   chart(panel,rows);
   if (p.trace?.length || p.profile?.length)
     action(panel,"Open section  ↗",openSection,"plain sectionLink");
+  if (p.evidence) {
+    pair(panel,"Profile",p.evidence.reason);
+    add(panel,"p","Airborne returns do not establish rail height or clearance.","warning");
+    const links=add(panel,"div",null,"actions profiles");
+    for (const f of [a,b]) action(links,f.kind==="street"?"Road profile":"Rail profile",()=>inspect([{id:f.index}]));
+  }
   if (road==null && p.kind!=="tracks") pair(panel,"Road surface",p.levels.road?"Multiple faces":"Unknown");
   if (bridge) {
     pair(panel,"Local difference",bottom!=null && road!=null ? meters(bottom-road) : "Unknown");
@@ -182,7 +246,7 @@ function section() {
     pair(panel,"Rail elevation","Unknown");
     const note=p.lidar ? "Airborne returns can hit roofs or equipment. Clearance is unknown." :
       "Relative order only. No confirmed rail profile or clearance at this point.";
-    add(panel,"p",note,"note");
+    if (!p.evidence) add(panel,"p",note,"note");
   }
   add(panel,"p",p.lat.toFixed(6)+"° N  ·  "+p.lon.toFixed(6)+"° E","sub");
   const buttons=add(panel,"div",null,"actions");
@@ -207,11 +271,20 @@ function install(data) {
   if (renderer) renderer.dispose(meshes);
   meshes=[];
   world=prepare(data);
+  const measured=world.features.some(f=>f.kind==="street" && f.evidence?.valid);
+  toggleLayer("terrain",!!data.terrain?.z_m && !measured);
+  el("relief").disabled=!data.terrain?.z_m;
+  el("aerial").disabled=!data.online;
+  el("photos").disabled=!world.features.some(f=>f.layer==="photo");
+  if (!data.online) aerial=false;
+  show("mapTools",!spatial && !selecting);
   const akiba=Math.abs(world.geo([0,0])[0]-139.771)<.006 && Math.abs(world.geo([0,0])[1]-35.6976)<.005;
-  set("region",akiba?"TOKYO  /  JAPAN":"JAPAN");
-  set("name",akiba?"Akihabara":"Selected area");
+
+  const hachioji=Math.abs(world.geo([0,0])[0]-139.4036)<.005 && Math.abs(world.geo([0,0])[1]-35.6361)<.005;
+  set("region",akiba || hachioji?"TOKYO  /  JAPAN":"JAPAN");
+  set("name",akiba?"Akihabara":hachioji?"Hachioji":"Selected area");
   set("summary",fmt(world.rx*2)+" × "+fmt(world.ry*2)+" m  ·  "+fmt(world.features.length)+" objects");
-  set("mode",world.online?"Local + online":"Offline cache");
+  set("mode",world.saved ? (world.online?"Saved area · online":"Saved area · offline") : world.online?"Local + online":"Offline cache");
   el("records").replaceChildren();
   for (const text of new Set(Object.values(world.sources).map(s=>s.credit))) add(el("records"),"p",text);
   const warnings=el("warnings");
@@ -230,8 +303,10 @@ function install(data) {
   el("kind").hidden=!world.crossings.length;
   // Start with observed evidence near the center. Keep stable stepping order afterwards.
   const ranked=p=>Math.hypot(...p.xy.slice(0,2));
-  const samples=world.crossings.filter(p=>p.lidar).sort((a,b)=>ranked(a)-ranked(b));
-  choose(samples[0],false);
+  const samples=world.crossings.filter(p=>p.lidar).sort((a,b)=>
+    Number(b.evidence?.band_z_m!=null)-Number(a.evidence?.band_z_m!=null) || ranked(a)-ranked(b));
+  choose(samples.find(p=>Math.abs(p.lon-139.7711992)<.000002 && Math.abs(p.lat-35.6985391)<.000002) || samples[0],false);
+  if (!world.crossings.length) tab("layers");
   fit();
 }
 
@@ -247,7 +322,7 @@ function message(text) {
   clearTimeout(message.timer);
   message.timer=setTimeout(()=>show("error",false),6500);
 }
-async function loadArea(bounds) {
+async function loadArea(bounds,windowId=null) {
   if (loading) return;
   loading=true;
   pending=bounds;
@@ -262,10 +337,13 @@ async function loadArea(bounds) {
     } catch { /* The main request reports any connection failure. */ }
   },800);
   try {
-    const data=await request("/api/area",{method:"POST",headers:{"Content-Type":"application/json",
-      "X-World-Viewer":"1"},body:JSON.stringify(bounds)});
+    const data=await request(windowId?"/api/window":"/api/area",{method:"POST",headers:{"Content-Type":"application/json",
+      "X-World-Viewer":"1"},body:JSON.stringify(windowId || bounds)});
     install(data);
-  } catch (error) { message(error.message); }
+  } catch (error) {
+    if (windowId) message("Saved area unavailable. Retry to rebuild from source layers.");
+    else message(error.message);
+  }
   finally {
     clearInterval(timer);
     loading=false;
@@ -275,16 +353,35 @@ async function loadArea(bounds) {
 }
 el("reload").onclick=()=>loadArea(pending || pilot);
 el("sourceList").onclick=el("credits").onclick=()=>el("sources").showModal();
-el("locate").onclick=()=>{
+let saved=[];
+el("locate").onclick=async()=>{
   const [lon,lat]=world ? world.geo([camera.x,camera.y]) : [139.771,35.6976];
   el("lat").value=lat.toFixed(7);
   el("lon").value=lon.toFixed(7);
   el("go").returnValue="";
+  show("past",false);
+  show("restore",false);
   el("go").showModal();
+  try {
+    saved=(await request("/api/windows")).windows;
+    const select=el("saved");
+    select.replaceChildren();
+    for (const {bbox:[w,s,e,n],count,updated,window:id} of saved) {
+      const center=mid(s,n).toFixed(5)+" N, "+mid(w,e).toFixed(5)+" E";
+      add(select,"option",center+" · "+fmt(count)+" · "+updated.slice(0,10)).value=id;
+    }
+    show("past",!!saved.length);
+    show("restore",!!saved.length);
+  } catch (error) {message(error.message);}
 };
 el("go").onclose=()=>{
   const how=el("go").returnValue;
+  if (how==="restore") {
+    const row=saved.find(w=>w.window===el("saved").value);
+    if (row) loadArea(row.bbox,row.window);
+  }
   if (how==="pilot") loadArea(pilot);
+  if (how==="fields") loadArea([139.40084,35.63385,139.40636,35.63835]);
   if (how!=="load") return;
   const y=+el("lat").value,x=+el("lon").value,r=+el("size").value/2;
   const dx=r/(111320*Math.cos(radians(y))),dy=r/110950;
@@ -305,13 +402,13 @@ function basemap(ctx) {
   }
   const [x0,y0]=tile(world.geo(cam.ground(0,0))), [x1,y1]=tile(world.geo(cam.ground(cam.width,cam.height)));
   if ((x1-x0+1)*(y1-y0+1)>100) return;
-  ctx.globalAlpha=selecting ? .78 : .20;
+  ctx.globalAlpha=aerial ? 1 : selecting ? .78 : .20;
   for (let x=x0;x<=x1;x++) for (let y=y0;y<=y1;y++) {
-    const key=[z,x,y].join("/");
+    const key=[aerial?"seamlessphoto":"pale",z,x,y].join("/")+(aerial?".jpg":".png");
     if (!tiles.has(key)) {
       const img=new Image();
       img.onload=paint;
-      img.src="https://cyberjapandata.gsi.go.jp/xyz/pale/"+key+".png";
+      img.src="https://cyberjapandata.gsi.go.jp/xyz/"+key;
       if (tiles.size>150) tiles.delete(tiles.keys().next().value);
       tiles.set(key,img);
     }
@@ -339,13 +436,16 @@ function linePath(points,close=false) {
 }
 function visible(key) {
   return active.has(key) && (!spatial || el("guides").checked ||
-    !["railway","elevated","tunnel","corridor"].includes(key));
+    !["railway","elevated","tunnel","corridor","street"].includes(key));
 }
 function diagram(ctx) {
   const {rx,ry}=world;
   const box=linePath([[-rx,ry],[rx,ry],[rx,-ry],[-rx,-ry]],true);
   const online=!spatial && world.online;
-  show("base",online);
+  show("base",online || !!world.terrain?.z_m);
+  show("railKey",visible("elevated"));
+  show("bandKey",visible("bands") && world.features.some(f=>f.kind==="railway" && f.evidence?.valid));
+  show("roadKey",visible("heights") && world.features.some(f=>f.kind==="street" && f.evidence?.valid));
   if (online) basemap(ctx);
   ctx.lineWidth=1;
   ctx.strokeStyle="#738e861f";
@@ -358,7 +458,7 @@ function diagram(ctx) {
     }
   }
   ctx.fillStyle=spatial ? "#dde1d7" : "#efeee7";
-  if (world.features.length) ctx.fill(box);
+  if (world.features.length && (spatial || !aerial)) ctx.fill(box);
   ctx.lineWidth=1.5;
   ctx.strokeStyle="#648e82";
   ctx.stroke(box);
@@ -367,18 +467,19 @@ function diagram(ctx) {
   ctx.clip(box);
   ctx.lineJoin=ctx.lineCap="round";
   targets=[];
-  for (const layer of ["water","road","building","furniture","street","bridge","corridor","tunnel",
-                       "railway","elevated","station"]) {
+  for (const layer of ["vegetation","field","water","road","building","furniture","street","bridge","corridor","tunnel",
+                       "railway","elevated","outline","parcel","tree","station","place","photo"]) {
     if (!visible(layer)) continue;
-    const area=["water","road","building","furniture","bridge"].includes(layer);
+    const area=["water","road","building","furniture","bridge","vegetation","field"].includes(layer);
     const paths=[];
     for (const f of world.features) {
-      if (f.layer!==layer) continue;
+      if (f.layer!==layer || (layer==="tree" && f.attrs.possible_match)) continue;
       for (const points of f.lines) {
         const path=linePath(points,area);
         if (points.length===1) {
           const [x,y]=cam.project(points[0]);
-          path.arc(x,y,6,0,Math.PI*2);
+          const radius=layer==="tree" ? clamp(cam.scale*(f.attrs.crown_diameter_m||3)/2,1.6,18) : layer==="place" ? 3 : 6;
+          path.arc(x,y,radius,0,Math.PI*2);
         }
         const item={path,id:f.index,fill:area || points.length===1};
         paths.push(item);
@@ -395,10 +496,15 @@ function diagram(ctx) {
     if (layer==="tunnel") ctx.setLineDash([7,5]);
     for (const {path,fill,id} of paths) {
       const highlight=chosen.includes(id);
+      ctx.globalAlpha=aerial && !highlight && !["photo","place","parcel","outline"].includes(layer) ? .21 : 1;
       if (fill) {
-        ctx.fillStyle=highlight ? "#5abbac" : color;
+        ctx.fillStyle=highlight ? "#5abbac" : coverColor(world.features[id]);
         ctx.fill(path);
-        if (layer==="building" || layer==="bridge" || highlight || layer==="station") {
+        if (layer==="photo") {
+          ctx.strokeStyle="white";ctx.lineWidth=1.5;ctx.stroke(path);
+          const [x,y]=cam.project(world.features[id].lines[0][0]);
+          circle(ctx,x,y,1.7,"white");
+        } else if (layer==="building" || layer==="bridge" || highlight || layer==="station") {
           ctx.strokeStyle=highlight ? "#176958" : layer==="station" ? "white" :
             layer==="bridge" ? "#aa752a" : "#aeb7b0";
           ctx.lineWidth=highlight || layer==="station" ? 2 : .7;
@@ -415,7 +521,25 @@ function diagram(ctx) {
         }
       }
     }
+    ctx.globalAlpha=1;
     ctx.setLineDash([]);
+  }
+  for (const f of world.features) if (f.evidence?.valid) {
+    const key=f.kind==="street"?"heights":"bands";
+    if (!visible(key)) continue;
+    const path=new Path2D();
+    let start=true;
+    for (const point of f.profile) {
+      if (point[2]==null) { start=true;continue; }
+      const [x,y]=cam.project(world.xy(point));
+      if (start) path.moveTo(x,y);
+      else path.lineTo(x,y);
+      start=false;
+    }
+    targets.push({id:f.index,path,fill:false});
+    ctx.strokeStyle=chosen.includes(f.index)?"#062f33":colors[key];
+    ctx.lineWidth=(key==="bands"?2.5:1.3)+(chosen.includes(f.index)?2:0);
+    ctx.stroke(path);
   }
   ctx.restore();
 }
@@ -439,6 +563,14 @@ function annotations(ctx) {
       label(ctx,featureName(f)+" Sta.",x,y-12,"#1d483c");
     }
   }
+  const photo=page==="inspect" && world.features[chosen[0]];
+  if (photo?.kind==="photo") {
+    const at=photo.lines[0][0];
+    const height=spatial ? (world.relief.sample(at) ?? world.base)-world.base+2 : 0;
+    const [x,y]=cam.project([at[0],at[1],height]);
+    circle(ctx,x,y,9,colors.photo,"white",2);
+    circle(ctx,x,y,3,"white",colors.photo);
+  }
   if (visible("candidate")) {
     for (const p of group) {
       const z=p.kind==="span" ? p.levels.deck?.[0]?.[0] : p.lidar?.z_m ?? p.levels.road?.[0]?.[0];
@@ -453,7 +585,8 @@ function annotations(ctx) {
         }
       }
       if (!spatial || p.lidar || p.kind==="span" || page==="check")
-        circle(ctx,x,y,p.lidar?3:2.6,p.lidar?"#00866a":"#fbf7ed",p.lidar?"white":"#45665d");
+        circle(ctx,x,y,p.lidar?3:2.6,p.evidence && p.evidence.band_z_m==null ? "#fbf7ed" :
+          p.lidar?"#00866a":"#fbf7ed",p.evidence?.band_z_m!=null?"white":"#45665d");
     }
     const spot=markers.find(m=>m.p===selected);
     if (spot && page==="check") {
@@ -518,6 +651,7 @@ function draw() {
   el("scale").style.width=dist*camera.scale+"px";
   const [lon,lat]=world.geo([camera.x,camera.y]);
   set("coordinates",lat.toFixed(5)+"° N  ·  "+lon.toFixed(5)+"° E");
+  set("ground",world.terrain?.z_m ? "Center DEM "+meters(world.relief.sample([camera.x,camera.y])) : "");
 }
 function paint() {
   if (!frame) frame=requestAnimationFrame(draw);
@@ -562,6 +696,7 @@ function mode(enable) {
 function selectMode(on) {
   if (on) mode(false);
   selecting=on;
+  show("mapTools",!!world && !spatial && !selecting);
   el("map").classList.toggle("drawing",on);
   el("select").classList.toggle("active",on);
   el("select").lastChild.textContent=on?"Cancel":"Select area";
@@ -577,6 +712,15 @@ function zoom(factor,x=canvas.clientWidth/2,y=canvas.clientHeight/2) {
   camera.x+=old[0]-next[0];camera.y+=old[1]-next[1];paint();
 }
 el("select").onclick=()=>selectMode(!selecting);
+el("aerial").onclick=()=>{
+  aerial=!aerial;
+  el("aerial").setAttribute("aria-pressed",String(aerial));
+  paint();
+};
+el("photos").onclick=()=>{
+  toggleLayer("photo",!active.has("photo"));
+  layerControls();
+};
 el("flat").onclick=()=>mode(false);
 el("orbit").onclick=()=>mode(true);
 el("plus").onclick=()=>zoom(1.5);
@@ -594,6 +738,10 @@ el("blocks").onchange=()=>{
   layerControls();paint();
 };
 el("guides").onchange=paint;
+el("relief").onchange=()=>{
+  toggleLayer("terrain",el("relief").checked);
+  layerControls();
+};
 canvas.onwheel=e=>{
   e.preventDefault();
   if (!drag) zoom(Math.exp(clamp(-e.deltaY*.002,-.6,.6)),e.offsetX,e.offsetY);
@@ -643,7 +791,8 @@ canvas.onpointerup=e=>{
         for (const {id,fill,path} of targets.slice().reverse())
           if (fill ? ctx.isPointInPath(path,u,v) : ctx.isPointInStroke(path,u,v)) hits.add(id);
       ctx.restore();
-      inspect([...hits].map(id=>({id})));
+      const priority=id=>world.features[id].kind==="photo" ? 0 : 1;
+      inspect([...hits].sort((a,b)=>priority(a)-priority(b)).map(id=>({id})));
     }
   }
   paint();
@@ -652,7 +801,7 @@ window.onkeydown=e=>{if(e.key==="Escape")selectMode(false);};
 new ResizeObserver(paint).observe(el("map"));
 request("/api/status").then(info=>{
   pilot=info.pilot;
-  loadArea(pilot);
+  loadArea(pilot,info.savedPilot);
 }).catch(error=>message(error.message));
 
 function openSection() {
@@ -708,3 +857,103 @@ function openSection() {
 }
 el("back").onclick=()=>{el("previous").click();openSection();};
 el("forward").onclick=()=>{el("next").click();openSection();};
+
+function related(panel,wid,prefix="") {
+  const f=world.features.find(item=>item.world_id===wid);
+  if (!f) return;
+  const title=prefix+featureName(f)+(f.attrs.level ? " · level "+f.attrs.level : "");
+  action(panel,title,()=>inspect([{id:f.index}]),"related");
+}
+
+function external(parent,title,url) {
+  const link=add(parent,"a",title);
+  link.href=url;
+  link.target="_blank";
+  link.rel="noreferrer";
+}
+
+async function showPhoto(panel,f) {
+  const a=f.attrs;
+  const display=add(panel,"div",null,"preview");
+  const status=add(display,"p","Loading preview…");
+  add(panel,"p",a.credit+" · "+a.taken);
+  const links=add(panel,"div",null,"actions");
+  external(links,"Commons file ↗",a.source_url);
+  external(links,a.license+" ↗",a.license_url);
+  add(panel,"p","This marker shows a photo location. The subject, heading and capture date can be uncertain.","note");
+  try {
+    const response=await fetch("/api/photo",{method:"POST",headers:{"Content-Type":"application/json",
+      "X-World-Viewer":"1"},body:JSON.stringify(a.preview)});
+    if (!response.ok) throw Error();
+    const url=URL.createObjectURL(await response.blob());
+    const img=add(display,"img");
+    img.alt=a.name;
+    img.src=url;
+    try { await img.decode();status.remove(); }
+    finally { URL.revokeObjectURL(url); }
+  } catch {
+    status.textContent=world.online?"Preview unavailable. Open the Commons file.":"Preview missing from the offline cache.";
+  }
+}
+
+function longitudinal(panel,f) {
+  const e=f.evidence, rail=e.method==="lidar-band", samples=f.profile;
+  add(panel,"h3",rail?"Airborne returns along rail":"PLATEAU road profile");
+  add(panel,"p",fmt(e.valid)+" / "+fmt(e.total)+" samples · gaps excluded");
+  if (e.valid) {
+    const graph=add(panel,"canvas",null,"profile along");
+    graph.width=600; graph.height=244;
+    const ctx=graph.getContext("2d");
+    ctx.scale(2,2);
+    const values=samples.filter(p=>p[2]!=null).map(p=>p[2]);
+    const lo=Math.floor(Math.min(...values)-.1), hi=Math.ceil(Math.max(...values)+.1);
+    const start=samples[0][3], length=samples[samples.length-1][3]-start;
+    const x=d=>46+240*(d-start)/(length || 1), y=z=>96-80*(z-lo)/(hi-lo);
+    ctx.font="11px -apple-system,system-ui,sans-serif";
+    ctx.textAlign="right";
+    ctx.fillStyle="#4c675d";
+    for (const z of [lo,(hi+lo)/2,hi]) {
+      ctx.fillText(z+" m",40,y(z)+4);
+      ctx.fillRect(46,y(z),240,.35);
+    }
+    ctx.fillText(fmt(length)+" m",286,114);
+    ctx.fillText("0 m",60,114);
+    ctx.fillStyle=ctx.strokeStyle=rail ? colors.bands : colors.heights;
+    ctx.lineWidth=2;
+    let prev=false;
+    ctx.beginPath();
+    for (const [,,z,d] of samples) {
+      if (z==null) {prev=false;continue;}
+      if (prev) ctx.lineTo(x(d),y(z));
+      else ctx.moveTo(x(d),y(z));
+      ctx.fillRect(x(d)-1.3,y(z)-1.3,2.6,2.6);
+      prev=true;
+    }
+    ctx.stroke();
+    const hint=meters(Math.min(...values))+" – "+meters(Math.max(...values))+" · hover for elevation";
+    const readout=add(panel,"p",hint);
+    graph.setAttribute("aria-label",hint);
+    graph.onpointermove=event=>{
+      const sx=event.offsetX*300/graph.clientWidth;
+      const d=p=>Math.abs(x(p[3])-sx);
+      const row=samples.reduce((a,b)=>d(a)<d(b)?a:b);
+      readout.textContent=meters(row[3]-start)+" along way · "+meters(row[2]);
+    };
+    graph.onpointerleave=()=>{readout.textContent=hint;};
+  }
+  if (e.comparison) {
+    const stats=e.comparison;
+    pair(panel,"Median LiDAR − road",stats.median_m.toFixed(3)+" m");
+    pair(panel,"Within ±0.5 m",fmt(stats.within_05_m)+" / "+fmt(stats.count));
+  }
+  for (const [key,count] of Object.entries(e.gaps)) pair(panel,key,count);
+  if (e.tiles.length) add(panel,"p","Survey sheets · "+e.tiles.join(", "));
+  if (Object.keys(e.matches).length) {
+    const list=add(panel,"details");
+    add(list,"summary","Matched road surfaces");
+    for (const [id,count] of Object.entries(e.matches)) {
+      const obj=world.features.find(item=>item.id===id);
+      if (obj) related(list,obj.world_id,fmt(count)+" samples · ");
+    }
+  }
+}

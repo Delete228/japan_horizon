@@ -19,12 +19,13 @@ from world_store import digest_file
 
 
 BASE = "https://japan-pointcloud.s3.ap-northeast-1.amazonaws.com/Tokyo/2024/01/LP/Original/LAS/09/LD/18/"
-# Southwest easting (m), archive bytes, SHA-256. Limit downloads to these two pilot sheets.
+# West and south bounds (m), archive bytes, SHA-256. Only pinned pilot sheets.
 TILES = {
-    "09LD1815": (-6000, 104481288, "80594ec9c6d4f0c5df9ec71b1f42cbde82972a931226958a29de21d152652a0b"),
-    "09LD1816": (-5600, 122012545, "c471e319c3345bf2bfe8168438c5f356af9783119df8c00c2249afc5b1103178"),
+    "09LD1815": (-6000, -33600, 104481288, "80594ec9c6d4f0c5df9ec71b1f42cbde82972a931226958a29de21d152652a0b"),
+    "09LD1816": (-5600, -33600, 122012545, "c471e319c3345bf2bfe8168438c5f356af9783119df8c00c2249afc5b1103178"),
+    "09LD1825": (-6000, -33900, 109410459, "929f46896f1734fe1928307660c3c36aae952df99454fb3db26044ee7088ec88"),
+    "09LD1826": (-5600, -33900, 107123961, "bd5eb8bc5178e78814b5b2a121dacee0972efcadb141a89bdd7704ade3bf5efe"),
 }
-SOUTH_M = -33600
 RADIUS_MM = 1500
 CELL_MM = 5000
 SHEET_WIDTH_MM = 400000
@@ -60,7 +61,7 @@ def _project(lon, lat):
 
 def _index(source, output, tile):
     """Bin just the XYZ returns of these verified LAS 1.2 format 3 sheets."""
-    west, _, digest = TILES[tile]
+    west, south, _, digest = TILES[tile]
     bins = defaultdict(bytearray)
     with ZipFile(source) as raw, raw.open(tile + ".las") as las:
         header = las.read(227)
@@ -76,7 +77,7 @@ def _index(source, output, tile):
         for block in iter(lambda: las.read(LAS.size * 65536), b""):
             for x, y, z in LAS.iter_unpack(block):
                 col, dx = divmod(x - west * 1000, CELL_MM)
-                row, dy = divmod(y - SOUTH_M * 1000, CELL_MM)
+                row, dy = divmod(y - south * 1000, CELL_MM)
                 bins[col, row].extend(POINT.pack(dx, dy, z))
 
     provenance = {
@@ -96,11 +97,11 @@ def _index(source, output, tile):
 
 
 def _index_path(folder, tile):
-    return folder / f"{tile}-{TILES[tile][2][:12]}-v1.cells.zip"
+    return folder / f"{tile}-{TILES[tile][3][:12]}-v1.cells.zip"
 
 
 def _cache(folder, tile, download, progress):
-    _, size, digest = TILES[tile]
+    _, _, size, digest = TILES[tile]
     archive = folder / (tile + ".zip")
     index = _index_path(folder, tile)
     if index.exists():
@@ -131,7 +132,28 @@ def _cache(folder, tile, download, progress):
     return index
 
 
-def _sample(index, tile, east, north):
+def cover(root: Path, bbox: tuple, progress, download=False) -> list[str]:
+    """Ensure the pilot sheets touching the requested window are available."""
+    w, s, e, n = bbox
+    if e < 139.76 or w > 139.78 or n < 35.69 or s > 35.71:
+        return []
+    corners = [_project(x, y) for x in (w, e) for y in (s, n)]
+    xs, ys = zip(*corners)
+    warnings = []
+    for tile, (west, south, _, _) in TILES.items():
+        if (max(xs) < west or min(xs) > west + SHEET_WIDTH_MM / 1000 or
+                max(ys) < south or min(ys) > south + SHEET_HEIGHT_MM / 1000):
+            continue
+        try:
+            path = _cache(root / "tokyo-lidar", tile, download, progress)
+            if path is None:
+                warnings.append(f"Tokyo LiDAR {tile} is missing from the offline cache")
+        except (OSError, HTTPException, BadZipFile, ValueError, struct.error, KeyError) as exc:
+            warnings.append(f"Tokyo LiDAR {tile} unavailable ({exc})")
+    return warnings
+
+
+def _sample(index, tile, east, north, preview=True):
     """Return a dominant local band, leaving mixed heights unresolved."""
     returns = []
     for col in range((east - RADIUS_MM) // CELL_MM, (east + RADIUS_MM) // CELL_MM + 1):
@@ -153,11 +175,17 @@ def _sample(index, tile, east, north):
     band = [z for z in zs if abs(z - center) <= 250]
     if len(band) < 0.65 * len(zs):
         return None
+    # Flag narrow support such as a single cable. A broad band can still be a roof.
+    quadrants = [0] * 4
+    for dx, dy, z in returns:
+        if abs(dx) >= 350 and abs(dy) >= 350 and abs(z - center) <= 250:
+            quadrants[(dx > 0) + 2 * (dy > 0)] += 1
+    distributed = sum(count >= 4 for count in quadrants) >= 3
     # Include outliers so a visually convincing band remains open to inspection.
-    size = min(80, len(returns))
+    size = min(80, len(returns)) if preview else 0
     samples = [[v / 1000 for v in returns[i * len(returns) // size]] for i in range(size)]
     return {"tile": tile, "z_m": round(median(band) / 1000, 2),
-            "count": len(band), "total": len(zs), "samples": samples}
+            "count": len(band), "total": len(zs), "samples": samples, "distributed": distributed}
 
 
 def enrich(root: Path, crossings: list, progress=print, download=False) -> list[str]:
@@ -170,8 +198,8 @@ def enrich(root: Path, crossings: list, progress=print, download=False) -> list[
         if not (139.76 <= lon <= 139.78 and 35.69 <= lat <= 35.71):
             continue
         x, y = _project(lon, lat)
-        for tile, (west, _, _) in TILES.items():
-            east, north = round((x - west) * 1000), round((y - SOUTH_M) * 1000)
+        for tile, (west, south, _, _) in TILES.items():
+            east, north = round((x - west) * 1000), round((y - south) * 1000)
             if "axis" in crossing:
                 ux, uy = crossing["axis"]
                 dx = HALF_LENGTH_MM * abs(ux) + HALF_WIDTH_MM * abs(uy)
@@ -242,19 +270,19 @@ def profile(root: Path, points: list, bbox: tuple) -> list[str]:
     warnings = []
     with ExitStack() as files:
         sheets = {}
-        for tile, (west, _, _) in TILES.items():
+        for tile, (west, south, _, _) in TILES.items():
             path = _index_path(root / "tokyo-lidar", tile)
             try:
                 if path.exists():
-                    sheets[tile] = (west, files.enter_context(ZipFile(path)))
+                    sheets[tile] = (west, south, files.enter_context(ZipFile(path)))
             except (OSError, BadZipFile) as exc:
                 warnings.append(f"Tokyo LiDAR {tile} unavailable ({exc})")
         for p in selected:
             x, y = _project(p["lon"], p["lat"])
             ux, uy = p["axis"]
             samples = []
-            for tile, (west, index) in list(sheets.items()):
-                east, north = round((x - west) * 1000), round((y - SOUTH_M) * 1000)
+            for tile, (west, south, index) in list(sheets.items()):
+                east, north = round((x - west) * 1000), round((y - south) * 1000)
                 try:
                     samples.extend(_strip(index, east, north, ux, uy))
                 except (OSError, BadZipFile, struct.error) as exc:

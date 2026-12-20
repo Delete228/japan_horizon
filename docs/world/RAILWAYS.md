@@ -46,7 +46,7 @@ out geom;
 
 ## Inspect the crossing in 3D
 
-In the [world viewer](../../tools/world-store/README.md#explore-a-live-selection), choose **Rail over street** and **Focus** on Sōbu × Chuo-dori Avenue. Turn off buildings and schematic rails, then open the section. The [airborne sample](POINT_CLOUD.md) shows a band around 17 m above the survey datum. At 35.698539° N, 139.771199° E the interpolated PLATEAU road surface is 3.587 m. The survey does not identify the lowest obstruction. Check the two vertical references before comparing measurements.
+In the [world viewer](../../tools/world-store/README.md#explore-a-live-selection), choose **Rail over street** and **Focus** on Sōbu × Chuo-dori Avenue. Hide buildings, leave **Diagram guides** off and open the section. Compare [longitudinal evidence](PROFILES.md) via **Rail profile** and **Road profile**. The quick links also open Chūō and Yasukuni-dōri. **Gaps** cycles through the 27 crossings without sustained support in the pilot. The [airborne sample](POINT_CLOUD.md) shows a band around 17 m above the survey datum. At 35.698539° N, 139.771199° E the interpolated PLATEAU road surface is 3.587 m. The survey does not identify the lowest obstruction. Check the two vertical references before comparing measurements.
 
 The original selection has 252 road objects with usable LOD3 triangles out of 267. Each of the 132 street–rail intersections touches a modeled road face. The viewer also finds 49 strict track–track intersections, including tunnels. Select **Rail × rail** for the station and compare the two OSM layers. An upper guide represents relative order.
 
