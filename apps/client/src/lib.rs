@@ -177,8 +177,13 @@ impl Client {
             self.debug
                 .physics_stats(self.stats.physics_hz, self.stats.step_ms);
             self.debug.menu = self.menu.debug_state(self.stats.lower_panel);
+            let previous_track = std::sync::Arc::as_ptr(&self.sim.track);
             self.debug
                 .poll(&mut self.sim, self.stats.fps, self.stats.frame_ms);
+            // Restoring a diagnostic snapshot can bring back a different world.
+            if previous_track != std::sync::Arc::as_ptr(&self.sim.track) {
+                self.sync_track();
+            }
             self.stats.agent_control = self.debug.agent_active();
             self.agent_menu();
         }

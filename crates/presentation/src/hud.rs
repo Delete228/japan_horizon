@@ -152,6 +152,12 @@ pub fn draw(
         ink,
     );
     let lap = match sim.road_kind() {
+        _ if sim.track.map.is_some() => if sim.track.map.as_ref().is_some_and(|map| map.tokyo()) {
+            "TOKYO"
+        } else {
+            "LOCAL"
+        }
+        .into(),
         None => format!("LAP {:02}", sim.laps + 1),
         Some(RoadKind::Mile) => "MILE".into(),
         Some(RoadKind::Electric) => "NEON".into(),
@@ -277,7 +283,8 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
     const LIGHT: u32 = 0xf3f7fc;
     const MINT: u32 = 0x63edc8;
     const AMBER: u32 = 0xffca62;
-    m.panel(0.22 * w, 0.125 * h, 0., 0.56 * w, 0.75 * h, NIGHT);
+    let extra = if menu.world.is_some() { 0.07 } else { 0. };
+    m.panel(0.22 * w, 0.125 * h, 0., 0.56 * w, (0.75 + extra) * h, NIGHT);
     pause_icon(m, 0.235 * w, 0.19 * h - 28. * s, s);
     lettering(m, PAUSE_TITLE, 0.29 * w, 0.19 * h - 17.5 * s, 5. * s, LIGHT);
     label(
@@ -293,7 +300,12 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
     } else {
         RESET
     };
-    for (i, title) in PAUSE_OPTIONS.into_iter().chain([reset]).enumerate() {
+    for (i, title) in PAUSE_OPTIONS
+        .into_iter()
+        .chain([reset])
+        .chain(menu.world.map(|_| "WORLD"))
+        .enumerate()
+    {
         let top = PauseView::row_top(i as u8) * h;
         let height = PauseView::ROW_HEIGHT * h;
         let mid = top + 0.5 * height;
@@ -348,6 +360,7 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
                 );
                 &digits
             }
+            _ if i == usize::from(PauseView::WORLD_ROW) => menu.world.unwrap_or(""),
             _ => "OFF",
         };
         let val = if available { val } else { "N/A" };
@@ -359,8 +372,10 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
             0x98abc4
         };
         let y = mid - 10. * s;
-        let left = 0.665 * w - (4 * val.len() - 1) as f32 * 2. * s;
-        label(m, val, [left, y, 0.], 4. * s, 1., tint);
+        let columns = (4 * val.len().max(1) - 1) as f32;
+        let unit = (4. * s).min(0.11 * w / columns);
+        let left = 0.665 * w - columns * unit * 0.5;
+        label(m, val, [left, mid - 2.5 * unit, 0.], unit, 1., tint);
         if available {
             for (x, arrow) in [(0.595, "<"), (0.735, ">")] {
                 label(m, arrow, [x * w - 6. * s, y, 0.], 4. * s, 1., fg);
@@ -370,7 +385,7 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
     label(
         m,
         "DPAD   A SELECT   B / START BACK",
-        [w * 0.5 - 190.5 * s, 0.835 * h - 7.5 * s, 0.],
+        [w * 0.5 - 190.5 * s, (0.835 + extra) * h - 7.5 * s, 0.],
         3. * s,
         1.,
         0xa4b8cf,
@@ -431,6 +446,54 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
         let (x, z) = (x - car.x, z - car.z);
         [(x * cos + z * sin) * zoom, (z * cos - x * sin) * zoom]
     };
+    if let Some(district) = &sim.track.map {
+        // Keep space for the banner, contact overlays and vehicle diagnostics
+        // even for a malformed map with thousands of overlapping streets.
+        let start = m.verts.len();
+        let radius = 142. / zoom;
+        for block in district.near_blocks(car.x, car.z, radius) {
+            if m.verts.len() - start >= 3_000 {
+                break;
+            }
+            let [x, _, z] = block.center;
+            let (a, b) = block.yaw.sin_cos();
+            let [w, _, d] = block.half;
+            let corner = |u: f32, v: f32| map(x + u * b - v * a, z + u * a + v * b);
+            map_patch(
+                m,
+                [corner(w, d), corner(-w, d), corner(-w, -d), corner(w, -d)],
+                origin,
+                s,
+                0x454459,
+            );
+        }
+        for road in district.near_roads(car.x, car.z, radius) {
+            if m.verts.len() - start >= 14_000 {
+                break;
+            }
+            let [x, _, z] = road.a;
+            let [u, _, v] = road.b;
+            let k = road.half_width.max(0.75 / zoom) / (u - x).hypot(v - z).max(0.001);
+            let (dx, dz) = ((v - z) * k, (x - u) * k);
+            let tint = match road.kind {
+                1 => 0x63edc8,
+                3 => 0xe7ae77,
+                _ => 0xabb8d1,
+            };
+            map_patch(
+                m,
+                [
+                    map(x + dx, z + dz),
+                    map(x - dx, z - dz),
+                    map(u - dx, v - dz),
+                    map(u + dx, v + dz),
+                ],
+                origin,
+                s,
+                tint,
+            );
+        }
+    }
     let mut patch = |quad, tint| map_patch(m, quad, origin, s, tint);
     for p in &sim.track.district.plots {
         let [x, z] = p.centre;
@@ -561,6 +624,7 @@ fn display_glyph(ch: char) -> [u8; 7] {
         'T' => [31, 4, 4, 4, 4, 4, 4],
         'U' => [17, 17, 17, 17, 17, 17, 14],
         'V' => [17, 17, 17, 17, 17, 10, 4],
+        'W' => [17, 17, 17, 21, 21, 21, 10],
         'Y' => [17, 17, 10, 4, 4, 4, 4],
         '-' => [0, 0, 0, 31, 0, 0, 0],
         _ => [0; 7],
@@ -596,11 +660,13 @@ mod tests {
         for ch in "AUTO0123456789%".chars() {
             assert_ne!(glyph(ch), 0, "missing value glyph {ch}");
         }
-        for text in
-            PAUSE_OPTIONS
-                .into_iter()
-                .chain([PAUSE_TITLE, RESET, CONFIRM_RESET, AGENT_NOTICE])
-        {
+        for text in PAUSE_OPTIONS.into_iter().chain([
+            PAUSE_TITLE,
+            RESET,
+            CONFIRM_RESET,
+            AGENT_NOTICE,
+            "WORLD",
+        ]) {
             for ch in text.chars().filter(|&ch| ch != ' ') {
                 assert_ne!(display_glyph(ch), [0; 7], "missing {ch} in {text}");
             }
@@ -620,6 +686,7 @@ mod tests {
             fov_percent: 200,
             chase_percent: 150,
             confirm_reset: true,
+            world: None,
         };
         let sim = Simulation::default();
         let mut stats = Stats {
@@ -649,6 +716,19 @@ mod tests {
             }
             assert_eq!(crate::pause_hit(0.5, y + 0.035), None);
         }
+        stats.menu = Some(crate::PauseView {
+            row: PauseView::WORLD_ROW,
+            world: Some("TEST GROUNDS"),
+            ..menu
+        });
+        draw(&mut m, 1280., 720., &sim, Input::default(), &stats, false);
+        let rows = m
+            .verts
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .filter(|v| (v[0].p[0] / 1280. - 0.23).abs() < 0.0001);
+        assert_eq!(rows.count(), usize::from(PauseView::ROWS) + 1);
         agent_banner(&mut m, 1280., 720.);
         assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
     }

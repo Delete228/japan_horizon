@@ -19,7 +19,13 @@ This checklist tracks the desktop map project. [PLAN.md](../../PLAN.md) covers t
   - [x] **5.7.** Prepare [private projects](AUTHORING.md) for individual buildings and street frontages. Stage, inspect, accept and undo compatible visual revisions.
   - [x] **5.8.** Preview actual Studio buildings at three distances. Cache unchanged models and track compiled owners in the viewer.
   - [x] **5.7–5.8 district preview.** Assemble supported rail and street structures with kit 3, screen neighboring envelopes, export complete scene inputs, stage constrained structural and passage edits, inspect three detail levels and retain rollback. Keep provisional spans, route changes and [unresolved district conflicts](AUTHORING.md#coverage-and-clearance) separate from runtime approval.
-- [ ] **6. Bake the world and integrate it into the game.** Deferred. Validate runtime surfaces, joins, level selection, offline packaging, provenance, driving and device limits before shipping anything.
+  - [x] **5.9.** [Launch a grid in the viewer](PRODUCTION.md#start-in-the-viewer), follow each phase, pause and resume from saved work. Use one serial Qwen queue and a separate CPU pool for Studio.
+- [x] **6. Bake and drive a local district.** [Driving pilot](BAKING.md) on the Akihabara 3 × 3. Keep the practice track available.
+  - [x] **6.1–6.2.** Compile one versioned package from a published grid and active Studio revision. Include coordinates, terrain, shared road and rail profiles, building volumes, supports, water, trees, credits and source revisions.
+  - [x] **6.3–6.4.** Reject malformed files. Select the driving level by height continuity and resolve contacts with walls, supports and map edges.
+  - [x] **6.5–6.6.** Build and cull nearby chunks, switch between the installed district and the test grounds from the pause menu. The optional Android transfer keeps the district outside the APK.
+  - [x] **6.7.** Check the pilot package in simulation and the Mac renderer. Keep unresolved clearances, provisional facades and missing tunnel geometry visible in the [limitations](BAKING.md#pilot-limits).
+  - [ ] **Release validation.** Full artwork and landmark fidelity, route checks, portable data rights, device budgets, long drives and Android gameplay tests remain open.
 - [ ] **7. Expand coverage.** Deferred. Grow contiguous Tokyo districts first, then compare regions across Japan.
 
-The current work ends after stage 5. The preview measurements, unresolved topology and nominal structures in stage 3 remain research data. The game continues to use its own driving surfaces.
+The checklist covers the local pilot. A successful bake makes a district available for a driving test. It does not certify the network for routing or distribution.

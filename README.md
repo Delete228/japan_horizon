@@ -2,7 +2,7 @@
 
 **[Download the game](https://github.com/Delete228/japan_horizon/releases/latest)** · [All releases](https://github.com/Delete228/japan_horizon/releases) · [Builds and checks](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
 
-Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five cars and head from the figure-eight practice track into a Japanese neighborhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
+Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five cars and head from the figure-eight practice track into a Japanese neighborhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The bundled district is fictional. Desktop and Android builds from this branch also support a [private local map](docs/world/BAKING.md) at 1:1 scale. After baking a grid in the viewer, press **Esc → Up → Enter → Esc** to drive there. On Android, [copy the map over ADB](docs/world/BAKING.md#android) and use **Start → D-pad Up → A → Start**. Use the same sequence to return to the test grounds.
 
 | Platform | Release file | How to play |
 | --- | --- | --- |

@@ -80,7 +80,7 @@ impl Skids {
             }
         }
         self.last = Some((tick, position));
-        let loose = sim.track.district.wheel_surfaces(&sim.car);
+        let loose = sim.wheel_surfaces();
         for (i, coverage) in loose.into_iter().enumerate() {
             let next = contact(&sim.car, deck, i, coverage);
             let prev = std::mem::replace(&mut self.previous[i], next);

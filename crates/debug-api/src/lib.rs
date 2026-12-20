@@ -399,11 +399,20 @@ impl Debug {
         v["launch_active"] = json!(c.launch_active(self.peek(self.local).handbrake));
         v["skidpad_distance"] = json!(sim.track.skidpad_distance());
         v["track_length"] = json!(sim.track.length);
-        v["road"] = json!(sim.road_kind().map_or("circuit", simulation::RoadKind::id));
+        let (road, off_road) = match &sim.track.map {
+            Some(map) => (
+                if map.tokyo() { "tokyo" } else { "local" },
+                sim.ground().half_width == 0.,
+            ),
+            None => (
+                sim.road_kind().map_or("circuit", simulation::RoadKind::id),
+                sim.road_kind().is_some() && sim.track.district.clearance(c.x, c.z) > 0.,
+            ),
+        };
+        v["road"] = json!(road);
         v["posts_down"] = json!(sim.posts.iter().filter(|p| p.is_broken()).count());
-        v["loose"] = json!(sim.track.district.wheel_surfaces(c));
-        v["off_road"] =
-            json!(sim.road_kind().is_some() && sim.track.district.clearance(c.x, c.z) > 0.);
+        v["loose"] = json!(sim.wheel_surfaces());
+        v["off_road"] = json!(off_road);
         v["paused"] = json!(self.paused || self.menu.row.is_some());
         if self.server.is_some() {
             v["menu"] = json!({"row":self.menu.row, "confirm":self.menu.confirming,

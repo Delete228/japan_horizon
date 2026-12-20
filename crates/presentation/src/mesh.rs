@@ -1,3 +1,5 @@
+mod city;
+pub(super) use city::City;
 mod district;
 mod material;
 mod terrain;
@@ -117,6 +119,26 @@ pub(super) fn build_with_art(track: &Track, art: &jh_art::Pack) -> (Mesh, u32, V
         m.point(p, n);
     }
     m.panel(-1., -1., 0., 2., 1.13, 0xffbb90);
+    // Imported districts stream in separate buffers. The sky and cars stay resident.
+    if track.map.is_none() {
+        practice_sky(&mut m, track);
+        m.layer = 1;
+        landscape(&mut m, track);
+        circuit(&mut m, track);
+        delineators(&mut m, track);
+        district::build(&mut m, track, art);
+    }
+    let split = m.verts.len() as u32;
+    let vehicles = Vehicles(std::array::from_fn(|index| {
+        let start = m.verts.len() as u32;
+        let base = Base::PLAYABLE[index];
+        vehicle(&mut m, base, &art.bodies[body_slot(base)]);
+        start..m.verts.len() as u32
+    }));
+    (m, split, vehicles)
+}
+
+fn practice_sky(m: &mut Mesh, track: &Track) {
     m.layer = 4;
     // Distant landscape is stationary, separate from the cycling road.
     for i in 0..64 {
@@ -156,19 +178,6 @@ pub(super) fn build_with_art(track: &Track, art: &jh_art::Pack) -> (Mesh, u32, V
             v.p = (turn * Vec3::from(v.p) * 4.).to_array();
         }
     }
-    m.layer = 1;
-    landscape(&mut m, track);
-    circuit(&mut m, track);
-    delineators(&mut m, track);
-    district::build(&mut m, track, art);
-    let split = m.verts.len() as u32;
-    let vehicles = Vehicles(std::array::from_fn(|index| {
-        let start = m.verts.len() as u32;
-        let base = Base::PLAYABLE[index];
-        vehicle(&mut m, base, &art.bodies[body_slot(base)]);
-        start..m.verts.len() as u32
-    }));
-    (m, split, vehicles)
 }
 
 fn vehicle(m: &mut Mesh, base: Base, body: &[jh_art::Point]) {

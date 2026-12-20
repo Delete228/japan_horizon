@@ -284,6 +284,44 @@ fn boom_clearance(plots: &[simulation::Plot], origin: Vec3, offset: Vec3) -> f32
     reach
 }
 
+// Sweep the chase boom from roof height against the actual oriented walls and
+// bridge supports. Overhanging floors above the camera do not shorten the boom.
+fn district_eye(map: &simulation::BakedMap, origin: Vec3, eye: Vec3) -> Vec3 {
+    let pivot = origin + Vec3::Y * 1.4;
+    let motion = eye - pivot;
+    let mut reach = 1_f32;
+    for block in map.near_blocks(origin.x, origin.z, motion.length() + 0.5) {
+        let delta = pivot - Vec3::from(block.center);
+        let (s, c) = block.yaw.sin_cos();
+        let mut near = 0_f32;
+        let mut far = reach;
+        for (axis, half) in [Vec3::new(c, 0., s), Vec3::Y, Vec3::new(-s, 0., c)]
+            .into_iter()
+            .zip(block.half)
+        {
+            let extent = half + 0.35;
+            let start = delta.dot(axis);
+            let travel = motion.dot(axis);
+            if travel.abs() < 1e-6 {
+                if start.abs() > extent {
+                    far = -1.;
+                    break;
+                }
+            } else {
+                let a = (-extent - start) / travel;
+                let b = (extent - start) / travel;
+                near = near.max(a.min(b));
+                far = far.min(a.max(b));
+            }
+        }
+        if near <= far {
+            reach = near;
+        }
+    }
+    // Keep a nonzero view direction even when a vehicle touches a wall.
+    pivot + motion * reach.max(0.12)
+}
+
 impl View {
     pub fn matrices(&self, sim: &Simulation, aspect: f32) -> (Mat4, Mat4, Vec3) {
         self.matrices_with_chase(
@@ -327,7 +365,9 @@ impl View {
         };
         let perspective = reversed_perspective(fov, aspect);
         if self.camera == 2 {
-            let eye = if sim.road_kind().is_some() {
+            let eye = if sim.track.map.is_some() {
+                Vec3::new(c.x, c.y + 500., c.z)
+            } else if sim.road_kind().is_some() {
                 Vec3::new(c.x, 500., c.z)
             } else {
                 Vec3::new(28., 500., 0.)
@@ -381,7 +421,9 @@ impl View {
             let follow = orbit * Mat4::from_rotation_y(chase.angle);
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
             let mut eye_offset = follow.transform_vector3(offset);
-            if c.x < -310. {
+            if let Some(map) = &sim.track.map {
+                eye_offset = district_eye(map, origin, origin + eye_offset) - origin;
+            } else if c.x < -310. {
                 let reach = boom_clearance(&sim.track.district.plots, origin, eye_offset);
                 eye_offset.x *= reach;
                 eye_offset.z *= reach;

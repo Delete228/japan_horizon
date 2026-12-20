@@ -6,6 +6,8 @@
 
 The [README](README.md) covers the current build and controls. We’ll estimate the schedule and cost of producing content after the first measurements. Each step keeps the preceding test runnable.
 
+A separate [map project](docs/world/ROADMAP.md) now includes a [local driving pilot on desktop and Android](docs/world/BAKING.md). It tests a local Akihabara district while keeping the bundled practice course. The public milestones below still require the corresponding driving, content and device checks.
+
 ## What to expect in the first builds
 
 | Build | What you can try | What to check before moving on |

@@ -24,14 +24,14 @@ fn palette(kind: RoadKind) -> u8 {
 #[derive(Default)]
 struct Panel {
     track: Option<Arc<Track>>,
-    data: [f32; 22],
+    data: [f32; 24],
     last_draw: Option<Instant>,
     tap: Option<(u8, i8)>,
 }
 
 static PANEL: Mutex<Panel> = Mutex::new(Panel {
     track: None,
-    data: [0.; 22],
+    data: [0.; 24],
     last_draw: None,
     tap: None,
 });
@@ -40,9 +40,18 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
     let Ok(mut panel) = PANEL.try_lock() else {
         return stats.lower_panel;
     };
-    // The district is immutable for the life of the session. Reuse it
-    // instead of rebuilding track geometry on the Android UI thread.
-    panel.track.get_or_insert_with(|| Arc::clone(&sim.track));
+    // A world change invalidates both the cached lower map and unconsumed
+    // touch input. The revision fits exactly in the float snapshot.
+    if panel
+        .track
+        .as_ref()
+        .is_none_or(|old| !Arc::ptr_eq(old, &sim.track))
+    {
+        panel.track = Some(Arc::clone(&sim.track));
+        panel.data[23] = (panel.data[23] + 1.) % 65536.;
+        panel.last_draw = None;
+        panel.tap = None;
+    }
     let car = &sim.car;
     let menu = stats.menu;
     if menu.is_none() || stats.agent_control {
@@ -61,7 +70,11 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         car.speed.hypot(car.side_speed) * 3.6,
         car.side_speed.atan2(car.speed.abs().max(0.1)).to_degrees(),
         car.steering.to_degrees(),
-        sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
+        match &sim.track.map {
+            Some(map) if map.tokyo() => 8.,
+            Some(_) => 9.,
+            None => sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
+        },
         // Dashboard menu snapshot. Row is one-based (zero shows the map).
         // Zero quality means unavailable, one is the unfiltered setting.
         menu.map_or(0., |m| f32::from(m.row) + 1.),
@@ -75,6 +88,14 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         menu.map_or(0., |m| f32::from(m.fps_limit)),
         menu.map_or(0., |m| f32::from(m.fov_percent)),
         menu.map_or(0., |m| f32::from(m.chase_percent)),
+        match menu.and_then(|m| m.world) {
+            Some("TEST GROUNDS") => 1.,
+            Some("TOKYO") => 2.,
+            Some("LOCAL MAP") => 3.,
+            Some("INVALID MAP") => 4.,
+            _ => 0.,
+        },
+        panel.data[23],
     ];
     panel
         .last_draw
@@ -93,13 +114,17 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_menuTap(
     _: JClass,
     row: i32,
     delta: i32,
+    revision: i32,
 ) {
-    if !(0..i32::from(presentation::PauseView::ROWS)).contains(&row) || !(-1..=1).contains(&delta) {
+    let world = i32::from(presentation::PauseView::WORLD_ROW);
+    if !(0..=world).contains(&row) || !(-1..=1).contains(&delta) {
         return;
     }
     if let Ok(mut panel) = PANEL.lock()
         && panel.data[13] > 0.
         && panel.data[18] == 0.
+        && panel.data[23] as i32 == revision
+        && (row != world || panel.data[22] != 0.)
     {
         panel.tap = Some((row as u8, delta as i8));
     }
@@ -110,6 +135,7 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
     env: JNIEnv,
     _: JClass,
     output: JFloatArray,
+    displayed: i32,
 ) -> jboolean {
     let Ok(mut panel) = PANEL.lock() else {
         return 0;
@@ -117,11 +143,13 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
     if panel.track.is_none() || env.set_float_array_region(&output, 0, &panel.data).is_err() {
         return 0;
     }
-    panel.last_draw = Some(Instant::now());
+    // Keep the upper HUD while the lower display is missing its new map.
+    panel.last_draw =
+        (panel.data[13] > 0. || displayed == panel.data[23] as i32).then(Instant::now);
     1
 }
 
-// Decoded once per view. Circuit count, then center and right-edge offset
+// Decoded once per world revision. Circuit count, then center and right-edge offset
 // plus elevation for each point, then six floats per district feature.
 // Roads (palette) and fences (-2) store width and two endpoints. Buildings
 // (-1) store width, center and facade normal. X/Z in meters, north is -Z.
@@ -129,8 +157,14 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
 pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     env: JNIEnv,
     _: JClass,
+    revision: i32,
 ) -> jfloatArray {
-    let Some(track) = PANEL.lock().ok().and_then(|p| p.track.clone()) else {
+    let Some(track) = PANEL
+        .lock()
+        .ok()
+        .filter(|p| p.data[23] as i32 == revision)
+        .and_then(|p| p.track.clone())
+    else {
         return std::ptr::null_mut();
     };
     let map = &track.district;
@@ -140,6 +174,26 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     for p in &track.points {
         let (s, c) = p.yaw.sin_cos();
         path.extend([p.x, p.z, p.half_width * c, p.half_width * s, p.y]);
+    }
+    if let Some(world) = &track.map {
+        // The lower map omits decorative geometry, water and railways.
+        path.reserve(world.spans.len() * 6);
+        for road in &world.spans {
+            let color = match road.kind {
+                0 => 0.,
+                1 => 2.,
+                3 => 5.,
+                _ => continue,
+            };
+            path.extend([
+                color,
+                2. * road.half_width,
+                road.a[0],
+                road.a[2],
+                road.b[0],
+                road.b[2],
+            ]);
+        }
     }
     for road in &map.roads {
         path.extend([
