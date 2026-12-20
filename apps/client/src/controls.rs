@@ -4,19 +4,6 @@ use super::{Client, MenuButton};
 use model::Input;
 use simulation::Simulation;
 
-pub fn gamepad(x: f32, gas: f32, brake: f32, handbrake: f32) -> Input {
-    fn axis(v: f32, start: f32, end: f32) -> f32 {
-        ((v - start) / (end - start)).clamp(0., 1.)
-    }
-    Input {
-        steer: x.signum() * axis(x.abs(), 0.06, 0.88),
-        gas: axis(gas, 0.15, 0.90),
-        brake: axis(brake, 0.04, 0.86),
-        handbrake,
-    }
-    .normalized()
-}
-
 pub fn skidpad(sim: &mut Simulation) {
     sim.teleport(sim.track.skidpad_distance(), 0.);
 }
@@ -59,6 +46,7 @@ pub struct Pad {
     pub start: bool,
     pub back: bool,
     pub accept: bool,
+    pub stick_click: bool,
 }
 
 #[derive(Default)]
@@ -86,6 +74,7 @@ impl MenuEdges {
     }
 
     pub fn route(&mut self, game: &mut Client, pad: Pad, active: bool) {
+        let stick_click = pad.stick_click && !self.previous.stick_click;
         let action = self.sample(pad);
         let switch = matches!(action, Some(MenuButton::Left | MenuButton::Right));
         let local = active && !game.stats.agent_control;
@@ -95,6 +84,9 @@ impl MenuEdges {
             && (paused || matches!(button, MenuButton::Start))
         {
             game.menu_button(button);
+        }
+        if local && !paused && stick_click {
+            game.toggle_stick_response();
         }
         if local && !paused && switch {
             game.vehicle_buttons(pad.left, pad.right, pad.x);
@@ -158,6 +150,7 @@ impl DriveGate {
 #[cfg(any(target_os = "android", test))]
 pub mod mobile {
     use super::*;
+    use model::StickResponse;
 
     // Android can deliver an axis AND digital L2/R2 for the same trigger.
     // Once an axis is observed, ignore both digital edges for this device.
@@ -170,7 +163,7 @@ pub mod mobile {
 
     impl Trigger {
         pub fn motion(&mut self, value: f32) {
-            self.seen_axis |= value > 0.;
+            self.seen_axis |= value.is_finite() && value > 0.;
             self.raw = value;
         }
         fn read(&self) -> f32 {
@@ -236,13 +229,9 @@ pub mod mobile {
     }
 
     impl Controls {
-        pub fn input(&self) -> Input {
-            let mut input = gamepad(
-                self.x,
-                self.gas.read(),
-                self.brake.read(),
-                self.handbrake as u8 as f32,
-            );
+        pub fn input(&self, response: StickResponse) -> Input {
+            let mut input =
+                response.gamepad(self.x, self.gas.read(), self.brake.read(), self.handbrake);
             if self.touch.steer.abs() > input.steer.abs() {
                 input.steer = self.touch.steer;
             }
@@ -260,6 +249,7 @@ pub mod mobile {
 #[cfg(test)]
 mod tests {
     use super::{mobile::*, *};
+    use model::StickResponse;
 
     #[test]
     fn menu_hat_and_digital_buttons_share_edges_and_rearm_on_neutral() {
@@ -349,6 +339,38 @@ mod tests {
     }
 
     #[test]
+    fn stick_click_requires_a_fresh_local_press_while_driving() {
+        let mut game = Client::default();
+        let mut edges = MenuEdges::default();
+        let click = Pad {
+            stick_click: true,
+            ..Default::default()
+        };
+        edges.route(&mut game, click, false);
+        edges.route(&mut game, click, true);
+        assert_eq!(game.stick_response, StickResponse::Progressive);
+        edges.route(&mut game, Pad::default(), true);
+        game.stats.agent_control = true;
+        edges.route(&mut game, click, true);
+        game.stats.agent_control = false;
+        edges.route(&mut game, click, true);
+        assert_eq!(game.stick_response, StickResponse::Progressive);
+        edges.route(&mut game, Pad::default(), true);
+        game.menu_button(MenuButton::Start);
+        edges.route(&mut game, click, true);
+        game.menu_button(MenuButton::Start);
+        edges.route(&mut game, click, true);
+        assert_eq!(game.stick_response, StickResponse::Progressive);
+        edges.route(&mut game, Pad::default(), true);
+        edges.route(&mut game, click, true);
+        edges.route(&mut game, click, true);
+        assert_eq!(game.stick_response, StickResponse::Linear);
+        edges.route(&mut game, Pad::default(), true);
+        edges.route(&mut game, click, true);
+        assert_eq!(game.stick_response, StickResponse::Progressive);
+    }
+
+    #[test]
     fn vehicle_button_and_hat_share_one_press_in_either_order() {
         let mut selector = VehicleSelector::default();
         for (left, right, hat, expected) in [
@@ -390,45 +412,98 @@ mod tests {
             selector.edge(state.pad.left, state.pad.right, state.pad.x),
             -1
         );
-        assert!((state.input().steer - 0.44 / 0.82).abs() < 1e-5);
+        assert_eq!(state.input(StickResponse::Progressive).steer, 0.2);
+        assert!((state.input(StickResponse::Linear).steer - 0.5).abs() < 1e-5);
     }
 
     #[test]
     fn linear_dead_zones_are_independent() {
-        assert_eq!(gamepad(-0.06, 0.15, 0.04, 0.), Input::default());
-        assert!(gamepad(0., 0., 0.15, 0.).brake > 0.13);
-        let p = gamepad(-0.47, 0.525, 0.45, 1.);
-        for v in [-p.steer, p.gas, p.brake] {
-            assert!((v - 0.5).abs() < 1e-5);
-        }
-        assert_eq!(
-            gamepad(0.9, 0.9, 0.95, 1.),
-            Input {
+        for sign in [-1., 1.] {
+            assert_eq!(
+                Input::from_gamepad(sign * 0.10, 0.15, 0.15, false),
+                Input::default()
+            );
+            let p = Input::from_gamepad(sign * 0.50, 0.50, 0.50, false);
+            assert!((p.steer - sign * 0.50).abs() < 1e-5);
+            assert!((p.gas - 0.35 / 0.75).abs() < 1e-5);
+            assert!((p.brake - 0.4375).abs() < 1e-5);
+            let full = Input {
+                steer: sign,
                 gas: 1.,
                 brake: 1.,
-                steer: 1.,
-                handbrake: 1.
+                handbrake: 1.,
+            };
+            assert_eq!(Input::from_gamepad(sign * 0.90, 0.90, 0.95, true), full);
+            assert_eq!(Input::from_gamepad(sign * 1.1, 1.1, 1.1, true), full);
+        }
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                Input::from_gamepad(invalid, invalid, invalid, false),
+                Input::default()
+            );
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn after_focus_loss_each_axis_rearms_inside_its_own_dead_zone() {
+        let mut client = Client::default();
+        let mut gate = DriveGate::default();
+        let held = Input::from_gamepad(-0.3, 0.9, 0.5, true);
+        gate.apply(&mut client, held, (0., 0.));
+        assert_eq!(client.input, held);
+        gate.disarm();
+        client.suspend();
+        gate.apply(&mut client, held, (0., 0.));
+        assert_eq!(client.input, Input::default());
+        gate.apply(
+            &mut client,
+            Input::from_gamepad(-0.1, 0.9, 0.15, true),
+            (0., 0.),
+        );
+        gate.apply(&mut client, held, (0., 0.));
+        assert_eq!(
+            client.input,
+            Input {
+                gas: 0.,
+                handbrake: 0.,
+                ..held
             }
         );
+        gate.apply(
+            &mut client,
+            Input::from_gamepad(0., 0.15, 0., false),
+            (0., 0.),
+        );
+        gate.apply(&mut client, held, (0., 0.));
+        assert_eq!(client.input, held);
     }
 
     #[test]
     fn digital_mirrors_and_touch_do_not_cancel_analog_controls() {
         let mut state = Controls::default();
+        state.gas.motion(f32::INFINITY);
         state.gas.down = true;
-        assert_eq!(state.input().gas, 1.);
+        assert_eq!(state.input(StickResponse::Progressive).gas, 1.);
         state.gas.motion(0.45);
+        state.brake.down = true;
+        state.brake.motion(0.5);
+        state.touch.steer = 0.07;
+        assert_eq!(state.input(StickResponse::Progressive).steer, 0.07);
+        assert!((state.input(StickResponse::Progressive).brake - 0.4375).abs() < 1e-5);
+        state.brake.motion(0.1);
+        assert_eq!(state.input(StickResponse::Progressive).brake, 0.);
         state.handbrake = true;
         state.touch.brake = 1.;
-        let held = state.input();
+        let held = state.input(StickResponse::Progressive);
         assert!((held.gas - 0.4).abs() < 1e-5 && held.brake == 1. && held.handbrake == 1.);
         state.gas.down = false;
-        assert_eq!(state.input(), held);
+        assert_eq!(state.input(StickResponse::Progressive), held);
         state.gas.down = true;
         state.gas.motion(0.);
         state.handbrake = false;
         state.touch = Input::default();
-        assert_eq!(state.input(), Input::default());
+        assert_eq!(state.input(StickResponse::Progressive), Input::default());
     }
 
     #[test]

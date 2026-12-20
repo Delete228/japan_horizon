@@ -4,6 +4,7 @@ use glam::Vec3;
 use jh_art::Pack;
 use simulation::{District, RoadKind, Track};
 use std::f32::consts::TAU;
+mod proving;
 
 fn point([x, z]: [f32; 2]) -> Vec3 {
     Vec3::new(x, 0., z)
@@ -762,12 +763,16 @@ fn roads(m: &mut Mesh, d: &District) {
     for (index, road) in d.roads.iter().enumerate() {
         // Keep asphalt above dirt at junctions, without raising the tire contact plane.
         let surface = m.verts.len();
-        let lift = if road.kind == Gravel { 0. } else { 0.016 };
+        let gravel = road.is_loose();
+        let lift = if gravel { 0. } else { 0.016 };
         let mut a = point(road.a) + up * lift;
         let b = point(road.b) + up * lift;
         let r = road.half_width;
-        let gravel = road.kind == Gravel;
         let color = if gravel { 0xdbac7a } else { 0x545b70 };
+        if road.is_pad() {
+            proving::pad(m, a, b, r, gravel, color);
+            continue;
+        }
         if road.kind == Mile && a.x > -254. {
             a.x = -254.;
         } else if let Some(prev) = index
@@ -845,6 +850,10 @@ fn roads(m: &mut Mesh, d: &District) {
         if gravel || r > 20. {
             continue;
         }
+        if road.kind == Proving {
+            proving::link(m, a, b);
+            continue;
+        }
         if road.kind == Hill {
             // A solid orange centerline, with bands of colored anti-skid
             // surfacing before the sharpest bends. Leave both junctions open.
@@ -876,10 +885,8 @@ fn roads(m: &mut Mesh, d: &District) {
             // Skip painted lane dividers wherever a side road joins.
             let junction = d.roads.iter().any(|other| {
                 let w = point(other.b) - point(other.a);
-                let q = p - point(other.a);
-                let dist = (q - w * (q.dot(w) / w.length_squared()).clamp(0., 1.)).length();
-                dist < other.half_width
-                    + if matches!(other.kind, Mile | Electric | OldTown) {
+                other.gap(p.x, p.z)
+                    < if matches!(other.kind, Mile | Electric | OldTown) {
                         9.
                     } else {
                         3.

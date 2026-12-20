@@ -91,6 +91,16 @@ impl Vehicles {
     }
 }
 
+// Art pack slots follow jh_art::VEHICLES independently of the selection order.
+fn body_slot(base: Base) -> usize {
+    match base {
+        Base::Stock | Base::B600 | Base::Rally => 0,
+        Base::Supercar => 1,
+        Base::Suv => 2,
+        Base::Drift => 3,
+    }
+}
+
 #[cfg(test)]
 pub(super) fn build(track: &Track) -> (Mesh, u32, Vehicles) {
     build_with_art(track, &crate::baked())
@@ -154,7 +164,8 @@ pub(super) fn build_with_art(track: &Track, art: &jh_art::Pack) -> (Mesh, u32, V
     let split = m.verts.len() as u32;
     let vehicles = Vehicles(std::array::from_fn(|index| {
         let start = m.verts.len() as u32;
-        vehicle(&mut m, Base::PLAYABLE[index], &art.bodies[index]);
+        let base = Base::PLAYABLE[index];
+        vehicle(&mut m, base, &art.bodies[body_slot(base)]);
         start..m.verts.len() as u32
     }));
     (m, split, vehicles)
@@ -166,14 +177,16 @@ fn vehicle(m: &mut Mesh, base: Base, body: &[jh_art::Point]) {
     let (paint, plate) = match base {
         Base::Supercar => (0xff3338, "06-10"),
         Base::Suv => (0x23b199, "20-50"),
+        Base::Rally => (0x3272e5, "04-19"),
         Base::Drift => (0xb259f4, "03-45"),
-        _ => (0xf3e6d0, "13-86"),
+        Base::Stock | Base::B600 => (0xf3e6d0, "13-86"),
     };
     m.layer = 6;
     m.slab(-1.01, 0.045, 2.08, 2.28, 4.16, 0x27283c);
     // Separate hub-local pieces share the scene draw. The vertex layer indexes
     // the wheel poses in FL, FR, RL, RR order.
-    let r = setup.wheel_radius_m;
+    // wheel_pose scales the tread and rim together to the active tire radius.
+    let r = Car::WHEEL_RADIUS;
     for wheel in 0..4 {
         m.layer = 7 + wheel;
         let side = if wheel % 2 == 0 { -1. } else { 1. };
@@ -233,7 +246,7 @@ fn vehicle(m: &mut Mesh, base: Base, body: &[jh_art::Point]) {
     // at full lock. Keep the original roof, bumpers and outer panel dimensions.
     let front = -Car::setup_hub_offset(&setup, 0)[1];
     let rear = -Car::setup_hub_offset(&setup, 2)[1];
-    let gap = r + 0.06;
+    let gap = setup.wheel_radius_m + 0.06;
     for z in [front, rear] {
         m.block([0., 0.47, z], [0.80, 0.45, gap * 2.], black);
     }
@@ -854,6 +867,28 @@ fn race_flags(m: &mut Mesh, track: &Track) {
 }
 
 #[test]
+fn unspun_tread_touches_the_road_for_each_profile() {
+    for base in Base::PLAYABLE {
+        let sim = simulation::Simulation::with_setup(base.setup()).unwrap();
+        let mut mesh = Mesh::default();
+        vehicle(&mut mesh, base, &[]);
+        for i in 0..4 {
+            let pose = super::wheel_pose(&sim.car, glam::Mat4::IDENTITY, i);
+            let bottom = mesh
+                .verts
+                .iter()
+                .filter(|v| v.layer == 7 + i as u32 && v.material == jh_art::RUBBER)
+                .map(|v| pose.transform_point3(v.p.into()).y)
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                bottom.abs() < 0.0001,
+                "{base:?} wheel {i} tread at {bottom} m"
+            );
+        }
+    }
+}
+
+#[test]
 fn glb_body_replaces_only_the_shell_and_keeps_brakes_and_wheels_dynamic() {
     let triangle = |material| {
         [[0., 0.6, 1.], [0.5, 0.6, 1.], [0., 1., 1.]].map(|position| jh_art::Point {
@@ -888,12 +923,34 @@ fn glb_body_replaces_only_the_shell_and_keeps_brakes_and_wheels_dynamic() {
     }
 }
 
+#[test]
+fn rally_shares_the_coupe_shell_without_displacing_other_body_slots() {
+    for base in Base::PLAYABLE {
+        let expected = if base == Base::Rally {
+            Base::B600
+        } else {
+            base
+        };
+        assert_eq!(jh_art::VEHICLES[body_slot(base)], expected.id());
+    }
+    let paint = |base| {
+        let mut mesh = Mesh::default();
+        vehicle(&mut mesh, base, &[]);
+        mesh.verts
+            .into_iter()
+            .find(|v| v.material == jh_art::PAINT)
+            .unwrap()
+            .color
+    };
+    assert_ne!(paint(Base::Rally), paint(Base::B600));
+}
+
 #[cfg(all(test, feature = "art-dev"))]
 #[test]
 fn editable_templates_import_with_paint_and_brake_lights_for_every_car() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../art/vehicles");
-    for (base, name) in Base::PLAYABLE.into_iter().zip(jh_art::VEHICLES) {
-        assert_eq!(base.id(), name);
+    for base in Base::PLAYABLE {
+        let name = jh_art::VEHICLES[body_slot(base)];
         let path = root.join(name).join("template.glb");
         let body = jh_art::load_glb(&path, false).unwrap();
         let mut mesh = Mesh::default();

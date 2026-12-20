@@ -1,5 +1,5 @@
 //! A rolling practice district attached to the west side of the skidpad.
-//! Roads are unions of swept discs. Junctions have no internal walls.
+//! Roads are unions of swept discs and rectangular pads. Junctions have no internal walls.
 use std::f32::consts::PI;
 mod lots;
 mod terrain;
@@ -12,6 +12,13 @@ pub enum RoadKind {
     Rural,
     Gravel,
     Hill,
+    Proving,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Shape {
+    Lane,
+    Pad { loose: bool },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -20,6 +27,7 @@ pub struct Road {
     pub b: [f32; 2],
     pub half_width: f32,
     pub kind: RoadKind,
+    shape: Shape,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -53,6 +61,12 @@ const EAST: f32 = -322.;
 const NORTH: f32 = -295.;
 const SOUTH: f32 = 185.;
 
+// Flat, clear ground south of the measured mile. Both pads share a test axis.
+const ASPHALT_X: f32 = -1930.;
+const GRAVEL_X: f32 = -2610.;
+const PAD_Z: f32 = 400.;
+const HALF_PAD: f32 = 250.;
+
 // The pad reaches x = -257.5 at its widest. Move all four wheels
 // past its lip before switching entirely to the street contact solver.
 pub(super) const JOIN: f32 = -261.;
@@ -60,6 +74,26 @@ const PAVING: f32 = -254.;
 pub(super) const WIDTH: f32 = 12.5;
 
 impl Road {
+    /// A rectangular surface with flat ends at a and b, ordered north to south.
+    pub fn is_pad(self) -> bool {
+        matches!(self.shape, Shape::Pad { .. })
+    }
+
+    pub fn is_loose(self) -> bool {
+        self.kind == RoadKind::Gravel || matches!(self.shape, Shape::Pad { loose: true })
+    }
+
+    fn pad_boundary(self, x: f32, z: f32) -> (f32, [f32; 2]) {
+        rectangle(
+            x - self.a[0],
+            z,
+            -self.half_width,
+            self.half_width,
+            self.a[1],
+            self.b[1],
+        )
+    }
+
     fn offset(self, x: f32, z: f32) -> [f32; 2] {
         let [dx, dz] = [self.b[0] - self.a[0], self.b[1] - self.a[1]];
         let (u, v) = (x - self.a[0], z - self.a[1]);
@@ -67,12 +101,21 @@ impl Road {
         [u - t * dx, v - t * dz]
     }
 
-    fn gap(self, x: f32, z: f32) -> f32 {
+    /// Signed clearance in meters, negative on this road or pad.
+    pub fn gap(self, x: f32, z: f32) -> f32 {
+        if self.is_pad() {
+            return self.pad_boundary(x, z).0;
+        }
         let [u, v] = self.offset(x, z);
         (u * u + v * v).sqrt() - self.half_width
     }
 
     fn near(self, x: f32, z: f32, r: f32) -> bool {
+        if self.is_pad() {
+            return (x - self.a[0]).abs() <= self.half_width + r
+                && z >= self.a[1] - r
+                && z <= self.b[1] + r;
+        }
         let d = self.half_width + r;
         x >= self.a[0].min(self.b[0]) - d
             && x <= self.a[0].max(self.b[0]) + d
@@ -81,21 +124,24 @@ impl Road {
     }
 }
 
-impl District {
-    // Signed depth at the closest edge, negative inside. The drivable
-    // region is the union of this rectangle and the original roads.
-    fn town_boundary(x: f32, z: f32) -> (f32, [f32; 2]) {
-        let mut best = (WEST - x, [-1., 0.]);
-        for edge in [
-            (x - EAST, [1., 0.]),
-            (NORTH - z, [0., -1.]),
-            (z - SOUTH, [0., 1.]),
-        ] {
-            if edge.0 > best.0 {
-                best = edge;
-            }
+// Signed depth and unit outward normal at the most restrictive edge.
+fn rectangle(x: f32, z: f32, west: f32, east: f32, north: f32, south: f32) -> (f32, [f32; 2]) {
+    let mut best = (west - x, [-1., 0.]);
+    for edge in [
+        (x - east, [1., 0.]),
+        (north - z, [0., -1.]),
+        (z - south, [0., 1.]),
+    ] {
+        if edge.0 > best.0 {
+            best = edge;
         }
-        best
+    }
+    best
+}
+
+impl District {
+    fn town_boundary(x: f32, z: f32) -> (f32, [f32; 2]) {
+        rectangle(x, z, WEST, EAST, NORTH, SOUTH)
     }
 
     pub fn in_town(x: f32, z: f32) -> bool {
@@ -103,7 +149,8 @@ impl District {
     }
 
     pub fn wheel_surfaces(&self, c: &Car) -> [f32; 4] {
-        if c.z < -4. || c.x > -510. || c.x < -1510. {
+        let near_loose_pad = c.x <= GRAVEL_X + HALF_PAD + 4. && c.z >= PAD_Z - HALF_PAD - 4.;
+        if !near_loose_pad && (c.z < -4. || c.x > -510. || c.x < -1510.) {
             return [0.; 4];
         }
         let (s, t) = c.yaw.sin_cos();
@@ -115,7 +162,7 @@ impl District {
             for &road in &self.roads {
                 if road.near(x, z, 1.) {
                     let gap = road.gap(x, z);
-                    if road.kind == RoadKind::Gravel {
+                    if road.is_loose() {
                         dirt = dirt.min(gap);
                     } else {
                         paved = paved.min(gap);
@@ -135,6 +182,7 @@ impl District {
                 b,
                 half_width,
                 kind,
+                shape: Shape::Lane,
             })
         };
         add([-244., 0.], [-2350., 0.], WIDTH, Mile);
@@ -222,7 +270,7 @@ impl District {
         street(&[[-935., 0.], [-825., -58.], [-750., -159.]], 4.2, OldTown);
         street(&[[-825., 136.], [-807., 90.], [-812., 0.]], 4.2, OldTown);
 
-        // Interpolate the rural lanes through authored control points.
+        // Interpolate the rural lanes and test bends through authored control points.
         for (nodes, width, kind) in [
             (
                 &[
@@ -272,6 +320,29 @@ impl District {
                 6.5,
                 Hill,
             ),
+            (
+                &[
+                    [-2250., 0.],
+                    [-2250., 42.],
+                    [-2290., 82.],
+                    [-2400., 95.],
+                    [-2450., 125.],
+                    [-2450., 160.],
+                ][..],
+                12.,
+                Proving,
+            ),
+            (
+                &[
+                    [-2170., 560.],
+                    [-2225., 560.],
+                    [-2285., 614.],
+                    [-2330., 585.],
+                    [-2370., 585.],
+                ][..],
+                12.,
+                Proving,
+            ),
         ] {
             for i in 0..nodes.len() - 1 {
                 let mut prev = nodes[i];
@@ -291,6 +362,24 @@ impl District {
                     prev = next;
                 }
             }
+        }
+        // Two lanes reach the proving ground from the measured mile. The
+        // straight transfer between pads has enough width for a moving start.
+        add([-1760., 0.], [-1760., 160.], 12., Proving);
+        add(
+            [ASPHALT_X - HALF_PAD + 10., PAD_Z],
+            [GRAVEL_X + HALF_PAD - 10., PAD_Z],
+            16.,
+            Proving,
+        );
+        for (x, loose) in [(ASPHALT_X, false), (GRAVEL_X, true)] {
+            roads.push(Road {
+                a: [x, PAD_Z - HALF_PAD],
+                b: [x, PAD_Z + HALF_PAD],
+                half_width: HALF_PAD,
+                kind: Proving,
+                shape: Shape::Pad { loose },
+            });
         }
         let mut world = Self {
             roads,
@@ -360,8 +449,19 @@ impl District {
                     }
                 }
             };
-            let angle = (road.b[1] - road.a[1]).atan2(road.b[0] - road.a[0]);
             let w = road.half_width;
+            if road.is_pad() {
+                let [x, z] = road.a;
+                let far = road.b[1];
+                for side in [-w, w] {
+                    line([x + side, z], [x + side, far]);
+                }
+                for end in [z, far] {
+                    line([x - w, end], [x + w, end]);
+                }
+                continue;
+            }
+            let angle = (road.b[1] - road.a[1]).atan2(road.b[0] - road.a[0]);
             let edge = |p: [f32; 2], t: f32| [p[0] + w * t.cos(), p[1] + w * t.sin()];
             let n = (w * PI / 1.5).ceil() as usize;
             for (center, other, theta) in [
@@ -381,13 +481,14 @@ impl District {
 use super::{Car, Point, Simulation, collision};
 
 impl RoadKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Mile,
         Self::Electric,
         Self::OldTown,
         Self::Gravel,
         Self::Rural,
         Self::Hill,
+        Self::Proving,
     ];
 
     pub fn id(self) -> &'static str {
@@ -398,6 +499,7 @@ impl RoadKind {
             Self::Rural => "rural",
             Self::Hill => "hill",
             Self::Gravel => "gravel",
+            Self::Proving => "proving",
         }
     }
 
@@ -406,6 +508,7 @@ impl RoadKind {
             Self::Mile => [-310., 0., -PI / 2.],
             Self::Electric => [-398., -120., -PI / 2.],
             Self::OldTown => [-890., -240., PI / 2.],
+            Self::Proving => [ASPHALT_X + HALF_PAD - 30., PAD_Z, -PI / 2.],
             Self::Rural | Self::Gravel | Self::Hill => {
                 let road = map.roads.iter().filter(|r| r.kind == self).nth(3).unwrap();
                 [
@@ -512,6 +615,8 @@ impl District {
                 let (border, normal) = Self::town_boundary(x, z);
                 let (depth, [nx, nz]) = if border < depth {
                     (border, normal)
+                } else if road.is_pad() {
+                    road.pad_boundary(x, z)
                 } else {
                     let [u, v] = road.offset(x, z);
                     let len = (road.half_width + depth).max(0.001);
@@ -544,6 +649,7 @@ mod tests {
         let length: f32 = d
             .roads
             .iter()
+            .filter(|r| !r.is_pad())
             .map(|r| (r.b[0] - r.a[0]).hypot(r.b[1] - r.a[1]))
             .sum();
         println!(
@@ -561,7 +667,7 @@ mod tests {
             d.posts.len(),
             d.fences.len()
         );
-        assert!((9900.0..10900.).contains(&length));
+        assert!((11000.0..11400.).contains(&length));
         let mut connected = vec![false; d.roads.len()];
         connected[0] = true;
         loop {
@@ -569,7 +675,9 @@ mod tests {
             for (i, r) in d.roads.iter().enumerate() {
                 if !connected[i]
                     && d.roads.iter().enumerate().any(|(j, s)| {
-                        connected[j] && [r.a, r.b].into_iter().any(|[x, z]| s.gap(x, z) < -3.)
+                        connected[j]
+                            && ([r.a, r.b].into_iter().any(|[x, z]| s.gap(x, z) < -3.)
+                                || [s.a, s.b].into_iter().any(|[x, z]| r.gap(x, z) < -3.))
                     })
                 {
                     connected[i] = true;
@@ -584,6 +692,70 @@ mod tests {
         for rail in &d.rails {
             let [x, z] = [(rail.a[0] + rail.b[0]) * 0.5, (rail.a[1] + rail.b[1]) * 0.5];
             assert!(d.clearance(x, z).abs() < 0.15, "{rail:?}");
+        }
+    }
+
+    #[test]
+    fn proving_pads_share_the_run_and_change_grip_at_each_wheel() {
+        let mut sim = Simulation::with_setup(Setup::b600()).unwrap();
+        sim.travel(RoadKind::Proving, 65.);
+        assert_eq!(sim.road_kind(), Some(RoadKind::Proving));
+        assert_eq!(sim.track.district.wheel_surfaces(&sim.car), [0.; 4]);
+        let mut mixed = false;
+        for _ in 0..2400 {
+            sim.tick(Input::default());
+            let loose = sim.track.district.wheel_surfaces(&sim.car);
+            mixed |= loose == [1., 1., 0., 0.];
+            if sim.car.x < GRAVEL_X + HALF_PAD - 45. {
+                assert_eq!(loose, [1.; 4]);
+                println!(
+                    "Reached gravel after {} ticks at x={}",
+                    sim.ticks, sim.car.x
+                );
+                break;
+            }
+        }
+        assert!(mixed && sim.car.x < GRAVEL_X + HALF_PAD - 45.);
+        assert_eq!((sim.contacts, sim.laps), (0, 0));
+        assert!((sim.car.z - PAD_Z).abs() < 0.05);
+    }
+
+    #[test]
+    fn proving_links_clear_the_body_and_only_the_outer_edges_stop_it() {
+        let mut sim = Simulation::default();
+        let track = sim.track.clone();
+        let d = &track.district;
+        for &road in d
+            .roads
+            .iter()
+            .filter(|r| r.kind == RoadKind::Proving && !r.is_pad())
+        {
+            for j in 0..=20 {
+                let [x, z] =
+                    std::array::from_fn(|k| road.a[k] + (road.b[k] - road.a[k]) * j as f32 / 20.);
+                assert!(d.clearance(x, z) < -10.);
+                assert_eq!(District::height(x, z), 0.);
+            }
+        }
+        for cx in [ASPHALT_X, GRAVEL_X] {
+            for (dx, dz, yaw) in [
+                (0., -1., 0.),
+                (0., 1., PI),
+                (-1., 0., -PI / 2.),
+                (1., 0., PI / 2.),
+            ] {
+                // Avoid the open connections through the middle of each side.
+                let at = |r| (cx + r * dx, PAD_Z + r * dz + 75. * dx);
+                let (x, z) = at(HALF_PAD + 1.);
+                assert!(d.clearance(x, z) > 0.);
+                let (x, z) = at(HALF_PAD - 15.);
+                sim.restart_at(track.district_point(x, z, yaw), 25.);
+                for _ in 0..140 {
+                    sim.tick(Input::default());
+                    assert!(d.clearance(sim.car.x, sim.car.z) < 0.);
+                }
+                assert!(sim.contacts > 0);
+            }
         }
     }
 
@@ -703,7 +875,13 @@ mod tests {
                 }
             }
             assert_eq!(sim.contacts == 0, brake);
-            assert!(sim.car.x < -2100.);
+            if brake {
+                let runoff = -1919. - sim.car.x;
+                assert!(sim.car.speed.abs() < 0.1);
+                assert!((100.0..220.).contains(&runoff), "{runoff} m");
+            } else {
+                assert!(sim.car.x < -2100.);
+            }
         }
     }
 }

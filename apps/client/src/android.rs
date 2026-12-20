@@ -4,8 +4,11 @@ use android_activity::{
     input::{Axis, InputEvent, KeyAction, Keycode, MotionAction, Source},
 };
 use controls::mobile::{Controls, Zone, zone};
+use jni::{
+    JavaVM,
+    objects::{JObject, JValue},
+};
 use ndk::native_window::NativeWindow;
-use std::time::Duration;
 use wgpu::rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 
 struct Window(NativeWindow);
@@ -121,6 +124,7 @@ fn input(
                     state.pad.accept = pressed
                 }
                 Keycode::ButtonStart => state.pad.start = pressed,
+                Keycode::ButtonThumbl => state.pad.stick_click = pressed,
                 Keycode::Escape if tap => {
                     game.menu_button(if game.paused() {
                         MenuButton::Back
@@ -164,9 +168,30 @@ fn input(
         state.menu_touch = true;
         state.touch = Input::default();
     }
-    let drive = state.input();
+    let drive = state.input(game.stick_response);
     state.gate.apply(game, drive, state.look);
     InputStatus::Handled
+}
+
+// A hint for the main window only. The frame cap remains active even if the
+// system cannot switch modes or the secondary display is absent.
+fn request_refresh(app: &AndroidApp, limit: u16) -> jni::errors::Result<()> {
+    // SAFETY: AndroidApp owns both the VM handle and the activity global
+    // reference. Borrow the latter as a transparent JObject for this call.
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
+    let mut env = vm.attach_current_thread()?;
+    let raw = app.activity_as_ptr() as jni::sys::jobject;
+    let activity = unsafe { &*std::ptr::from_ref(&raw).cast::<JObject<'_>>() };
+    let result = env.call_method(
+        activity,
+        "setFrameLimit",
+        "(I)V",
+        &[JValue::Int(i32::from(limit))],
+    );
+    if result.is_err() {
+        env.exception_clear()?;
+    }
+    result.map(|_| ())
 }
 
 #[unsafe(no_mangle)]
@@ -177,11 +202,22 @@ fn android_main(app: AndroidApp) {
         game.load_settings(path);
     }
     let mut state = Controls::default();
+    let mut pacer = pacing::FramePacer::default();
+    let mut requested_fps = 0;
     let (mut resumed, mut focused, mut alive, mut has_window) = (false, false, true, false);
     let (mut w, mut h) = (1, 1);
     while alive {
         let active = resumed && focused && has_window;
-        app.poll_events(active.then_some(Duration::ZERO), |event| {
+        let timeout = active.then(|| {
+            // The native looper truncates to whole milliseconds. Round up so
+            // the last fraction does not turn into a busy loop.
+            let Some(due) = pacer.deadline(game.menu.prefs.fps_limit) else {
+                return Duration::ZERO;
+            };
+            let wait = due.saturating_duration_since(Instant::now());
+            Duration::from_millis(wait.as_nanos().div_ceil(1_000_000) as u64)
+        });
+        app.poll_events(timeout, |event| {
             let PollEvent::Main(event) = event else {
                 return;
             };
@@ -225,15 +261,22 @@ fn android_main(app: AndroidApp) {
                 _ => {}
             }
         });
-        if alive
-            && has_window
-            && resumed
-            && focused
-            && let Some(window) = app.native_window()
+        if !(alive && has_window && resumed && focused) {
+            pacer = Default::default();
+            continue;
+        }
+        // Input can wake the looper early. Keep accepting events until due.
+        let limit = game.menu.prefs.fps_limit;
+        if pacer
+            .deadline(limit)
+            .is_some_and(|due| due > Instant::now())
         {
+            continue;
+        }
+        if let Some(window) = app.native_window() {
             let size = (window.width() as u32, window.height() as u32);
             if size.0 == 0 || size.1 == 0 {
-                std::thread::sleep(Duration::from_millis(16));
+                pacer.finish(Instant::now(), limit, true);
                 continue;
             }
             if let Some(r) = &mut game.renderer {
@@ -250,12 +293,21 @@ fn android_main(app: AndroidApp) {
             (w, h) = size;
             let epoch = game.input_epoch();
             let agent = game.stats.agent_control;
-            game.frame(true);
+            let started = Instant::now();
+            let skipped = game.frame(true);
+            let limit = game.menu.prefs.fps_limit;
+            pacer.finish(started, limit, skipped);
+            if limit != requested_fps {
+                requested_fps = limit;
+                if let Err(e) = request_refresh(&app, limit) {
+                    eprintln!("Japan Horizon | Cannot request display refresh rate: {e}");
+                }
+            }
             // A lower-screen tap or MCP action bypasses the native event queue.
             if epoch != game.input_epoch() || agent != game.stats.agent_control {
                 state.menu_touch = true;
                 state.touch = Input::default();
-                let drive = state.input();
+                let drive = state.input(game.stick_response);
                 state.gate.apply(&mut game, drive, state.look);
             }
         }

@@ -17,20 +17,21 @@ fn palette(kind: RoadKind) -> u8 {
         RoadKind::Rural => 4,
         RoadKind::Gravel => 5,
         RoadKind::Hill => 6,
+        RoadKind::Proving => 7,
     }
 }
 
 #[derive(Default)]
 struct Panel {
     track: Option<Arc<Track>>,
-    data: [f32; 19],
+    data: [f32; 22],
     last_draw: Option<Instant>,
     tap: Option<(u8, i8)>,
 }
 
 static PANEL: Mutex<Panel> = Mutex::new(Panel {
     track: None,
-    data: [0.; 19],
+    data: [0.; 22],
     last_draw: None,
     tap: None,
 });
@@ -71,6 +72,9 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         f32::from(u8::from(menu.is_some_and(|m| m.sound))),
         f32::from(u8::from(menu.is_some_and(|m| m.confirm_reset))),
         f32::from(u8::from(stats.agent_control)),
+        menu.map_or(0., |m| f32::from(m.fps_limit)),
+        menu.map_or(0., |m| f32::from(m.fov_percent)),
+        menu.map_or(0., |m| f32::from(m.chase_percent)),
     ];
     panel
         .last_draw
@@ -90,7 +94,7 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_menuTap(
     row: i32,
     delta: i32,
 ) {
-    if !(0..=4).contains(&row) || !(-1..=1).contains(&delta) {
+    if !(0..i32::from(presentation::PauseView::ROWS)).contains(&row) || !(-1..=1).contains(&delta) {
         return;
     }
     if let Ok(mut panel) = PANEL.lock()
@@ -139,8 +143,13 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     }
     for road in &map.roads {
         path.extend([
-            f32::from(palette(road.kind)),
-            2. * road.half_width,
+            if road.is_pad() && road.is_loose() {
+                8.
+            } else {
+                f32::from(palette(road.kind))
+            },
+            // A negative width marks a rectangular pad with square ends.
+            (if road.is_pad() { -2. } else { 2. }) * road.half_width,
             road.a[0],
             road.a[1],
             road.b[0],

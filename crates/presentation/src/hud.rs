@@ -1,4 +1,4 @@
-use super::{Stats, mesh::Mesh};
+use super::{PauseView, Stats, mesh::Mesh};
 use model::Input;
 use simulation::{RoadKind, Simulation};
 
@@ -41,6 +41,7 @@ fn glyph(c: char) -> u16 {
         'Y' => 0o55222,
         'Z' => 0o71247,
         '/' => 0o11244,
+        '%' => 0o51245,
         '-' => 0o00700,
         '<' => 0o12421,
         '>' => 0o42124,
@@ -158,6 +159,7 @@ pub fn draw(
         Some(RoadKind::Rural) => "FARMS".into(),
         Some(RoadKind::Hill) => "PASS".into(),
         Some(RoadKind::Gravel) => "DIRT".into(),
+        Some(RoadKind::Proving) => "TEST".into(),
     };
     text(45., 73., &lap, unit, mint);
     let name = sim.setup().base.label();
@@ -180,7 +182,12 @@ pub fn draw(
                 mint
             },
         );
-        text(169., 106., "Y ROAD", 2.5, light);
+        let response = match stats.stick_response {
+            model::StickResponse::Progressive => "CURVE",
+            model::StickResponse::Linear => "LINEAR",
+        };
+        text(130., 106., response, 2.5, light);
+        text(204., 106., "Y ROAD", 2.5, light);
     }
     if overlay {
         text(
@@ -241,7 +248,15 @@ pub fn draw(
 }
 
 const PAUSE_TITLE: &str = "PAUSED";
-const PAUSE_OPTIONS: [&str; 4] = ["RESUME", "ANTI-ALIASING", "ANISOTROPY", "SOUND"];
+const PAUSE_OPTIONS: [&str; PauseView::RESET_ROW as usize] = [
+    "RESUME",
+    "ANTI-ALIASING",
+    "ANISOTROPY",
+    "SOUND",
+    "FPS LIMIT",
+    "SPEED FOV",
+    "CHASE LAG",
+];
 const RESET: &str = "RETURN TO START";
 const CONFIRM_RESET: &str = "CONFIRM RESET";
 const AGENT_NOTICE: &str = "AI AGENT IN CONTROL";
@@ -253,7 +268,7 @@ fn pause_icon(m: &mut Mesh, x: f32, y: f32, s: f32) {
     }
 }
 
-fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: super::PauseView, lower: bool) {
+fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
     if lower {
         pause_icon(m, 24. * s, 24. * s, s);
         return;
@@ -273,28 +288,29 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: super::PauseView, lower: bo
         1.,
         MINT,
     );
-    // Keep row positions in sync with pause_hit on single-screen devices.
     let reset = if menu.confirm_reset {
         CONFIRM_RESET
     } else {
         RESET
     };
     for (i, title) in PAUSE_OPTIONS.into_iter().chain([reset]).enumerate() {
-        let top = (0.25 + 0.105 * i as f32) * h;
-        let mid = top + 0.0475 * h;
+        let top = PauseView::row_top(i as u8) * h;
+        let height = PauseView::ROW_HEIGHT * h;
+        let mid = top + 0.5 * height;
         let active = i == usize::from(menu.row);
-        let accent = if i == 4 { AMBER } else { MINT };
+        let reset_row = i == PAUSE_OPTIONS.len();
+        let accent = if reset_row { AMBER } else { MINT };
         let fg = if active {
             NIGHT
-        } else if i == 4 {
+        } else if reset_row {
             AMBER
         } else {
             LIGHT
         };
         let bg = if active { accent } else { 0x19283e };
-        m.panel(0.23 * w, top, 0., 0.54 * w, 0.095 * h, bg);
+        m.panel(0.23 * w, top, 0., 0.54 * w, height, bg);
         lettering(m, title, 0.255 * w, mid - 12.25 * s, 3.5 * s, fg);
-        if i == 0 || i == 4 {
+        if i == 0 || reset_row {
             label(
                 m,
                 ">",
@@ -310,11 +326,28 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: super::PauseView, lower: bo
             2 => menu.af_supported,
             _ => true,
         };
+        let digits;
         let val = match i {
             1 if menu.graphics.msaa == 4 => "4X",
             2 if menu.graphics.af == 4 => "4X",
             2 if menu.graphics.af == 2 => "2X",
             3 if menu.sound => "ON",
+            4 if menu.fps_limit == 0 => "AUTO",
+            4 => {
+                digits = menu.fps_limit.to_string();
+                &digits
+            }
+            5 | 6 => {
+                digits = format!(
+                    "{}%",
+                    if i == 5 {
+                        menu.fov_percent
+                    } else {
+                        menu.chase_percent
+                    }
+                );
+                &digits
+            }
             _ => "OFF",
         };
         let val = if available { val } else { "N/A" };
@@ -337,7 +370,7 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: super::PauseView, lower: bo
     label(
         m,
         "DPAD   A SELECT   B / START BACK",
-        [w * 0.5 - 190.5 * s, 0.82 * h - 7.5 * s, 0.],
+        [w * 0.5 - 190.5 * s, 0.835 * h - 7.5 * s, 0.],
         3. * s,
         1.,
         0xa4b8cf,
@@ -450,6 +483,8 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
         let tint = match road.kind {
             RoadKind::Mile => 0x63edc8,
             RoadKind::Gravel => 0xe7ae77,
+            RoadKind::Proving if road.is_loose() => 0xb4895e,
+            RoadKind::Proving => 0x66b9b6,
             RoadKind::Electric => 0xff90aa,
             RoadKind::Hill => 0xe695ed,
             _ => 0xabb8d1,
@@ -463,7 +498,7 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
             ],
             tint,
         );
-        if r > 20. {
+        if r > 20. && !road.is_pad() {
             for i in 0..8 {
                 let at = |j: i32| {
                     let (sin, cos) = (j as f32 * std::f32::consts::PI / 8.).sin_cos();
@@ -514,6 +549,7 @@ fn display_glyph(ch: char) -> [u8; 7] {
         'E' => [31, 16, 16, 30, 16, 16, 31],
         'F' => [31, 16, 16, 30, 16, 16, 16],
         'G' => [14, 17, 16, 23, 17, 17, 14],
+        'H' => [17, 17, 17, 31, 17, 17, 17],
         'I' => [14, 4, 4, 4, 4, 4, 14],
         'L' => [16, 16, 16, 16, 16, 16, 31],
         'M' => [17, 27, 21, 21, 17, 17, 17],
@@ -524,6 +560,7 @@ fn display_glyph(ch: char) -> [u8; 7] {
         'S' => [15, 16, 16, 14, 1, 1, 30],
         'T' => [31, 4, 4, 4, 4, 4, 4],
         'U' => [17, 17, 17, 17, 17, 17, 14],
+        'V' => [17, 17, 17, 17, 17, 10, 4],
         'Y' => [17, 17, 10, 4, 4, 4, 4],
         '-' => [0, 0, 0, 31, 0, 0, 0],
         _ => [0; 7],
@@ -556,6 +593,9 @@ mod tests {
 
     #[test]
     fn menu_and_takeover_notice_have_every_glyph() {
+        for ch in "AUTO0123456789%".chars() {
+            assert_ne!(glyph(ch), 0, "missing value glyph {ch}");
+        }
         for text in
             PAUSE_OPTIONS
                 .into_iter()
@@ -571,11 +611,14 @@ mod tests {
     fn pause_moves_to_secondary_display_and_falls_back_to_touch_rows() {
         let mut m = Mesh::default();
         let menu = crate::PauseView {
-            row: 4,
+            row: PauseView::RESET_ROW,
             graphics: crate::Graphics { msaa: 4, af: 2 },
             msaa_supported: true,
             af_supported: true,
             sound: true,
+            fps_limit: 0,
+            fov_percent: 200,
+            chase_percent: 150,
             confirm_reset: true,
         };
         let sim = Simulation::default();
@@ -594,14 +637,17 @@ mod tests {
             .0
             .iter()
             .filter(|v| (v[0].p[0] / 1280. - 0.23).abs() < 0.0001);
-        assert_eq!(rows.clone().count(), 5);
+        assert_eq!(rows.clone().count(), usize::from(PauseView::ROWS));
         for (i, row) in rows.enumerate() {
             let y = (row[0].p[1] + row[2].p[1]) / 1440.;
             assert_eq!(crate::pause_hit(0.5, y), Some((i as u8, 0)));
-            if (1..=3).contains(&i) {
+            if (1..usize::from(PauseView::RESET_ROW)).contains(&i) {
                 assert_eq!(crate::pause_hit(0.595, y), Some((i as u8, -1)));
                 assert_eq!(crate::pause_hit(0.735, y), Some((i as u8, 1)));
+            } else {
+                assert_eq!(crate::pause_hit(0.735, y), Some((i as u8, 0)));
             }
+            assert_eq!(crate::pause_hit(0.5, y + 0.035), None);
         }
         agent_banner(&mut m, 1280., 720.);
         assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
