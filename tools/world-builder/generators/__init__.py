@@ -1,0 +1,10 @@
+"""The offline generators accept validated building records in meters."""
+
+from . import facade_v1, hall_v1, span_v1
+
+GENERATORS = {"facade_v1": facade_v1, "hall_v1": hall_v1, "span_v1": span_v1}
+
+
+def generate(record, style, params, ctx, mesh, lod):
+    generator = GENERATORS[record["build"]["id"]]
+    generator.generate(record, style, params, ctx, mesh, lod)

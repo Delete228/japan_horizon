@@ -1,0 +1,66 @@
+{
+  "schema": "jh.building.v1",
+  "id": "retail_box",
+  "grid": "demo_grid",
+  "anchor_m": [
+    0,
+    0,
+    0
+  ],
+  "yaw_deg": 0,
+  "style": "retail_box",
+  "use": "retail",
+  "parts": [
+    {
+      "id": "main",
+      "outer_m": [
+        [
+          -12.0,
+          0
+        ],
+        [
+          12.0,
+          0
+        ],
+        [
+          12.0,
+          18
+        ],
+        [
+          -12.0,
+          18
+        ]
+      ],
+      "faces": [
+        {
+          "id": "street",
+          "edge": 0,
+          "role": "front",
+          "clear_m": 1.4
+        },
+        {
+          "id": "right",
+          "edge": 1,
+          "role": "side",
+          "clear_m": 1
+        },
+        {
+          "id": "back",
+          "edge": 2,
+          "role": "rear",
+          "clear_m": 0.5
+        },
+        {
+          "id": "left",
+          "edge": 3,
+          "role": "alley",
+          "clear_m": 0.5
+        }
+      ]
+    }
+  ],
+  "build": {
+    "mode": "generator",
+    "id": "default"
+  }
+}
