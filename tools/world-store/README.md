@@ -28,7 +28,7 @@ python3 tools/world-store/production.py --store STORE --run akihabara_3x3 genera
 python3 tools/world-store/production.py --store STORE --run akihabara_3x3 resume
 ```
 
-Add `--online` for missing public map sources. After [configuring Qwen through OpenCode](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode), append `--qwen 10` to send ten or fewer questions sequentially. Add `--image` to allow verified cached thumbnails. Only approved and validated building choices affect subsequent previews. Game baking remains a later stage.
+Add `--online` for missing public map sources. After [configuring Qwen through OpenCode](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode), append `--qwen 10` to send ten or fewer questions sequentially. Add `--image` to allow verified cached thumbnails. The default Qwen run checks and applies routine choices automatically. Add `--propose-only` to keep the answers for inspection. Use `finalize` for a local check without new model calls. Open a grid tile and choose **World → Explore buildings → Changed buildings** for the differences, or **All reviewed** for decisions that also include confirmations. Game baking remains a later stage.
 
 ### Generate the surroundings
 

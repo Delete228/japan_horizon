@@ -93,7 +93,7 @@ def reserve(queue, root, worker, task, image):
         raise ValueError("Unverified thumbnail")
     messages = prompt(task, bool(photo))
     cost = estimate(messages, bool(photo))
-    if worker == "opencode":
+    if worker in ("opencode", "qwen"):
         from opencode_review import EXTRA_RESERVE
         cost += EXTRA_RESERVE
     held = queue.claim(worker, tokens=cost, images=int(bool(photo)),
@@ -316,7 +316,10 @@ def dispatch(root, queue, mode, limit, task_id, image, report, qwen=False):
         if mode == "opencode":
             from opencode_review import OpenCode
             endpoint = OpenCode(root)
-            if qwen and "qwen" not in endpoint.model.split("/", 1)[1].lower():
+            model = endpoint.model.split("/", 1)[1].partition("#")[0].split("/")[-1].lower()
+            if model.startswith("qwen"):
+                mode = "qwen"
+            elif qwen:
                 raise ValueError("Select a Qwen model for this run")
         else:
             endpoint = Endpoint()

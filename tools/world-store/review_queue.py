@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Persistent, revision-bound review work. Only a separate human decision can approve a proposal."""
+"""Persistent, revision-bound review work with separate proposal and decision steps."""
 
 from contextlib import closing, contextmanager
 import json
@@ -14,7 +14,9 @@ from world_store import encode
 MAX_ATTEMPTS = 3
 LIMITS = dict(calls=32, tokens=16384, images=4)
 STATES = ("pending", "leased", "proposed", "deferred", "accepted", "rejected", "exhausted")
-MANAGED = {"status", "attempts", "lease", "expires", "answer", "note", "reason", "worker"}
+MANAGED = {"status", "attempts", "lease", "expires", "answer", "note", "reason", "worker", "origin"}
+WORKERS = {"opencode": "OpenCode", "qwen": "Qwen", "codex": "Codex", "mcp": "MCP", "api": "API"}
+AUTOMATIC = {"rule", "qwen"}
 
 
 class BudgetError(ValueError):
@@ -191,7 +193,7 @@ class Queue:
             task = json.loads(running["body"])
             worker = running["worker"]
             active = dict(window=task["window"], code=task["code"],
-                          worker=worker if worker in ("opencode", "api", "mcp", "codex") else "local")
+                          worker=worker if worker in WORKERS else "local")
         return dict(counts=counts, budget=self._budget(db), total=sum(counts.values()), manual=manual,
                     automatic=dict(total=total, processed=total-waiting), active=active)
 
@@ -225,30 +227,66 @@ class Queue:
                     counts[key]["manual" if row["manual"] else "remaining_auto"] += 1
         return counts
 
+    def _proposals(self, db):
+        # The latest proposal for this revision wins, including after a retry or cache restore.
+        rows = db.execute("""SELECT t.*,e.event,e.detail FROM tasks t
+            JOIN events e ON e.seq=(SELECT MAX(seq) FROM events WHERE run=t.run AND id=t.id
+                AND revision=t.revision AND event IN ('rule','submitted'))
+            WHERE t.run=? AND t.status='proposed' AND t.manual=0 AND t.active=1
+            ORDER BY t.id""", (self.run,))
+        for row in rows:
+            task = _public(row)
+            detail = json.loads(row["detail"])
+            answer = task["answer"]
+            if answer == "unknown" or answer not in task["choices"] or detail.get("answer") != answer:
+                continue
+            worker = detail.get("worker")
+            # A worker cannot identify itself as a local rule.
+            task["origin"] = "rule" if row["event"] == "rule" else worker if worker in WORKERS else "local"
+            yield task
+
     def building_proposals(self, window):
         """Supply only unapplied choices on the owning tile, with a safe origin label."""
-        labels = {"opencode": "OpenCode", "codex": "Codex", "mcp": "MCP", "api": "API"}
         proposals = {}
         with self._transaction() as db:
-            rows = db.execute("""SELECT t.body,t.answer,e.event,e.detail FROM tasks t
-                JOIN events e ON e.seq=(SELECT MAX(seq) FROM events WHERE run=t.run AND id=t.id
-                    AND revision=t.revision AND event IN ('rule','submitted'))
-                WHERE t.run=? AND t.status='proposed' AND t.manual=0 AND t.active=1
-                ORDER BY t.id""", (self.run,))
-            for row in rows:
-                task = json.loads(row["body"])
+            for task in self._proposals(db):
                 code = task["code"]
                 if task["window"] != window or code not in ("use", "style", "height_m", "floors"):
                     continue
-                answer = row["answer"]
-                if answer not in task["choices"] or answer == "unknown":
-                    continue
-                origin = labels.get(json.loads(row["detail"]).get("worker"), "Local")
+                answer = task["answer"]
+                origin = task["origin"]
                 value = task["facts"][answer] if code in ("height_m", "floors") else answer
+                source = "Local rule" if origin == "rule" else WORKERS.get(origin, "Local")
                 item = dict(code=code, value=value, id=task["id"], revision=task["revision"],
-                            source="Local rule" if row["event"] == "rule" else origin, facts=task["facts"])
+                            source=source, facts=task["facts"])
                 proposals.setdefault(task["owner"], []).append(item)
         return proposals
+
+    def automatic_candidates(self):
+        """Return current rule and approved-worker proposals for a separate policy check."""
+        with self._transaction() as db:
+            candidates = [t for t in self._proposals(db) if t["origin"] in AUTOMATIC]
+        return sorted(candidates, key=lambda t: (-t["priority"], t["id"]))
+
+    def settle_automatic(self, approved, deferred):
+        """Apply two batches of (id, revision, answer, reason) or roll back the entire decision."""
+        with self._transaction() as db:
+            # The immediate write lock holds from the eligibility check through the last event.
+            current = {t["id"]: t for t in self._proposals(db) if t["origin"] in AUTOMATIC}
+            for batch, status, event in ((approved, "accepted", "automatic_approved"),
+                                         (deferred, "deferred", "automatic_deferred")):
+                for decision in batch:
+                    if not isinstance(decision, (tuple, list)) or len(decision) != 4:
+                        raise ValueError("Expected a task ID, revision, answer and reason")
+                    task_id, revision, answer, reason = decision
+                    task = current.pop(_text(task_id, "task ID"), None)
+                    if not task or task["revision"] != revision or task["answer"] != answer:
+                        raise ValueError("Duplicate, ineligible or changed automatic proposal")
+                    _text(reason, "decision reason")
+                    db.execute("""UPDATE tasks SET status=?,reason=? WHERE run=? AND id=? AND active=1""",
+                               (status, reason, self.run, task_id))
+                    self._event(db, task, event, reason=reason, answer=answer,
+                                status=status, origin=task["origin"])
 
     def get(self, task_id):
         with self._transaction() as db:

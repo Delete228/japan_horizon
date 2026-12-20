@@ -2,24 +2,51 @@
 
 [Roadmap](ROADMAP.md) · [Queue implementation](../../tools/world-store/review_queue.py) · [Worker](../../tools/world-store/review_worker.py) · [Tests](../../tools/world-store/test_review_queue.py)
 
-Generation and review can run at different times. The queue stores short questions, proposed answers, human decisions and usage in `<store>/automation/queue.sqlite3`. Keep this database in the private world store. No queue operation contacts an external service or changes source geometry.
+Generation and review can run at different times. The queue stores short questions, proposed answers, automatic and human decisions, and usage in `<store>/automation/queue.sqlite3`. Keep this database in the private world store. No queue operation contacts an external service or changes source geometry.
+
+## When proposals take effect
+
+Use [production](PRODUCTION.md) to rebuild the draft. A worker submits an answer. A separate [local check](../../tools/world-store/automatic.py) can accept routine choices without a person reviewing each one.
+
+| Production command | Behavior on a complete grid |
+| --- | --- |
+| `generate` or `resume` | Build with existing decisions and record new dimension proposals. Leave proposals open. |
+| `generate --qwen N` or `resume --qwen N` | Send up to N questions through OpenCode, then check all eligible proposals in this run, including earlier ones. |
+| Add `--propose-only` to either Qwen command | Skip automatic decisions for this invocation. A later finalization can still consider these answers. |
+| `finalize` | Check existing eligible proposals and rebuild locally. No model calls. |
+| `apply` | Rebuild with the current accepted choices. Leave outstanding proposals open. |
+
+The request limit controls new model calls. It does not limit the number of decisions. If dispatch stops early, production still attempts finalization unless `--propose-only` was set. After an interruption, use `status` and `history` to inspect progress. Run `finalize` to finish the checks without requesting more answers.
+
+### Eligible choices
+
+The latest proposal for the active revision determines its origin. Only local dimension rules (`rule`) and OpenCode with a configured Qwen model (`qwen`) qualify. Other OpenCode models, older submissions labeled only `opencode`, direct API calls, MCP, local agents and manual proposals require human decisions. The queue assumes trusted local writers.
+
+| Field | Automatic check |
+| --- | --- |
+| Floors or height | The answer must match the local rule. A floor count can come from either source. Only the survey height can pass automatically. |
+| Facade | Require positive frontage and a ground-floor business in food, retail, service or entertainment. At 8 m or wider, `shop_stack` also requires one of these uses upstairs. |
+| Whole-building use | Require upper-floor evidence and known uses for at least two floors and at least half the building. A single use must explain every known use and appear upstairs. Mixed use requires distinct observed uses or an explicitly mixed floor. |
+| Sign placement | Verify the cached photograph. Keep the result as an image annotation only. |
+
+Any protected copy or conflicting building claim across [tile boundaries](TILE_SEAMS.md) blocks automatic edits for the whole site. See [special sites](SPECIAL_SITES.md). Production rebuilds affected tiles and checks site validity, approaches, neighboring objects and boundaries. If a draft check identifies unsafe changes, the tool defers the implicated sites' new choices and rebuilds without them. Other errors stop publication. The queue rechecks eligibility, revision and answer in a single decision transaction. History records `automatic_approved` or `automatic_deferred` with the origin, answer and reason.
 
 ## From a question to a correction
 
 1. The producer calls `Queue(root, run).sync(tasks)` with the complete current inventory for one run. Each task has one owner, a stable ID, an evidence revision, a window, a code, a short question, facts, integer priority and distinct permitted answers including `unknown`. A photo reference is optional. Use `manual: true` for work requiring a human. The local worker excludes these tasks. Image-only observations also require explicit image permission and verified cached bytes. A confirmed photo observation never changes a building automatically.
 2. With `suggest=True` the producer records an initial rule proposal for a supported dimension comparison at insertion time. This costs no model calls. Rejection, manual retry or a rebuild cannot silently reinsert that proposal. Workers select pending questions in descending priority, then by fewest attempts and ascending ID. A worker can preview a question and estimate its cost. Claim with the expected task ID and revision. Another worker can win the claim or the evidence can change before the reservation. In that case the claim returns no task. Select a fresh question.
-3. Only the successful claimant receives the opaque one-use lease. Submit exactly one choice. `unknown` defers the question and stops automatic retries. Other answers remain proposals until reviewed. Record a failed request with a short safe diagnostic. Never record a credential, provider response, image payload or lease in a note.
-4. For a pending manual task, a person can call `propose(id, revision, answer, note)` directly. This path consumes no model budget. Use the same human review step for manual and model proposals.
-5. Check the proposal and the evidence. Approve or reject against the current task ID and revision with a nonempty reason. Pass the reviewed answer too when available to detect a different proposal under the same evidence revision. Revoking an accepted answer marks it rejected. Only active accepted rows are returned by `accepted()`. The world tool separately applies and validates suitable corrections.
+3. Only the successful claimant receives the opaque one-use lease. Submit exactly one choice. `unknown` defers the question and stops automatic retries. Other answers become proposals. Record a failed request with a short safe diagnostic. Never record a credential, provider response, image payload or lease in a note.
+4. For a pending manual task, a person can call `propose(id, revision, answer, note)` directly. This path consumes no model budget. Confirming a geometry, access or transport issue records the diagnosis only.
+5. For human review, approve or reject a proposal against its current ID, revision and answer with a nonempty reason. Revoke any accepted answer, including an automatic decision, to mark it rejected. Run `apply` to update the published draft.
 6. `history()` returns events in reverse sequence order, optionally restricted to one task. It records proposals, deferrals, charges, decisions and retries. A human can retry deferred, rejected or exhausted work with a reason. A retry clears the previous answer and resets attempts. Charges and the event history persist.
 
 | State | Meaning | Next step |
 | --- | --- | --- |
 | `pending` | Awaiting review | Claim or submit a manual proposal |
 | `leased` | One request has reserved capacity | Submit, fail or wait for expiry |
-| `proposed` | A permitted answer awaits human verification | Approve or reject |
-| `deferred` | The reviewer chose `unknown` | Inspect the evidence before a manual retry |
-| `accepted` | A person approved the answer | Reuse on identical inputs or revoke |
+| `proposed` | A permitted answer awaits a decision | Finalize eligible choices or review manually |
+| `deferred` | The answer was `unknown` or an automatic check withheld it | Inspect the evidence and reason before a manual retry |
+| `accepted` | Automatic checks passed or a person approved the answer | Reuse on identical inputs or revoke |
 | `rejected` | A person rejected or revoked the answer | Optional manual retry |
 | `exhausted` | Three unsuccessful attempts | Fix the failure before a manual retry |
 
@@ -37,8 +64,9 @@ Each claim atomically reserves one call, a positive token allowance and at most 
 
 Settlement charges reported usage when available. Unknown usage, abandoned leases and superseded requests consume their full reservations. Actual usage above a reservation remains visible and can stop subsequent requests. These controls bound admission according to estimates. They cannot guarantee a provider's final token count or account for requests made outside the queue. Queue maintenance and human review require no model calls.
 
-Run the synthetic checks from the repository root.
+Run the synthetic queue and policy checks from the repository root.
 
 ```sh
 python3 -B -m unittest discover -s tools/world-store -p test_review_queue.py
+python3 -B -m unittest discover -s tools/world-store -p test_automatic.py
 ```

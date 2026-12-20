@@ -172,16 +172,24 @@ const WorldPanel=(()=>{
     if (sites.size) {
       add(panel,"h3","Explore buildings");
       const select=add(panel,"select");
-      select.setAttribute("aria-label","Building style or issue");
+      select.setAttribute("aria-label","Building style, review or issue");
       add(select,"option","All styles · "+s.buildings).value="";
-      const suggested=[...sites.values()].filter(row=>proposals(row).length);
+      const all=[...sites.values()];
+      const accepted=all.filter(row=>row.review && Object.keys(row.review).length);
+      const suggested=all.filter(row=>proposals(row).length);
+      const changed=accepted.filter(row=>world.batch?.previous?.[row.owner]);
+      if (changed.length) add(select,"option","Changed buildings · "+changed.length).value="@changed";
+      if (accepted.length) add(select,"option","All reviewed · "+accepted.length).value="@accepted";
       if (suggested.length) add(select,"option","Review proposals · "+suggested.length).value="@proposals";
       for (const [k,n] of Object.entries(s.styles).sort()) add(select,"option",name(k)+" · "+n).value=k;
       if (s.unresolved) add(select,"option","Unresolved · "+s.unresolved).value="?";
       for (const [k,n] of Object.entries(s.issues).sort()) add(select,"option",name(k)+" · "+n).value="!"+k;
       select.value=filter;
-      const rows=filter==="@proposals" ? suggested : [...sites.values()].filter(row=>filter==="?"?!row.record:filter.startsWith("!")?
-        row.issues.includes(filter.slice(1)):row.record && (!filter || row.record.style===filter));
+      const rows=filter==="@changed" ? changed : filter==="@accepted" ? accepted : filter==="@proposals" ? suggested : all.filter(row=>{
+        if (filter==="?") return !row.record;
+        if (filter.startsWith("!")) return row.issues.includes(filter.slice(1));
+        return row.record && (!filter || row.record.style===filter);
+      });
       const score=row=>row.record ? (row.approach ? 0 : 1000)+Math.hypot(...row.record.anchor_m.slice(0,2)) : 0;
       rows.sort((a,b)=>score(a)-score(b));
       if (selected) candidate=Math.max(0,rows.indexOf(selected));
@@ -288,9 +296,13 @@ const WorldPanel=(()=>{
     }
     action(section,"Save settings JSON",()=>save(r.id+"_traits",t),"inspectSite");
     if (row.review) {
-      const reviewed=details(panel,"Approved changes");
-      for (const [key,edit] of Object.entries(row.review))
-        pair(reviewed,name(key),String(edit.value)+" · "+edit.task);
+      const reviewed=details(panel,"Accepted decisions");
+      const previous=world.batch?.previous?.[row.owner];
+      for (const [key,edit] of Object.entries(row.review)) {
+        const display=v=>key==="height_m"?meters(v):name(String(v));
+        const prefix=previous?.[key]!=null ? display(previous[key])+" → " : "Confirmed · ";
+        pair(reviewed,key==="height_m"?"Height":name(key),prefix+display(edit.value)+" · "+edit.task);
+      }
     }
     const evidence=details(panel,"Field evidence");
     for (const [key,values] of Object.entries(row.evidence))

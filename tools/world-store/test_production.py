@@ -120,9 +120,12 @@ class GridTests(unittest.TestCase):
         published = self.build(self.plan(1))
         self.assertNotEqual(published["result"], original)
         self.assertEqual(published["reviewed_tiles"], 1)
+        self.assertEqual(published["changed_sites"], 1)
         view = p.snapshot(self.root, dict(run="demo", window=self.center))
         self.assertFalse(view["online"])
         self.assertEqual(view["batch"]["proposals"], {})
+        self.assertEqual(view["batch"]["previous"], {task["owner"]: {"floors": 3}})
+        self.assertEqual(p.previous_values(draft["environment"], {task["owner"]: {"floors": {"value": 3}}}), {})
         self.assertEqual(view["features"][0]["attrs"]["floors"], 3)
         row = view["environment"]["buildings"][0]
         self.assertEqual(row["record"]["parts"][0]["floors"], 7)
@@ -138,6 +141,26 @@ class GridTests(unittest.TestCase):
         self.queue.revoke(task["id"], task["revision"], "Restore synthetic original")
         self.assertEqual(self.build(self.plan(1))["result"], original)
         self.assertEqual(self.queue.stats()["budget"]["used"]["calls"], 0)
+
+    def test_qwen_run_settles_rules_unless_propose_only_and_can_be_reversed(self):
+        from types import SimpleNamespace
+        state = self.build(p.collect(self.root, self.plan(1), progress=self.fail_if_fetch))
+        args = SimpleNamespace(mode="resume", run="demo", qwen=5, online=False,
+                               image=False, limit=None, propose_only=True)
+        with patch("review_worker.dispatch") as send:
+            self.assertEqual(p.commands(self.root, args)["result"], state["result"])
+            args.propose_only = False
+            final = p.commands(self.root, args)
+            self.assertTrue(send.call_args.kwargs["qwen"])
+        self.assertEqual(final["reviewed_sites"], 1)
+        self.assertNotEqual(final["result"], state["result"])
+        task, = self.queue.accepted()
+        self.assertEqual(self.queue.history(task["id"])[0]["event"], "automatic_approved")
+        self.assertEqual(p.finish(self.root, self.plan(1), self.fail_if_fetch, finalize=True)["result"],
+                         final["result"])
+        self.queue.revoke(task["id"], task["revision"], "Undo synthetic approval")
+        self.assertEqual(p.finish(self.root, self.plan(1), self.fail_if_fetch, finalize=True)["result"],
+                         state["result"])
 
     def test_proposal_preview_never_exposes_private_queue_fields(self):
         task = dict(id="test", revision="test", owner="owner", window="center", code="style",

@@ -87,6 +87,17 @@ class OpenCodeTests(unittest.TestCase):
                 self.assertEqual(post.call_count, 1)
                 self.assertEqual(json.loads(output[-1]), {"status":"empty"})
                 self.assertEqual(self.queue.by_window()["tile"]["proposed"], 1)
+                self.assertEqual(self.queue.automatic_candidates()[0]["origin"], "qwen")
+
+    def test_other_opencode_models_cannot_approve(self):
+        self.endpoint.model = "example/other#qwen"
+        with patch("opencode_review.OpenCode", return_value=self.endpoint):
+            with self.assertRaisesRegex(ValueError, "Select a Qwen"):
+                worker.dispatch(self.root, self.queue, "opencode", 1, None, False, self.fail, qwen=True)
+            with patch.object(self.endpoint, "post", return_value=oc.parse(events())):
+                worker.dispatch(self.root, self.queue, "opencode", 1, None, False, lambda _: None)
+        self.assertEqual(self.queue.by_window()["tile"]["proposed"], 1)
+        self.assertEqual(self.queue.automatic_candidates(), [])
 
     def test_ambiguous_output_or_failed_process_never_proposes(self):
         for raw in (events(reason="length"), events(extra=dict(type="tool_use",part={})),

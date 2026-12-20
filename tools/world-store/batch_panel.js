@@ -44,7 +44,7 @@ const BatchPanel=(()=>{
     } else add(panel,"p","Edge checks unavailable for this run.");
   }
 
-  function queue({queue:q,reviewed_sites:applied,tiles}) {
+  function queue({queue:q,reviewed_sites:applied,changed_sites:changed,tiles}) {
     show("batchWork",!!q?.automatic?.total);
     if (q?.automatic?.total) {
       const {processed,total}=q.automatic, progress=el("reviewProgress");
@@ -62,13 +62,17 @@ const BatchPanel=(()=>{
     panel.replaceChildren();
     add(panel,"h3","Review queue");
     if (q?.counts) {
-      pair(panel,"Pending / total",number(q.counts.pending)+" / "+number(q.total));
+      pair(panel,"Queue entries",number(q.total));
       pair(panel,"Automatic tasks left",number(Math.max(0,q.counts.pending-q.manual)));
-      pair(panel,"Human only",number(q.manual));
+      pair(panel,"Source diagnostics",number(q.manual));
       pair(panel,"Active tasks / proposals",number(q.counts.leased)+" / "+number(q.counts.proposed));
-      if (applied!=null) pair(panel,"Sites updated in snapshots",number(applied));
-      const states=Object.entries(q.counts).filter(([key,n])=>!["pending","leased","proposed"].includes(key) && n>0);
+      pair(panel,"Accepted",number(q.counts.accepted ?? 0));
+      pair(panel,"Deferred",number(q.counts.deferred ?? 0));
+      if (applied!=null) pair(panel,"Buildings reviewed",number(applied));
+      if (changed!=null) pair(panel,"Buildings changed",number(changed));
+      const states=Object.entries(q.counts).filter(([key,n])=>!["pending","leased","proposed","accepted","deferred"].includes(key) && n>0);
       if (states.length) add(panel,"p",states.map(([key,n])=>title(key)+" "+number(n)).join(" · "));
+      add(panel,"p","Automatic checks run independently of source warnings.");
     } else add(panel,"p","No review queue available.");
     if (!q?.budget) return;
     const table=add(panel,"table");
@@ -107,9 +111,9 @@ const BatchPanel=(()=>{
         .filter(key=>tile[key]!=null).map(key=>number(tile[key])+" "+key).join(" · ") :
         tile.error || title(tile.status));
       const review=tile.review;
-      if (review) info+=" · "+number(review.remaining_auto)+" automatic left · "+number(review.manual)+
-        " human only · "+number(review.leased)+" active · "+number(review.proposed)+" proposed · "+
-        number(review.accepted)+" accepted";
+      if (review?.remaining_auto!=null) info+=" · "+number(review.remaining_auto)+" automatic left · "+number(review.manual)+
+        " source diagnostics · "+number(review.leased)+" active · "+number(review.proposed)+" proposed · "+
+        number(review.accepted)+" accepted · "+number(review.deferred ?? 0)+" deferred";
       const button=grid.children[index] || add(grid,"button",name);
       button.onclick=()=>{
         el("batches").close();

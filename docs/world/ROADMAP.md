@@ -12,7 +12,7 @@ This checklist tracks the desktop map project. [PLAN.md](../../PLAN.md) covers t
   - [x] **4.5–4.6.** [Street surroundings and city objects](STREETSCAPE.md), with separate mapped and generated detail.
   - [x] **4.7.** Reviewed site choices for generators, model pools, fixed models and unique landmarks. Asset fit stays with the builder.
   - [x] **4.8.** Check ground approaches, site overlaps, street axes, visibility near junctions, rail clearances, supports and wire endpoints. Retain unresolved cases.
-- [x] **5. Automate production and equip review agents.** [Production and progress](PRODUCTION.md), [queue](REVIEW_QUEUE.md) and [Qwen or local agents](REVIEW_WORKER.md). Batch windows, reconcile seams, cache accepted corrections, validate changed objects and their neighbors, and prioritize the remaining issues. Provide compact evidence and licensed image queries, correction history and budgets for requests, images and tokens.
+- [x] **5. Automate production and equip review agents.** [Production and progress](PRODUCTION.md), [queue](REVIEW_QUEUE.md) and [Qwen or local agents](REVIEW_WORKER.md). Batch windows, reconcile seams, automatically apply supported Qwen and rule decisions, validate changed objects and their neighbors, and keep [special sites](SPECIAL_SITES.md) separate. Provide compact evidence and licensed image queries, correction history and budgets for requests, images and tokens.
 - [ ] **6. Bake the world and integrate it into the game.** Deferred. Validate runtime surfaces, joins, level selection, offline packaging, provenance, driving and device limits before shipping anything.
 - [ ] **7. Expand coverage.** Deferred. Grow contiguous Tokyo districts first, then compare regions across Japan.
 

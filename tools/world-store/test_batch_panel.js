@@ -21,7 +21,7 @@ const text=node=>[node.textContent,...node.children.map(text)].join(" ").trim();
 const bbox=[1,60-250/110950,1+1000/111320,60+250/110950];
 const center={window:"tile",x:0,y:0,status:"ready",buildings:320,railways:12,bbox,
   review:{remaining_auto:4,manual:4,leased:1,proposed:3,accepted:2}};
-const run={run:"sample",side:3,status:"partial",tiles:[center,{x:-1,y:1,status:"pending",bbox},
+const run={run:"sample",reviewed_sites:2,changed_sites:1,side:3,status:"partial",tiles:[center,{x:-1,y:1,status:"pending",bbox},
   {x:1,y:-1,status:"failed",error:"Missing data",bbox}],stats:{seams:2,height_resolved:2,height_conflicts:3},
   queue:{automatic:{processed:3,total:8},active:{window:"tile",worker:"opencode",code:"use"},counts:{pending:8,accepted:2,leased:1,proposed:3},manual:4,total:14,budget:{reserved:{tokens:1400}}}};
 let runs=[run,{run:"next",side:1,status:"planned",tiles:[center]},{run:"bad",status:"unreadable",tiles:[]}];
@@ -65,11 +65,17 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   assert.match(text(nodes.batchHint),/3D/);
   assert.match(text(nodes.batchArea),/0.25 of 0.75 km²/);
   assert.match(text(nodes.batchQueue),/Automatic tasks left 4/);
-  assert.match(text(nodes.batchQueue),/Human only 4/);
+  assert.match(text(nodes.batchQueue),/Source diagnostics 4/);
+  assert.match(text(nodes.batchQueue),/Automatic checks run independently of source warnings/);
+  assert.match(text(nodes.batchQueue),/Accepted 2/);
+  assert.match(text(nodes.batchQueue),/Buildings reviewed 2/);
+  assert.match(text(nodes.batchQueue),/Buildings changed 1/);
+  assert.match(text(nodes.batchQueue),/Deferred 0/);
   assert.match(text(nodes.batchQueue),/Active tasks \/ proposals 1 \/ 3/);
   assert.equal(typeof timer,"function");
   mid.onfocus();
   assert.match(text(nodes.batchInfo),/12 railways/);
+  assert.match(text(nodes.batchInfo),/4 source diagnostics/);
   nw.click();
   mid.click();
   await new Promise(resolve=>setImmediate(resolve));
@@ -98,6 +104,21 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   assert.equal(nodes.batchGrid.children[1],button);
   assert.match(text(nodes.batchInfo),/3 automatic left/);
   assert.match(text(nodes.batchQueue),/Automatic tasks left 3/);
+  run.queue.active=null;
+  run.queue.counts.leased=0;
+  run.queue.counts.deferred=2;
+  run.queue.automatic.processed=5;
+  center.review.deferred=2;
+  await timer();
+  assert.equal(nodes.reviewActive.textContent,"Waiting for a worker.");
+  assert.match(text(nodes.batchQueue),/Deferred 2/);
+  assert.match(text(nodes.batchInfo),/2 deferred/);
+  run.queue.counts.pending=run.queue.manual;
+  run.queue.automatic.processed=run.queue.automatic.total;
+  await timer();
+  assert.equal(nodes.reviewActive.textContent,"No automatic checks left.");
+  assert.match(text(nodes.batchQueue),/Automatic tasks left 0/);
+  assert.match(text(nodes.batchQueue),/Source diagnostics 4/);
   nodes.batchRun.selectedIndex=1;
   nodes.batchRun.onchange();
   assert.equal(nodes.batchProgress.max,1);

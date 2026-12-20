@@ -14,6 +14,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import BadZipFile
 from zlib import error as CompressionError
 
+import automatic
 import building_traits
 import environment
 import registry
@@ -206,24 +207,42 @@ def tile_data(base, tile):
     return data
 
 
+def previous_values(environment, changes):
+    """Identify actual edits separately from decisions confirming the draft."""
+    previous = {}
+    for row in environment["buildings"]:
+        owner, record = row["owner"], row["record"]
+        if owner not in changes or not record:
+            continue
+        for field, edit in changes[owner].items():
+            before = record[field] if field in ("style", "use") else record["parts"][0][field]
+            if edit["value"] != before:
+                previous.setdefault(owner, {})[field] = before
+    return previous
+
+
 def validate_changes(before, after, changes):
     previous = {b["owner"]: b for b in before["buildings"]}
     current = {b["owner"]: b for b in after["buildings"]}
     if previous.keys() != current.keys():
-        raise ValueError("A review changed the set of sites")
+        raise automatic.UnsafeChange("A review changed the set of sites", changes)
+    failed = set()
     for owner, row in current.items():
         old = previous[owner]
         if (bool(row["record"]) != bool(old["record"])
                 or set(row["issues"]).difference(old["issues"])
                 or (old.get("approach") and not row.get("approach"))):
-            raise ValueError("Review introduced a site or access problem at " + owner)
+            failed.add(owner)
         if owner in changes and row.get("review") != changes[owner]:
-            raise ValueError("Review no longer fits " + owner)
+            failed.add(owner)
+    if failed:
+        raise automatic.UnsafeChange("Review introduced a site or access problem at " + min(failed),
+                                     failed & changes.keys() or changes)
     if {o["id"] for o in before["objects"]} != {o["id"] for o in after["objects"]}:
-        raise ValueError("Review changed neighboring street or land objects")
+        raise automatic.UnsafeChange("Review changed neighboring street or land objects", changes)
 
 
-def finish(root, state, progress=print):
+def finish(root, state, progress=print, finalize=False):
     """Publish a consistent set of validated outputs via one manifest replacement."""
     run = state["run"]
     base = folder(root, run)
@@ -237,7 +256,7 @@ def finish(root, state, progress=print):
         save(base, state)
     photos = read(base, state["photos"])
     progress("Checking identities and shared boundaries")
-    compact, candidates, memberships = [], [], {}
+    compact, candidates, memberships, blocked = [], [], {}, set()
     for tile in state["tiles"]:
         data = tile_data(base, tile)
         if data["environment"]["inputs"] != inputs:
@@ -245,32 +264,47 @@ def finish(root, state, progress=print):
         compact.append(dict(tile, data=tile_seams.compact(data)))
         memberships[tile["window"]] = {r["owner"] for r in data["environment"]["buildings"]}
         candidates.extend(review_tasks.candidates(data, photos))
+        if finalize:
+            blocked.update(automatic.protected(data))
     original = tile_seams.build(compact)
     inventory = review_tasks.inventory(candidates, original)
     queue = review_queue.Queue(root, run)
     queue.sync(inventory, suggest=True)
-    changes = review_tasks.patches(queue.accepted(), inventory)
-    outputs = {}
-    progress(f"Validating approved choices on {len(changes)} sites")
-    for item in compact:
-        key = item["window"]
-        local = {k: changes[k] for k in memberships[key] & changes.keys()}
-        if local:
-            data = tile_data(base, item)
-            env = environment.build(data, spec, reviews=local)
-            validate_changes(data["environment"], env, local)
-            data["environment"] = env
-            item["data"] = tile_seams.compact(data)
-            outputs[key] = pin(base, env)
-    seams = tile_seams.build(compact) if changes else original
-    old_issues = {encode(i) for i in original["issues"]}
-    if any(encode(i) not in old_issues for i in seams["issues"]):
-        raise ValueError("Review introduced a boundary conflict")
-    result = dict(schema="jh.production_result.v1", inputs=inputs, changes=changes,
-                  sources={t["window"]: t["source"] for t in state["tiles"]},
-                  environments=outputs, seams=pin(base, seams))
-    state.update(status="ready", result=pin(base, result), stats=seams["stats"],
-                 reviewed_sites=len(changes), reviewed_tiles=len(outputs))
+
+    def assemble(changes):
+        outputs, updated, changed = {}, [], set()
+        progress(f"Validating choices on {len(changes)} sites")
+        for item in compact:
+            key = item["window"]
+            local = {k: changes[k] for k in memberships[key] & changes.keys()}
+            if local:
+                data = tile_data(base, item)
+                env = environment.build(data, spec, reviews=local)
+                validate_changes(data["environment"], env, local)
+                changed.update(owner for owner in previous_values(data["environment"], local)
+                               if original["owners"]["buildings"].get(owner) == key)
+                data["environment"] = env
+                item = dict(item, data=tile_seams.compact(data))
+                outputs[key] = pin(base, env)
+            updated.append(item)
+        seams = tile_seams.build(updated) if changes else original
+        old_issues = {encode(i) for i in original["issues"]}
+        conflicts = [i for i in seams["issues"] if encode(i) not in old_issues]
+        if conflicts:
+            owners = {issue["owner"] for issue in conflicts} & changes.keys()
+            raise automatic.UnsafeChange("Review introduced a boundary conflict", owners or changes)
+        result = dict(schema="jh.production_result.v1", inputs=inputs, changes=changes,
+                      sources={t["window"]: t["source"] for t in state["tiles"]},
+                      environments=outputs, seams=pin(base, seams))
+        return dict(status="ready", result=pin(base, result), stats=seams["stats"],
+                    reviewed_sites=len(changes), changed_sites=len(changed), reviewed_tiles=len(outputs))
+
+    if finalize:
+        blocked.update(i["owner"] for i in original["issues"] if i["code"] == "seam_buildings")
+        published = automatic.decide(root, queue, inventory, blocked, assemble)
+    else:
+        published = assemble(review_tasks.patches(queue.accepted(), inventory))
+    state.update(published)
     save(base, state)
     return state
 
@@ -311,6 +345,7 @@ def snapshot(root, request):
         if result["sources"].get(key) != tile["source"]:
             raise ValueError("Stale assembly")
         if key in result["environments"]:
+            detail["previous"] = previous_values(data["environment"], result["changes"])
             data["environment"] = read(base, result["environments"][key])
         # Only the temporary reconstructed rail path changes. Keep survey data and
         # the two original elevations in the assembly for inspection.
@@ -387,7 +422,7 @@ def commands(root, args):
     def report(text):
         print(text, file=sys.stderr, flush=True)
 
-    if mode in ("generate", "resume", "apply"):
+    if mode in ("generate", "resume", "apply", "finalize"):
         with lock(root):
             if mode == "generate":
                 from serve import PILOT
@@ -395,17 +430,22 @@ def commands(root, args):
                 state = plan(root, run, center, args.side)
             else:
                 state = load(root, run)
-            if mode != "apply":
+            if mode in ("generate", "resume"):
                 if args.limit is not None and args.limit < 1:
                     raise ValueError("Expected a positive tile limit")
                 collect(root, state, args.online, report, args.limit)
                 if any(t["status"] != "ready" for t in state["tiles"]):
                     return status(root, state)
-            finish(root, state, report)
+            finish(root, state, report, finalize=mode == "finalize")
         if getattr(args, "qwen", None):
             import review_worker
             queue = review_queue.Queue(root, run)
-            review_worker.dispatch(root, queue, "opencode", args.qwen, None, args.image, report, qwen=True)
+            try:
+                review_worker.dispatch(root, queue, "opencode", args.qwen, None, args.image, report, qwen=True)
+            finally:
+                if not args.propose_only:
+                    with lock(root):
+                        state = finish(root, load(root, run), report, finalize=True)
         return status(root, state)
     state = load(root, run)
     if mode == "export":
@@ -444,6 +484,8 @@ def main(argv=None):
         cmd.add_argument("--qwen", type=int, metavar="N",
                          help="Send up to N questions to the configured OpenCode Qwen model in sequence")
         cmd.add_argument("--image", action="store_true", help="Allow verified cached thumbnails with --qwen")
+        cmd.add_argument("--propose-only", action="store_true", help="Leave Qwen answers for manual review")
+    modes.add_parser("finalize", help="Automatically validate and settle routine Qwen and rule proposals")
     modes.add_parser("apply", help="Rebuild with current approvals from pinned sources")
     modes.add_parser("status")
     output = modes.add_parser("export", help="Export unique Building Studio site and trait pairs")

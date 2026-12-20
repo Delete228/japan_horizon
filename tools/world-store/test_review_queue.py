@@ -82,6 +82,87 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(q.history(limit=1)[0]["answer"], "office")
         self.assertEqual(q.stats()["budget"]["used"]["calls"], 2)
 
+    def test_automatic_decisions_preserve_usage_and_support_reversal(self):
+        q = self.queue
+        rule = task("r", code="floors", choices=["survey", "outline", "unknown"],
+                    suggestion="survey", facts=dict(survey=3, outline=6), priority=30)
+        q.sync([rule, task("b", priority=20), task(), task("m", manual=True)], suggest=True)
+        for key, worker in (("a", "qwen"), ("b", "qwen"), ("m", "qwen")):
+            job = q.claim(worker, task_id=key, allow_manual=True)
+            q.submit(job["lease"], "shop", "Ground floor", tokens=20)
+        before = q.stats()["budget"]
+        candidates = q.automatic_candidates()
+        self.assertEqual([(t["id"], t["origin"]) for t in candidates],
+                         [("r", "rule"), ("b", "qwen"), ("a", "qwen")])
+        for t in candidates:
+            self.assertEqual({k: v for k, v in t.items() if k != "origin"}, q.get(t["id"]))
+        q.settle_automatic([("r", "r1", "survey", "Fits measured height"),
+                            ("a", "r1", "shop", "Agrees with independent source")],
+                           [("b", "r1", "shop", "Source conflict")])
+        self.assertEqual(q.automatic_candidates(), [])
+        self.assertEqual([t["id"] for t in q.accepted()], ["a", "r"])
+        self.assertEqual(q.get("m")["status"], "proposed")
+        deferred = q.get("b")
+        self.assertEqual((deferred["status"], deferred["answer"], deferred["reason"], deferred["note"]),
+                         ("deferred", "shop", "Source conflict", "Ground floor"))
+        for key, origin, decision in (("r", "rule", "approved"), ("a", "qwen", "approved"),
+                                      ("b", "qwen", "deferred")):
+            event = q.history(key)[0]
+            self.assertEqual((event["event"], event["origin"], event["reason"], event["answer"]),
+                             ("automatic_"+decision, origin, q.get(key)["reason"], q.get(key)["answer"]))
+        q.revoke("r", "r1", "Recheck source")
+        q.retry("b", "r1", "New evidence available")
+        self.assertIsNone(q.get("b")["answer"])
+        self.assertEqual(q.get("b")["reason"], "")
+        self.assertEqual(q.stats()["budget"], before)
+
+    def test_automatic_batch_is_atomic_against_stale_or_ineligible_proposals(self):
+        q = self.queue
+        q.sync([task(), task("b"), task("m", manual=True), task("c"), task("d"), task("e")])
+        for key, worker in (("a", "qwen"), ("b", "qwen"), ("c", "rule"), ("d", "api")):
+            q.submit(q.claim(worker, task_id=key)["lease"], "shop")
+        q.submit(q.claim("opencode", task_id="e")["lease"], "unknown")
+        q.propose("m", "r1", "shop", "Manual verification")
+        self.assertEqual([t["id"] for t in q.automatic_candidates()], ["a", "b"])
+        first = ("a", "r1", "shop", "Fits")
+        history = q.history()
+        for bad in (first, ("b", "r1", "office", "Changed answer"), ("b", "old", "shop", "Stale"),
+                    ("b", "r1", "shop", " "), ("c", "r1", "shop", "Pretends to be a rule"),
+                    ("d", "r1", "shop", "Unverified worker"), ("e", "r1", "unknown", "Abstained"),
+                    ("m", "r1", "shop", "Manual task")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                q.settle_automatic([first], [bad])
+            self.assertEqual(q.get("a")["status"], "proposed")
+            self.assertEqual(q.history(), history)
+        other = Queue(self.root, "pilot")
+        other.reject("a", "r1", "Human veto")
+        with self.assertRaises(ValueError):
+            q.settle_automatic([first], [])
+        other.retry("a", "r1", "Review again")
+        with self.assertRaises(ValueError):
+            q.settle_automatic([], [first])
+        other.submit(other.claim("mcp", task_id="a")["lease"], "shop")
+        with self.assertRaises(ValueError):
+            q.settle_automatic([first], [])
+        self.assertEqual([t["id"] for t in q.automatic_candidates()], ["b"])
+        self.assertEqual(q.accepted(), [])
+
+    def test_origin_follows_revision_and_run_across_restoration(self):
+        q = self.queue
+        another = Queue(self.root, "another")
+        for queue, worker in ((q, "qwen"), (another, "api")):
+            queue.sync([task()])
+            queue.submit(queue.claim(worker)["lease"], "shop")
+        q.sync([task(revision="r2")])
+        q.submit(q.claim("codex")["lease"], "shop")
+        self.assertEqual(q.automatic_candidates(), [])
+        with self.assertRaises(ValueError):
+            q.settle_automatic([("a", "r1", "shop", "Obsolete")], [])
+        q.sync([task()])
+        restored, = q.automatic_candidates()
+        self.assertEqual(restored["origin"], "qwen")
+        self.assertEqual(another.automatic_candidates(), [])
+
     def test_revision_replacement_and_exact_cache_reuse(self):
         q = self.queue
         q.sync([task()])
