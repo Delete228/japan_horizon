@@ -1,6 +1,145 @@
-# Map reconstruction roadmap
+# World synthesis roadmap
 
-This checklist tracks the desktop map project. [PLAN.md](../../PLAN.md) covers the game. Update all seven entries at each stage handoff. A check means that the workflow runs on the pilot selections. Keep unresolved source observations visible alongside it.
+[Game milestones](../../PLAN.md) · [World architecture](../../ARCHITECTURE.md#world) · [Source catalog](RESEARCH.md) · [Pilot checklist](#pilot)
+
+**Next up is 8.1.** Compare one coastal and one mountain sample, then index the ground grids for Honshu. Use the [stage 7 world sources](WORLD_SOURCES.md) to pin evidence and keep missing coverage visible. Keep the playable Akihabara 5 × 5 as a comparison.
+
+**The first visible result** is a browser flight over Honshu with a switch between available terrain resolutions and a coverage overlay. **The first driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
+
+## How the parts fit together
+
+| Part | Responsibility |
+| --- | --- |
+| Geographic database | Keep original maps, elevation grids, surveys and permitted photos with their dates, coordinate systems, coverage, checksums and terms of use. |
+| World factory | Select an area, reconcile evidence, schedule independent CPU jobs, ask Qwen about exceptions, validate edits and publish a revision of the world sources. |
+| World sources | Store the editable, consistent description of the world at 1:1 scale. Keep stable IDs, geometry, relationships, evidence, estimates, approved decisions and authored changes. |
+| World synthesis | Compile a pinned revision and shared asset library offline. Resolve layout, build surfaces and collision, validate the result and then divide it into game chunks. A rebuild needs no model calls. |
+| Game | Install selected regions and routes. Stream nearby data, use the same driving geometry at every graphics setting and keep the practice track available. |
+
+The [concept](../../CONCEPT.md) sets Honshu as the geographic goal. Build a coarse island first. Expand playable coverage through connected Tokyo districts. Use other parts of Japan to test whether the same methods transfer.
+
+**Source policy.** Base the workflow on open data. Choose the best compatible survey for each layer and location. Check date, datum and accuracy alongside grid spacing. Use [the source catalog and permissions](RESEARCH.md) for acquisition, automated analysis, transfer to a model and distribution. Keep paid datasets and Google imagery out of the production workflow. Confirm any leads from external visual checks against permitted evidence.
+
+## Delivery checklist
+
+A check on stages 1–6 records a **working pilot**. Keep release checks open until measured. For stages 7–15, check a stage after its acceptance test passes. At each handoff, record the area, revision, checks, unresolved issues and next task. Map stages are independent of game version numbers.
+
+- [x] **1–6.** [Source research through the local driving pilot](#pilot).
+- [x] **7.** [World sources and area selection](#sources)
+- [ ] **8.** [Honshu terrain, water and land cover](#terrain)
+- [ ] **9.** [Road and rail network](#network)
+- [ ] **10.** [Continuous driving surfaces and structures](#drive)
+- [ ] **11.** [Districts, lots and building shapes](#districts)
+- [ ] **12.** [Factory automation and Qwen review](#factory)
+- [ ] **13.** [Street character and authored places](#streets)
+- [ ] **14.** [Reproducible synthesis and regional packages](#synthesis)
+- [ ] **15.** [Streaming, device tests and expansion](#expansion)
+
+Start 9.1 alongside the terrain work once coordinates and IDs are agreed. Bring forward parts of stage 12 as repeated questions appear in the [existing queue](REVIEW_QUEUE.md). Use small test packages throughout. Large production runs come after the driving checks.
+
+<a id="sources"></a>
+## 7. World sources and area selection
+
+- [x] **7.1.** Specify a revision manifest, one synthetic example and a coverage report for the three [pilot selections](CONNECTIVITY.md). Distinguish missing coverage, an empty survey, blocked use and conflicting evidence. For each field, distinguish observations, estimates, generated values and unknowns. Track author approval separately.
+- [x] **7.2.** Extend the existing identity registry with persistent IDs and mappings for splits and merges. Preserve horizontal and vertical references, high-precision global positions, local metric frames and exact boundary transforms.
+- [x] **7.3.** Accept a polygon or route. Extend the working area until it contains whole features, junctions and reliable approach anchors. Start with a 100–300 m margin and grow it as needed. [Survey windows](TILE_SEAMS.md), object ownership and game chunks have independent boundaries.
+- [x] **7.4.** Version dependencies, shared boundaries, approved edits and locks. Rebuild affected neighbors. Report a stale or ambiguous edit before changing its target. Follow the [private storage rules](../art/authoring/MAP_HANDOFF.md#storage-decision).
+
+**Checked on the pilot.** The [offline report](WORLD_SOURCES.md#pilot-results) covers all seven layers. The three saved windows and the Akihabara 5 × 5 each replayed from pinned inputs. Identification conflicts and missing heights remain visible.
+
+| First comparison | Baseline from the saved street graph | What to verify |
+| --- | --- | --- |
+| Akihabara | 172 of 189 nodes have sampled road heights | Match the river, bridge, rail and roads across neighboring windows. |
+| Edobashi | 50 crossings without connections, three with unresolved order | Keep separate levels disconnected even where the order needs review. |
+| Hachioji | 0 of 64 nodes have sampled road heights | Display the ground model and the missing road evidence independently. Label inferred profiles. |
+
+**Verified.** Overlapping selections resolve the same ID to one owner. Reversing input order preserves the revision. A shared point edit on a two-window test rebuilt 9 of 1,337 objects, matched a clean rebuild and preserved a locked neighbor. [Reproduce the checks and review limitations](WORLD_SOURCES.md#acceptance-tests-and-limits).
+
+<a id="terrain"></a>
+## 8. Honshu terrain, water and land cover
+
+- [ ] **8.1.** Index GSI ground grids. Start with a 10 m base and prefer compatible 5 m, 1 m or finer local surveys where available. Preserve voids and resolution boundaries. Test one coastal and one mountainous sample before processing the island.
+- [ ] **8.2.** Stream a terrain preview in the browser. Support WASD flight, mouse look, speed control, jumping to a place, selecting an area and inspecting elevation, source, resolution and gaps.
+- [ ] **8.3–8.4.** Align land and sea, then solve lakes, rivers and canals with their own water levels, banks and downstream profiles. Preserve islands, embankments and space below bridges.
+- [ ] **8.5–8.6.** Map broadleaf and conifer forests, evergreen and deciduous groups, bamboo, grass, rice paddies, other fields and built land. Fall back to broader classes or unknown where needed. Place individual trees after roads and lots are reserved.
+- [ ] **8.7.** Store cuts, fills, banks, portals and foundation adjustments as reversible local changes to the base terrain.
+
+**Pass when** the viewer can fly from Tokyo Bay to the mountains without visible cracks at resolution changes. Inspect the same river, shoreline and missing-data sample at two scales. Turning off local adjustments restores the original ground.
+
+<a id="network"></a>
+## 9. Road and rail network
+
+- [ ] **9.1.** Specify editable alignments and junctions that compile into the existing [`jh.scene.v1` contract](../art/WORLD_GENERATOR_SPEC.md#scene). Include small examples of a through street, a T-junction, a split, a merge, a roundabout, a ramp above a road and a rail crossing.
+- [ ] **9.2–9.3.** Reconcile overlapping surveys. Keep directed lanes, access and explicit movements in the road graph. Keep rail connectivity separate. Classify ends as genuine, restricted, outside coverage or unresolved.
+- [ ] **9.4–9.6.** Fit curves in plan. Use horizontal distance in meters for elevation, width, lane transitions and crossfall. Preserve measured anchors. Join position, tangent, grade and cross section at shared ports. Bound changes in grade and curvature.
+- [ ] **9.7.** Solve each junction with all approaches. Trim approach strips at shared edges. A same-level junction owns one continuous surface. Lane movements define paths across it and add no asphalt. Only explicit links connect levels.
+- [ ] **9.8–9.10.** Solve static [railways](RAILWAYS.md), roads, water crossings, bridge undersides, tunnels and support clearances together. Compare candidate repairs against the evidence and all affected routes. Save the selected reconstruction and uncertainty.
+
+**Simplification rule.** Approximate lane counts, curves and the layout of an interchange when evidence is weak. A simpler junction is acceptable if it preserves required routes, access, separation and clearances. Compare the allowed entrance-to-exit pairs before and after. If a shortcut would join independent roads, keep them separate and flag the gap. Qwen can rank plausible alternatives.
+
+**Pass when** every expected movement in the examples is reachable, forbidden pairs stay unreachable and changing the selection boundary leaves the solved junction intact. Inspect measured and reconstructed profiles separately in all three pilot areas.
+
+<a id="drive"></a>
+## 10. Continuous driving surfaces and structures
+
+- [ ] **10.1.** Generate the physical surface and visible road from the same solved sections and junction triangles. Give each piece of pavement one owner at its level. Track the current supporting surface and valid neighbors while allowing the driver to leave the road.
+- [ ] **10.2.** Build bridge bodies, viaducts, portals, embankments, retaining walls and openings around the carrier. Preserve the ground and lower road under a bridge. Reject water above a dry deck and supports inside the driving envelope.
+- [ ] **10.3.** Fit markings to that surface. Trace curbs, sidewalks, barriers and deliberate medians along actual boundaries. Keep entrances, crossings and lane transitions clear.
+- [ ] **10.4.** Replay the same inputs over joins at several speeds. Log support ID, contact height, grade change and body motion around each seam. Compare a continuous control road with the same road split at a chunk edge. Set numeric tolerances from these runs.
+
+**First drive.** Start at Manseibashi and head toward Akihabara Station with buildings hidden. Then test a split and merge at Edobashi and reconstructed gradients at Hachioji. Drive every intended branch headlessly and inspect the same route in game. Require no holes, duplicate tops, unintended steps, false level switches, blocked lanes or recovery onto the wrong deck.
+
+<a id="districts"></a>
+## 11. Districts, lots and building shapes
+
+- [ ] **11.1.** Reserve road, rail, water, platform and access space before placing lots. Infer district and street profiles from land use, density, building use and surroundings. Ask Qwen about ambiguous groups of blocks.
+- [ ] **11.2.** Keep whole footprints across work boundaries. Simplify ordinary buildings to rectangles or short outlines where they fit. Preserve important courtyards, setbacks and openings. Fit foundations and entrances to the terrain. Permit approximate floor counts and uses.
+- [ ] **11.3.** Review stations and other dense sites as linked structures. Resolve a road through a building by checking the level, route, evidence and opening first. An automatic cut through a wall is a pilot workaround. Require matching visible and physical openings for approved passages.
+
+**Pass when** rebuilding a neighboring area leaves a boundary building whole and unique. Inspect the station from both approaches. Every street under it has a continuous drivable passage or an explicit unresolved conflict.
+
+<a id="factory"></a>
+## 12. Factory automation and Qwen review
+
+- [ ] **12.1.** Extend [production](PRODUCTION.md) to a desktop or server worker. Show coverage, revisions, remaining work, failures, pause and resume. Separate generated, checked and playable areas. Run independent CPU jobs in parallel and one Qwen request at a time.
+- [ ] **12.2.** Apply rules and reuse verified answers first. Group repeated questions. Give the [review worker](REVIEW_WORKER.md) a bounded choice, local context, permitted images, evidence IDs and an unknown option. Start with zoning, surface type and exposed facades.
+- [ ] **12.3.** For a complex site, let the agent inspect neighbors, compare permitted viewpoints and trial renders and propose a versioned edit. Check geometry, access, routes, evidence and locked features before acceptance. Automatically accept supported routine choices. Escalate unresolved structural conflicts and artistic decisions.
+- [ ] **12.4.** Track questions per km² and road km, elapsed time, reuse, acceptance, errors in sampled decisions and remaining blockers. Test a learned rule on a different district before applying it broadly.
+
+**Pass when** an interrupted run resumes without duplicate accepted decisions. A replay uses saved answers with Qwen offline. An unsupported proposal leaves the previous revision intact. Missing decorative detail can use an explicit fallback. A failed route check blocks approval of that route.
+
+<a id="streets"></a>
+## 13. Street character and authored places
+
+- [ ] **13.1.** Select [building traits](BUILDING_TRAITS.md) by district, street, use and building. Assign a role to every exposed side. Vary shopfronts, window rhythm, signs, stairs, balconies and roof equipment. Keep independent variation keys for unrelated details.
+- [ ] **13.2.** Place trees, vending machines, utility poles, fences and other street details around entrances and sightlines. Separate breakable props and their restorable play state from permanent protection on bridges.
+- [ ] **13.3.** Support standard generators, specialist generators, repeatable model pools and unique assets. Apply [authored edits](AUTHORING.md) to a building, a street or a whole site. Test the station exit and Akihabara Radio Kaikan first. Keep Tokyo Skytree as a skyline test.
+
+**Pass when** players can distinguish Akihabara, Asakusa and suburban Chiba from the road with lettering hidden. Verify that an authored frontage survives a rebuild, can be rolled back and leaves adjacent streets unchanged.
+
+<a id="synthesis"></a>
+## 14. Reproducible synthesis and regional packages
+
+- [ ] **14.1.** Resolve each layout once. Keep compact parameters, placements and references to shared assets. Compare the result with the [5 × 5 pilot](BAKING.md#pilot-limits) of 18,492 buildings, 55,476 meshes and 1,136,038,785 bytes.
+- [ ] **14.2.** Test one shell for ordinary buildings. Remove small details with distance and use texture mipmaps. Reserve separate simplified geometry for complex landmarks and authored streets. Preserve entrances, silhouettes and collision across settings.
+- [ ] **14.3.** Split validated geometry into game chunks. Package versioned regional data, shared dependencies, credits and checksums. Provide a single action to synthesize, validate and install a region with rollback.
+
+**Pass when** clean builds with different worker counts match an incremental rebuild of the same revision. Graphics settings preserve gameplay data. Measure installed bytes per building, road km and km² across city, suburb, farmland and mountains. Count the shared library once and report temporary working space separately. For a possible all-Japan edition, test a provisional 250–300 GB target and revisit the design at 400 GB against a 500 GB ceiling. These are planning budgets.
+
+<a id="expansion"></a>
+## 15. Streaming, device tests and expansion
+
+- [ ] **15.1.** Follow the [game milestones](../../PLAN.md). Test a long route on AYN Thor for 30 minutes. Record frame times, memory, heat and loading delays. Cross boundaries at speed, reverse direction, leave the road, restart and test rewind when available.
+- [ ] **15.2.** Connect Akihabara and Asakusa offline. Check gates above and below a bridge, district boundaries, package replacement and operation with only the selected regions installed.
+- [ ] **15.3.** Test Shibuya and Shinjuku for stacked stations, Odaiba for reclaimed waterfront, rural Chiba for fields, and Okutama and Haruna for mountain roads. Compare a district in Osaka before generalizing Tokyo rules.
+- [ ] **15.4.** Extend connected coverage through Tokyo’s 23 wards and Tama. Grow along routes across Honshu as coverage, device tests and distribution permissions allow.
+
+**Pass for each expansion when** its intended routes pass driving checks, authored work survives regeneration, costs fit the measured device and storage budgets, and source credits and distribution permissions have been verified.
+
+<a id="pilot"></a>
+## Pilot history
+
+Stages 1–6 record the local prototype. Use these links to reproduce it and compare results as the new workflow develops.
 
 - [x] **1. Research data sources.** [Map evidence](RESEARCH.md), [rail structures](RAILWAYS.md), available coverage, permitted uses, acquisition and gaps.
 - [x] **2. Build the local store and tools.** [World Store](../../tools/world-store/README.md), rectangle selection, source cache, stable object identities, saved 2D and 3D views, terrain, photo references and [height checks](PROFILES.md).
@@ -27,6 +166,5 @@ This checklist tracks the desktop map project. [PLAN.md](../../PLAN.md) covers t
   - [x] **6.7.** Check the pilot package in simulation and the Mac renderer. Keep unresolved clearances, provisional facades and missing tunnel geometry visible in the [limitations](BAKING.md#pilot-limits).
   - [x] **Studio building pilot.** [Stream three levels of detail](BAKING.md#building-detail) from one local package. Verify the 5 × 5 building meshes and compare the same views on Metal.
   - [ ] **Release validation.** Full artwork and landmark fidelity, route checks, portable data rights, device budgets, long drives and Android gameplay tests remain open.
-- [ ] **7. Expand coverage.** Deferred. Grow contiguous Tokyo districts first, then compare regions across Japan.
 
-The checklist covers the local pilot. A successful bake makes a district available for a driving test. It does not certify the network for routing or distribution.
+A successful pilot bake makes a district available for a driving test. Routing and distribution need separate checks.

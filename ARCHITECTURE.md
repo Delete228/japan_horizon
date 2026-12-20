@@ -277,6 +277,8 @@ A level-of-detail change must never make nearby traffic appear in the player’s
 <a id="builder"></a>
 ## 6. World compilation and determinism
 
+The [offline world sources](docs/world/WORLD_SOURCES.md) implement the first step from saved survey windows to versioned, editable objects. Their local metric frames use ellipsoid heights. Preserve source heights in their native datum until a verified conversion is available. The [driving pilot](docs/world/BAKING.md) still bakes its grid separately.
+
 1. Pin snapshots of OSM, PLATEAU and terrain data and record their provenance. Evaluate [PLATEAU GIS Converter](https://github.com/Project-PLATEAU/PLATEAU-GIS-Converter) for CityGML. Store each source’s date, terms, checksum and accuracy.
 2. Convert coordinates and elevations to consistent reference systems. Retain a high-precision global reference for national coverage. The simulation works in meters around a local origin. On long journeys, shift the origin between steps consistently for physics, the camera and previous positions. Network messages and saves use a cell and offset.
 3. Match road centerlines, surfaces, bridges, rivers, tunnels and buildings. Assign stable internal IDs. When sources change, track mappings between old and new segments and send ambiguous splits for review.

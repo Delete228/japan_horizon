@@ -57,7 +57,7 @@ Record publisher, URL, license version, attribution, modifications, permitted op
 
 ## Research workflow
 
-The [seven map stages](ROADMAP.md) track delivery. The following steps describe how to investigate and validate an area.
+The [world synthesis roadmap](ROADMAP.md) tracks delivery. The following steps describe how to investigate and validate an area.
 
 1. **Prepare one block and its approaches.** Freeze source files outside Git. Record survey and publication dates, checksums, coordinate systems, vertical references and coverage. Normalize to a local metric frame with a high-precision global reference. Link source IDs to stable world IDs. Flag duplicate geometry, splits and uncertain matches across municipal borders.
 2. **Connect roads before decorating streets.** Use a block, a whole junction or a corridor as the work area. Expand until connecting roads have reliable anchors. Process all branches together. Split into experimental 250 m runtime chunks only after solving joins. Test for holes, duplicate objects and drift at boundaries.

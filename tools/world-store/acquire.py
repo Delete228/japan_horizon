@@ -152,11 +152,17 @@ def _save(db, root, path, **entry):
     world_store.ingest(db, root, manifest)
 
 
-def _osm(db, root, path, downloads, bbox, missing, empty):
+def osm_query(bbox, missing):
+    """Return the snapshot key and query so saved surveys can prove empty layers."""
     w, s, e, n = bbox
     ways = (RAIL if "rail" in missing else "") + (STREET + ";" if "street" in missing else "")
     query = f"[out:json][timeout:25][bbox:{s:.7f},{w:.7f},{n:.7f},{e:.7f}];({ways});out geom;"
     key = "osm-" + sha256(query.encode()).hexdigest()[:20]
+    return key, query
+
+
+def _osm(db, root, path, downloads, bbox, missing, empty):
+    key, query = osm_query(bbox, missing)
     if key in empty:
         return
     downloads.get(OVERPASS + "?" + urlencode({"data": query}), path, 24 * MIB)

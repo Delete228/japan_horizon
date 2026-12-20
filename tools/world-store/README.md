@@ -2,6 +2,10 @@
 
 A standalone desktop tool for exploring [Japan Horizon source data](../../docs/world/RESEARCH.md). Use Python 3.11 or later for the full workflow including Studio. The basic viewer needs Python 3.9 or later, the standard library and SQLite R*Tree support. The browser viewer runs on a local server. The command-line importer and standalone HTML previews work offline. Both tools are independent of the game and Rust workspace.
 
+## Prepare world sources offline
+
+With a saved selection, run `python3 tools/world-store/world_sources.py --store STORE coverage` from the repository root. Replace `STORE` with the private data directory. The [world sources guide](../../docs/world/WORLD_SOURCES.md) covers polygon and route selection, overlapping windows, revisions, shared points and protected edits. This stage leaves the viewer, published Studio grid and installed map unchanged.
+
 ## Explore a live selection
 
 On macOS, double-click `WorldViewer.command`. On any desktop run the following from the repository root. On Windows use `py -3` in place of `python3`.
