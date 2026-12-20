@@ -104,6 +104,68 @@ class GridTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             p.snapshot(self.root, dict(run="demo", window=tile["window"]))
 
+    def test_reprocess_uses_pinned_sources_and_preserves_the_parent(self):
+        original = self.build(p.collect(self.root, self.plan(1), progress=self.fail_if_fetch))
+        manifest = (self.base/"manifest.json").read_bytes()
+        new = p.reprocess(self.root, "retry", "demo")
+        with self.assertRaisesRegex(ValueError, "fresh"):
+            p.reprocess(self.root, "retry", "demo")
+        with patch("production.acquire_tile", side_effect=AssertionError("Unexpected live source")):
+            p.collect(self.root, new, progress=self.fail_if_fetch)
+            self.build(new)
+        self.assertEqual(new["parent_result"], original["result"])
+        self.assertEqual(new["tiles"][0]["original"], original["tiles"][0]["source"])
+        self.assertEqual(new["result"], original["result"])
+        self.assertEqual((self.base/"manifest.json").read_bytes(), manifest)
+        corrupt = p.reprocess(self.root, "broken", "demo")
+        corrupt["tiles"][0]["original"] = "b"*64
+        p.collect(self.root, corrupt, progress=self.fail_if_fetch)
+        self.assertEqual(corrupt["status"], "partial")
+        self.assertNotIn("result", corrupt)
+
+    def test_photo_attempts_are_bounded_and_never_repeated_after_pinning(self):
+        state = p.collect(self.root, self.plan(1), progress=self.fail_if_fetch)
+        with patch("review_tasks.road_previews", return_value=["a", "a", "b", "c"]), \
+             patch("context_layers.thumbnail", side_effect=[ValueError("Bad JPEG"), b"ok"]) as fetch:
+            p.finish(self.root, state, self.fail_if_fetch, photo_limit=2)
+            self.build(state)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(state["photo_fetch"], dict(eligible=3, attempts=2, fetched=1))
+
+    def test_shifted_doorway_does_not_veto_all_unrelated_sites(self):
+        rows = [dict(owner=k, record={}, issues=[], review={}, approach={"edge": 0}) for k in ("a", "b")]
+        old = dict(buildings=rows, objects=[])
+        new = dict(buildings=[dict(rows[0], approach={"edge": 2}), rows[1]], objects=[{"id": "pole"}])
+        with self.assertRaises(p.automatic.UnsafeChange) as error:
+            p.validate_changes(old, new, {"a": {}, "b": {}})
+        self.assertEqual(error.exception.owners, {"a"})
+
+    def test_two_moved_doors_only_one_changes_the_pole(self):
+        rows = [dict(owner=k, record={}, issues=[], review={"use": k}, approach={"edge": 0})
+                for k in ("a", "b", "c")]
+        old = dict(buildings=rows, objects=[])
+        new = dict(buildings=[dict(r, approach={"edge": 1}) for r in rows], objects=[{"id": "pole"}])
+        changes = {r["owner"]: r["review"] for r in rows}
+        for culprit in ("a", "b"):
+            def trial(patches):
+                self.assertIn("c", patches)
+                return new if culprit in patches else old
+            with self.assertRaises(p.automatic.UnsafeChange) as error:
+                p.validate_changes(old, new, changes, trial, {"c": changes["c"]})
+            self.assertEqual(error.exception.owners, {culprit})
+
+    def test_recheck_only_held_neighbor_proposals(self):
+        state = self.build(p.collect(self.root, self.plan(1), progress=self.fail_if_fetch))
+        task, = self.queue.automatic_candidates()
+        self.queue.settle_automatic([], [(task["id"], task["revision"], task["answer"],
+                                          p.review_queue.NEIGHBOR_HOLD)])
+        self.assertEqual(self.queue.recheck_neighbors(), 1)
+        self.assertEqual(self.queue.recheck_neighbors(), 0)
+        self.assertEqual(self.queue.history(task["id"])[0]["event"], "neighbor_recheck")
+        self.queue.reject(task["id"], task["revision"], "Explicit veto")
+        self.assertEqual(self.queue.recheck_neighbors(), 0)
+        self.assertEqual(p.finish(self.root, state, self.fail_if_fetch, True, recheck=True)["reviewed_sites"], 0)
+
     def test_proposal_approval_apply_revoke(self):
         state = self.build(p.collect(self.root, self.plan(1), progress=self.fail_if_fetch))
         original = state["result"]

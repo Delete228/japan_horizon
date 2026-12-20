@@ -8,6 +8,8 @@ import secrets
 import sqlite3
 import time
 
+import review_policy as policy
+import review_reuse
 from world_store import encode
 
 
@@ -16,7 +18,8 @@ LIMITS = dict(calls=32, tokens=16384, images=4)
 STATES = ("pending", "leased", "proposed", "deferred", "accepted", "rejected", "exhausted")
 MANAGED = {"status", "attempts", "lease", "expires", "answer", "note", "reason", "worker", "origin"}
 WORKERS = {"opencode": "OpenCode", "qwen": "Qwen", "codex": "Codex", "mcp": "MCP", "api": "API"}
-AUTOMATIC = {"rule", "qwen"}
+AUTOMATIC = {"rule", "qwen", "cache"}
+NEIGHBOR_HOLD = "Review changed neighboring street or land objects"
 
 
 class BudgetError(ValueError):
@@ -54,11 +57,6 @@ def _task(item):
     return dict(item, photo=item.get("photo"))
 
 
-def _evidence(task):
-    # Moving the same evidence to a different tile or changing its urgency is harmless.
-    return encode({k: v for k, v in task.items() if k not in ("priority", "window")})
-
-
 def _public(row):
     if not row:
         raise ValueError("No active review task")
@@ -72,7 +70,8 @@ class Queue:
 
     def __init__(self, root: Path, run: str):
         self.run = _text(run, "run")
-        self.path = Path(root) / "automation" / "queue.sqlite3"
+        self.root = Path(root)
+        self.path = self.root / "automation" / "queue.sqlite3"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=30)) as db, db:
             db.executescript("""
@@ -85,6 +84,7 @@ class Queue:
                     lease TEXT UNIQUE, expires REAL, worker TEXT, tokens INTEGER DEFAULT 0, images INTEGER DEFAULT 0,
                     answer TEXT, note TEXT DEFAULT '', reason TEXT DEFAULT '', PRIMARY KEY(run,id,revision));
                 CREATE UNIQUE INDEX IF NOT EXISTS current_task ON tasks(run,id) WHERE active=1;
+                CREATE INDEX IF NOT EXISTS identical_task ON tasks(id,revision,status);
                 CREATE INDEX IF NOT EXISTS dispatch ON tasks(run,status,active,priority DESC,attempts,id);
                 CREATE TABLE IF NOT EXISTS events(
                     seq INTEGER PRIMARY KEY, run TEXT, id TEXT, revision TEXT, at REAL, event TEXT, detail TEXT);
@@ -112,6 +112,58 @@ class Queue:
         return db.execute("SELECT * FROM tasks WHERE run=? AND id=? AND active=1",
                           (self.run, task_id)).fetchone()
 
+    def _conflict(self, db, item):
+        reason = "Conflicting or vetoed prior decision requires explicit review"
+        db.execute("""UPDATE tasks SET status='deferred',reason=?
+                      WHERE run=? AND id=? AND revision=?""", (reason, self.run, item["id"], item["revision"]))
+        self._event(db, item, "decision_conflict", reason=reason)
+
+    def _suggest(self, db, item, disabled, profile):
+        """Local rules and cache hits are proposals. Production still validates each one."""
+        if item.get("manual"):
+            if "suggestion" in item:
+                raise ValueError("Invalid dimension rule proposal")
+            return
+        facade = policy.facade(item)
+        cached = review_reuse.match(db, self.run, item, profile)
+        if cached == review_reuse.CONFLICT:
+            self._conflict(db, item)
+            return
+        answer, event, detail = None, "rule", {}
+        if "suggestion" in item:
+            answer = item["suggestion"]
+            if (item["code"] not in ("floors", "height_m")
+                    or answer not in ("survey", "outline") or answer not in item["choices"]):
+                raise ValueError("Invalid dimension rule proposal")
+            note = "Local dimension check. Verify against independent evidence."
+        elif facade and facade[0] not in disabled:
+            kind, answer = facade
+            detail = dict(version=policy.FACADE_RULE, category=kind)
+            note = "Local facade check based on frontage and known floors."
+        if cached and cached.held:
+            # Preserve the reason, without promoting a previously unsupported use to a proposal.
+            db.execute("""UPDATE tasks SET status='deferred',reason=?
+                          WHERE run=? AND id=? AND revision=?""",
+                       (policy.USE_CONFLICT, self.run, item["id"], item["revision"]))
+            self._event(db, item, "cached_hold", submission_seq=cached.seq, reason=policy.USE_CONFLICT)
+            return
+        if cached and cached.answer == "unknown" and answer is None:
+            reason = "Qwen previously abstained on this evidence. Retry for a new assessment."
+            db.execute("""UPDATE tasks SET status='deferred',answer='unknown',reason=?
+                          WHERE run=? AND id=? AND revision=?""", (reason, self.run, item["id"], item["revision"]))
+            self._event(db, item, "cached_unknown", answer="unknown", submission_seq=cached.seq, reason=reason)
+            return
+        if cached and (answer is None or cached.human and cached.answer != answer):
+            answer = cached.answer
+            event, detail = "cached", dict(approval_seq=cached.seq)
+            note = "Exact reviewed evidence. Recheck against this draft."
+        if answer is None:
+            return
+        db.execute("""UPDATE tasks SET status='proposed',answer=?,note=?
+                      WHERE run=? AND id=? AND revision=?""",
+                   (answer, note, self.run, item["id"], item["revision"]))
+        self._event(db, item, event, answer=answer, **detail)
+
     def sync(self, tasks, suggest=False):
         """Replace the inventory atomically. Exact duplicates collapse without consuming new work."""
         incoming = {}
@@ -120,7 +172,9 @@ class Queue:
             previous = incoming.setdefault(item["id"], item)
             if previous is not item and encode(previous) != encode(item):
                 raise ValueError("Conflicting task ID in one inventory")
+        profile = review_reuse.configured_profile(self.root) if suggest else None
         with self._transaction() as db:
+            disabled = review_reuse.disabled_facades(db) if suggest else set()
             for row in db.execute("SELECT * FROM tasks WHERE run=? AND active=1", (self.run,)).fetchall():
                 current = incoming.get(row["id"])
                 if current and current["revision"] == row["revision"]:
@@ -131,13 +185,19 @@ class Queue:
                 self._event(db, row, "retired")
             for task_id, item in incoming.items():
                 key = (self.run, task_id, item["revision"])
-                previous = db.execute("SELECT active,body FROM tasks WHERE run=? AND id=? AND revision=?",
+                previous = db.execute("SELECT active,body,status,attempts FROM tasks WHERE run=? AND id=? AND revision=?",
                                       key).fetchone()
                 body = encode(item)
                 if previous:
+                    if (suggest and previous["status"] == "pending" and not previous["attempts"]
+                            and not item.get("manual") and not db.execute(
+                                """SELECT 1 FROM events WHERE run=? AND id=? AND revision=?
+                                   AND event='retried' LIMIT 1""", key).fetchone()):
+                        # A concurrent grid can finish an identical review after the initial sync.
+                        self._suggest(db, item, disabled, profile)
                     if previous["active"] and previous["body"] == body:
                         continue
-                    if _evidence(json.loads(previous["body"])) != _evidence(item):
+                    if review_reuse.evidence(json.loads(previous["body"])) != review_reuse.evidence(item):
                         raise ValueError("Changed evidence requires a new review revision")
                     db.execute("""UPDATE tasks SET active=1,body=?,priority=?
                                   WHERE run=? AND id=? AND revision=?""", (body, item["priority"], *key))
@@ -147,16 +207,23 @@ class Queue:
                     db.execute("INSERT INTO tasks(run,id,revision,body,priority,manual) VALUES(?,?,?,?,?,?)",
                                (*key, body, item["priority"], item.get("manual", False)))
                     self._event(db, item, "queued")
-                    if suggest and "suggestion" in item:
-                        answer = item["suggestion"]
-                        if (item.get("manual") or item["code"] not in ("floors", "height_m")
-                                or answer not in ("survey", "outline") or answer not in item["choices"]):
-                            raise ValueError("Invalid dimension rule proposal")
-                        db.execute("""UPDATE tasks SET status='proposed',answer=?,note=?
-                                      WHERE run=? AND id=? AND revision=?""",
-                                   (answer, "Local dimension check. Verify against independent evidence.", *key))
-                        self._event(db, item, "rule", answer=answer)
+                    if suggest:
+                        self._suggest(db, item, disabled, profile)
+            if suggest:
+                self._withdraw_stale(db, disabled, profile)
             return self._stats(db)
+
+    def _withdraw_stale(self, db, disabled, profile):
+        """Retire unaccepted predictions invalidated by a veto or profile change."""
+        for task in list(self._proposals(db, (disabled, profile))):
+            if task["origin"] == "vetoed":
+                self._conflict(db, task)
+                continue
+            if task["origin"] != "stale":
+                continue
+            db.execute("""UPDATE tasks SET status='pending',answer=NULL,note=''
+                          WHERE run=? AND id=? AND revision=?""", (self.run, task["id"], task["revision"]))
+            self._event(db, task, "withdrawn", reason="Check changed rule or decision evidence")
 
     def _budget(self, db):
         record = db.execute("SELECT * FROM budgets WHERE run=?", (self.run,)).fetchone()
@@ -178,6 +245,19 @@ class Queue:
             self._event(db, dict(id=None, revision=None), "configured", limits=limits)
             return self._stats(db)
 
+    def _efficiency(self, db):
+        events = dict(db.execute("SELECT event,COUNT(*) FROM events WHERE run=? GROUP BY event", (self.run,)))
+        unique = db.execute("""SELECT COUNT(*) FROM (SELECT id,revision FROM events
+                                WHERE run=? AND event='claimed' GROUP BY id,revision)""", (self.run,)).fetchone()[0]
+        abstentions = db.execute("""SELECT COUNT(*) FROM events WHERE run=? AND event='submitted'
+                                    AND json_extract(detail,'$.answer')='unknown'""", (self.run,)).fetchone()[0]
+        pending = db.execute("""SELECT json_extract(body,'$.code'), COUNT(*), SUM(manual AND priority<=40)
+                            FROM tasks WHERE run=? AND status='pending' AND active=1 GROUP BY 1""", (self.run,)).fetchall()
+        return dict(unique_calls=unique, cache_hits=events.get("cached", 0), rule_hits=events.get("rule", 0),
+                    abstentions=abstentions, cached_unknown=events.get("cached_unknown", 0), cached_holds=events.get("cached_hold", 0),
+                    reversals=events.get("revoked", 0),
+                    diagnostics=sum(row[2] for row in pending), by_code={row[0]:row[1] for row in pending})
+
     def _stats(self, db):
         counts = dict.fromkeys(STATES, 0)
         counts.update(db.execute("SELECT status,COUNT(*) FROM tasks WHERE run=? AND active=1 GROUP BY status",
@@ -195,7 +275,8 @@ class Queue:
             active = dict(window=task["window"], code=task["code"],
                           worker=worker if worker in WORKERS else "local")
         return dict(counts=counts, budget=self._budget(db), total=sum(counts.values()), manual=manual,
-                    automatic=dict(total=total, processed=total-waiting), active=active)
+                    automatic=dict(total=total, processed=total-waiting), active=active,
+                    efficiency=self._efficiency(db))
 
     def stats(self):
         with self._transaction() as db:
@@ -227,11 +308,11 @@ class Queue:
                     counts[key]["manual" if row["manual"] else "remaining_auto"] += 1
         return counts
 
-    def _proposals(self, db):
+    def _proposals(self, db, checks=None):
         # The latest proposal for this revision wins, including after a retry or cache restore.
         rows = db.execute("""SELECT t.*,e.event,e.detail FROM tasks t
             JOIN events e ON e.seq=(SELECT MAX(seq) FROM events WHERE run=t.run AND id=t.id
-                AND revision=t.revision AND event IN ('rule','submitted'))
+                AND revision=t.revision AND event IN ('rule','submitted','cached'))
             WHERE t.run=? AND t.status='proposed' AND t.manual=0 AND t.active=1
             ORDER BY t.id""", (self.run,))
         for row in rows:
@@ -242,7 +323,22 @@ class Queue:
                 continue
             worker = detail.get("worker")
             # A worker cannot identify itself as a local rule.
-            task["origin"] = "rule" if row["event"] == "rule" else worker if worker in WORKERS else "local"
+            if row["event"] == "cached":
+                task["origin"] = "cache"
+            elif row["event"] == "rule":
+                task["origin"] = "rule"
+            else:
+                task["origin"] = worker if worker in WORKERS else "local"
+            if checks and task["origin"] in AUTOMATIC:
+                disabled, profile = checks
+                prior = review_reuse.match(db, self.run, json.loads(row["body"]), profile)
+                if prior == review_reuse.CONFLICT or (prior and prior.human and prior.answer != answer):
+                    task["origin"] = "vetoed"
+                elif task["origin"] == "cache" and (not prior or prior.held or prior.answer != answer):
+                    task["origin"] = "stale"
+                elif (task["origin"] == "rule" and task["code"] == "style"
+                      and (detail.get("version") != policy.FACADE_RULE or detail.get("category") in disabled)):
+                    task["origin"] = "stale"
             yield task
 
     def building_proposals(self, window):
@@ -256,23 +352,69 @@ class Queue:
                 answer = task["answer"]
                 origin = task["origin"]
                 value = task["facts"][answer] if code in ("height_m", "floors") else answer
-                source = "Local rule" if origin == "rule" else WORKERS.get(origin, "Local")
+                source = {"rule": "Local rule", "cache": "Reviewed evidence"}.get(origin, WORKERS.get(origin, "Local"))
                 item = dict(code=code, value=value, id=task["id"], revision=task["revision"],
                             source=source, facts=task["facts"])
                 proposals.setdefault(task["owner"], []).append(item)
         return proposals
 
+    def road_observations(self, window):
+        """Only report nearby image annotations. No street dimensions or graph edits."""
+        result = {}
+        with self._transaction() as db:
+            rows = db.execute("""SELECT * FROM tasks WHERE run=? AND active=1 AND manual=0
+                         AND status IN ('proposed','accepted') AND json_extract(body,'$.window')=?
+                         AND json_extract(body,'$.code') IN ('road_lanes','road_surface') ORDER BY id""",
+                              (self.run, window))
+            for row in rows:
+                task = _public(row)
+                photo = task["photo"]
+                value = int(task["answer"]) if task["code"] == "road_lanes" else task["answer"]
+                item = dict(code=task["code"], value=value, photo_id=photo["photo_id"], distance_m=photo["distance_m"],
+                            status=task["status"], id=task["id"], revision=task["revision"])
+                result.setdefault(task["owner"], []).append(item)
+        return result
+
+    def recheck_neighbors(self):
+        """Reopen only current proposals held by the neighbor check, after a validator update."""
+        with self._transaction() as db:
+            profile = review_reuse.configured_profile(self.root)
+            rows = db.execute("""SELECT t.*,h.event,h.detail,s.detail AS proposal FROM tasks t
+                JOIN events h ON h.seq=(SELECT MAX(seq) FROM events WHERE run=t.run AND id=t.id
+                    AND revision=t.revision)
+                JOIN events s ON s.seq=(SELECT MAX(seq) FROM events WHERE run=t.run AND id=t.id
+                    AND revision=t.revision AND event IN ('submitted','rule','cached'))
+                WHERE t.run=? AND t.active=1 AND t.manual=0 AND t.status='deferred' AND t.reason=?
+                ORDER BY t.id""", (self.run, NEIGHBOR_HOLD)).fetchall()
+            reopened = 0
+            for row in rows:
+                decision, proposal = json.loads(row["detail"]), json.loads(row["proposal"])
+                origin = decision.get("origin")
+                if (row["event"] != "automatic_deferred" or origin not in AUTOMATIC
+                        or row["answer"] in (None, "unknown") or decision.get("answer") != row["answer"]
+                        or proposal.get("answer") != row["answer"] or decision.get("reason") != NEIGHBOR_HOLD
+                        or (origin == "qwen" and (not profile or proposal.get("profile") != profile))):
+                    continue
+                db.execute("UPDATE tasks SET status='proposed',reason='' WHERE run=? AND id=? AND active=1",
+                           (self.run, row["id"]))
+                self._event(db, row, "neighbor_recheck", origin=origin, answer=row["answer"])
+                reopened += 1
+            self._withdraw_stale(db, review_reuse.disabled_facades(db), profile)
+            return reopened
+
     def automatic_candidates(self):
         """Return current rule and approved-worker proposals for a separate policy check."""
         with self._transaction() as db:
-            candidates = [t for t in self._proposals(db) if t["origin"] in AUTOMATIC]
+            checks = (review_reuse.disabled_facades(db), review_reuse.configured_profile(self.root))
+            candidates = [t for t in self._proposals(db, checks) if t["origin"] in AUTOMATIC]
         return sorted(candidates, key=lambda t: (-t["priority"], t["id"]))
 
     def settle_automatic(self, approved, deferred):
         """Apply two batches of (id, revision, answer, reason) or roll back the entire decision."""
         with self._transaction() as db:
             # The immediate write lock holds from the eligibility check through the last event.
-            current = {t["id"]: t for t in self._proposals(db) if t["origin"] in AUTOMATIC}
+            checks = (review_reuse.disabled_facades(db), review_reuse.configured_profile(self.root))
+            current = {t["id"]: t for t in self._proposals(db, checks) if t["origin"] in AUTOMATIC}
             for batch, status, event in ((approved, "accepted", "automatic_approved"),
                                          (deferred, "deferred", "automatic_deferred")):
                 for decision in batch:
@@ -343,7 +485,7 @@ class Queue:
                 raise BudgetError("Insufficient image budget")
             return None
 
-    def _settle(self, db, row, event, answer=None, note="", tokens=None, images=None):
+    def _settle(self, db, row, event, answer=None, note="", tokens=None, images=None, profile=None):
         # A timeout, crash or invalidated snapshot might have incurred the full reserved cost.
         cost = row["tokens"] if tokens is None else _number(tokens, "used tokens")
         count = row["images"] if images is None else _number(images, "used images")
@@ -356,10 +498,11 @@ class Queue:
                       used_images=used_images+? WHERE run=?""", (cost, count, self.run))
         db.execute("""UPDATE tasks SET status=?,answer=?,note=?,lease=NULL,expires=NULL,worker=NULL,tokens=0,images=0
                       WHERE run=? AND id=? AND active=1""", (status, answer, note, self.run, row["id"]))
-        self._event(db, row, event, worker=row["worker"], status=status, answer=answer, note=note,
+        extra = dict(profile=profile) if row["worker"] == "qwen" and profile else {}
+        self._event(db, row, event, worker=row["worker"], status=status, answer=answer, note=note, **extra,
                     tokens=cost, images=count, estimated_tokens=tokens is None, estimated_images=images is None)
 
-    def _finish(self, lease, event, answer, note, tokens, images):
+    def _finish(self, lease, event, answer, note, tokens, images, profile=None):
         _text(lease, "lease")
         _text(note, "note", optional=True)
         with self._transaction() as db:
@@ -367,11 +510,11 @@ class Queue:
                              (self.run, lease)).fetchone()
             if not row:
                 raise ValueError("Unknown, stale or expired lease")
-            self._settle(db, row, event, answer, note, tokens, images)
+            self._settle(db, row, event, answer, note, tokens, images, profile)
             return _public(self._row(db, row["id"]))
 
-    def submit(self, lease, answer, note="", tokens=None, images=None):
-        return self._finish(lease, "submitted", answer, note, tokens, images)
+    def submit(self, lease, answer, note="", tokens=None, images=None, profile=None):
+        return self._finish(lease, "submitted", answer, note, tokens, images, profile)
 
     def fail(self, lease, note="", tokens=None, images=None):
         return self._finish(lease, "failed", None, note, tokens, images)
@@ -405,7 +548,8 @@ class Queue:
             else:
                 db.execute("UPDATE tasks SET status=?,reason=? WHERE run=? AND id=? AND active=1",
                            (status, reason, self.run, task_id))
-            self._event(db, row, event, reason=reason, answer=row["answer"], status=status)
+            extra = dict(policy=policy.POLICY) if event == "approved" else {}
+            self._event(db, row, event, reason=reason, answer=row["answer"], status=status, **extra)
             return _public(self._row(db, task_id))
 
     def approve(self, task_id, revision, reason, answer=None):

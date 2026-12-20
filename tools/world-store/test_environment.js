@@ -29,6 +29,17 @@ for (const roof of ["flat","hip","gable","mono","irimoya","sawtooth"]) {
   assert.equal(hit.id,1);
   if (roof==="flat") assert.ok(Math.abs(hit.z-15)<1e-9);
 }
+// The center of an open courtyard has no roof hit, even after rotating the site.
+part.roof="flat";
+part.holes_m=[[[3,1],[3,3],[5,3],[5,1]]];
+assert.ok(Math.abs(Scenery.holes(record)[0][0][0]+1)<1e-9);
+assert.equal(pick(mesh(),cam,world,[40,40]).length,0);
+assert.equal(pick(mesh(),cam,world,[46,40])[0].id,1);
+world.studioIds=new Set([site.feature]);
+assert.equal(mesh().length,0);
+world.studioIds.clear();
+assert.ok(mesh().length>0);
+part.holes_m=[];
 // A solid entrance replaces the first-floor window at the same bay.
 values["storefront.type"]="none";
 const withDoor=mesh()[0].vertices.length;

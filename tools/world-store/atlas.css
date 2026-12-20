@@ -206,6 +206,7 @@ nav{gap:6px;justify-content:space-between;padding:0 16px}
 nav button{font-size:12px}
 #worldPanel .switch button{flex:1;padding:6px 8px}
 #worldPanel select{width:100%}
+#details details code{display:block;overflow-wrap:anywhere;font-size:12px;background:#eff3f2;padding:10px;border-radius:6px;user-select:all}
 #worldPanel .actions{margin-top:8px;gap:6px}
 #worldPanel .visit{flex:1}
 #worldPanel p{font-size:12px}

@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from math import cos, dist, floor, radians, sin
 
 from registry import contains
-from sections import intersect
+from sections import intersect, side
 
 
 def cells(path, radius=0):
@@ -44,16 +44,73 @@ def distance(p, a, b):
     return dist(p[:2], (a[0]+dx*t, a[1]+dy*t))
 
 
-def hits(a, b, ring):
-    return contains(ring, *a[:2]) or contains(ring, *b[:2]) or any(
-        intersect(a, b, c, d) for c, d in zip(ring, ring[1:]))
+def _edges(rings):
+    return [(a, b) for ring in rings for a, b in zip(ring, ring[1:])]
 
 
-def footprint(record):
+def _spans(edges, y):
+    xs = sorted(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]) for a, b in edges
+                if (a[1] > y) != (b[1] > y))
+    return list(zip(xs[::2], xs[1::2]))
+
+
+def planar(first, second, inside=False):
+    """Compare closed rings, using Building Studio's records.planar strip test.
+
+    Include every boundary crossing so that interval order is constant in each
+    open strip. Even-odd pairing leaves courtyards empty. A shared wall is legal.
+    """
+    a, b = _edges(first), _edges(second)
+    heights = {p[1] for p, _ in a + b}
+    for u, v in a:
+        for w, z in b:
+            cross = intersect(u, v, w, z)
+            if cross:
+                if not inside:
+                    return True
+                heights.add(cross[1])
+    heights = sorted(heights)
+    for lo, hi in zip(heights, heights[1:]):
+        if hi-lo < 1e-8:
+            continue
+        mid = (lo+hi)/2
+        spans = _spans(b, mid)
+        for left, right in _spans(a, mid):
+            if inside:
+                if not any(left >= start-1e-8 and right <= end+1e-8 for start, end in spans):
+                    return False
+            elif any(min(right, end)-max(left, start) > 1e-8 for start, end in spans):
+                return True
+    return inside
+
+
+def hits(a, b, ring, holes=()):
+    """Test the solid interior, including lines entering exactly at a corner."""
+    edges = _edges([ring, *holes])
+
+    def inside(p):
+        return (contains(ring, *p[:2]) and not any(contains(h, *p[:2]) for h in holes)
+                and all(distance(p, u, v) > 1e-8 for u, v in edges))
+
+    if inside(a) or inside(b):
+        return True
+    cuts = [a, b]
+    for c, d in edges:
+        if intersect(a, b, c, d):
+            return True
+        if not side(a, b, c) and distance(c, a, b) < 1e-8:
+            cuts.append(c)
+    cuts.sort(key=lambda p: dist(a[:2], p[:2]))
+    return any(inside([(x+y)/2 for x, y in zip(u, v)]) for u, v in zip(cuts, cuts[1:]))
+
+
+def footprint(record, ring=None):
     x, y, _ = record["anchor_m"]
     angle = radians(record["yaw_deg"])
     c, s = cos(angle), sin(angle)
-    points = [[x+c*u+s*v, y-s*u+c*v] for u, v in record["parts"][0]["outer_m"]]
+    if ring is None:
+        ring = record["parts"][0]["outer_m"]
+    points = [[x+c*u+s*v, y-s*u+c*v] for u, v in ring]
     return points + points[:1]
 
 
@@ -74,16 +131,19 @@ def resolve(result, grid, buildings, items):
     for row in buildings:
         if not row["record"]:
             continue
-        ring = footprint(row["record"])
-        for other, neighbor in sites.near(ring):
-            # Interior intersections or containment. Exclude a shared perimeter.
-            if (ring == other or any(intersect(a, b, c, d) for a, b in zip(ring, ring[1:])
-                    for c, d in zip(other, other[1:])) or
-                    any(contains(poly, *p) and all(distance(p, a, b) > .02 for a, b in zip(poly, poly[1:]))
-                        for poly, p in ((other, ring[0]), (ring, other[0])))):
+        record = row["record"]
+        part = record["parts"][0]
+        ring = footprint(record)
+        holes = [footprint(record, h) for h in part["holes_m"]]
+        low = record["anchor_m"][2]+part.get("base_m", 0)
+        high = low+part["height_m"]
+        bounds = [(min(axis), max(axis)) for axis in zip(*ring)] + [(low, high)]
+        for other, (neighbor, voids, box) in sites.near(ring):
+            if (all(max(a, c) < min(b, d)-1e-8 for (a, b), (c, d) in zip(bounds, box))
+                    and planar([ring, *holes], [other, *voids])):
                 flag(row, "building_overlap")
                 flag(neighbor, "building_overlap")
-        sites.add(ring, row)
+        sites.add(ring, (row, holes, bounds))
     for item in items:
         if item["kind"] == "water" and item["shape"] == "polygon":
             water.add(item["points_m"], item)
@@ -102,8 +162,8 @@ def resolve(result, grid, buildings, items):
         for path in f["paths"]:
             points = [xy(*p[:2]) for p in path]
             for a, b in zip(points, points[1:]):
-                for poly, row in sites.near([a, b]):
-                    if hits(a, b, poly):
+                for poly, (row, holes, _) in sites.near([a, b]):
+                    if hits(a, b, poly, holes):
                         flag(row, "road_axis_in_footprint")
     for row in buildings:
         approach = row.get("approach")
@@ -111,7 +171,8 @@ def resolve(result, grid, buildings, items):
             continue
         a, b = approach["entrance_m"][:2], approach["road_m"][:2]
         path = [a, b]
-        if any(neighbor is not row and hits(a, b, ring) for ring, neighbor in sites.near(path)):
+        if any(neighbor is not row and hits(a, b, ring, holes)
+               for ring, (neighbor, holes, _) in sites.near(path)):
             flag(row, "approach_crosses_building")
         if any(hits(a, b, ring) for ring, _ in water.near(path)):
             flag(row, "approach_crosses_water")

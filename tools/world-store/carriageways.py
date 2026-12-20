@@ -351,6 +351,10 @@ def build(features, terrain, bbox, *, root=None, sources=None):
     mx = 111320 * math.cos(math.radians((bbox[1]+bbox[3])/2))
     for f in streets:
         f["design"] = _design(f, terrain, plans, mx)
+    return summary(streets, notices)
+
+
+def summary(streets, notices):
 
     def counts(field):
         return dict(Counter(f["design"][field] for f in streets))
@@ -361,3 +365,131 @@ def build(features, terrain, bbox, *, root=None, sources=None):
                 review_ways=sum(bool(f["design"]["issues"]) for f in streets),
                 width_checks=sum(bool(f["design"]["width_evidence"]) for f in streets),
                 warnings=notices)
+
+
+SECTION_ISSUE = "Check section width against lane count"
+
+
+def section(feature):
+    """Use repeated cuts as a preview width, keeping explicit counts and widths."""
+    d, tags = feature["design"], feature["attrs"]
+    if "section_repair" in d:
+        d = dict(d, **d["section_repair"])
+    cuts = d.get("width_evidence")
+    if not cuts or cuts["cuts"] < 3 or d["structure"] not in ("ground", "bridge"):
+        return
+    if d.get("width_tag") or set(d["issues"]) - {SECTION_ISSUE, "Missing road elevation", "Unknown surface"}:
+        return
+    width = cuts["width_m"]
+    if SECTION_ISSUE not in d["issues"]:
+        if d["width_source"] == "plateau":
+            return width, d["lanes"]
+        return
+    if (d["structure"] != "ground" or d["class"] != "street" or d["lanes_source"] != "class-estimate"
+            or roadgraph.direction(tags) == "unknown"
+            or any(k.startswith(("lanes", "parking", "shoulder", "cycleway", "busway"))
+                   or ":lanes" in k or k.endswith(":conditional") for k in tags)):
+        return
+    # Select the smallest plausible strip count. Keep broad intersections, parking
+    # and explicitly unmarked ways out of the multi-lane preview.
+    lanes = math.ceil(width/4.5)
+    if (1 <= lanes <= 3 and width >= 2.7*lanes
+            and (lanes == 1 or tags.get("lane_markings") != "no")):
+        return width, lanes
+
+
+def reconcile(feature, shared=None):
+    """Apply an eligible local or verified cross-window section exactly once."""
+    d = feature["design"]
+    if not shared and SECTION_ISSUE not in d.get("issues", []):
+        return False
+    choice = shared or section(feature)
+    if not choice:
+        return False
+    width, lanes = choice
+    if d.get("width_tag") or (lanes != d["lanes"] and d["lanes_source"] in ("osm", "osm-directional")):
+        return False
+    if (width, lanes) == (d["width_m"], d["lanes"]):
+        return False
+    if "section_repair" not in d:
+        fields = ("width_m", "width_source", "lanes", "lanes_source", "lanes_forward", "lanes_backward")
+        d["section_repair"] = {k: d.get(k) for k in fields}
+        d["section_repair"]["issues"] = list(d["issues"])
+    if shared:
+        d["shared_section"] = True
+    d.update(width_m=width, width_source="plateau")
+    if lanes != d["lanes"]:
+        d.update(lanes=lanes, lanes_source="plateau")
+        flow = roadgraph.direction(feature["attrs"])
+        if flow in ("forward", "reverse"):
+            d.update(lanes_forward=lanes if flow == "forward" else 0,
+                     lanes_backward=lanes if flow == "reverse" else 0)
+    if SECTION_ISSUE in d["issues"]:
+        d["issues"].remove(SECTION_ISSUE)
+    return True
+
+
+def junctions(data):
+    """Find ground-only modeled anchors at verified graph nodes on this selection."""
+    graph = data.get("graph", {})
+    valid = {n["id"] for n in graph.get("nodes", [])
+             if n.get("osm_id") and n.get("kind") != "boundary"
+             and not n["grade_conflict"] and not n["position_conflict"]}
+    for edge in graph.get("edges", []):
+        f = data["features"][edge["feature"]]
+        if not edge["verified"] or f.get("design", {}).get("structure") != "ground":
+            valid.difference_update((edge["a"], edge["b"]))
+    anchors = {n["id"]: n["z_m"] for n in graph.get("nodes", []) if n["id"] in valid}
+    points = {}
+    for edge in graph.get("edges", []):
+        f = data["features"][edge["feature"]]
+        for end, key, along in ((0, "a", "start_m"), (-1, "b", "end_m")):
+            xy = roadgraph._xy(edge["path"][end])
+            points[f["world_id"], xy, edge[along]] = anchors.get(edge[key])
+    return points
+
+
+def recover(feature, junctions):
+    """Bridge a short, gentle gap between modeled samples or verified ground nodes."""
+    d = feature["design"]
+    if ("Missing road elevation" not in d.get("issues", []) or d["structure"] != "ground"
+            or set(feature.get("evidence", {}).get("gaps", {})) != {"no road face"}):
+        return False
+    path = d["profile"]
+    if not any(p[4] == "modeled" for p in path) or any(p[4] == "terrain" for p in path):
+        return False
+    proposals = {}
+    left = None
+    for i, p in enumerate(path):
+        key = feature["world_id"], roadgraph._xy(p), p[3]
+        if (i and p[3] <= path[i-1][3]) or (p[2] is None and key in junctions and junctions[key] is None):
+            left = None
+        if p[2] is None:
+            z = junctions.get(key)
+        else:
+            z = p[2] if p[4] == "modeled" else None
+        if z is None:
+            continue
+        if left is not None:
+            j, h = left
+            ds = p[3]-path[j][3]
+            if (0 < ds <= 30 and abs(z-h) <= .06*ds and
+                    all(q[2] is None for q in path[j+1:i])):
+                for k in range(j, i+1):
+                    q = path[k]
+                    if q[2] is None:
+                        proposals[k] = round(h+(q[3]-path[j][3])*(z-h)/ds, 3)
+        left = i, z
+    # Reject a junction estimate that would create a step at its other approach.
+    for k, z in proposals.items():
+        for i in (k-1, k+1):
+            if 0 <= i < len(path):
+                other = proposals.get(i, path[i][2])
+                ds = abs(path[k][3]-path[i][3])
+                if other is not None and (ds <= 0 or abs(z-other) > .06*ds+.001):
+                    return False
+    for k, z in proposals.items():
+        path[k][2], path[k][4] = z, "supported"
+    if proposals and all(p[2] is not None for p in path):
+        d["issues"].remove("Missing road elevation")
+    return bool(proposals)

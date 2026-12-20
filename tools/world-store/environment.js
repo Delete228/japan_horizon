@@ -18,10 +18,11 @@ const Scenery=(()=>{
   function ink(o) {
     return o.kind==="crop_row" ? colors.crop_row : landColors[o.params.kind] || colors[o.kind];
   }
-  function ring(r) {
+  function ring(r,points=r.parts[0].outer_m) {
     const a=r.yaw_deg*Math.PI/180, c=Math.cos(a),s=Math.sin(a), [x,y]=r.anchor_m;
-    return r.parts[0].outer_m.map(([u,v])=>[x+c*u+s*v,y-s*u+c*v]);
+    return points.map(([u,v])=>[x+c*u+s*v,y-s*u+c*v]);
   }
+  const holes=r=>(r.parts[0].holes_m || []).map(points=>ring(r,points));
   function mesh(world,paint,triangulate) {
     const groups=new Map(), result=[];
     let buffer, index;
@@ -109,6 +110,28 @@ const Scenery=(()=>{
       }
     }
 
+    // Validated rings cannot cross within an open strip. Pair the edges in
+    // order, leaving the gaps between pairs open for light and picking.
+    function courtRoof(rings,z,color) {
+      const heights=[...new Set(rings.flat().map(p=>p[1]))].sort((a,b)=>a-b);
+      const edges=rings.flatMap(r=>r.map((p,i)=>[p,r[(i+1)%r.length]]));
+      for (let i=1;i<heights.length;i++) {
+        const low=heights[i-1], high=heights[i], mid=(low+high)/2;
+        if (high-low<1e-8) continue;
+        const spans=[];
+        for (const [[x,y],[u,v]] of edges) {
+          if ((y>mid)===(v>mid)) continue;
+          const at=h=>[x+(u-x)*(h-y)/(v-y),h,z];
+          spans.push([at(mid)[0],at(low),at(high)]);
+        }
+        spans.sort((a,b)=>a[0]-b[0]);
+        for (let j=1;j<spans.length;j+=2) {
+          const [,a,d]=spans[j-1], [,b,c]=spans[j];
+          if (b[0]-a[0]>1e-8) tri(a,b,c,color);
+          if (c[0]-d[0]>1e-8) tri(a,c,d,color);
+        }
+      }
+    }
     function roof(points,part,z,values) {
       const color=values["roof.color"], rise=part.rise_m;
       if (part.roof==="flat" || points.length!==4) {
@@ -135,8 +158,14 @@ const Scenery=(()=>{
       const z=r.anchor_m[2]-world.base+(part.base_m||0);
       const high=part.height_m-part.rise_m, level=high/part.floors;
       begin("architecture",row.feature);
-      roof(points,part,z+high,v);
-      const walls=v["facade.wall_color"], accent=v["facade.accent"];
+      const courts=holes(r), walls=v["facade.wall_color"], accent=v["facade.accent"];
+      if (courts.length) {
+        courtRoof([points,...courts],z+part.height_m,paint(v["roof.color"],1.15));
+        for (const court of courts) court.forEach(([x,y],i)=>{
+          const a=[x,y,z], b=[...court[(i+1)%court.length],z];
+          quad(a,b,lift(b,part.height_m),lift(a,part.height_m),paint(walls,.68));
+        });
+      } else roof(points,part,z+high,v);
       const glass={clear:"#637d82",smoke:"#43515b",blue:"#43718c",mirror:"#84a9ba",green:"#446e68"}[v["windows.tint"]];
       points.forEach((a,i)=>{
         const b=points[(i+1)%points.length], dx=b[0]-a[0],dy=b[1]-a[1], length=Math.hypot(dx,dy);
@@ -192,10 +221,12 @@ const Scenery=(()=>{
         }
       });
     }
-    for (const row of world.environment.buildings) if (row.record) building(row);
+    for (const row of world.environment.buildings) {
+      if (row.record && !world.studioIds?.has(row.feature)) building(row);
+    }
     for (const [layer,values] of groups) result.push({layer,vertices:new Float32Array(values)});
     return result;
   }
-  return {mesh,ring,ink,layerOf,layers};
+  return {mesh,ring,holes,ink,layerOf,layers};
 })();
 if (typeof module!=="undefined") module.exports=Scenery;

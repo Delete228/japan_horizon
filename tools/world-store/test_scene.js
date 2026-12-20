@@ -55,3 +55,51 @@ assert.equal(Math.max(...band.filter((v,i)=>i%7===2)),7);
 assert.deepEqual(pick(observed,cam,layered,[400,300]).map(h=>h.id),[0]);
 assert.ok(observed.every(g=>g.vertices.every(Number.isFinite)));
 console.log("Profile gaps, local elevations and terrain picking passed.");
+
+// An owner may span two windows. Keep the whole resolved building visible and pickable.
+const {gpu,software}=require("./scene.js");
+const outside={layer:"architecture",vertices:new Float32Array([
+  2,0,1,.5,0,0,7, 4,0,1,.5,0,0,7, 2,2,1,.5,0,0,7
+])};
+const crop={rx:1,ry:1,base:0};
+const source={...outside,layer:"building"};
+const fitted={...outside,studio:true,image:{width:128,height:128},uv:new Float32Array([0,0,1,0,0,1])};
+const cursor=cam.project([2.5,.5,0]);
+assert.deepEqual(pick([source],cam,crop,cursor),[]);
+assert.equal(pick([outside],cam,crop,cursor)[0].id,7);
+assert.equal(pick([fitted],cam,crop,cursor)[0].id,7);
+const fills=[];
+const brush={setTransform(){},clearRect(){},beginPath(){},lineTo(){},closePath(){},stroke(){},
+  fill(){ fills.push(this.fillStyle); }};
+software({width:800,height:600,getContext:()=>brush},crop,[outside,source,fitted],cam,[7]);
+assert.deepEqual(fills,["#39ac91","rgb(128,0,0)"]);
+
+// Verify that shared images upload once and survive disposal of just one material group.
+const draws=[], textures=[], buffers=[], uploads=[];
+let chosen, clip;
+const gl=new Proxy({
+  getProgramParameter:()=>true,getShaderParameter:()=>true,
+  getUniformLocation:(_,name)=>name, getAttribLocation:(_,name)=>name,
+  createBuffer:()=>({}),createTexture:()=>({}),
+  uniform1i(key,value){ if (key==="clipExtent") clip=value; },
+  uniform2f(key,value){ if (key==="chosen") chosen=value; },
+  drawArrays(){ draws.push([clip,chosen]); },
+  texImage2D(...args){ uploads.push(args.at(-1)); },
+  deleteTexture(t){ textures.push(t); },deleteBuffer(b){ buffers.push(b); }
+},{get(obj,key){return obj[key]??(()=>{});}});
+const renderer=gpu({getContext:()=>gl,width:800,height:600});
+const second={...fitted};
+renderer.render(crop,[source,fitted,outside,second],cam,[7]);
+assert.deepEqual(draws,[[1,7],[0,-1],[0,7],[0,-1]]);
+renderer.render(crop,[fitted],cam,[7]);
+assert.equal(uploads.filter(img=>img===fitted.image).length,1);
+renderer.dispose([source,fitted,outside]);
+assert.equal(textures.length,0);
+renderer.dispose([second,fitted]);
+assert.equal(textures.length,1);
+assert.equal(new Set(buffers).size,6);
+renderer.render(crop,[fitted],cam,[7]);
+assert.equal(uploads.filter(img=>img===fitted.image).length,2);
+renderer.dispose([fitted]);
+assert.equal(textures.length,2);
+console.log("Whole buildings, image sharing, release and proxy fallback passed.");

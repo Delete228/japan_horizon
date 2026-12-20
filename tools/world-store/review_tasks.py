@@ -7,6 +7,8 @@ import re
 
 import building_records
 import context_layers
+import review_roads
+from review_policy import IMAGE_ONLY, ROAD_CODES, SHOPS
 from environment import digest
 
 
@@ -55,11 +57,19 @@ def nearby(feature, photos, hashes):
 
 
 def question(window, owner, code, facts, priority, prompt, options=None, basis=None, photo=None,
-             location=None):
+             location=None, diagnostic=False):
     key = "q_"+digest([owner or window, code, location])[:24]
     body = dict(owner=owner, code=code, question=prompt, choices=[*(options or ["confirmed_gap"]), "unknown"],
-                facts=facts, manual=not options, photo=photo)
+                facts=facts, manual=diagnostic or not options, photo=photo)
     return dict(body, id=key, window=window, priority=priority, revision=digest([body, basis]))
+
+
+def road_previews(data):
+    """Return bounded candidate keys in priority order without fetching photos."""
+    photos = {f["world_id"]: f["attrs"] for f in data["features"]
+              if f["kind"] == "photo" and licensed(f["attrs"])}
+    return list(dict.fromkeys(photos[wid]["preview"]
+                              for _, _, wid, _ in review_roads.nearby_roads(data, photos)))
 
 
 def candidates(data, hashes):
@@ -67,12 +77,14 @@ def candidates(data, hashes):
     features = data["features"]
     window = data["window"]
     photos = {f["world_id"]: f["attrs"] for f in features if f["kind"] == "photo"}
-    for owner, attrs in photos.items():
-        if licensed(attrs) and attrs["preview"] in hashes:
+    available = {owner: attrs for owner, attrs in photos.items() if licensed(attrs)}
+    yield from review_roads.questions(data, available, hashes, question)
+    for owner, attrs in available.items():
+        if attrs["preview"] in hashes:
             meta = {k: attrs[k] for k in ("preview", "credit", "source_url", "license", "license_url")}
             meta["sha256"] = hashes[attrs["preview"]]
             # Annotate the image only. The camera coordinates do not identify a parcel.
-            yield question(window, owner, "photo_signs", {}, 92,
+            yield question(window, owner, "photo_signs", {}, 45,
                            "On the most prominent facade, where are commercial signs visible?",
                            ["ground_only", "several_floors", "none"], photo=meta)
     for row in data["environment"]["buildings"]:
@@ -92,13 +104,16 @@ def candidates(data, hashes):
             yield question(window, owner, "placement", dict(issues=sorted(issues)), 95,
                            "Inspect the footprint against adjacent sites and street geometry.", basis=source)
         if any(i.startswith("approach_") or i == "No supported ground approach" for i in issues):
-            yield question(window, owner, "access", dict(issues=sorted(issues)), 40,
+            yield question(window, owner, "access", dict(issues=sorted(issues)), 10,
                            "Check the ground entrance and access line against the site.", basis=source)
         if row.get("direction") or "stale_direction" in issues or f.get("identity_review"):
             continue
         photo = nearby(f, photos, hashes)
         # Distinguish a business on one floor from the use of the whole building.
         levels = {o["from"]: o["use"] for o in part["occupancy"]}
+        # Keep the worker prompt short while binding reuse to the exact occupied levels and district.
+        occupancy = sorted((o["from"], o["to"], o["use"]) for o in part["occupancy"])
+        site = digest([source, r.get("district"), part["floors"], occupancy])
         alt = building_records.BUILDING.get(attrs.get("building")) or building_records._activity(attrs)
         if "Conflicting building uses" in issues and alt and alt != r["use"]:
             facts = dict(survey=r["use"], outline=alt, levels=part["floors"],
@@ -112,11 +127,15 @@ def candidates(data, hashes):
                 options.add("mixed")
             facts["known_levels"] = len(levels)
             eligible = bool(facts["upper"]) and (mixed or bool(observed & options))
-            yield question(window, owner, "use", facts, 86 if eligible else 60,
+            sparse = not eligible or len(levels) < 2 or 2*len(levels) < part["floors"]
+            yield question(window, owner, "use", facts, 20 if sparse else 55,
                            "Pick whole-building use supported by known upper tenants. Survey and outline are "
                            "competing labels. If evidence is too sparse, choose unknown.",
-                           sorted(options) if eligible else None, source, photo)
-        for field, other in (("floors", "height_m"), ("height_m", "floors")):
+                           sorted(options) if eligible else None, site, photo, diagnostic=sparse)
+        # Repaired floor counts cannot validate measured heights or resolve survey conflicts.
+        comparisons = () if "estimated_floors" in row.get("repairs", []) else (
+            ("floors", "height_m"), ("height_m", "floors"))
+        for field, other in comparisons:
             value = f.get("conflicts", {}).get(field)
             if type(value) not in (int, float) or value <= 0 or field not in attrs:
                 continue
@@ -142,7 +161,7 @@ def candidates(data, hashes):
             automatic = supported and plausible(value) != plausible(part[field])
             if not supported:
                 del facts[other]
-            task = question(window, owner, field, facts, 70 if levels else 50,
+            task = question(window, owner, field, facts, 50 if automatic else 20,
                             f"Which {label} fits 2.6 to 5 m per floor and all known levels? "
                             "If both or neither fit, choose unknown.",
                             ["survey", "outline"] if automatic else None, source)
@@ -151,14 +170,15 @@ def candidates(data, hashes):
                 task["revision"] = digest([task["revision"], task["suggestion"]])
             yield task
         # One visual choice can be made without overriding overall occupancy.
-        if (1 in levels and levels[1] in ("food", "retail", "service", "entertainment")
+        if (1 in levels and levels[1] in SHOPS
                 and part["floors"] >= 3 and r["style"] in ("tile_office", "glass_office")
+                and "shop_stack" in building_records.STYLES and r["style"] in building_records.STYLES
                 and "Conflicting building uses" not in issues and row.get("approach")):
             facts = dict(ground=levels[1], floors=part["floors"], front_m=row["traits"]["context"]["front_m"],
                          current=r["style"], upper=sorted(set(v for k,v in levels.items() if k>1)))
             yield question(window, owner, "style", facts, 80,
                            "Pick a facade preset. Favor shop_stack below 8 m frontage or for stacked shops. Keep a broad office facade.",
-                           ["shop_stack", r["style"]], source, photo)
+                           ["shop_stack", r["style"]], site, photo)
 
     if not any(f["kind"] == "street" for f in features):
         yield question(window, "", "street_coverage", {}, 100,
@@ -166,7 +186,8 @@ def candidates(data, hashes):
     for f in features:
         issues = f.get("design", {}).get("issues", [])
         if issues:
-            yield question(window, f["world_id"], "street", dict(issues=sorted(issues)), 65,
+            priority = 35 if set(issues) == {"Unknown surface"} else 85
+            yield question(window, f["world_id"], "street", dict(issues=sorted(issues)), priority,
                            "Check road section and lane evidence. Do not invent measurements.", location=window)
     for c in data.get("reconstruction", {}).get("checks", []):
         if c.get("order") != "ordered":
@@ -181,9 +202,19 @@ def candidates(data, hashes):
 def inventory(per_tile, seams):
     owners = seams["owners"]["buildings"]
     merged = {}
-    for task in sorted(per_tile, key=lambda t:(t["window"] != owners.get(t["owner"]), t["window"])):
+    used = set()
+    def rank(t):
+        return (t["window"] != owners.get(t["owner"]), (t.get("photo") or {}).get("distance_m", 0),
+                t["window"], t["id"], t["revision"])
+
+    for task in sorted(per_tile, key=rank):
         if task["owner"] in owners and task["window"] != owners[task["owner"]]:
             continue
+        if task["code"] in ROAD_CODES:
+            key = (task["code"], task["photo"]["sha256"])
+            if key in used or task["id"] in merged:
+                continue
+            used.add(key)
         merged.setdefault(task["id"], task)
     grouped = defaultdict(list)
     for issue in seams["issues"]:
@@ -203,7 +234,7 @@ def patches(accepted, tasks):
     for task in accepted:
         t = active.get(task["id"])
         if (not t or t["revision"] != task["revision"] or t["manual"]
-                or task.get("status") != "accepted" or t["code"] == "photo_signs"):
+                or task.get("status") != "accepted" or t["code"] in IMAGE_ONLY):
             continue
         answer, code = task["answer"], t["code"]
         if answer == "unknown" or answer not in t["choices"] or code not in ("floors","height_m","use","style"):

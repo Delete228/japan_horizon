@@ -7,7 +7,7 @@ import re
 from statistics import median
 
 from carriageways import ground
-from environment_checks import Index
+from environment_checks import Index, distance, planar
 from registry import contains
 from sections import intersect, side
 
@@ -173,19 +173,34 @@ def _on(a, b, p):
             and min(a[1], b[1]) <= p[1] <= max(a[1], b[1]))
 
 
-def _ring(points):
+def _ring(points, hole=False):
     _check(isinstance(points, list) and 3 <= len(points) <= 96, "Unsupported footprint size")
     for point in points:
         _check(isinstance(point, list) and len(point) == 2, "Expected coordinate pair")
         for x in point:
             _number(x, -10000)
     mm = [(round(x*1000), round(y*1000)) for x, y in points]
-    _check(len(set(mm)) == len(mm) and _area(mm) > 0, "Invalid footprint winding or duplicate vertex")
+    _check(len(set(mm)) == len(mm) and (_area(mm) < 0 if hole else _area(mm) > 0), "Invalid footprint winding or duplicate vertex")
     for i, (a, b) in enumerate(_pairs(mm)):
         for j, (c, d) in enumerate(_pairs(mm)):
             if i != j:
                 _check((c in (a, b) or not _on(a, b, c)) and not intersect(a, b, c, d),
                        "Self-intersecting footprint")
+    return mm
+
+
+def _validate_shape(outer, holes):
+    _check(isinstance(holes, list) and len(holes) <= 16, "Unsupported courtyard count")
+    prior = [_ring(outer)]
+    for hole in holes:
+        ring = _ring(hole, True)
+        for i, other in enumerate(prior):
+            _check(contains(other+other[:1], *ring[0]) == (i == 0)
+                   and (i == 0 or not contains(ring+ring[:1], *other[0]))
+                   and not any(_on(a, b, c) or _on(c, d, a) or intersect(a, b, c, d)
+                               for a, b in _pairs(ring) for c, d in _pairs(other)),
+                   "Courtyard touches, crosses or lies outside the shell or another courtyard")
+        prior.append(ring)
 
 
 def _rect(ring):
@@ -233,9 +248,9 @@ def validate(record):
     _check(isinstance(record["parts"], list) and len(record["parts"]) == 1, "Expected one survey volume")
     part = record["parts"][0]
     _fields(part, "id outer_m holes_m height_m floors roof rise_m faces occupancy", "base_m")
-    _check(part["id"] == "main" and part["holes_m"] == [], "Expected a single exterior")
+    _check(part["id"] == "main", "Expected a single exterior")
     ring = part["outer_m"]
-    _ring(ring)
+    _validate_shape(ring, part["holes_m"])
     _number(part.get("base_m", 0), -10000)
     n = _number(part["floors"], 1, 200, True)
     roof = _enum(part["roof"], ROOFS[generator] if generator else RISE)
@@ -268,7 +283,8 @@ def validate(record):
         levels |= occupied
     if generator:
         facade = generator == "facade_v1"
-        _check((facade and roof == "flat") or _rect(ring), "The roof needs a rectangle")
+        _check((facade and roof == "flat") or (not part["holes_m"] and _rect(ring)),
+               "The roof needs a rectangle without courtyards")
         _check(facade or (n == 1 and front is not None), "Specialist requires one story and a front")
         params = record["build"].get("params", {})
         bay = params.get("bay_m", STYLES[style][2] if facade else 3)
@@ -302,27 +318,36 @@ def _m(x):
 
 def _outline(paths):
     """Keep surveyed concavity. Dissolve shared triangle edges only on exact matches."""
-    edges = set()
+    edges, seen = set(), set()
     for path in paths:
         _check(4 <= len(path) <= 4096 and path[0] == path[-1], "Expected a closed exterior")
         ring = [(x, y) for x, y in path[:-1]]
         if _area(ring) < 0:
             ring = ring[:1] + ring[:0:-1]
         for a, b in _pairs(ring):
-            _check(a != b and (a, b) not in edges, "Duplicate survey edge")
+            _check(a != b and (a, b) not in seen, "Duplicate survey edge")
+            seen.add((a, b))
             if (b, a) in edges:
                 edges.remove((b, a))
             else:
                 edges.add((a, b))
-    _check(3 <= len(edges) <= 96 and len(dict(edges)) == len(edges), "Complex or split footprint")
     links = dict(edges)
-    first = paths[0][0] if len(paths) == 1 else min(links)
-    points = [first]
-    for _ in range(len(edges)):
-        _check(points[-1] in links, "Open footprint")
-        points.append(links.pop(points[-1]))
-    _check(points[-1] == first, "Multiple exteriors or courtyard")
-    return points[:-1]
+    _check(3 <= len(edges) <= 17*96 and len(links) == len(edges), "Complex or split footprint")
+    rings = []
+    while links:
+        first = paths[0][0] if len(paths) == 1 else min(links)
+        points = [first]
+        while True:
+            _check(points[-1] in links, "Open footprint")
+            nxt = links.pop(points[-1])
+            if nxt == first:
+                break
+            points.append(nxt)
+        _check(3 <= len(points) <= 96 and len(rings) < 17, "Complex or split footprint")
+        rings.append(points)
+    outer = [r for r in rings if _area(r) > 0]
+    _check(len(outer) == 1, "Complex or split footprint")
+    return [outer[0], *(r for r in rings if r is not outer[0])]
 
 
 def _transform(points, proxy):
@@ -350,28 +375,7 @@ def _overlap(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def _inside(point, polygon):
-    return (contains(polygon+[polygon[0]], *point)
-            and all(not _on(a, b, point) for a, b in _pairs(polygon)))
-
-
-def _same_boundary(a, b, c, d):
-    # Counterclockwise rings with collinear, co-directed edges overlap on the inside.
-    if side(a, b, c) or side(a, b, d):
-        return False
-    axis = 0 if a[0] != b[0] else 1
-    u, v, w, x = (p[axis] for p in (a, b, c, d))
-    return (v-u)*(x-w) > 0 and max(min(u, v), min(w, x)) < min(max(u, v), max(w, x))
-
-
-def _interior_overlap(ring, other):
-    return (set(ring) == set(other) or any(_inside(p, other) for p in ring)
-            or any(_inside(p, ring) for p in other)
-            or any(intersect(a, b, c, d) or _same_boundary(a, b, c, d)
-                   for a, b in _pairs(ring) for c, d in _pairs(other)))
-
-
-def _footprints(features, xy):
+def _footprints(features, xy, protected):
     """Ground survey wins over ambiguous OSM alternatives and overlapping roof proxies."""
     index = Index()
     ordered = sorted((f["kind"] == "outline", f["world_id"], i) for i, f in enumerate(features)
@@ -379,17 +383,19 @@ def _footprints(features, xy):
     for outline, _, i in ordered:
         f = features[i]
         try:
-            ring = _outline([[xy(*p[:2]) for p in line] for line in f["paths"]])
-            box = _bounds(ring)
+            rings = _outline([[xy(*p[:2]) for p in line] for line in f["paths"]])
+            box = _bounds(rings[0])
             _check(box[2]-box[0] <= 10000 and box[3]-box[1] <= 10000, "Footprint outside local bounds")
         except ValueError as exc:
             yield i, [], str(exc)
             continue
-        if outline and any(_overlap(box, bounds) and _interior_overlap(ring, other)
-                           for other, bounds in index.near(ring)):
+        closed = [ring+ring[:1] for ring in rings]
+        if (outline and not _protected(f, protected) and
+                any(_overlap(box, bounds) and planar(closed, other)
+                    for _, (bounds, other) in index.near(rings[0]))):
             continue
-        index.add(ring, box)
-        yield i, ring, None
+        index.add(rings[0], (box, closed))
+        yield i, rings, None
 
 
 def _nearest(p, a, b):
@@ -405,10 +411,10 @@ class _Fronts:
     def __init__(self, features, sites, xy):
         self.streets, self.blocks = Index(), Index()
         self.stations, self.edges = [], set()
-        for index, ring, _ in sites:
-            if ring:
-                self.blocks.add(ring, index)
-                self.edges.update(_pairs(ring))
+        for index, rings, _ in sites:
+            if rings:
+                self.blocks.add(rings[0], (index, rings))
+                self.edges.update(_pairs(rings[0]))
         for index, f in enumerate(features):
             if f["kind"] == "station":
                 self.stations.append(xy(*f["paths"][0][0][:2]))
@@ -416,7 +422,7 @@ class _Fronts:
                 for path in f["paths"]:
                     ring = [xy(*p[:2]) for p in path]
                     if len(ring) > 3:
-                        self.blocks.add(ring, index)
+                        self.blocks.add(ring, (index, [ring]))
                 continue
             design = f.get("design", {})
             tags = f.get("attrs", {})
@@ -431,15 +437,18 @@ class _Fronts:
                         continue
                     self.streets.add([start, end], (f["world_id"], index))
 
-    def _blocked(self, index, edge, p, q):
-        for ring, owner in self.blocks.near([p, q]):
-            if owner != index and contains(ring+[ring[0]], *p):
+    def _blocked(self, index, exterior, edge, p, q):
+        for _, (owner, rings) in self.blocks.near([p, q]):
+            if owner == index:
+                rings = [exterior]
+            elif sum(contains(ring+ring[:1], *p) for ring in rings) % 2:
                 return True
-            for k, (a, b) in enumerate(_pairs(ring)):
-                if owner == index and k == edge:
-                    continue
-                if intersect(a, b, p, q) or _on(p, q, a) or _on(a, b, p):
-                    return True
+            for ring in rings:
+                for k, (a, b) in enumerate(_pairs(ring)):
+                    if owner == index and k == edge:
+                        continue
+                    if intersect(a, b, p, q) or _on(p, q, a) or _on(a, b, p):
+                        return True
         return False
 
     def facing(self, index, ring, bay):
@@ -463,7 +472,7 @@ class _Fronts:
                     candidates.append((score, key, edge, owner, p, q))
         exposed = {}
         for _, _, edge, owner, p, q in sorted(candidates):
-            if edge in exposed or self._blocked(index, edge, p, q):
+            if edge in exposed or self._blocked(index, ring, edge, p, q):
                 continue
             exposed[edge] = (owner, p, q)
             if len(exposed) == 3:
@@ -604,7 +613,62 @@ def _review(row, feature, review):
     row["review"] = {field: dict(change) for field, change in review.items()}
 
 
-def _site(row, f, ring, grid, result, fronts, places, fields):
+def _protected(f, protected):
+    a = f["attrs"]
+    return (f["world_id"] in protected or f.get("identity_review") or
+            a.get("historic") not in (None, "no") or a.get("landmark") == "yes" or
+            a.get("heritage") or a.get("tourism") == "attraction" or
+            BUILDING.get(a.get("building")) == "religious" or _activity(a) == "religious")
+
+
+def _simpler(local, front):
+    """Try a rectangle aligned to a supported front, then trim shallow convex corners."""
+    area = _area(local)
+    if len(local) < 4 or _rect(local):
+        return
+    edges = list(_pairs(local))
+    a, b = edges[front] if front is not None else max(edges, key=lambda pair: dist(*pair))
+    yaw = _m(-degrees(atan2(b[1]-a[1], b[0]-a[0])) % 360) % 360
+    c, s = cos(radians(yaw)), sin(radians(yaw))
+    plane = [(x*c-y*s, x*s+y*c) for x, y in local]
+    left, bottom, right, top = _bounds(plane)
+    # Every candidate must fit inside the measured plot. Shrinking in local
+    # coordinates keeps the original anchor and the same tile owner.
+    if (right-left)*(top-bottom) <= area*1.08:
+        for inset in (0, .003, .025, .05, .1, .2, .35, .5):
+            x0, x1 = _m(left+inset), _m(right-inset)
+            y0, y1 = _m(bottom+inset), _m(top-inset)
+            if x0 >= x1 or y0 >= y1 or (x1-x0)*(y1-y0) < area*.92:
+                break
+            rect = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+            if planar([rect+rect[:1]], [plane+plane[:1]], inside=True):
+                yield rect, yaw, "footprint_rectangle"
+                break
+
+    # A concave notch may be a footpath. Only cut convex corners, and bound
+    # cumulative area loss and the deviation from every original vertex.
+    short = list(local)
+    while len(short) > 4:
+        costs = [(distance(b, a, c), i) for i, (a, b, c) in enumerate(
+            zip(short[-1:]+short, short, short[1:]+short[:1])) if side(a, b, c) >= 0]
+        if not costs:
+            break
+        delta, i = min(costs)
+        if delta > .5:
+            break
+        del short[i]
+    if len(short) < len(local) and _area(short) >= .92*area:
+        try:
+            _ring(short)
+        except ValueError:
+            return
+        if (all(min(distance(p, a, b) for a, b in _pairs(short)) <= .5 for p in local)
+                and planar([short+short[:1]], [local+local[:1]], inside=True)):
+            yield short, 0, "footprint_simplified"
+
+
+def _site(row, f, rings, grid, result, fronts, places, fields, protected):
+    ring, *holes = rings
     i, evidence, issues = row["feature"], row["evidence"], row["issues"]
     attrs = f["attrs"]
     review = row.get("review", {})
@@ -616,8 +680,16 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
     proxy = attrs.get("geometry") == "lod0RoofEdge"
     if proxy:
         issues.append("Roof proxy")
-    local, yaw = _transform(ring, proxy)
+    anchor = ring[0]
+    if holes:
+        local, *holes = [[[_m(x-anchor[0]), _m(y-anchor[1])] for x, y in r] for r in rings]
+        yaw = 0
+        evidence["parts.main.holes_m"].append(_trace(f, "derived", "low" if proxy else "high"))
+    else:
+        local, yaw = _transform(ring, proxy)
     evidence["parts.main.outer_m"].append(_trace(f, "derived", "low" if proxy else "high"))
+    _validate_shape(local, holes)
+    repairs = ["courtyard"] if holes else []
     z = attrs.get("z_min_m")
     if z is None:
         heights = [ground(result.get("terrain"), *p[:2]) for p in f["paths"][0][:-1]]
@@ -650,7 +722,7 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
         issues.append("Check temporary or open structure")
     rural = use == "agriculture" or any(dist(p, ring[0]) <= 80 for p in fields)
     district = "rural" if rural else "electric" if hint >= 5 or use in ("retail", "office", "mixed") else "old_town"
-    style = _style(attrs, use, hint, abs(_area(local)), district)
+    style = _style(attrs, use, hint, _area(local)+sum(map(_area, holes)), district)
     style = approved.get("style", style)
     default_n, story, bay, shape = STYLES[style]
     roof = attrs.get("roof:shape")
@@ -659,7 +731,8 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
     roof = roof if reported else shape
     g = _default(style)
     facade = "facade_v1"
-    viable = _rect(local)
+    ordinary = not protected and style not in HALL and use != "religious"
+    viable = not holes and _rect(local)
     exposed = {}
     if (g != facade and viable and (floors or 1) == 1 and roof in ROOFS[g].split() and
             (not height or height >= RISE[roof]+3)):
@@ -678,12 +751,28 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
             issues.append("Unsupported measured roof")
         roof, reported = "flat", False
     rise = RISE[roof]
-    if height and height < rise+2.1*(floors or 1):
-        if roof != "flat" and reported:
-            issues.append("Roof conflicts with height")
-        roof, reported = "flat", False
-        rise = _m(max(0, min(.4, height-2.1*(floors or 1))))
-    n = floors or (1 if g != facade else max(1, floor((height-rise)/story+.5)) if height else default_n)
+    if (ordinary and g == facade and not {"height_m", "floors"}.intersection(review)
+            and height and floors and 2.1 <= height < floors*2):
+        # Keep the measured roofline. Work in millimeters to make ties exact.
+        usable = round((height-min(.4, height-2.1))*1000)
+        pitch = round(story*1000)
+        estimate = max(1, (2*usable+pitch)//(2*pitch))
+        if estimate <= 200 and usable >= estimate*2100:
+            evidence["parts.main.floors"].append(_trace(f, "reported", "high", "floors"))
+            if reported and roof != "flat":
+                issues.append("Roof conflicts with height")
+            roof, reported, rise = "flat", False, _m(min(.4, height-2.1))
+            floors = None
+            repairs.append("estimated_floors")
+    if "estimated_floors" in repairs:
+        n = estimate
+    else:
+        if height and height < rise+2.1*(floors or 1):
+            if roof != "flat" and reported:
+                issues.append("Roof conflicts with height")
+            roof, reported = "flat", False
+            rise = _m(max(0, min(.4, height-2.1*(floors or 1))))
+        n = floors or (1 if g != facade else max(1, floor((height-rise)/story+.5)) if height else default_n)
     h = height or _m(n*story+rise)
     if g == "hall_v1":
         params = dict(bays_x=max(k for k in (1, 3, 5, 7, 9, 11) if k*1.5+.3 <= edge),
@@ -691,8 +780,31 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
     elif g == "span_v1":
         params = dict(spans=1, door_spans=[0], door_m=[2.4, 2.6])
     else:
+        capacity = 5000/n-len(local)
+        perimeter = sum(dist(a, b) for a, b in _pairs(local))
+        if ordinary and capacity > 0 and bay < perimeter/capacity <= 6:
+            bay = ceil(perimeter*1000/capacity)/1000
+            repairs.append("wider_bays")
         params = dict(bay_m=bay, margin_m=.3, entrance_bay="center")
-        exposed = fronts.facing(i, ring, bay) if h-rise >= n*2.1-1e-8 else {}
+        door = h-rise >= n*2.1-1e-8
+        exposed = fronts.facing(i, ring, bay) if door else {}
+        if (ordinary and not holes and not viable and roof == "flat"
+                and not any((b, a) in fronts.edges for a, b in _pairs(ring))):
+            for shape, angle, repair in _simpler(local, next(iter(exposed), None)):
+                c, s = cos(radians(angle)), sin(radians(angle))
+                simple = [(anchor[0]+x*c+y*s, anchor[1]-x*s+y*c) for x, y in shape]
+                facing = fronts.facing(i, simple, bay) if door else {}
+                if exposed:
+                    street, entry, _ = next(iter(exposed.values()))
+                    if not facing:
+                        continue
+                    owner, point, _ = next(iter(facing.values()))
+                    if owner != street or dist(entry, point) > 2:
+                        continue
+                local, yaw, ring, exposed = shape, angle, simple, facing
+                repairs.append(repair)
+                evidence["parts.main.outer_m"].append(_trace(f, "generated", "low"))
+                break
     faces, tags = [], []
     for edge, (owner, p, q) in exposed.items():
         role = "side" if faces else "front"
@@ -736,21 +848,25 @@ def _site(row, f, ring, grid, result, fronts, places, fields):
     occupancy = _occupancy(f, places, n, evidence, issues)
     if not occupancy:
         evidence["parts.main.occupancy"].append(_trace(f, "unknown", "unknown"))
-    part = dict(id="main", outer_m=local, holes_m=[], height_m=h, floors=n, roof=roof, rise_m=rise,
+    if "estimated_floors" in repairs:
+        _check("POI above roof" not in issues, "Estimated story count excludes an occupied level")
+    part = dict(id="main", outer_m=local, holes_m=holes, height_m=h, floors=n, roof=roof, rise_m=rise,
                 faces=faces, occupancy=occupancy)
     record = dict(schema="jh.building.v1", id=f["world_id"], grid=grid["id"],
-                  anchor_m=[_m(ring[0][0]), _m(ring[0][1]), _m(z)], yaw_deg=yaw,
+                  anchor_m=[_m(anchor[0]), _m(anchor[1]), _m(z)], yaw_deg=yaw,
                   style=style, district=district, use=use, era="unknown", structure="unknown",
                   tags=tags, generation_key="0", parts=[part], build=dict(mode="generator", id=g, params=params))
     validate(record)
     row["record"] = record
+    if repairs:
+        row["repairs"] = repairs
     if faces:
         entry = entrance(record)
         row["approach"] = dict(feature=owner, edge=faces[0]["edge"], entrance_m=entry, road_m=list(map(_m, q)),
                                distance_m=_m(dist(entry[:2], q)))
 
 
-def build(result, grid, reviews=None):
+def build(result, grid, reviews=None, protected=()):
     """Return sorted registry site candidates and per-field evidence without mutating sources."""
     if reviews is None:
         reviews = {}
@@ -762,12 +878,12 @@ def build(result, grid, reviews=None):
     def xy(x, y):
         return (x-lon)*mx, (y-lat)*my
 
-    sites = list(_footprints(features, xy))
+    sites = list(_footprints(features, xy, protected))
     fronts = _Fronts(features, sites, xy)
     places = {f["world_id"]: f for f in features if f["kind"] == "place"}
     fields = [xy(*f["paths"][0][0][:2]) for f in features if f["kind"] == "field"]
     rows = []
-    for i, ring, error in sites:
+    for i, rings, error in sites:
         row = dict(feature=i, record=None, evidence=defaultdict(list), issues=[], approach=None)
         owner = features[i]["world_id"]
         if owner in reviews:
@@ -775,7 +891,8 @@ def build(result, grid, reviews=None):
         try:
             if error:
                 raise ValueError(error)
-            _site(row, features[i], ring, grid, result, fronts, places, fields)
+            _site(row, features[i], rings, grid, result, fronts, places, fields,
+                  _protected(features[i], protected))
         except ValueError as exc:
             row["issues"].append(str(exc))
         row["evidence"] = dict(row["evidence"])

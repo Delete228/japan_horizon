@@ -7,6 +7,83 @@ const WorldPanel=(()=>{
   const enabled=new Set(Object.keys(labels));
   let draft=false, available=false, sites, items, built=false, candidate=0, filter="";
   let isolated=null;
+  let studio=null, pendingStudio=null;
+  function clearStudio(update) {
+    pendingStudio?.abort();pendingStudio=null;
+    if (studio) {
+      if (update) {
+        restore();
+        if (renderer) renderer.dispose(meshes);
+        meshes=[];built=false;
+        delete world.studioIds;
+      }
+      studio.close();studio=null;
+    }
+  }
+  async function loadStudio(row,lod="near",authored=true,move=true) {
+    pendingStudio?.abort();
+    const task=pendingStudio=new AbortController(), source=world;
+    draft=true;enabled.add("architecture");toggleLayer("building",true);layerControls();
+    mode(true);tab("surroundings");
+    restore();
+    if (move) focus(row);
+    render(row);
+    try {
+      const block=await StudioView.load(source,row,lod,authored,task.signal,!!renderer);
+      if (task.signal.aborted || source!==world) {block.close();return;}
+      pendingStudio=null;
+      clearStudio(true);
+      studio=block;
+      if (built && renderer) renderer.dispose(meshes);
+      meshes=[];built=false;
+      world.studioIds=block.ids;
+      render(row);paint();
+    } catch (error) {
+      if (task.signal.aborted || source!==world) return;
+      pendingStudio=null;
+      message("Building Studio · "+error.message);render(row);
+    }
+  }
+  function openSite(id) {
+    const row=[...sites.values()].find(item=>item.owner===id && item.record);
+    if (!row) {message("No matching complete building in this tile.");return;}
+    if (world.batch?.studio?.generated[id]) loadStudio(row);
+    else {mode(true);change(true);render(row);focus(row);}
+  }
+  function studioControls(panel) {
+    const index=world.batch?.studio;
+    if (!index) return;
+    const rows=[...sites.values()].filter(r=>r.record && index.generated[r.owner]);
+    if (!rows.length) return;
+    const featured=rows.find(r=>r.owner===index.focus);
+    const edited=rows.find(r=>index.authored[r.owner]);
+    const center=studio?.center || edited || featured || rows.reduce((a,b)=>
+      Math.hypot(...a.record.anchor_m.slice(0,2))<=Math.hypot(...b.record.anchor_m.slice(0,2)) ? a:b);
+    add(panel,"h3","Building Studio · kit "+index.kit_revision);
+    const bar=add(panel,"div",null,"actions");
+    action(bar,"Studio block",()=>loadStudio(center,studio?.lod,studio?.authored)).disabled=!!pendingStudio;
+    if (studio || pendingStudio) action(bar,"Proxies",()=>{clearStudio(true);render();paint();});
+    if (pendingStudio) add(panel,"p","Loading local models…");
+    else if (studio) {
+      const level=add(panel,"div",null,"switch");
+      for (const lod of ["near","mid","far"])
+        action(level,name(lod),()=>loadStudio(center,lod,studio.authored,false))
+          .setAttribute("aria-pressed",String(studio.lod===lod));
+      if (edited) {
+        const version=add(panel,"div",null,"switch");
+        for (const [label,on] of [["Automatic",false],["Authored",true]])
+          action(version,label,()=>loadStudio(center,studio.lod,on,false))
+            .setAttribute("aria-pressed",String(studio.authored===on));
+      }
+      add(panel,"p",fmt(studio.ids.size)+" models · "+fmt(studio.triangles)+" triangles"+
+        (edited?" · "+studio.changes+" authored":"")+(renderer?"":" · software colors only"));
+      action(panel,"Isolate Studio model",()=>{change(true);mode(true);focus(center,true);});
+    } else {
+      add(panel,"p",fmt(rows.length)+" models available. Load nearby buildings in 3D. Other sites keep their simple shapes.");
+    }
+    if (edited) action(panel,"View authored site",()=>loadStudio(edited));
+    if (featured && featured!==center) action(panel,"View featured site",()=>loadStudio(featured));
+  }
   const activeDraft=()=>available && draft && !["check","network"].includes(page);
   const name=s=>s.replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
   const proposals=row=>world.batch?.proposals?.[row.owner] || [];
@@ -33,7 +110,8 @@ const WorldPanel=(()=>{
   }
   function isolate(row) {
     restore();
-    isolated=Scenery.mesh({base:world.base, environment:{buildings:[row],objects:[]}},rgb,triangulate);
+    isolated=studio?.ids.has(row.feature) ? studio.groups.filter(g=>g.vertices[6]===row.feature) :
+      Scenery.mesh({base:world.base, environment:{buildings:[row],objects:[]}},rgb,triangulate);
     show("returnArea",true);
     el("returnArea").onclick=()=>focus(row);
   }
@@ -41,7 +119,7 @@ const WorldPanel=(()=>{
     return isolated || meshes.filter(g=>visible(g.layer));
   }
   function reset() {
-    restore();
+    restore();clearStudio(false);
     sites=new Map();items=new Map();candidate=0;filter="";built=false;draft=false;
     const env=world.environment;
     available=env?.schema==="jh.environment.v1";
@@ -72,6 +150,7 @@ const WorldPanel=(()=>{
   function extend() {
     if (activeDraft() && !built) {
       meshes.push(...Scenery.mesh(world,rgb,triangulate));
+      if (studio) meshes.push(...studio.groups);
       built=true;
     }
   }
@@ -83,7 +162,8 @@ const WorldPanel=(()=>{
       for (const row of sites.values()) {
         if (!row.record) continue;
         const id=row.feature, r=row.record, path=linePath(Scenery.ring(r),true);
-        targets.push({id,path,fill:true});
+        for (const hole of Scenery.holes(r)) path.addPath(linePath(hole,true));
+        targets.push({id,path,fill:true,whole:true});
         ctx.fillStyle=chosen.includes(id)?"#55b7a3":row.traits.values["facade.wall_color"];
         ctx.fill(path);
         ctx.lineWidth=chosen.includes(id)?2:.7;
@@ -148,6 +228,7 @@ const WorldPanel=(()=>{
     }
     add(panel,"p",draft?"Procedural preview · click a building for its input, evidence and facade settings.":
       "Source geometry and reconstructed transport. Switch views to compare the same location.");
+    studioControls(panel);
     const counts={architecture:s.buildings};
     for (const o of env.objects) {
       const key=Scenery.layerOf(o);
@@ -224,7 +305,8 @@ const WorldPanel=(()=>{
     stats(details(panel,"Building checks"),s.issues);
     stats(details(panel,"Omitted details"),s.rejected);
     action(panel,"Save area JSON",()=>save(world.window,{...env,terrain:world.terrain,sources:world.sources}),"inspectSite");
-    add(panel,"p","Local draft only. Shapes and colors approximate the design. Final assets and fit require Building Studio.");
+    add(panel,"p",world.batch?.studio ? "Offline design preview. Road clearances and game performance still need verification." :
+      "Local draft only. Shapes and colors approximate the design. Final assets and fit require Building Studio.");
   }
   function compare(panel,row) {
     const edits=proposals(row);
@@ -267,6 +349,9 @@ const WorldPanel=(()=>{
     if (row.issues.length) add(panel,"p",row.issues.map(name).join(" · "),"note");
     if (!r) return;
     const t=row.traits,p=r.parts[0];
+    pair(panel,"Site ID",r.id);
+    if (row.repairs?.length) pair(panel,"Geometry checks",row.repairs.map(name).join(" · "));
+    if (world.batch?.studio?.authored[r.id]) pair(panel,"Project",world.batch.studio.authored[r.id].project);
     pair(panel,"Style",name(r.style));
     pair(panel,"Use",name(r.use));
     pair(panel,"Ground / top",name(t.context.ground_use)+" / "+name(t.context.top_use));
@@ -284,6 +369,18 @@ const WorldPanel=(()=>{
       draft=true;enabled.add("architecture");toggleLayer("building",true);layerControls();
       mode(true);tab("surroundings");filter=r.style;render(row);focus(row,true);
     });
+    if (world.batch?.run && typeof window!=="undefined" && window.location) {
+      const link=new URL(window.location.href);
+      link.search=new URLSearchParams({run:world.batch.run,window:world.window,site:r.id});
+      link.hash="";
+      const info=details(panel,"Share this local view or start a project");
+      add(info,"a","Open this site in 3D").href=link.href;
+      add(info,"p","Run from the map checkout with JH_WORLD_STORE and JH_STUDIO_ROOT set.");
+      add(info,"code","python3.14 tools/world-store/authoring.py --run "+world.batch.run+
+        ' init --project "$JH_WORLD_STORE/authoring/'+r.id+'" --id '+r.id+" --site "+r.id);
+    }
+    if (world.batch?.studio?.generated[r.id])
+      action(actions,"Load Studio block",()=>loadStudio(row));
     action(actions,"Studio JSON",()=>save(r.id,r));
     const section=details(panel,"Appearance · "+Object.keys(t.values).length+" settings");
     add(section,"p","Generated unless labeled as a profile or site edit.");
@@ -310,5 +407,5 @@ const WorldPanel=(()=>{
     add(evidence,"p","Direction base SHA-256 · "+row.base_sha256);
     action(evidence,"Save full evidence",()=>save(r.id+"_review",row),"inspectSite");
   }
-  return {reset,change,visibility,extend,plan,describe,activeDraft,restore,groups};
+  return {reset,change,visibility,extend,plan,describe,activeDraft,restore,groups,openSite};
 })();

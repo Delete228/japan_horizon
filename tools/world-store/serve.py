@@ -31,6 +31,7 @@ import registry
 import rail_profile
 import rail_samples
 import sections
+import studio_store
 import world_store as store
 
 
@@ -40,6 +41,8 @@ ASSETS = {
     "/": ("atlas.html", "text/html"),
     "/atlas.css": ("atlas.css", "text/css"),
     "/environment.js": ("environment.js", "text/javascript"),
+    "/studio_mesh.js": ("studio_mesh.js", "text/javascript"),
+    "/studio_view.js": ("studio_view.js", "text/javascript"),
     "/world_panel.js": ("world_panel.js", "text/javascript"),
     "/batch_panel.js": ("batch_panel.js", "text/javascript"),
     "/atlas.js": ("atlas.js", "text/javascript"),
@@ -186,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(content, dict):
             content = store.encode(content).encode()
         self.send_response(status)
-        self.send_header("Content-Type", mime if mime == "image/jpeg" else mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith(("image/", "model/")) else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -194,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
                          "style-src 'self' 'unsafe-inline'; img-src 'self' blob:" + images)
-        if mime != "image/jpeg" and len(content) > 65536 and "gzip" in self.headers.get("Accept-Encoding", ""):
+        if not mime.startswith("image/") and len(content) > 65536 and "gzip" in self.headers.get("Accept-Encoding", ""):
             content = gzip.compress(content, compresslevel=2)
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(content)))
@@ -229,16 +232,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"windows": registry.recent(self.server.root)})
             except (sqlite3.Error, ValueError):
                 return self.reply(422, {"error": "Cannot read saved areas."})
-        if self.path not in ASSETS:
+        # Only the viewer shell accepts a local bookmark query. Its parameters stay client-side.
+        route = "/" if self.path.startswith("/?") else self.path
+        if route not in ASSETS:
             return self.reply(404, {})
-        name, mime = ASSETS[self.path]
+        name, mime = ASSETS[route]
         self.reply(200, (HERE / name).read_bytes(), mime)
 
     def do_POST(self):
         if (not self.local() or self.headers.get("X-World-Viewer") != "1"
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {})
-        if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch"):
+        if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch", "/api/studio"):
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -246,6 +251,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected a small JSON selection.")
             self.connection.settimeout(10)
             value = json.loads(self.rfile.read(length))
+            if self.path == "/api/studio":
+                try:
+                    body = studio_store.serve(self.server.root, value)
+                except (ValueError, OSError):
+                    return self.reply(404, {"error": "Unknown or damaged Studio asset."})
+                return self.reply(200, body, "image/png" if value["kind"] == "png" else "model/gltf-binary")
             if self.path == "/api/photo":
                 try:
                     image = context_layers.thumbnail(self.server.root, value, self.server.online)

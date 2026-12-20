@@ -3,8 +3,9 @@
 
 from collections import defaultdict
 import math
+from statistics import median
 
-from carriageways import ground
+from carriageways import ground, section
 from rail_profile import GRADE as RAIL_GRADE
 from roadgraph import GRADE_LIMIT_M
 
@@ -67,6 +68,26 @@ def _room(p, q, grade, interior=False):
     return max(0., grade*_distance(p, q)-abs(p[2]-q[2])) * (1 if interior else .5)
 
 
+def _rail_room(path, end, crossings):
+    """Taper a small correction over free estimates, staying on this side of mid-run."""
+    p = path[end]
+    if p[5] or p[4] == "observed" or tuple(_xy(p)) in crossings:
+        return 0, []
+    step = 1 if end == 0 else -1
+    total = _room(p, path[end+step], RAIL_GRADE, len(path) > 2)
+    taper = []
+    if p[4] == "estimated":
+        for j in range(1, (len(path)-1)//2):
+            i = end+step*j
+            q, inner = path[i], path[i+step]
+            if (q[5] or q[4] != "estimated" or tuple(_xy(q)) in crossings
+                    or abs(inner[3]-p[3]) > 30 or total >= GRADE_LIMIT_M):
+                break
+            taper.append([i, q[2], total])
+            total += _room(q, inner, RAIL_GRADE, True)
+    return total, taper
+
+
 def _ends(data):
     nodes = {n["id"]: n for n in data.get("graph", {}).get("nodes", [])}
     for edge in data.get("graph", {}).get("edges", []):
@@ -83,15 +104,20 @@ def _ends(data):
                        ref=node["id"], invalid=invalid, z=z, basis=basis, room=room,
                        layer=f["attrs"].get("layer", "0"), structure=design["structure"],
                        width_m=design["width_m"], lanes=design["lanes"])
+    crossings = defaultdict(set)
+    for row in data.get("crossings", []):
+        if row["kind"] in ("tracks", "elevated"):
+            for role in ("a", "b"):
+                crossings[row[role]].add(tuple(_xy([row["lon"], row["lat"]])))
     for index, run in enumerate(data.get("reconstruction", {}).get("runs", [])):
         f, path = data["features"][run["feature"]], run["path"]
         for end in (0, -1):
             p, q = path[end], path[1 if not end else -2]
             # A referenced rail node may also anchor another run or a turnout.
-            room = 0 if p[5] else _room(p, q, RAIL_GRADE, len(path) > 2)
+            room, taper = _rail_room(path, end, crossings[run["feature"]])
             yield dict(kind="rail", owner=f["world_id"], link=index, end=end,
                        xy=_xy(p), inner=_xy(q), z=p[2], basis=p[4], ref=p[5], invalid=False,
-                       room=room, layer=f["attrs"].get("layer", "0"),
+                       room=room, taper=taper, layer=f["attrs"].get("layer", "0"),
                        structure=f["attrs"].get("bridge"), width_m=run["width_m"], lanes=None)
 
 
@@ -99,6 +125,107 @@ def compact(data):
     """Retain only the boundary inputs needed after dropping a full selection."""
     return dict(schema="jh.seam_inputs.v1", claims=list(_claims(data)),
                 ends=list(_ends(data)), terrain=data.get("terrain") or {})
+
+
+def support(data):
+    """Collect cut references and repeated section evidence before environment assembly."""
+    nodes = {n["id"]: n for n in data.get("graph", {}).get("nodes", [])}
+    ends = []
+    for edge in data.get("graph", {}).get("edges", []):
+        f = data["features"][edge["feature"]]
+        d = f["design"]
+        if not edge["verified"] or d["structure"] not in ("ground", "bridge") or d.get("width_tag"):
+            continue
+        candidate = section(f)
+        original = d.get("section_repair", d)
+        if not candidate and (d["structure"] == "bridge" or d.get("width_evidence") or
+                              original.get("width_source") not in ("lane-estimate", "class-estimate") or
+                              set(original["issues"]) - {"Missing road elevation", "Unknown surface"}):
+            continue
+        for end, field, distance in ((0, "a", "start_m"), (-1, "b", "end_m")):
+            node = nodes[edge[field]]
+            if (node["kind"] != "boundary" or node["grade_conflict"] or node["position_conflict"]
+                    or not node["id"].startswith("cut_")):
+                continue
+            xy = tuple(_xy(edge["path"][end]))
+            # Lighting and a separate sidewalk leave the carriageway unchanged.
+            tags = {k: v for k, v in f["attrs"].items() if k != "lit" and not k.startswith("sidewalk")}
+            inferred = original.get("lanes_source") == "class-estimate"
+            ends.append(dict(key=(data["window"], f["world_id"]), end=end, xy=xy, ref=node["id"],
+                             tags=tags, along=edge[distance], candidate=candidate, inferred=inferred))
+    return ends
+
+
+def combine(supports):
+    """Share consistent sections only along a chain of verified adjacent pieces."""
+    by_cut, adjacent, evidence = defaultdict(list), defaultdict(set), {}
+    for ends in supports:
+        for row in ends:
+            by_cut[row["key"][1], row["ref"], row["xy"]].append(row)
+    for rows in by_cut.values():
+        if len(rows) != 2:
+            continue
+        a, b = rows
+        if (a["key"] == b["key"] or a["end"] == b["end"] or a["tags"] != b["tags"]
+                or abs(a["along"]-b["along"]) > .05):
+            continue
+        for p, q in ((a, b), (b, a)):
+            adjacent[p["key"]].add(q["key"])
+            if p["candidate"]:
+                evidence[p["key"]] = p
+    result = {}
+    for first in sorted(adjacent):
+        if first not in adjacent:
+            continue
+        pending, group = [first], set()
+        while pending:
+            key = pending.pop()
+            group.add(key)
+            pending.extend(adjacent.pop(key, set()) - group)
+        choices = [evidence[k] for k in group if k in evidence]
+        if not choices:
+            continue
+        widths = [p["candidate"][0] for p in choices]
+        width = round(median(widths), 3)
+        lanes = {p["candidate"][1] for p in choices}
+        if len(lanes) > 1:
+            if not all(p["inferred"] for p in choices):
+                continue
+            count = math.ceil(width/4.5)
+            if count not in lanes or width < 2.7*count:
+                continue
+        else:
+            count = lanes.pop()
+        if max(widths)-min(widths) <= .15*width:
+            for key in group:
+                result[key] = width, count
+    return result
+
+
+def apply(data, report, key):
+    """Apply only the temporary rail overlay to a fresh read of the pinned snapshot."""
+    repairs = []
+    for seam in report["seams"]:
+        if key not in (seam["a"], seam["b"]):
+            continue
+        side = "a" if seam["a"] == key else "b"
+        for join in seam["joins"]:
+            if join["kind"] != "rail" or join["status"] != "height_resolved":
+                continue
+            run = data["reconstruction"]["runs"][join[side]]
+            path = run["path"]
+            end = path[join[side+"_end"]]
+            if end[2] != join["point"][2]:
+                if end[4] not in ("estimated", "restored") or end[5] or end[2] != join[side+"_m"]:
+                    raise ValueError("Cannot change a measured or shared rail node")
+                changes = join.get(side+"_taper", [])
+                if any(path[i][4] != "estimated" or path[i][5] or path[i][2] != old for i, old, _ in changes):
+                    raise ValueError("Rail approach changed since seam assembly")
+                for i, _, z in changes:
+                    path[i][2] = z
+                end[2] = join["point"][2]
+                repairs.append(join)
+    return repairs
 
 
 def _own(tiles, issues, stats):
@@ -224,6 +351,13 @@ def _seam(left, right, axis, issues, stats):
                                       a=a["link"], b=b["link"], a_end=a["end"], b_end=b["end"],
                                       status=status, a_m=a["z"], b_m=b["z"],
                                       a_basis=a["basis"], b_basis=b["basis"]))
+                    for side, p in (("a", a), ("b", b)):
+                        delta = z-p["z"]
+                        # Consume slack starting at the cut. Only the residual moves inward.
+                        changes = [[i, old, old+math.copysign(abs(delta)-room, delta)]
+                                   for i, old, room in p.get("taper", []) if abs(delta) > room]
+                        if changes:
+                            joins[-1][side+"_taper"] = changes
                     if abs(a["width_m"]-b["width_m"]) > .05:
                         code = "width"
                         facts.update(a_m=a["width_m"], b_m=b["width_m"])

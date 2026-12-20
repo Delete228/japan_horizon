@@ -15,7 +15,7 @@ The [map compiler](BUILDING_RECORDS.md) currently handles one building at a time
 
 The builder checks actual model fit. A changed base leaves a stale direction for review. [Production](PRODUCTION.md) can automatically settle routine Qwen and rule proposals for floors, height, use and style. Workers cannot assign a landmark, grant access or move a route.
 
-The [automatic checks](REVIEW_QUEUE.md#eligible-choices) protect the whole building if any window has an unresolved record, uncertain identity, explicit or stale direction, a whole-model route, religious use, historic or landmark tags, heritage evidence or an attraction designation. A conflicting building claim at a tile boundary also blocks automatic edits. The draft keeps its existing choices and any affected automatic proposals are deferred with a reason. Stage 5 has no complex-wide assignment or queue suppression.
+The [automatic checks](REVIEW_QUEUE.md#eligible-choices) protect the whole building if any window has an unresolved record, uncertain identity, explicit or stale direction, a whole-model route, religious use, historic or landmark tags, heritage evidence or an attraction designation. A conflicting building claim at a tile boundary also blocks automatic edits. The draft keeps its existing choices and any affected automatic proposals are deferred with a reason. A [post-review project](AUTHORING.md) can now group buildings across a street and activate their compatible visual changes together. Transport replacements and pre-review suppression of an entire complex remain future work.
 
 ## Proposed workflow for a complex
 

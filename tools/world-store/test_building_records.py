@@ -5,6 +5,7 @@ from copy import deepcopy
 import unittest
 
 import building_records as buildings
+import environment_checks as checks
 
 
 GRID = dict(id="test_grid", origin_lon_lat=[0, 0], meters_per_degree=[1, 1])
@@ -82,10 +83,95 @@ class BuildingTests(unittest.TestCase):
         a, b, c, d, _ = BOX
         tiled = dict(site(), paths=[[a, b, c, a], [c, d, a, c]])
         self.assertEqual(rows(tiled)[0]["record"]["parts"][0]["outer_m"], BOX[:-1])
-        for f in [site(path=[a, c, d, b, a]), site(path=[a, b, c]), site(height_m=4)]:
+        for f in [site(path=[a, c, d, b, a]), site(path=[a, b, c]), site(height_m=1.9)]:
             row, = rows(f)
             self.assertIsNone(row["record"])
             self.assertTrue(row["issues"])
+
+    def test_only_impossible_counts_use_preset_and_never_erase_occupied_levels(self):
+        # shop_stack uses 3.3 m stories. The clear height of 8.25 m is exactly 2.5 stories.
+        source = site(height_m=8.65, floors=7)
+        result, = rows(source, street())
+        part = result["record"]["parts"][0]
+        self.assertEqual((part["height_m"], part["floors"]), (8.65, 3))
+        self.assertEqual(result["repairs"], ["estimated_floors"])
+        original, inferred = result["evidence"]["parts.main.floors"]
+        self.assertEqual((original["state"], inferred["state"]), ("reported", "generated"))
+        self.assertEqual(set(original), {"state", "source", "record", "confidence"})
+        self.assertEqual(source["attrs"]["floors"], 7)
+        self.assertIsNone(rows(dict(source, identity_review=True))[0]["record"])
+        self.assertIsNone(buildings.build(dict(features=[source]), GRID, protected={"b"})[0]["record"])
+        upper = dict(kind="place", world_id="shop", within="b", attrs=dict(shop="books", level="4"))
+        self.assertIsNone(rows(dict(source, places=["shop"]), upper)[0]["record"])
+        self.assertEqual(rows(site(height_m=8.65, floors=4))[0]["record"]["parts"][0]["floors"], 4)
+
+    def test_courtyard_recovered_without_losing_streets_or_inner_sites(self):
+        inner = [[2, 2], [10, 2], [10, 5], [2, 5]]
+        outer = BOX[:-1]
+        bands = [[outer[i-1], outer[i], inner[i], inner[i-1], outer[i-1]] for i in range(4)]
+        block = dict(site(), paths=bands)
+        shed = dict(site("shed", [[3, 3], [5, 3], [5, 4], [3, 4], [3, 3]]), kind="outline")
+        road = street(path=[[3, 2.2], [5, 2.2]])
+        features = [block, shed, road]
+        main, inside = rows(*features)
+        part = main["record"]["parts"][0]
+        self.assertEqual(part["holes_m"], [[inner[0], *inner[:0:-1]]])
+        self.assertEqual(main["repairs"], ["courtyard"])
+        self.assertEqual(main["record"], rows(dict(block, paths=bands[::-1]), shed, road)[0]["record"])
+        checks.resolve(dict(features=features), GRID, [main, inside], [])
+        for row in (main, inside):
+            self.assertNotIn("building_overlap", row["issues"])
+            self.assertNotIn("road_axis_in_footprint", row["issues"])
+        self.assertIsNotNone(inside["approach"])
+        road["paths"] = [[[-1, 3], [13, 3]]]
+        checks.resolve(dict(features=features), GRID, [main, inside], [])
+        self.assertIn("road_axis_in_footprint", main["issues"])
+        for holes in ([inner], [inner[::-1]]*2, [[[0, 2], [1, 3], [1, 2]]],
+                      [[[13, 2], [14, 3], [14, 2]]],
+                      [inner[::-1], [[3, 3], [4, 4], [4, 3]]]):
+            part["holes_m"] = holes
+            with self.assertRaises(ValueError):
+                buildings.validate(main["record"])
+
+    def test_rotated_rectangle_retains_anchor_and_protected_sites(self):
+        ring = [[0, 0], [6, 8], [0, 12.5], [-6, 4.5], [-3, 2.25], [0, 0]]
+        candidate = site(path=ring)
+        row, = rows(candidate)
+        self.assertEqual(row["repairs"], ["footprint_rectangle"])
+        self.assertEqual(row["record"]["anchor_m"], [0, 0, 3])
+        self.assertNotEqual(row["record"]["yaw_deg"], 0)
+        self.assertTrue(checks.planar([checks.footprint(row["record"])], [ring], inside=True))
+        raw, = buildings.build(dict(features=[candidate]), GRID, protected={"b"})
+        self.assertEqual(raw["record"]["parts"][0]["outer_m"], ring[:-1])
+        for attrs in (dict(landmark="yes"), dict(historic="yes"), dict(heritage="1"),
+                      dict(tourism="attraction"), dict(building="temple")):
+            keep, = rows(site(path=ring, **attrs))
+            self.assertEqual(keep["record"]["parts"][0]["outer_m"], ring[:-1])
+        protected = dict(site("other"), kind="outline")
+        self.assertEqual(len(buildings.build(dict(features=[site(), protected]), GRID, protected={"other"})), 2)
+
+    def test_simplify_keeps_a_narrow_access_notch_and_rejects_split_exteriors(self):
+        path = [[0, 0], [5, 0], [5, 4], [6, 4], [6, 0], [12, 0], [12, 7], [6, 7], [0, 7], [0, 0]]
+        row, = rows(site(path=path))
+        outline = checks.footprint(row["record"])
+        self.assertIn("footprint_simplified", row["repairs"])
+        self.assertFalse(checks.hits([5.5, -1], [5.5, 3], outline))
+        self.assertTrue(checks.planar([outline], [path], inside=True))
+        detached = [[x+15, y] for x, y in BOX]
+        self.assertIsNone(rows(dict(site(), paths=[BOX, detached]))[0]["record"])
+
+    def test_only_positive_volume_overlap_counts(self):
+        for shift, z, expected in [(12, 3, False), (11, 3, True), (0, 15, False), (0, 14, True)]:
+            other = site("c", [[x+shift, y] for x, y in BOX], z_min_m=z)
+            result = rows(site(), other)
+            checks.resolve(dict(features=[site(), other]), GRID, result, [])
+            self.assertTrue(all(("building_overlap" in row["issues"]) == expected for row in result))
+
+    def test_tall_facade_can_widen_bays_without_exceeding_kit_limits(self):
+        result, = rows(site(path=[[x*7, y*7] for x, y in BOX], floors=50, height_m=166))
+        self.assertIn("wider_bays", result["repairs"])
+        self.assertGreater(result["record"]["build"]["params"]["bay_m"], 2.4)
+        buildings.validate(result["record"])
 
     def test_specialist_needs_explicit_evidence_geometry_and_front(self):
         hall = site(usage="422", building="shrine", floors=1)

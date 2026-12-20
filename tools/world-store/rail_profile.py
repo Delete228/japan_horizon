@@ -4,6 +4,7 @@
 from collections import Counter, defaultdict
 from heapq import heapify, heappop, heappush
 import math
+import re
 from statistics import median
 
 import carriageways
@@ -238,6 +239,44 @@ def _order(p, links, features):
             return None
         if a != b:
             return "a" if a > b else "b"
+
+
+def _tag_order(crossing, features):
+    """Infer a relative order only. The solver cannot use these tags as heights."""
+    structures = []
+    for role in ("a", "b"):
+        tags = features[crossing[role]]["attrs"]
+        level = tags.get("layer")
+        if not isinstance(level, str) or not re.fullmatch(r"[+-]?[0-9]{1,2}", level):
+            return
+        layer = int(level)
+        kind = carriageways._structure(tags)
+        if kind == "bridge" and tags.get("bridge") in ("yes", "viaduct") and layer > 0:
+            structures.append(layer)
+        elif kind == "tunnel" and tags.get("tunnel") == "yes" and layer < 0:
+            structures.append(layer)
+        else:
+            return
+    if structures[0] != structures[1]:
+        return "a" if structures[0] > structures[1] else "b"
+
+
+def check_tags(model, crossings, features):
+    """Resolve unknown order without moving a run or suppressing a profile conflict."""
+    checks = model.get("checks", [])
+    for check in checks:
+        if check["order"] != "unknown":
+            continue
+        crossing = crossings[check["crossing"]]
+        if crossing["kind"] not in ("elevated", "tracks"):
+            continue
+        upper = _tag_order(crossing, features)
+        if upper:
+            check.update(order="ordered", upper=upper, order_basis="structure-layers")
+    if checks:
+        stats = model["stats"]
+        stats["order"] = dict(Counter(c["order"] for c in checks))
+        stats["tag_order"] = sum(c.get("order_basis") == "structure-layers" for c in checks)
 
 
 def _other(p, links, upper, z):

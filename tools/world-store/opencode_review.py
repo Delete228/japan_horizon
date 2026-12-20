@@ -57,14 +57,19 @@ def parse(output):
     return dict(choices=[dict(message=dict(content=text[0]), finish_reason="stop")], usage=usage)
 
 
+def settings(root):
+    """Read the worker selection without starting or requiring the CLI."""
+    model = os.getenv("JH_REVIEW_OPENCODE_MODEL", "")
+    if not model and root:
+        path = root / "automation" / "qwen-model.txt"
+        if path.is_file():
+            model = path.read_text(encoding="utf-8").strip()
+    return model, os.getenv("JH_REVIEW_BRIEF") == "1"
+
+
 class OpenCode:
     def __init__(self, root=None):
-        self.model = os.getenv("JH_REVIEW_OPENCODE_MODEL", "")
-        if not self.model and root:
-            path = root / "automation" / "qwen-model.txt"
-            if path.is_file():
-                self.model = path.read_text(encoding="utf-8").strip()
-        self.brief = os.getenv("JH_REVIEW_BRIEF") == "1"
+        self.model, self.brief = settings(root)
         self.exe = shutil.which(os.getenv("JH_OPENCODE_BIN", "opencode"))
         if not self.exe and not os.getenv("JH_OPENCODE_BIN") and sys.platform == "darwin":
             self.exe = shutil.which("/Applications/OpenCode.app/Contents/Resources/opencode-cli")

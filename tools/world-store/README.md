@@ -30,6 +30,16 @@ python3 tools/world-store/production.py --store STORE --run akihabara_3x3 resume
 
 Add `--online` for missing public map sources. After [configuring Qwen through OpenCode](../../docs/world/REVIEW_WORKER.md#qwen-through-opencode), append `--qwen 10` to send ten or fewer questions sequentially. Add `--image` to allow verified cached thumbnails. The default Qwen run checks and applies routine choices automatically. Add `--propose-only` to keep the answers for inspection. Use `finalize` for a local check without new model calls. Open a grid tile and choose **World → Explore buildings → Changed buildings** for the differences, or **All reviewed** for decisions that also include confirmations. Game baking remains a later stage.
 
+Reuse a published grid with `python3 tools/world-store/production.py --store STORE --run district_v2 reprocess --from-run district`. The new run keeps the previous results available. Add `--online --photos 20` at collection time to request a bounded set of eligible road images.
+
+### Preview Building Studio models
+
+Choose **Grid → ready tile → World → Studio block**. Select **Near**, **Mid** or **Far**, or use **Inspect → Load Studio block** for any other building. For initial compilation use Python 3.11 or later and a trusted Studio checkout. Follow the [project workflow](../../docs/world/AUTHORING.md) to stage building or street frontage changes and roll back an accepted revision.
+
+```sh
+python3 tools/world-store/authoring.py --store STORE --run RUN --studio CHECKOUT preview --jobs 4
+```
+
 ### Generate the surroundings
 
 Choose **World** in either view to see [the stage 4 preview](../../docs/world/ENVIRONMENT.md). Compare **Source layers** with **Generated** at the same camera position. Select a building style or issue, then choose **Inspect building → View facade**. **Show neighborhood** restores the street view. **Studio JSON** downloads the strict building input. **Appearance** lists the [85 map settings](building_traits.json) and offers a separate download. **Crossings** and **Roads** return to the transport diagnostics.
@@ -171,6 +181,12 @@ node tools/world-store/test_roads.js
 node tools/world-store/test_reconstructed.js
 node tools/world-store/test_terrain.js
 node tools/world-store/test_environment.js
+node tools/world-store/test_batch_panel.js
+node tools/world-store/test_proposal_panel.js
+node tools/world-store/test_transport_panel.js
+node tools/world-store/test_studio_mesh.js
+node tools/world-store/test_studio_view.js
+JH_STUDIO_ROOT=CHECKOUT python3 -B -m unittest discover -s tools/world-store -p test_authoring.py
 ```
 
 The tests use synthetic records. Node.js is only needed for the scene tests. The original private pilot contains 13 files and 10,292 records. Its 500 m preview includes 1,077 records, with 15 reference records initially hidden. Buildings whose ground geometry or roof proxy bounds touch the window are included, so the count can exceed the [428 buildings selected by roof center](../../docs/world/AKIHABARA.md).

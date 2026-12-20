@@ -147,6 +147,21 @@ class ViewerTests(unittest.TestCase):
             self.assertEqual(self.call("/api/batch", key, origin="https://example.org")[0], 403)
             self.assertEqual(json.loads(self.call("/api/batch", key)[1]), key)
 
+    def test_studio_bookmarks_load_only_the_local_viewer_shell(self):
+        path = "/?run=demo&window="+"0"*20+"&site=b_demo"
+        self.assertEqual(self.call(path, method="GET"), self.call("/", method="GET"))
+        self.assertEqual(self.call(path, method="GET", origin="https://example.org")[0], 403)
+        self.assertEqual(self.call("/api/batch?run=demo", method="GET")[0], 404)
+
+    def test_studio_is_read_only_and_digest_scoped(self):
+        data = b"local asset"
+        key = serve.studio_store.put(self.server.root, data, "glb")
+        packet = dict(digest=key, kind="glb")
+        self.assertEqual(self.call("/api/studio", packet), (200, data))
+        self.assertEqual(self.call("/api/studio", packet, origin="https://example.org")[0], 403)
+        for bad in (None, dict(packet, kind="json"), dict(packet, path="private"), dict(packet, digest="../")):
+            self.assertEqual(self.call("/api/studio", bad)[0], 404)
+
     def test_local_saved_selection_and_unknown_photo(self):
         result = json.loads(self.call()[1])
         listed = json.loads(self.call("/api/windows", method="GET")[1])

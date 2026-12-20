@@ -275,24 +275,28 @@ function gpu(canvas) {
   shader(gl.VERTEX_SHADER, `
     attribute vec3 position, color;
     attribute float object;
+    attribute vec2 uv;
     uniform vec3 right, up, front;
     uniform vec2 center, scale, chosen;
     varying vec3 tint;
-    varying highp vec2 xy;
+    varying highp vec2 xy, texCoords;
     void main(){
       vec3 p = position - vec3(center,0.);
       gl_Position = vec4(dot(right,p)*scale.x, dot(up,p)*scale.y, -dot(front,p)/5000.,1.);
       tint = object == chosen.x || object == chosen.y ? mix(color,vec3(0.,0.73,0.57),0.55) : color;
       xy = position.xy;
+      texCoords = uv;
     }`);
   shader(gl.FRAGMENT_SHADER, `
     precision highp float;
     varying vec3 tint;
-    varying highp vec2 xy;
+    varying highp vec2 xy, texCoords;
     uniform vec2 extent;
+    uniform bool clipExtent;
+    uniform sampler2D albedo;
     void main(){
-      if(any(greaterThan(abs(xy),extent))) discard;
-      gl_FragColor = vec4(tint,1.);
+      if(clipExtent && any(greaterThan(abs(xy),extent))) discard;
+      gl_FragColor = vec4(tint*texture2D(albedo,texCoords).rgb,1.);
     }`);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
@@ -301,9 +305,72 @@ function gpu(canvas) {
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
   for (const name of ["position","color","object"]) gl.enableVertexAttribArray(attr(name));
+  // Non-textured geometry uses one opaque white texel for the life of the program.
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(uniform("albedo"),0);
+  const white=gl.createTexture(), uv=attr("uv"), images=new WeakMap();
+  gl.bindTexture(gl.TEXTURE_2D,white);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+
+  function acquire(image) {
+    let entry=images.get(image);
+    if (!entry) {
+      const texture=gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      // Kit UVs start at the top left, the same row order as decoded PNGs.
+      try {
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+        const power=n=>n>0 && (n&(n-1))===0;
+        if (power(image.naturalWidth||image.width) && power(image.naturalHeight||image.height)) {
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        } else {
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+        }
+      } catch (error) {
+        gl.deleteTexture(texture);
+        throw error;
+      }
+      entry={texture,users:0};
+      images.set(image,entry);
+    }
+    entry.users++;
+    return entry;
+  }
+
+  function material(group) {
+    if (!group.image || !group.uv) {
+      gl.disableVertexAttribArray(uv);
+      gl.bindTexture(gl.TEXTURE_2D,white);
+      return;
+    }
+    if (!group.uvBuffer) {
+      group.albedo=acquire(group.image);
+      group.uvBuffer=gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER,group.uvBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER,group.uv,gl.STATIC_DRAW);
+    } else gl.bindBuffer(gl.ARRAY_BUFFER,group.uvBuffer);
+    gl.enableVertexAttribArray(uv);
+    gl.vertexAttribPointer(uv,2,gl.FLOAT,false,8,0);
+    gl.bindTexture(gl.TEXTURE_2D,group.albedo.texture);
+  }
+
   return {
     dispose(groups) {
-      for (const g of groups) if (g.buffer) gl.deleteBuffer(g.buffer);
+      for (const g of groups) {
+        if (g.buffer) gl.deleteBuffer(g.buffer);
+        if (g.uvBuffer) gl.deleteBuffer(g.uvBuffer);
+        if (g.albedo && --g.albedo.users===0) {
+          images.delete(g.image);
+          gl.deleteTexture(g.albedo.texture);
+        }
+        delete g.buffer;
+        delete g.uvBuffer;
+        delete g.albedo;
+      }
     },
     render(world,groups,cam,chosen) {
       gl.viewport(0,0,canvas.width,canvas.height);
@@ -314,7 +381,8 @@ function gpu(canvas) {
       gl.uniform2f(uniform("scale"),2*cam.scale/cam.width,2*cam.scale/cam.height);
       for (const group of groups) {
         // Keep evidence colors stable when a track is selected.
-        const selected=group.layer==="rebuilt" || group.layer==="bands" ? [] : chosen;
+        const selected=group.studio || group.layer==="rebuilt" || group.layer==="bands" ? [] : chosen;
+        gl.uniform1i(uniform("clipExtent"),group.layer==="architecture"?0:1);
         gl.uniform2f(uniform("chosen"),selected[0] ?? -1,selected[1] ?? -1);
         // Give surface profiles priority over coincident road faces without changing Z.
         if (group.layer==="carriage") {
@@ -332,6 +400,7 @@ function gpu(canvas) {
         gl.vertexAttribPointer(attr("position"),3,gl.FLOAT,false,28,0);
         gl.vertexAttribPointer(attr("color"),3,gl.FLOAT,false,28,12);
         gl.vertexAttribPointer(attr("object"),1,gl.FLOAT,false,28,24);
+        material(group);
         gl.drawArrays(gl.TRIANGLES,0,group.vertices.length/7);
       }
     }
@@ -340,20 +409,20 @@ function gpu(canvas) {
 
 // Projected triangles also provide depth-sorted picking when several objects overlap.
 function projected(groups,cam,visit) {
-  for (const {vertices:v,layer} of groups) {
+  for (const {vertices:v,layer,studio} of groups) {
     const p = i => cam.project([v[i],v[i+1],v[i+2]]);
-    for (let i=0;i<v.length;i+=21) visit(p(i),p(i+7),p(i+14),v,i,layer);
+    for (let i=0;i<v.length;i+=21) visit(p(i),p(i+7),p(i+14),v,i,layer,studio);
   }
 }
 
 function pick(groups,cam,world,xy) {
   const hits = new Map();
-  projected(groups,cam,(a,b,c,v,i) => {
+  projected(groups,cam,(a,b,c,v,i,layer) => {
     if (v[i+6]<0) return;
     const t = weights(a,b,c,xy);
     if (!t) return;
     const at = j => t[0]*v[i+j] + t[1]*v[i+7+j] + t[2]*v[i+14+j];
-    if (Math.abs(at(0))>world.rx || Math.abs(at(1))>world.ry) return;
+    if (layer!=="architecture" && (Math.abs(at(0))>world.rx || Math.abs(at(1))>world.ry)) return;
     const depth = t[0]*a[2]+t[1]*b[2]+t[2]*c[2], id = v[i+6];
     if (!hits.has(id) || depth > hits.get(id).depth) hits.set(id,{id,depth,z:at(2)+world.base});
   });
@@ -365,9 +434,9 @@ function software(canvas,world,groups,cam,chosen) {
   const ctx = canvas.getContext("2d"), stack = [];
   ctx.setTransform(canvas.width/cam.width,0,0,canvas.height/cam.height,0,0);
   ctx.clearRect(0,0,cam.width,cam.height);
-  projected(groups,cam,(a,b,c,v,i,layer) => {
+  projected(groups,cam,(a,b,c,v,i,layer,studio) => {
     let poly=[a,b,c];
-    if ([0,7,14].some(k => Math.abs(v[i+k])>world.rx || Math.abs(v[i+k+1])>world.ry)) {
+    if (layer!=="architecture" && [0,7,14].some(k => Math.abs(v[i+k])>world.rx || Math.abs(v[i+k+1])>world.ry)) {
       let pts = [0,7,14].map(k => [...v.subarray(i+k,i+k+3)]);
       for (const [axis,sign,limit] of [[0,1,world.rx],[0,-1,world.rx],[1,1,world.ry],[1,-1,world.ry]]) {
         const next=[];
@@ -381,7 +450,7 @@ function software(canvas,world,groups,cam,chosen) {
       if (!pts.length) return;
       poly=pts.map(cam.project);
     }
-    const color=layer!=="rebuilt" && layer!=="bands" && chosen.includes(v[i+6]) ? "#39ac91" :
+    const color=!studio && layer!=="rebuilt" && layer!=="bands" && chosen.includes(v[i+6]) ? "#39ac91" :
       "rgb("+[3,4,5].map(k=>Math.round(255*v[i+k])).join(",")+")";
     stack.push({poly,color,z:(a[2]+b[2]+c[2])/3});
   });
@@ -397,4 +466,4 @@ function software(canvas,world,groups,cam,chosen) {
   }
 }
 
-if (typeof module !== "undefined") module.exports = {prepare,view,mesh,pick,triangulate,weights,coverColor};
+if (typeof module !== "undefined") module.exports = {prepare,view,mesh,pick,triangulate,weights,coverColor,gpu,software};

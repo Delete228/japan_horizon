@@ -30,7 +30,20 @@ Pick a facade preset. Favor shop_stack below 8 m frontage or for stacked shops. 
 shop_stack|tile_office|unknown
 ```
 
-The suggested answer is `shop_stack` because the frontage is 7 m and the ground floor has a shop. This is a visual choice. The use of the upper floors stays unknown. A paragraph, a rationale, an invented choice or a tool call fails validation.
+The local facade rule handles this example in production. The suggested answer is `shop_stack` because the frontage is 7 m and the ground floor has a shop. This is a visual choice. The use of the upper floors stays unknown. A paragraph, a rationale, an invented choice or a tool call fails validation.
+
+## Observing a road
+
+The producer can select a cached Commons thumbnail for a ground-level street with unknown surface or conflicting lane evidence. A nearby camera is only a search hint. For each field, use one candidate within 30 m of the street's bounding-box center and ask at most once per image digest across the entire grid. Ties use distance and stable IDs. The worker must opt into images. Before claiming, it checks the attribution, license URL, JPEG framing, size and checksum. The worker receives no coordinates, street names, source URLs or author credits.
+
+The question identifies the road at the bottom center of the frame. The producer has no calibrated projection for a road outline on the image. Answer `unknown` if the selected part of the image is hidden or ambiguous. A coarse area estimate uses the majority of building district presets when supported by at least five buildings. It is a hint. Never choose asphalt from the district alone.
+
+| Code | One permitted observation |
+| --- | --- |
+| `road_lanes` | Count 1–8 marked motor lanes in both directions, excluding parking. Use `unknown` for incomplete markings, edges or a count outside that range. |
+| `road_surface` | Visible asphalt, concrete, paving, gravel or dirt. Use `unknown` where the material is unclear. |
+
+Lane questions precede surface questions. If an image exceeds the remaining budget, an untargeted worker can still pick a text question within its limits. A request with an explicit task ID never switches to a different question. The inspector receives `batch.road_observations` by street ID, with the photo ID, approximate camera distance, answer, status and revision. A verified photo observation leaves the street graph, material, lane counts, widths, heights and unresolved source warning intact. Model approval confirms an eligible observation only. It cannot establish which street was photographed.
 
 ## Attach a local MCP client
 
@@ -52,6 +65,8 @@ This is the preferred map restoration worker for a configured Qwen deployment. I
 1. Sign in through OpenCode and verify the exact `provider/model` identifier with `opencode models`. Set `JH_REVIEW_OPENCODE_MODEL` or write that one identifier in the private store at `automation/qwen-model.txt`. The environment takes priority. For the production shortcut, the final model name after the last slash must begin with `qwen`, ignoring case and any `#variant` suffix. Check that the identifier actually points to the intended deployment.
 2. Set `JH_OPENCODE_BIN` if the CLI is outside PATH. The worker also checks the standard macOS application bundle. The integration was tested with OpenCode 2.6.4 on macOS ARM64.
 3. Choose the production command or standalone worker below. Both forms transmit task data. Use `--image` only when the model can read pictures and your deployment can process those previews.
+
+For cross-run reuse the local queue fingerprints the exact model identifier and variant, brief setting, worker instructions and policy versions. Set `JH_REVIEW_MODEL_REVISION` to a stable deployment revision if the service updates its model behind an unchanged name. Change the revision whenever weights, templates or serving behavior change. The queue stores the digest and leaves model credentials out of its history. A profile mismatch prevents automatic reuse from another run.
 
 **Production** sends up to N questions in sequence after the grid is complete. It then checks all current Qwen and rule proposals for the run, including earlier answers. This check can publish a new draft even if dispatch stopped early. For example, the following command processes up to five questions and finalizes eligible choices.
 

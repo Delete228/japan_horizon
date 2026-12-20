@@ -534,7 +534,12 @@ function diagram(ctx) {
   for (const layer of ["vegetation","field","water","road","building","furniture","street","bridge","corridor","tunnel",
                        "railway","elevated","outline","parcel","tree","station","place","photo"]) {
     if (layer==="vegetation") WorldPanel.plan(ctx,"landscape");
-    if (layer==="building") WorldPanel.plan(ctx,"architecture");
+    if (layer==="building") {
+      // Draw whole generated foundations across the selection boundary.
+      ctx.restore();
+      WorldPanel.plan(ctx,"architecture");
+      ctx.save();ctx.clip(box);ctx.lineJoin=ctx.lineCap="round";
+    }
     if (layer==="bridge") {
       Network.plan(ctx);
       for (const key of ["streetscape","planting","props"]) WorldPanel.plan(ctx,key);
@@ -867,8 +872,9 @@ canvas.onpointerup=e=>{
       const ctx=el("paper").getContext("2d");
       ctx.save();ctx.resetTransform();ctx.lineWidth=8;
       const hits=new Set();
-      if (Math.abs(east)<=world.rx && Math.abs(north)<=world.ry)
-        for (const {id,fill,path,width} of targets.slice().reverse()) {
+      const inside=Math.abs(east)<=world.rx && Math.abs(north)<=world.ry;
+      for (const {id,fill,path,width,whole} of targets.slice().reverse()) {
+          if (!inside && !whole) continue;
           ctx.lineWidth=Math.max(8,width || 0);
           if (fill ? ctx.isPointInPath(path,u,v) : ctx.isPointInStroke(path,u,v)) hits.add(id);
         }
@@ -884,7 +890,13 @@ window.onkeydown=e=>{if(e.key==="Escape")selectMode(false);};
 new ResizeObserver(paint).observe(el("map"));
 request("/api/status").then(info=>{
   pilot=info.pilot;
-  loadArea(pilot,info.savedPilot);
+  const params=window.location && new URLSearchParams(window.location.search);
+  const run=params?.get("run"), tile=params?.get("window"), id=params?.get("site");
+  if (run && tile && /^[a-z][a-z0-9_]{0,47}$/.test(run) && /^[a-f0-9]{20}$/.test(tile)) {
+    loadArea(pilot,tile,run).then(()=>{
+      if (id && world?.batch?.run===run && world.window===tile) WorldPanel.openSite(id);
+    });
+  } else loadArea(pilot,info.savedPilot);
 }).catch(error=>message(error.message));
 
 function openSection() {

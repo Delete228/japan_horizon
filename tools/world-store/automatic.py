@@ -2,6 +2,7 @@
 """Finalize routine draft choices. Keep uncertainty out of the generated inputs."""
 from collections import defaultdict
 
+import review_policy as policy
 import review_tasks
 
 
@@ -31,11 +32,15 @@ def hold_reason(root, task, blocked):
     if answer == "unknown" or answer not in task["choices"] or task.get("manual"):
         return "No supported automatic choice"
     if task["origin"] == "rule":
-        if code not in ("height_m", "floors") or answer != task.get("suggestion"):
+        if code == "style":
+            prediction = policy.facade(task)
+            if not prediction or prediction[1] != answer:
+                return "Unverified facade rule"
+        elif code not in ("height_m", "floors") or answer != task.get("suggestion"):
             return "Unverified rule proposal"
-    elif task["origin"] != "qwen":
+    elif task["origin"] not in ("qwen", "cache"):
         return "Unverified worker"
-    if code == "photo_signs":
+    if code in policy.IMAGE_ONLY:
         return None if review_tasks.photo_bytes(root, task) else "Missing photo evidence"
     if task["owner"] in blocked:
         return "Protected or conflicting site"
@@ -43,7 +48,7 @@ def hold_reason(root, task, blocked):
         if task["origin"] != "rule" or (code == "height_m" and answer != "survey"):
             return "Keep measured dimensions until independently supported"
     elif code == "style":
-        shops = {"food", "retail", "service", "entertainment"}
+        shops = policy.SHOPS
         if (facts.get("front_m") or 0) <= 0 or facts["ground"] not in shops:
             return "Insufficient street frontage evidence"
         if answer == "shop_stack" and facts["front_m"] >= 8 and not shops.intersection(facts["upper"]):
@@ -57,8 +62,8 @@ def hold_reason(root, task, blocked):
         if answer == "mixed":
             if len(types) < 2 and "mixed" not in types:
                 return "Mixed use lacks independent support"
-        elif answer not in facts["upper"] or types != {answer}:
-            return "Competing or unconfirmed upper-floor uses"
+        elif policy.use_conflict(facts, answer):
+            return policy.USE_CONFLICT
     else:
         return "Unsupported field"
     return None

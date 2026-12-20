@@ -109,8 +109,11 @@ const RailView=(()=>{
   function information(panel,p) {
     const check=current(p);
     if (!check) return;
+    if (check.order_basis==="structure-layers")
+      add(panel,"p","Structure layers establish relative order. Clearance remains unknown.");
+    if (check.upper && (p.kind==="tracks" || check.order_basis==="structure-layers"))
+      pair(panel,"Upper alignment",featureName(world.features[p[check.upper]]));
     if (p.kind==="tracks") {
-      if (check.upper) pair(panel,"Upper alignment",featureName(world.features[p[check.upper]]));
       if (check.order==="unknown") add(panel,"p","The available profiles do not establish level order.","warning");
     } else {
       const runs=pieces(world.features[p.a]);

@@ -21,6 +21,7 @@ import registry
 import review_queue
 import review_tasks
 import tile_seams
+import transport_repair
 from world_store import encode
 
 SCHEMA = "jh.production.v1"
@@ -135,6 +136,68 @@ def plan(root, run, center, side):
     return state
 
 
+def reprocess(root, run, parent):
+    """Pin the original pre-review sources, independent of mutable selections and later approvals."""
+    base = folder(root, run)
+    if base.exists():
+        raise ValueError("Reprocessing needs a fresh batch ID. Use resume for an existing batch.")
+    old = load(root, parent)
+    if old["status"] != "ready" or not old.get("result"):
+        raise ValueError("Reprocessing requires a finished grid")
+    result = read(folder(root, parent), old["result"])
+    tiles = grid(old["tiles"][0]["bbox"], old["side"])
+    if (old["center"] != tiles[0]["window"]
+            or result["sources"] != {t["window"]: t["source"] for t in old["tiles"]}
+            or set(result["sources"]) != {t["window"] for t in tiles}):
+        raise ValueError("Parent grid disagrees with its published sources")
+    for tile in tiles:
+        tile["original"] = result["sources"][tile["window"]]
+    state = dict(schema=SCHEMA, run=run, center=old["center"], side=old["side"],
+                 parent=parent, parent_result=old["result"], status="planned", tiles=tiles)
+    save(base, state)
+    return state
+
+
+def prepare(root, state, progress, photo_limit):
+    """Resolve shared road evidence once, before freezing the inputs to review."""
+    if "result" in state or state.get("prepared"):
+        return
+    base = folder(root, state["run"])
+    spec = environment.configuration(root)
+    progress("Matching road sections across the grid")
+    index = tile_seams.combine([tile_seams.support(tile_data(base, t)) for t in state["tiles"]])
+    previews = {}
+    updates = []
+    for tile in state["tiles"]:
+        data = tile_data(base, tile)
+        if data["environment"]["inputs"] != environment.fingerprint(spec):
+            raise ValueError("Direction or rules changed during collection. Start a new run.")
+        if transport_repair.repair(data, index):
+            data["environment"] = environment.build(data, spec)
+            tile = dict(tile, source=pin(base, data))
+            summary(tile, data)
+        updates.append(tile)
+        if photo_limit:
+            for rank, preview in enumerate(review_tasks.road_previews(data)):
+                previews[preview] = min(rank, previews.get(preview, rank))
+    if photo_limit:
+        import context_layers
+        cached = review_tasks.cached(root)
+        pending = sorted(previews.keys()-cached.keys(), key=lambda k: (previews[k], k))
+        fetched = 0
+        progress(f"Fetching up to {min(len(pending), photo_limit)} eligible road previews")
+        for key in pending[:photo_limit]:
+            try:
+                if context_layers.thumbnail(root, key, True):
+                    fetched += 1
+            except ERRORS as exc:
+                progress("Skipped photo · "+str(exc)[:140])
+        state["photo_fetch"] = dict(eligible=len(previews), attempts=min(len(pending), photo_limit),
+                                    fetched=fetched)
+    state.update(tiles=updates, prepared=True, photos=pin(base, review_tasks.cached(root)))
+    save(base, state)
+
+
 def acquire_tile(root, tile, online, progress):
     import serve
     key = tile["window"]
@@ -159,6 +222,10 @@ def acquire_tile(root, tile, online, progress):
 
 def summary(tile, data):
     env = data["environment"]
+    tile["repairs"] = dict(data.get("transport_repairs", {}))
+    for row in env["buildings"]:
+        for key in row.get("repairs", []):
+            tile["repairs"][key] = tile["repairs"].get(key, 0)+1
     tile.update(features=len(data["features"]), buildings=env["stats"]["buildings"],
                 unresolved=env["stats"]["unresolved"], objects=len(env["objects"]),
                 streets=sum(f["kind"] == "street" for f in data["features"]),
@@ -185,7 +252,11 @@ def collect(root, state, online=False, progress=print, limit=None):
         save(base, state)
         progress("Generating tile ({x:+d}, {y:+d})".format(**tile))
         try:
-            data = acquire_tile(root, tile, online, progress)
+            if "parent" in state:
+                data = tile_data(folder(root, state["parent"]), dict(tile, source=tile["original"]))
+                environment.ensure(root, data, progress, force=True)
+            else:
+                data = acquire_tile(root, tile, online, progress)
             if list(data["bbox"]) != tile["bbox"]:
                 raise ValueError("Unexpected tile bounds")
             data["bbox"] = list(data["bbox"])
@@ -221,7 +292,7 @@ def previous_values(environment, changes):
     return previous
 
 
-def validate_changes(before, after, changes):
+def validate_changes(before, after, changes, rebuild=None, pinned=None):
     previous = {b["owner"]: b for b in before["buildings"]}
     current = {b["owner"]: b for b in after["buildings"]}
     if previous.keys() != current.keys():
@@ -238,11 +309,32 @@ def validate_changes(before, after, changes):
     if failed:
         raise automatic.UnsafeChange("Review introduced a site or access problem at " + min(failed),
                                      failed & changes.keys() or changes)
-    if {o["id"] for o in before["objects"]} != {o["id"] for o in after["objects"]}:
-        raise automatic.UnsafeChange("Review changed neighboring street or land objects", changes)
+    def object_ids(env):
+        return {o["id"] for o in env["objects"]}
+
+    source = object_ids(before)
+    if source != object_ids(after):
+        # Several doors can move on one tile while just one displaces a pole.
+        # Bisect the proposed moves. Never drop existing decisions during a probe.
+        fixed = pinned or {}
+        moved = sorted(uid for uid in changes if changes[uid] != fixed.get(uid)
+                       and previous[uid].get("approach") != current[uid].get("approach"))
+        if rebuild and len(moved) > 1:
+            baseline = {k: v for k, v in changes.items() if k not in moved}
+            baseline.update({k: fixed[k] for k in moved if k in fixed})
+            while len(moved) > 1:
+                mid = len(moved)//2
+                trial = dict(baseline)
+                trial.update({k: changes[k] for k in moved[:mid]})
+                if object_ids(rebuild(trial)) != source:
+                    moved = moved[:mid]
+                else:
+                    baseline = trial
+                    moved = moved[mid:]
+        raise automatic.UnsafeChange(review_queue.NEIGHBOR_HOLD, moved or changes)
 
 
-def finish(root, state, progress=print, finalize=False):
+def finish(root, state, progress=print, finalize=False, photo_limit=0, recheck=False):
     """Publish a consistent set of validated outputs via one manifest replacement."""
     run = state["run"]
     base = folder(root, run)
@@ -250,10 +342,8 @@ def finish(root, state, progress=print, finalize=False):
         raise ValueError("Resume unfinished tiles before applying decisions")
     spec = environment.configuration(root)
     inputs = environment.fingerprint(spec)
+    prepare(root, state, progress, photo_limit)
     # Viewing a thumbnail later must not silently retire an approval.
-    if "photos" not in state:
-        state["photos"] = pin(base, review_tasks.cached(root))
-        save(base, state)
     photos = read(base, state["photos"])
     progress("Checking identities and shared boundaries")
     compact, candidates, memberships, blocked = [], [], {}, set()
@@ -270,6 +360,9 @@ def finish(root, state, progress=print, finalize=False):
     inventory = review_tasks.inventory(candidates, original)
     queue = review_queue.Queue(root, run)
     queue.sync(inventory, suggest=True)
+    if recheck and finalize:
+        progress(f"Rechecking {queue.recheck_neighbors()} held neighbor proposals")
+    pinned = review_tasks.patches(queue.accepted(), inventory)
 
     def assemble(changes):
         outputs, updated, changed = {}, [], set()
@@ -280,7 +373,9 @@ def finish(root, state, progress=print, finalize=False):
             if local:
                 data = tile_data(base, item)
                 env = environment.build(data, spec, reviews=local)
-                validate_changes(data["environment"], env, local)
+                validate_changes(data["environment"], env, local,
+                                 (lambda trial: environment.build(data, spec, reviews=trial)) if finalize else None,
+                                 pinned)
                 changed.update(owner for owner in previous_values(data["environment"], local)
                                if original["owners"]["buildings"].get(owner) == key)
                 data["environment"] = env
@@ -313,7 +408,8 @@ def status(root, state):
     queue = review_queue.Queue(root, state["run"])
     counts = queue.by_window()
     tiles = [dict(t, review=counts.get(t["window"], {})) for t in state["tiles"]]
-    return dict(state, tiles=tiles, queue=queue.stats())
+    import studio_store
+    return dict(state, tiles=tiles, queue=queue.stats(), studio=studio_store.status(root, state))
 
 
 def overview(root):
@@ -347,25 +443,18 @@ def snapshot(root, request):
         if key in result["environments"]:
             detail["previous"] = previous_values(data["environment"], result["changes"])
             data["environment"] = read(base, result["environments"][key])
-        # Only the temporary reconstructed rail path changes. Keep survey data and
-        # the two original elevations in the assembly for inspection.
-        for seam in read(base, result["seams"])["seams"]:
-            if key not in (seam["a"], seam["b"]):
-                continue
-            side = "a" if seam["a"] == key else "b"
-            for join in seam["joins"]:
-                if join["kind"] == "rail" and join["status"] == "height_resolved":
-                    run_data = data["reconstruction"]["runs"][join[side]]
-                    end = run_data["path"][join[side+"_end"]]
-                    if end[2] != join["point"][2]:
-                        if end[4] not in ("estimated", "restored") or end[5]:
-                            raise ValueError("Cannot change a measured or shared rail node")
-                        end[2] = join["point"][2]
-                        detail["repairs"].append(join)
+        detail["repairs"] = tile_seams.apply(data, read(base, result["seams"]), key)
+        import studio_store
+        try:
+            detail["studio"] = studio_store.describe(root, state, data)
+        except ERRORS + (KeyError, TypeError):
+            data.setdefault("warnings", []).append("Studio preview unavailable. Check the saved build.")
     # Suggestions are live inspector context. Keep them out of the immutable
     # source, assembly hash, generated environment and building exports.
     if (root/"automation"/"queue.sqlite3").is_file():
-        detail["proposals"] = review_queue.Queue(root, run).building_proposals(key)
+        queue = review_queue.Queue(root, run)
+        detail["proposals"] = queue.building_proposals(key)
+        detail["road_observations"] = queue.road_observations(key)
     return dict(data, batch=detail, online=False)
 
 
@@ -422,21 +511,31 @@ def commands(root, args):
     def report(text):
         print(text, file=sys.stderr, flush=True)
 
-    if mode in ("generate", "resume", "apply", "finalize"):
+    if mode in ("generate", "reprocess", "resume", "apply", "finalize"):
         with lock(root):
             if mode == "generate":
                 from serve import PILOT
                 center = args.center or environment.digest(PILOT)[:20]
                 state = plan(root, run, center, args.side)
+            elif mode == "reprocess":
+                state = reprocess(root, run, args.from_run)
             else:
                 state = load(root, run)
-            if mode in ("generate", "resume"):
+            if mode in ("generate", "resume", "reprocess"):
                 if args.limit is not None and args.limit < 1:
                     raise ValueError("Expected a positive tile limit")
+                if getattr(args, "photos", 0):
+                    if state.get("prepared") or "photos" in state:
+                        raise ValueError("Photo inputs are pinned. Use a new run for additional photos.")
+                    state["photo_limit"] = args.photos
                 collect(root, state, args.online, report, args.limit)
                 if any(t["status"] != "ready" for t in state["tiles"]):
                     return status(root, state)
-            finish(root, state, report, finalize=mode == "finalize")
+            settle = mode == "finalize" or (mode in ("generate", "resume", "reprocess")
+                                             and ("parent" in state or getattr(args, "studio", None))
+                                             and not args.propose_only and not args.qwen)
+            finish(root, state, report, finalize=settle, recheck=getattr(args, "recheck_neighbors", False),
+                   photo_limit=state.get("photo_limit", 0) if getattr(args, "online", False) else 0)
         if getattr(args, "qwen", None):
             import review_worker
             queue = review_queue.Queue(root, run)
@@ -446,6 +545,12 @@ def commands(root, args):
                 if not args.propose_only:
                     with lock(root):
                         state = finish(root, load(root, run), report, finalize=True)
+        if getattr(args, "studio", None):
+            import authoring
+            with lock(root):
+                state = load(root, run)
+                authoring.compile_models(root, state, authoring.open_studio(args.studio), [],
+                                         jobs=args.jobs, focus=args.focus)
         return status(root, state)
     state = load(root, run)
     if mode == "export":
@@ -474,18 +579,26 @@ def main(argv=None):
     parser.add_argument("--store", type=Path, default=os.getenv("JH_WORLD_STORE"))
     parser.add_argument("--run", required=True, help="Stable lowercase batch ID")
     modes = parser.add_subparsers(dest="mode", required=True)
-    for name in ("generate", "resume"):
+    for name in ("generate", "resume", "reprocess"):
         cmd = modes.add_parser(name, allow_abbrev=False)
         if name == "generate":
             cmd.add_argument("--center", help="Saved window ID (default Akihabara)")
             cmd.add_argument("--side", type=int, choices=(1, 3, 5), default=3)
+        if name == "reprocess":
+            cmd.add_argument("--from-run", required=True, help="Reuse the original sources of this published grid")
+        cmd.add_argument("--studio", type=Path, help="Build local previews from a trusted Studio checkout")
+        cmd.add_argument("--jobs", type=int, choices=range(1, 9), default=1, help="Local CPU mesh workers")
+        cmd.add_argument("--focus", help="Featured building ID for the Studio block")
+        cmd.add_argument("--photos", type=int, default=0, help="Fetch up to N licensed road previews with --online")
         cmd.add_argument("--limit", type=int, help="Stop after this many new tile attempts")
         cmd.add_argument("--online", action="store_true", help="Allow missing public map downloads")
         cmd.add_argument("--qwen", type=int, metavar="N",
                          help="Send up to N questions to the configured OpenCode Qwen model in sequence")
         cmd.add_argument("--image", action="store_true", help="Allow verified cached thumbnails with --qwen")
         cmd.add_argument("--propose-only", action="store_true", help="Leave Qwen answers for manual review")
-    modes.add_parser("finalize", help="Automatically validate and settle routine Qwen and rule proposals")
+    final = modes.add_parser("finalize", help="Automatically validate and settle routine Qwen and rule proposals")
+    final.add_argument("--recheck-neighbors", action="store_true",
+                       help="Retry proposals held by a previous street object check without new model calls")
     modes.add_parser("apply", help="Rebuild with current approvals from pinned sources")
     modes.add_parser("status")
     output = modes.add_parser("export", help="Export unique Building Studio site and trait pairs")
@@ -514,6 +627,13 @@ def main(argv=None):
         parser.error("--qwen expects 1 to 1000 questions")
     if getattr(args, "image", False) and not args.qwen:
         parser.error("--image requires --qwen N")
+    if getattr(args, "studio", None):
+        if sys.version_info < (3, 11) or not (args.studio/"tools"/"world-builder"/"builder.py").is_file():
+            parser.error("--studio needs Python 3.11+ and a trusted checkout with tools/world-builder")
+    elif getattr(args, "jobs", 1) != 1 or getattr(args, "focus", None):
+        parser.error("--jobs and --focus require --studio")
+    if getattr(args, "photos", 0) and (not args.online or not 1 <= args.photos <= 100):
+        parser.error("--photos requires --online and a count between 1 and 100")
     if not args.store:
         parser.error("Specify --store or set JH_WORLD_STORE")
     root = args.store.expanduser().resolve()
@@ -522,7 +642,7 @@ def main(argv=None):
     try:
         result = commands(root, args)
         print(encode(result))
-        if (args.mode in ("generate", "resume")
+        if (args.mode in ("generate", "resume", "reprocess")
                 and any(t["status"] == "failed" for t in result["tiles"])):
             parser.exit(1, "Some tiles failed. Inspect status and resume.\n")
     except ERRORS as exc:

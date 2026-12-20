@@ -12,6 +12,8 @@
 <script defer src="/network_panel.js"></script>
 <script defer src="/rail_view.js"></script>
 <script defer src="/environment.js"></script>
+<script defer src="/studio_mesh.js"></script>
+<script defer src="/studio_view.js"></script>
 <script defer src="/world_panel.js"></script>
 <script defer src="/batch_panel.js"></script>
 <script defer src="/atlas.js"></script>
@@ -23,7 +25,7 @@
 #batchRun{margin:14px 0 5px}
 #batchBody{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
 #batchBody>*{min-width:0}
-#batchProgress,#reviewProgress{display:block;width:100%;accent-color:var(--green);height:10px;margin:7px 0 14px}
+#batchProgress,#reviewProgress,#studioProgress{display:block;width:100%;accent-color:var(--green);height:10px;margin:7px 0 14px}
 #batchGrid{display:grid;gap:5px;margin:9px 0}
 #batchGrid button{min-width:0;min-height:64px;padding:6px 1px;background:#f2f4f3;opacity:1;color:var(--muted)}
 #batchGrid button:enabled{background:#e6f4ed;border-color:#b5d7ca;color:#146454}
@@ -157,6 +159,11 @@
         <strong id="reviewTotals"></strong>
         <progress id="reviewProgress" aria-label="Automatic checks processed"></progress>
         <p id="reviewActive"></p>
+      </div>
+      <div id="studioWork" hidden>
+        <h3>Building Studio</h3>
+        <span id="studioTotals"></span>
+        <progress id="studioProgress" aria-label="Buildings compiled"></progress>
       </div>
       <p id="batchInfo" aria-live="polite"></p>
       <div id="batchErrors" hidden></div>

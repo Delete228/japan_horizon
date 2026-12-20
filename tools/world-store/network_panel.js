@@ -36,6 +36,14 @@ const Network=(()=>{
       pair(panel,"Width",meters(d.width_m)+" · "+source[d.width_source]);
       if (d.width_evidence) pair(panel,"Section check",meters(d.width_evidence.width_m)+" · "+d.width_evidence.cuts+" cuts");
       pair(panel,"Lanes",d.lanes+" · "+source[d.lanes_source]);
+      if (d.section_repair) {
+        const before=d.section_repair;
+        pair(panel,"Previous width",meters(before.width_m)+" · "+source[before.width_source]);
+        pair(panel,"Previous lanes",before.lanes+" · "+source[before.lanes_source]);
+        add(panel,"p",d.shared_section
+          ? "The same road continues into a neighboring tile. Both sides use one estimate from compatible cross sections."
+          : "Repeated cross sections suggest a different width and lane count. Lane dividers are illustrative.");
+      }
       if (d.lanes_forward!=null || d.lanes_backward!=null)
         pair(panel,"Along / against way",(d.lanes_forward??"?")+" / "+(d.lanes_backward??"?"));
       const n=f.network;
@@ -45,7 +53,18 @@ const Network=(()=>{
       const samples={};
       for (const p of d.profile) samples[p[4]]=(samples[p[4]] || 0)+1;
       for (const [kind,count] of Object.entries(samples)) pair(panel,"Samples · "+kind,fmt(count));
+      if (samples.supported)
+        add(panel,"p","Supported samples estimate short gaps between modeled road or junction heights.");
       if (d.issues.length) add(panel,"p",d.issues.join(" · "),"note");
+      const observations=world.batch?.road_observations?.[f.world_id];
+      if (observations?.length) {
+        add(panel,"h3","Nearby photos");
+        for (const row of observations) {
+          pair(panel,row.code==="road_surface"?"Surface":"Lane count",row.value+" · "+row.status);
+          pair(panel,"Photo "+row.photo_id,meters(row.distance_m)+" away");
+        }
+        add(panel,"p","Distance alone cannot confirm that a photo shows this street. These observations leave the design unchanged.","note");
+      }
     }
     if (f.kind==="railway") {
       if (RailView.enabled() && RailView.pieces(f).length) {
@@ -134,7 +153,9 @@ const Network=(()=>{
     }
     add(panel,"h3","Width sources");
     for (const [key,n] of Object.entries(d.widths)) pair(panel,source[key],n);
-    pair(panel,"Lane counts from tags",d.ways-(d.lanes["class-estimate"]||0));
+    pair(panel,"Lane counts from tags",(d.lanes.osm||0)+(d.lanes["osm-directional"]||0));
+    if (d.lanes.plateau) pair(panel,"Lane counts from section estimates",d.lanes.plateau);
+    if (d.samples?.supported) pair(panel,"Supported height estimates",d.samples.supported);
     add(panel,"p","Lane dividers show a possible split. Zoom in to see them. Select a street for its sources.");
     if (review.length) action(panel,"Review streets · "+review.length,()=>{
       reviewIndex=(reviewIndex+1)%review.length;

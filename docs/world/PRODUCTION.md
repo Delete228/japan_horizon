@@ -19,11 +19,26 @@ python3 tools/world-store/production.py --run akihabara_3x3 resume
 - `--limit N` bounds new tile attempts. Each attempt checkpoints its state. After an interruption, `resume` reuses ready cells and prioritizes cells with fewer attempts. A failed cell leaves its neighbors available. Queue construction waits for the complete grid so a border object has one owner. A failed collection returns a nonzero exit status.
 - Existing saved windows are reused. To replace a partial or old source selection, update the local catalog and the saved selection as needed, then choose a fresh run ID. A different grid, direction file or rules fingerprint also calls for a new run. The local tool retains earlier results and their audit history.
 
+## Rebuild the same sources
+
+```sh
+python3 tools/world-store/production.py --run district_v2 reprocess --from-run district
+python3 tools/world-store/production.py --run district_v2 status
+```
+
+A derived run requires a new ID. The parent must be published. The child pins the parent result and the exact source digest per window. Collection uses these objects even when saved selections or approved choices have since changed. Keep parent objects until all children finish collection. A partial run resumes using the same child ID. The child rebuilds direction, surrounding geometry, transport estimates and routine decisions. Existing results remain readable. A changed direction or compiler fingerprint needs another new run. The source layer must be complete enough to support the current transport schema.
+
+A first pass checks the individual road cuts. The second pass compares compact records for verified boundary edges with the same source ID and chainage. It shares eligible road sections and regenerates affected environments before review. The run records repairs per window, including duplicated context. Queue counts refer to deduplicated questions. A pending diagnostic is separate from the automatic workload.
+
+- Use `--online --photos N` with N from 1 to 100 on the initial collection to fetch eligible road previews. On a partial run include `--online` again to permit the outstanding requests. Offline completion pins only the existing cache. The limit counts unique download attempts. A fetch failure leaves a notice in the command output. Reading those images in a model requires the separate `--qwen N --image` switches.
+- Reprocessing automatically settles eligible local rules and reused answers. Pass `--propose-only` to defer the checks. An original `generate` without a worker or Studio keeps its explicit `finalize` step.
+- For a single desktop command append `--studio CHECKOUT --jobs 4` to `generate`, `resume` or `reprocess` with Python 3.11 or later. Use a trusted Studio checkout. Add `--focus SITE_ID` for the initial block. Studio runs after a complete result and settles eligible local choices first unless `--propose-only` is set. Reuse [the separate preview command](AUTHORING.md) to retry compilation or add projects later.
+
 ## Watch it work
 
 Start `python3 tools/world-store/serve.py --open` and choose **Grid**. The panel polls local status every five seconds while open. The first bar counts completed windows. The second counts processed automatic tasks, including local rule proposals and abstentions. When a worker holds a lease the panel shows its type, task and tile. Area is an approximation in square kilometers using the latitude of each cell. The queue separates source diagnostics from routine choices and shows accepted and deferred decisions. **Buildings reviewed** counts sites with an applied decision. **Buildings changed** counts the subset whose values differ from the initial draft on the owning tile. Processing a question does not imply that a change was made. Hover or focus a cell for its counts. Open it to switch between the survey and generated surroundings in 2D or 3D. **Layers** shows the input and adjusted heights for repaired rail endpoints. Closing the panel stops polling. Opening a cell never dispatches a model request.
 
-The grid is a map of saved drafts. Full buildings appear in neighboring previews for context. The [assembly](TILE_SEAMS.md) names one owner for each complete building and point prop and checks neighboring road, rail and terrain boundaries. Its shared vertices do not create turns or certify clearance. The game still uses its own test road. Stage 6 covers baking and runtime verification.
+The Studio bar tracks compiled owners and cache hits. An interrupted job leaves the last checkpoint visible. Open the tile again after publication. The grid is a map of saved drafts. Full buildings appear in neighboring previews for context. The [assembly](TILE_SEAMS.md) names one owner for each complete building and point prop and checks neighboring road, rail and terrain boundaries. Its shared vertices do not create turns or certify clearance. The game still uses its own test road. Stage 6 covers baking and runtime verification.
 
 ## Add Qwen to a run
 
@@ -107,3 +122,28 @@ Nine neighboring selections covered approximately 2.24 km². The assembly counte
 Building Studio at `62d3956` accepted the full set of 6,762 site and trait pairs including boundary copies on macOS ARM64 with Python 3.14.11. All 21 represented styles generated near, mid and far meshes individually. All 6,420 supplied entrance points had a matching socket within 2 mm. The builder omitted the principal entrance for 342 rows without a front and simplified upper detail on 64 rows. The map stage retained 117 unresolved input rows outside this check. Separate GLB packaging checks covered 106 representative sites. These checks do not establish cross-grid fit or runtime performance.
 
 After the sequential Qwen pass and local dimension checks, the pilot had 309 automatic tasks. Of these, 298 passed, including three photo annotations, and 11 retained the previous values. The 295 accepted building decisions covered 290 distinct sites. Comparing exported inputs showed 121 buildings with changes to the selected values. These comprised 101 facade presets, 17 floor counts and three whole-building uses. All 294 reviewed rows including boundary copies generated three GLB levels with the same builder. All 292 supplied entrances matched within 2 mm. A repeat local finalization produced the same assembly digest without additional inference. The 1,462 remaining source diagnostics are separate from the 309 automatic tasks. These counts describe processing and consistency. No independent accuracy estimate is available for the district.
+
+## Akihabara replay with repairs and Studio
+
+This second pilot reused the same nine pinned source windows on macOS ARM64. Separate control and review runs preserved the original assembly. Count visible context per window separately from unique owners.
+
+| Measure | Original | Revised |
+| --- | ---: | ---: |
+| Buildings with one export owner | 6,549 | 6,629 |
+| Suppressed duplicate claims | 213 | 217 |
+| Unresolved input rows across nine windows | 117 | 4 |
+| Street width versus lane warnings | 160 | 63 |
+| Street profiles with missing elevation | 156 | 153 |
+| Streets with unknown surface | 274 | 274 |
+| Unresolved crossing order | 111 | 34 |
+| Width differences at shared boundaries | 27 | 0 |
+| Resolved / conflicting endpoint heights | 3 / 17 | 5 / 15 |
+| Assembly observations | 72 | 45 |
+| Source diagnostics | 1,462 | 1,217 |
+
+- The compiler retained 39 courtyard records and estimated 71 implausible story counts. It chose rectangles for 3,141 rows and simpler outlines for 727. Some restored PLATEAU buildings replaced duplicate OSM outlines. Existing geographic IDs were never transferred to unrelated sites. Four unresolved rows represent three IDs with no usable copy. Alternative site claims still disagree in seven cases.
+- The road pass recovered 21 profile samples. Structure tags established relative order for 77 crossings. The remaining boundary checks include 15 height conflicts, 11 missing heights, nine unmatched endpoints, seven building disagreements and three terrain observations. Grouping can turn multiple observations into one question.
+- Local rules addressed 278 of 363 automatic questions. OpenCode ran 85 Qwen calls in sequence, with 64 image attachments and 100,454 reported tokens. The worker abstained 28 times. Six surface answers described asphalt and one described paving. Every lane-count question remained uncertain. Geotags alone did not identify the surveyed street. These observations left all 274 unknown road surfaces in the source diagnostics.
+- The final validation accepted 331 decisions and deferred 32. It reviewed 291 buildings and changed 122. The other 1,217 diagnostics included 828 lower-priority entries. They remain visible without entering the model queue. The outcome measures internal consistency, with no independent survey of accuracy.
+- A separate offline replay of the same sources, with the decision history and identical worker profile, reproduced the same result digest and counts with zero calls. The replay used 55 verified answers, 28 prior abstentions, two rechecked use conflicts and 278 local rules. Changing evidence may require fresh decisions.
+- Building Studio kit revision 2 produced all three distances for 6,629 owners. The last correction changed a single shop input. Its preview reused 6,628 existing models. The map tool checked the file digests for each exported site, appearance companion and evidence record. The pilot also prepared private project contexts for a single shop and 32 candidate buildings near the station. These studies have no active authored replacements.

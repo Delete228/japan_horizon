@@ -35,6 +35,18 @@ The viewer draws each street at its selected width and adds illustrative lane di
 
 **Roads → Levels** hides survey layers. It sorts signed OSM layers into display planes, with fallback ranks for bridges and tunnels, and tapers the approaches over up to 25 m near shared nodes. The artificial spacing is independent of the magnitude of a layer tag. The diagram cannot supply elevations, gradients or clearance. Switch back to **Surface** or **Crossings** to compare available metric evidence. [Screened airborne bands](PROFILES.md) support 60 of 87 elevated rail and street candidates in Akihabara. The other 27 are open questions.
 
+## Automatic transport review
+
+The production pass calls `transport_repair.repair(data)` on a local selection before placing the environment. It can repeat the call with the [shared section index](TILE_SEAMS.md#shared-road-sections). Both passes operate in memory and read no additional source files. They preserve the raw tags, profiles, graph, restrictions and survey evidence. Rebuild trial pier reservations when street widths change. The game continues to use its own collision data.
+
+**Roads → Surface → Inspect** shows the previous preview width and lane count alongside a repaired section. The [width checks](CARRIAGEWAYS.md#how-the-section-check-works) first require three or more consistent cuts. On an ordinary ground street, a rejected section can replace the class estimate when the smallest strip count allowing up to 4.5 m per lane yields one to three lanes at least 2.7 m wide. Keep the directional split open on two-way streets. Preserve explicit counts, widths and conflicting or conditional evidence. Exclude parking, shoulder, cycle, bus and lane tags from this estimate. Explicitly unmarked streets cannot gain several strips through this rule.
+
+`design.section_repair` stores the previous design values and issues. `width_evidence` keeps the local observations, including rejected sections. An inferred lane count has `lanes_source=plateau`. A change using neighboring sections adds `shared_section=true`. The viewer distinguishes estimates from tagged counts. When available, **Nearby photos** shows separate surface or lane observations, the photo distance and decision status. Proximity alone cannot establish the photographed street. These observations do not change a road's design or access.
+
+After the original [profile pass](CARRIAGEWAYS.md#vertical-evidence), the production pass can fill an otherwise missing ground interval up to 30 m with a grade up to 6%. It requires a modeled profile whose only gap reason is a missing road face. Both ends need modeled heights on the same alignment or at verified ground-only graph nodes. The new samples carry the label `supported`. No extrapolation extends the ends. Ambiguous levels, clipping breaks, conflicting junctions, bridge or tunnel transitions and mixed terrain and model references stay open.
+
+`transport_repairs` counts `lane_estimates` and `shared_widths` by way, `height_estimates` and `unresolved_height` by supported and missing sample respectively, and `tag_order` by [rail crossing](VIADUCTS.md#reconstruction-and-review-rules). The counts describe the current selection. A way crossing the grid can contribute to more than one window. Run `python3 -B -m unittest test_transport_repair` and `node test_transport_panel.js` from `tools/world-store`.
+
 ## Stored information and checks
 
 The local selection adds `transport_version=1`. Feature indices only have meaning in that saved selection.

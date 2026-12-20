@@ -18,11 +18,12 @@ import environment_checks
 import environment_land
 import registry
 import streetscape
+import transport_repair
 from world_store import encode
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = "jh.environment.v1"
-RULES = 1
+RULES = 2
 DEFAULT = dict(schema="jh.direction.v1", world_key="japan_horizon", profiles=[], sites={})
 
 
@@ -110,7 +111,7 @@ def direct(row, grid, spec):
 
 def build(result, spec, reviews=None):
     grid = grid_for(result["bbox"], spec["world_key"])
-    rows = building_records.build(result, grid, reviews)
+    rows = building_records.build(result, grid, reviews, protected=spec["sites"])
     applied = {}
     ids, landmarks = set(), set()
     for row in rows:
@@ -159,7 +160,8 @@ def build(result, spec, reviews=None):
 def ensure(root, result, progress, force=False):
     spec = configuration(root)
     old = result.get("environment", {})
-    if force or old.get("schema") != SCHEMA or old.get("inputs") != fingerprint(spec):
+    repaired = transport_repair.repair(result)
+    if force or repaired or old.get("schema") != SCHEMA or old.get("inputs") != fingerprint(spec):
         progress("Generating land, buildings and street details")
         result["environment"] = build(result, spec)
     return result["environment"]

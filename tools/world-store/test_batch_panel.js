@@ -19,9 +19,9 @@ const nodes=Object.fromEntries([...read("atlas.html").matchAll(/ id="([^"]+)"/g)
 const text=node=>[node.textContent,...node.children.map(text)].join(" ").trim();
 // 500 m square near 60° N. Check that longitude scaling includes latitude.
 const bbox=[1,60-250/110950,1+1000/111320,60+250/110950];
-const center={window:"tile",x:0,y:0,status:"ready",buildings:320,railways:12,bbox,
+const center={repairs:{footprint_rectangle:28},window:"tile",x:0,y:0,status:"ready",buildings:320,railways:12,bbox,
   review:{remaining_auto:4,manual:4,leased:1,proposed:3,accepted:2}};
-const run={run:"sample",reviewed_sites:2,changed_sites:1,side:3,status:"partial",tiles:[center,{x:-1,y:1,status:"pending",bbox},
+const run={run:"sample",studio:{total:100,completed:80,reused:12,published:false},reviewed_sites:2,changed_sites:1,side:3,status:"partial",tiles:[center,{x:-1,y:1,status:"pending",bbox},
   {x:1,y:-1,status:"failed",error:"Missing data",bbox}],stats:{seams:2,height_resolved:2,height_conflicts:3},
   queue:{automatic:{processed:3,total:8},active:{window:"tile",worker:"opencode",code:"use"},counts:{pending:8,accepted:2,leased:1,proposed:3},manual:4,total:14,budget:{reserved:{tokens:1400}}}};
 let runs=[run,{run:"next",side:1,status:"planned",tiles:[center]},{run:"bad",status:"unreadable",tiles:[]}];
@@ -67,6 +67,9 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   assert.match(text(nodes.batchQueue),/Automatic tasks left 4/);
   assert.match(text(nodes.batchQueue),/Source diagnostics 4/);
   assert.match(text(nodes.batchQueue),/Automatic checks run independently of source warnings/);
+  assert.match(text(nodes.batchEdges),/Rectangular footprints 28/);
+  assert.equal(nodes.studioProgress.value,80);
+  assert.match(text(nodes.studioTotals),/80 of 100 in last checkpoint · 12 reused/);
   assert.match(text(nodes.batchQueue),/Accepted 2/);
   assert.match(text(nodes.batchQueue),/Buildings reviewed 2/);
   assert.match(text(nodes.batchQueue),/Buildings changed 1/);
@@ -104,6 +107,17 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   assert.equal(nodes.batchGrid.children[1],button);
   assert.match(text(nodes.batchInfo),/3 automatic left/);
   assert.match(text(nodes.batchQueue),/Automatic tasks left 3/);
+  run.queue.efficiency={diagnostics:3,unique_calls:7,rule_hits:15,cache_hits:2,abstentions:1,reversals:0,cached_unknown:4,
+    by_code:{street:1,access:3,road_lanes:2}};
+  run.queue.active={window:"tile",worker:"qwen",code:"road_lanes"};
+  await timer();
+  assert.equal(nodes.reviewActive.textContent,"Qwen · Marked lanes · Center");
+  assert.match(text(nodes.batchQueue),/Lower-priority diagnostics 3/);
+  assert.match(text(nodes.batchQueue),/Unique tasks claimed 7/);
+  assert.match(text(nodes.batchQueue),/Local rules \/ cache hits 15 \/ 2/);
+  assert.match(text(nodes.batchQueue),/Abstentions \/ reversals 1 \/ 0/);
+  assert.match(text(nodes.batchQueue),/Reused abstentions 4/);
+  assert.match(text(nodes.batchQueue),/Pending tasks by category Access 3 Road lanes 2 Street 1/);
   run.queue.active=null;
   run.queue.counts.leased=0;
   run.queue.counts.deferred=2;
@@ -133,6 +147,19 @@ vm.runInContext("toggleLayer=describe=layerControls=choose=fit=tab=()=>{}; spati
   await nodes.batchRefresh.click();
   assert.equal(nodes.batchBody.hidden,true);
   assert.match(text(nodes.batchStatus),/No saved grids/);
+  runs=[run,{...run,run:"first",status:"ready",parent:"sample"},
+    {...run,run:"last",status:"ready",parent:"sample"},{...run,run:"busy",parent:"sample"}];
+  await nodes.batchRefresh.click();
+  assert.equal(nodes.batchRun.selectedIndex,0,"Respect the open map");
+  vm.runInContext("world=null",context);
+  nodes.batchRun.value="";
+  runs.push({...run,run:"new",status:"ready"});
+  await nodes.batchRefresh.click();
+  assert.equal(nodes.batchRun.selectedIndex,2,"Prefer the last ready derived run");
+  nodes.batchRun.value="first";
+  runs.push({...run,run:"newer",status:"ready",parent:"sample"});
+  await nodes.batchRefresh.click();
+  assert.equal(nodes.batchRun.selectedIndex,1,"Keep the user's selection");
   context.fetch=async()=>{throw Error("Offline");};
   await nodes.batchRefresh.click();
   assert.match(text(nodes.batchStatus),/Offline/);
