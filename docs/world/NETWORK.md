@@ -4,6 +4,8 @@
 
 Stage 9 turns a local survey into directed movements, fitted profiles, trimmed strips and shared junction triangles. Use the result to find route gaps **before** building collision. The [playable district](BAKING.md) still uses the previous bake. Stage 10 will test wheel contact, bridge structure and continuity.
 
+For stages 9.12–9.19, follow the [repair guide](NETWORK_REPAIR.md). It preserves these original results and produces a separately named network with a replayable decision log.
+
 ## Run locally
 
 Use Python 3.11+ and a trusted checkout with Building Studio. Set `JH_WORLD_STORE` to a private directory outside the repository. The [seven examples](../../tools/world-store/network_examples.py) run without a store. All commands start at the repository root.
@@ -93,7 +95,7 @@ Each real scene passed the Studio input validator. A three-edge path in each cro
 
 The single Akihabara area overlaps the grid. Lengths count tracks and mapped carriageways separately. Station and diagnostic totals include extended approaches. Hachioji's empty measured view is intentional. Its 2,406 profile stations use terrain or inference. The grid uses two supplemental turn surveys, excludes 260 outside movements and retains 22 unresolved turn relations. None of the 58 explicitly blocked transitions leaked into the output. This check cannot establish that every real-world restriction is known.
 
-**Grid review.** Of the expected turns, 99.1% compiled. The 94 missing movements still require work. The grid has 3,017 junction patches and 7,423 strips. Thirteen accepted profile changes cleared 15 checks. Of the remaining clearance conflicts, 115 involve roads and railways, 91 involve railways, 40 involve terrain and 17 involve two roads. Some checks can refer to the same physical structure. There are also 215 support gaps and 976 candidate sites. Before driving, review the Manseibashi route, clear the selected support and approach conflicts and test the **actual wheel surface**. Passing Studio validation alone does not indicate a playable area.
+**Grid review before repair.** Of the expected turns, 99.1% compiled. The baseline has 94 missing movements. The [repair pass](NETWORK_REPAIR.md#pilot-results) recovers 38 of them. The grid has 3,017 junction patches and 7,423 strips. Thirteen accepted profile changes cleared 15 checks. Of the remaining clearance conflicts, 115 involve roads and railways, 91 involve railways, 40 involve terrain and 17 involve two roads. Some checks can refer to the same physical structure. There are also 215 support gaps and 976 candidate sites. Before driving, review the Manseibashi route, clear the selected support and approach conflicts and test the **actual wheel surface**. Passing Studio validation alone does not indicate a playable area.
 
 **Model cost.** With empty decision caches the three small selections needed 1, 2 and 3 calls respectively. The large grid added one more. The seven requests took 12.36 s and reported 2,434 tokens together. Five replies were unknown. Two provisional paved decisions covered 14 Edobashi edges and 206 grid edges. Repeating all four runs required zero new calls. This measures a grouped surface task only. Do not use its rate for image analysis or complex junction review.
 

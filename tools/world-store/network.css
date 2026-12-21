@@ -51,3 +51,10 @@ code{font-size:11px;color:var(--road);overflow-wrap:anywhere}
  #toolbar{left:10px;top:10px;gap:4px}
  #toolbar>*{padding:5px;font-size:12px}
 }
+
+#delta{font-weight:600;color:var(--rail);font-size:16px}
+#breakdown{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;margin-top:9px}
+#breakdown span{font-size:11px;color:var(--mute)}
+#breakdown b{font-size:14px}
+#swap{margin-top:10px;color:var(--rail);width:100%}
+#reason.resolved{color:var(--rail)}

@@ -14,6 +14,8 @@ Use the [terrain flight guide](../../docs/world/ISLAND.md) to prepare a private 
 
 Follow the [stage 9 network guide](../../docs/world/NETWORK.md) with prepared world sources, a terrain revision and Python 3.11+. Run `python3 tools/world-store/network_examples.py` for the seven offline examples or `python3 tools/world-store/network.py --store STORE pilots` to compile the three saved surveys. Open **Network** in the viewer to compare measured and fitted profiles, junction geometry, missing turns, support gaps and clearances. The [timing estimator](../../docs/world/NETWORK.md#stage-911-estimate) compares matched batches. These commands leave the installed map unchanged.
 
+Follow [network repair](../../docs/world/NETWORK_REPAIR.md) to group cases and compare alternatives. With the four original runs ready, use `python3 tools/world-store/network_repair.py pilots --fresh` to publish separate `*_fixed` runs. Add `--qwen N` for at most N live serial requests across the batch. Open **Repaired cases** in the network viewer and use **View original here** to compare the same location.
+
 ## Explore a live selection
 
 On macOS, double-click `WorldViewer.command`. On any desktop run the following from the repository root. On Windows use `py -3` in place of `python3`.

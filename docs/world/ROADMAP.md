@@ -2,7 +2,7 @@
 
 [Game milestones](../../PLAN.md) · [World architecture](../../ARCHITECTURE.md#world) · [Source catalog](RESEARCH.md) · [Pilot checklist](#pilot)
 
-**Next up is 10.1.** Use the [stage 9 network and review report](NETWORK.md#pilot-results) for the Manseibashi route. Resolve flagged approaches and clearances on that route, then generate a continuous driving surface. Keep the playable Akihabara 5 × 5 as a comparison.
+**Next up is 10.1.** Use the [repaired network and remaining cases](NETWORK_REPAIR.md#pilot-results) for the Manseibashi route. Resolve flagged approaches and clearances on that route, then generate a continuous driving surface. Keep the playable Akihabara 5 × 5 as a comparison.
 
 **The next driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
 
@@ -77,12 +77,20 @@ Bring forward parts of stage 12 as repeated questions appear in the [existing qu
 - [x] **9.7.** Solve each junction with all approaches. Trim approach strips at shared edges. A same-level junction owns one continuous surface. Lane movements define paths across it and add no asphalt. Only explicit links connect levels.
 - [x] **9.8–9.10.** Solve static [railways](RAILWAYS.md), roads, water crossings, bridge undersides, tunnels and support clearances together. Compare candidate repairs against the evidence and all affected routes. Save the selected reconstruction and uncertainty.
 - [x] **9.11.** [Estimate the workload](NETWORK.md#stage-911-estimate) on matching full and graph-only batches. Separate Tokyo geometry, serial model calls, Japan graph time and engineering effort. Leave the national import for a separate decision.
+- [x] **9.12.** Group missing movements by junction, crossings by carrier pair and support gaps by deck. Keep every individual observation and expose its local evidence.
+- [x] **9.13.** Recheck the swept road and rail footprints, fit eligible inferred heights, retry short approach strips and search for complete support layouts.
+- [x] **9.14.** Generate bounded alternatives for the same legal movements and structures. Check neighboring intersections, observed samples and existing supports.
+- [x] **9.15.** Let one serial Qwen worker rank valid lane and support options. Cap requests, admit an unknown answer and keep geographic identifiers local.
+- [x] **9.16.** Audit the compiled scene, roll back regressions, keep the original run intact and replay each repair offline.
+- [x] **9.17.** Cache exact decisions. Transfer only unanimous preferences from separate sites, cells and prompt contexts. Revalidate each use.
+- [x] **9.18.** Regenerate all three pilots and the Akihabara grid. Compare cases at the same camera position and report the remaining issues separately.
+- [x] **9.19.** [Estimate processing time](NETWORK_REPAIR.md#time-and-scope) including local repair. Record serial inference separately and retain the national import allowance.
 
 **Simplification rule.** Approximate lane counts, curves and the layout of an interchange when evidence is weak. A simpler junction is acceptable if it preserves required routes, access, separation and clearances. Compare the allowed entrance-to-exit pairs before and after. If a shortcut would join independent roads, keep them separate and flag the gap. Qwen can rank plausible alternatives.
 
 **Pass when** every expected movement in the examples is reachable, forbidden pairs stay unreachable and changing the selection boundary leaves the solved junction intact. Inspect measured and reconstructed profiles separately in all three pilot areas.
 
-**Checked on the pilot.** The [network guide](NETWORK.md) covers the seven scenes, all 94 ordered pairs, unchanged junctions after moving the display boundary, three real pilots and a 5 × 5 grid. Use [Network](http://127.0.0.1:18796/network) for measured and fitted profiles. The grid retained 10,291 of 10,385 expected movements. The remaining 94, unresolved restrictions, profile warnings, support gaps and clearance conflicts stay open. Stage 9 checks the reconstruction tools. A driving route needs separate acceptance under stage 10.
+**Checked on the pilot.** The [original solver](NETWORK.md#pilot-results) passed the seven examples and all 94 ordered edge pairs. The [repair pass](NETWORK_REPAIR.md) regenerated and replayed four local areas. In the [Akihabara grid](http://127.0.0.1:18796/network#akihabara_5x5_fixed), 10,329 of 10,385 expected movements compiled. Of 685 observations, 485 remain in 371 groups. Check the unresolved turn relations and profile warnings separately. Route acceptance and wheel contact remain open under stage 10.
 
 <a id="drive"></a>
 ## 10. Continuous driving surfaces and structures

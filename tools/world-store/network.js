@@ -129,13 +129,14 @@ function draw() {
         g.fillStyle = "#f2c691";
         for (const pier of data.supports) {
             if (!visible(index.get(pier.edge))) continue;
+            g.fillStyle = pier.method ? "#5ce0bd" : "#f2c691";
             const [x,y] = project([pier.x,pier.y,pier.top_m]);
             const foot = project([pier.x,pier.y,pier.foot_m])[1];
             g.fillRect(x-1.6,y-1.6,3.2,Math.max(3.2,foot-y));
         }
     }
     if (!observed && task) {
-        g.strokeStyle = color.warn; g.lineWidth = 2;
+        g.strokeStyle = task.fixed ? color.rail : color.warn; g.lineWidth = 2;
         g.beginPath(); g.arc(...project(task.point),12,0,Math.PI*2); g.stroke();
     }
     g.fillStyle = "#e6f1f5";
@@ -199,11 +200,12 @@ function review(step = 0) {
         (step > 0 ? 0 : list.length-1) : (selection + step + list.length) % list.length;
     task = list[selection];
     $("prev").disabled = $("next").disabled = !list.length;
+    $("reason").classList.toggle("resolved",type === "changes");
     $("reason").textContent = task ? (selection+1) + " / " + list.length + " · " + task.label :
-        list.length + " open · " + (list.length ? "Use the arrows to inspect" : "No cases in this group");
+        list.length + (type === "changes" ? " improved · " : " open · ") + (list.length ? "Use the arrows to inspect" : "No cases in this group");
     if (task) {
-        $("layer").value = "review";
-        if (type === "support") $("piers").checked = true;
+        $("layer").value = task.fixed ? "studio" : "review";
+        if (type === "support" || task.support) $("piers").checked = true;
         for (const id of task.edges) if (index.has(id)) $(index.get(id).network).checked = true;
         focus = index.get(task.edges[0]);
         [cx,cy,cz] = task.point;
@@ -213,7 +215,36 @@ function review(step = 0) {
     redraw();
 }
 
-function populate() {
+function comparison() {
+    const entry = data.record, fix = entry.repair;
+    $("repairs").hidden = !fix;
+    $("changed").hidden = !fix;
+    if (!fix && $("type").value === "changes") $("type").value = "missing";
+    const other = runs.findIndex(row => fix ? row.result === fix.parent : row.repair?.parent === entry.result);
+    $("swap").hidden = other < 0;
+    $("swap").textContent = fix ? "View original here" : "View repairs here";
+    $("swap").onclick = () => {
+        if (!data || other < 0) return;
+        $("run").selectedIndex = other;
+        load({cx,cy,cz,zoom,id:focus?.id});
+    };
+    if (!fix) return;
+    const {before,after} = fix;
+    $("delta").textContent = (before.total-after.total) + " cleared · " + after.total + " open";
+    $("breakdown").replaceChildren();
+    for (const [key,label] of [["turn","Turns"],["conflict","Clearances"],
+                               ["unresolved","Missing evidence"],["support","Support gaps"]]) {
+        const group = document.createElement("span"), values = document.createElement("b");
+        values.textContent = before[key] + " → " + after[key];
+        group.append(label,values);
+        $("breakdown").append(group);
+    }
+    $("effort").textContent = after.groups + " open cases · " + entry.seconds.toFixed(1) +
+        " s · " + entry.review.calls + " live calls · " + entry.review.cached + " cached · " +
+        entry.review.rules + " by rule. Provisional geometry.";
+}
+
+function populate(camera) {
     const s = data.record.stats;
     const summary = $("summary");
     summary.replaceChildren();
@@ -227,6 +258,7 @@ function populate() {
         (s.missing_turn_windows ? " · incomplete survey" : "") + (s.scene ? "" : " · no validated scene");
     data.edges.sort((a,b) => a.layer-b.layer || a.id.localeCompare(b.id));
     index = new Map(data.edges.map(e => [e.id,e]));
+    comparison();
     tasks = {missing:[], clearance:[], support:[], profile:[]};
     for (const [node,from,to] of data.missing) {
         const a = index.get(from), b = index.get(to);
@@ -255,12 +287,26 @@ function populate() {
     }
     for (const group of Object.values(tasks))
         for (const t of group) for (const id of t.edges) index.get(id).problem = true;
+    tasks.changes = (data.changes || []).map(change => {
+        const [x,y] = change.point;
+        const edge = index.get(change.edges[0]);
+        const nearest = edge.samples.reduce((a,b) =>
+            Math.hypot(a[0]-x,a[1]-y) < Math.hypot(b[0]-x,b[1]-y) ? a : b);
+        return {point:[x,y,nearest[2]], edges:change.edges, fixed:true, support:change.kind==="support",
+            label:change.count + " cleared · " + change.methods.map(human).join(", ")};
+    });
     focus = data.edges.filter(e => e.core_m && $(e.network).checked).sort((a,b) =>
         (b.basis.includes("observed") - a.basis.includes("observed")) || b.core_m-a.core_m)[0] || data.edges[0];
-    review(); profile(); home();
+    review();
+    if (camera) {
+        ({cx,cy,cz,zoom} = camera);
+        focus = index.get(camera.id) || focus;
+        draw();
+    } else home();
+    profile();
 }
 
-async function load() {
+async function load(camera) {
     const token = ++ticket;
     const {name,result} = runs[$("run").selectedIndex];
     display("Loading " + human(name) + "…");
@@ -276,11 +322,12 @@ async function load() {
         if (token !== ticket) return;
         if (!response.ok) throw Error(payload.error);
         data = payload;
-        populate();
+        populate(camera);
+        history.replaceState(null,"","#"+name);
     } catch (e) { if (token === ticket) display(e.message); }
 }
 
-$("run").onchange = load;
+$("run").onchange = () => load();
 $("type").onchange = () => { if (data) review(); };
 $("next").onclick = () => { if (data) review(1); };
 $("prev").onclick = () => { if (data) review(-1); };
@@ -332,5 +379,7 @@ fetch("/api/networks").then(async response => {
         option.textContent = human(name).replace(/^\w/, ch => ch.toUpperCase()).replace("5x5","5 × 5");
         option.value = name; $("run").append(option);
     }
+    const deepLink = runs.findIndex(row => row.name === location.hash.slice(1));
+    if (deepLink >= 0) $("run").selectedIndex = deepLink;
     if (runs.length) await load(); else display("No saved networks. Run network.py pilots first.");
 }).catch(err => display(err.message));

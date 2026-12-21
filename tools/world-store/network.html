@@ -33,9 +33,15 @@
   <h2>Study area</h2>
   <select id="run" aria-label="Study area"></select>
   <div id="summary"></div>
+  <div id="repairs" hidden>
+   <h2>Repair results</h2>
+   <div id="delta"></div><div id="breakdown"></div>
+   <p id="effort"></p>
+  </div>
+  <button id="swap" hidden>Compare</button>
   <h2>Route checks</h2>
   <p id="states"></p>
-  <div id="review"><select id="type" aria-label="Review group"><option value="missing">Missing turns</option><option value="clearance">Crossings</option><option value="support">Support gaps</option><option value="profile">Profiles</option></select>
+  <div id="review"><select id="type" aria-label="Review group"><option value="missing">Missing turns</option><option value="clearance">Crossings</option><option value="support">Support gaps</option><option value="profile">Profiles</option><option value="changes" id="changed" hidden>Repaired cases</option></select>
    <button id="prev" aria-label="Previous issue">←</button><button id="next" aria-label="Next issue">→</button></div>
   <p id="reason"></p>
   <h2>Selected alignment</h2>
