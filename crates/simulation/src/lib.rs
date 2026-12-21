@@ -8,7 +8,7 @@ mod obstacles;
 pub use baked::{BakedMap, Block, Span, Terrain};
 pub use district::{District, Plot, Rail, Road, RoadKind};
 pub use flat::FlatRun;
-pub use map::MapIndex;
+pub use map::{MapIndex, MapTriangle};
 pub use obstacles::PostState;
 mod presets;
 mod setup;
@@ -125,12 +125,13 @@ impl Simulation {
         self.setup = self.original;
         self.tune = Tune::default();
         if self.track.map.is_some() {
-            self.restart_at(
+            self.restart_on(
                 Point {
                     yaw: self.car.yaw,
                     ..self.ground()
                 },
                 0.,
+                self.car.support,
             );
         } else if self.car.x < district::JOIN {
             let c = &self.car;
@@ -163,7 +164,16 @@ impl Simulation {
     }
 
     fn restart_at(&mut self, point: Point, speed: f32) {
+        self.restart_on(point, speed, None);
+    }
+
+    fn restart_on(&mut self, point: Point, speed: f32, previous: Option<u32>) {
         self.car = Car::with_setup(point, speed.clamp(0., 70.), &self.setup);
+        if let Some(map) = &self.track.map {
+            self.car.support = map
+                .support_at(point.x, point.y, point.z, previous)
+                .map(|v| v.0);
+        }
         if self.track.map.is_some() || point.x < district::JOIN {
             let ground = self.ground();
             self.car.y = ground.y;

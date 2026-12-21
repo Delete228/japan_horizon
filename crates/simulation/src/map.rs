@@ -1,9 +1,11 @@
-//! Local free roam. The previous support height identifies the level at crossings.
+//! Local free roam. Triangle maps follow pavement owners across shared vertices.
+mod pavement;
 use super::{
     BakedMap, Block, Car, Point, Span, Terrain,
     collision::{self, CONTACT_MARGIN, Contact},
     obstacles,
 };
+pub use pavement::MapTriangle;
 
 /// Maximum step between compatible road surfaces, in meters. Crossing a deck
 /// from below requires a continuous approach at the lower level.
@@ -13,12 +15,13 @@ const STEP: f32 = 0.8;
 pub struct MapIndex {
     roads: Tree,
     solids: Tree,
+    pavement: pavement::Pavement,
     bounds: [f32; 4],
 }
 
 // Median split, stored in preorder. Each item is stored once, even for a long
 // span. A rejected branch skips its entire subtree without a stack or a heap.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct Tree(Vec<Node>);
 
 #[derive(Clone, Debug)]
@@ -104,6 +107,7 @@ impl MapIndex {
         Self {
             roads,
             solids,
+            pavement: pavement::Pavement::default(),
             bounds,
         }
     }
@@ -176,6 +180,9 @@ impl BakedMap {
 
     pub(super) fn ground(&self, c: &Car) -> Point {
         let (x, z) = (c.x, c.z);
+        if !self.triangles.is_empty() {
+            return self.pavement_ground(c).0;
+        }
         let road = self.surfaces(x, c.y, z, 0.).min_by(|(i, a), (j, b)| {
             a.distance
                 .total_cmp(&b.distance)
@@ -206,6 +213,9 @@ impl BakedMap {
     }
 
     pub(super) fn wheel_surfaces(&self, c: &Car) -> [f32; 4] {
+        if !self.triangles.is_empty() {
+            return self.pavement_grip(c);
+        }
         let (s, k) = c.yaw.sin_cos();
         std::array::from_fn(|i| {
             let [right, along] = c.hub_offset(i);
@@ -222,14 +232,14 @@ impl BakedMap {
 
     // Keep the whole body inside the installed area. If the next step down
     // exceeds the level tolerance, use the edge of the union of nearby decks.
-    fn edges(&self, c: &mut Car, touching: &mut bool) -> bool {
+    fn edges(&self, c: &mut Car, touching: &mut bool, exit: f32) -> bool {
         let [w, n, e, s] = self.index.bounds;
         let [rear, front, width] = collision::bounds(c);
         let (sin, cos) = c.yaw.sin_cos();
         let mut contacts = [Contact::default(); 8];
         let mut count = 0;
         let mut gap = f32::INFINITY;
-        let raised = (self.terrain.height(c.x, c.z) - c.y).abs() > STEP * 0.5;
+        let raised = (self.terrain.height(c.x, c.z) - c.y).abs() > exit * 0.5;
         for along in [rear, front] {
             for across in [-width, width] {
                 let x = c.x + along * sin + across * cos;
@@ -247,18 +257,23 @@ impl BakedMap {
                 add(x - e, 1., 0.);
                 add(n - z, 0., -1.);
                 add(z - s, 0., 1.);
-                if raised
-                    && (self.terrain.height(x, z) - c.y).abs() > STEP
-                    && let Some((_, p)) = self.surfaces(x, c.y, z, 4.).min_by(|(_, a), (_, b)| {
-                        (a.distance - a.width).total_cmp(&(b.distance - b.width))
-                    })
-                    && p.distance > 0.
-                {
-                    add(
-                        p.distance - p.width,
-                        p.offset[0] / p.distance,
-                        p.offset[1] / p.distance,
-                    );
+                if raised && (self.terrain.height(x, z) - c.y).abs() > exit {
+                    if !self.triangles.is_empty() {
+                        if let Some((depth, nx, nz)) = self.pavement_edge(c, x, z) {
+                            add(depth, nx, nz);
+                        }
+                    } else if let Some((_, p)) =
+                        self.surfaces(x, c.y, z, 4.).min_by(|(_, a), (_, b)| {
+                            (a.distance - a.width).total_cmp(&(b.distance - b.width))
+                        })
+                        && p.distance > 0.
+                    {
+                        add(
+                            p.distance - p.width,
+                            p.offset[0] / p.distance,
+                            p.offset[1] / p.distance,
+                        );
+                    }
                 }
             }
         }
@@ -276,11 +291,17 @@ impl BakedMap {
         let radius = front.max(-rear).hypot(width) + 0.08;
         let blocks = self.near_blocks(c.x, c.z, radius);
         let impact = obstacles::resolve_blocks(c, blocks, building);
-        let edge = self.edges(c, touching);
-        let ground = self.ground(c);
+        let exit = self.exit_tolerance(last, c.support);
+        let edge = self.edges(c, touching, exit);
+        let (ground, support) = if self.triangles.is_empty() {
+            (self.ground(c), None)
+        } else {
+            self.pavement_ground(c)
+        };
         // Fallback for a gap wider than the vehicle or an abrupt, unsupported
         // height change. Never teleport a car from a viaduct to the street.
-        if (ground.y - last.y).abs() > STEP {
+        let max_change = if support.is_some() { STEP } else { exit };
+        if (ground.y - last.y).abs() > max_change {
             c.x = last.x;
             c.z = last.z;
             c.speed = 0.;
@@ -289,6 +310,7 @@ impl BakedMap {
             return impact || edge;
         }
         let (sin, cos) = (c.yaw - ground.yaw).sin_cos();
+        c.support = support;
         c.y = ground.y;
         c.pitch = ground.pitch * cos + c.pitch_bias;
         c.roll = ground.pitch * sin + c.roll_bias;

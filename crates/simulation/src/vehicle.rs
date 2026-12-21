@@ -183,6 +183,8 @@ impl Default for Geometry {
 #[derive(Clone, Copy, Default, Debug)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Car {
+    /// Physical pavement owner in a triangle district. None on terrain and legacy tracks.
+    pub support: Option<u32>,
     pub x: f32,
     pub y: f32,
     pub z: f32,
