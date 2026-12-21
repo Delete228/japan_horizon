@@ -2,9 +2,9 @@
 
 [Game milestones](../../PLAN.md) · [World architecture](../../ARCHITECTURE.md#world) · [Source catalog](RESEARCH.md) · [Pilot checklist](#pilot)
 
-**Next up is 8.1.** Compare one coastal and one mountain sample, then index the ground grids for Honshu. Use the [stage 7 world sources](WORLD_SOURCES.md) to pin evidence and keep missing coverage visible. Keep the playable Akihabara 5 × 5 as a comparison.
+**Next up is 9.1.** Define editable road and rail alignments with junction examples. Use the [Honshu flight viewer](ISLAND.md) and [stage 7 world sources](WORLD_SOURCES.md) for terrain and identity checks. Keep the playable Akihabara 5 × 5 as a comparison.
 
-**The first visible result** is a browser flight over Honshu with a switch between available terrain resolutions and a coverage overlay. **The first driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
+**The next driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
 
 ## How the parts fit together
 
@@ -26,7 +26,7 @@ A check on stages 1–6 records a **working pilot**. Keep release checks open un
 
 - [x] **1–6.** [Source research through the local driving pilot](#pilot).
 - [x] **7.** [World sources and area selection](#sources)
-- [ ] **8.** [Honshu terrain, water and land cover](#terrain)
+- [x] **8.** [Honshu terrain, water and land cover](#terrain)
 - [ ] **9.** [Road and rail network](#network)
 - [ ] **10.** [Continuous driving surfaces and structures](#drive)
 - [ ] **11.** [Districts, lots and building shapes](#districts)
@@ -35,7 +35,7 @@ A check on stages 1–6 records a **working pilot**. Keep release checks open un
 - [ ] **14.** [Reproducible synthesis and regional packages](#synthesis)
 - [ ] **15.** [Streaming, device tests and expansion](#expansion)
 
-Start 9.1 alongside the terrain work once coordinates and IDs are agreed. Bring forward parts of stage 12 as repeated questions appear in the [existing queue](REVIEW_QUEUE.md). Use small test packages throughout. Large production runs come after the driving checks.
+Bring forward parts of stage 12 as repeated questions appear in the [existing queue](REVIEW_QUEUE.md). Use small test packages throughout. Large production runs come after the driving checks.
 
 <a id="sources"></a>
 ## 7. World sources and area selection
@@ -58,13 +58,15 @@ Start 9.1 alongside the terrain work once coordinates and IDs are agreed. Bring 
 <a id="terrain"></a>
 ## 8. Honshu terrain, water and land cover
 
-- [ ] **8.1.** Index GSI ground grids. Start with a 10 m base and prefer compatible 5 m, 1 m or finer local surveys where available. Preserve voids and resolution boundaries. Test one coastal and one mountainous sample before processing the island.
-- [ ] **8.2.** Stream a terrain preview in the browser. Support WASD flight, mouse look, speed control, jumping to a place, selecting an area and inspecting elevation, source, resolution and gaps.
-- [ ] **8.3–8.4.** Align land and sea, then solve lakes, rivers and canals with their own water levels, banks and downstream profiles. Preserve islands, embankments and space below bridges.
-- [ ] **8.5–8.6.** Map broadleaf and conifer forests, evergreen and deciduous groups, bamboo, grass, rice paddies, other fields and built land. Fall back to broader classes or unknown where needed. Place individual trees after roads and lots are reserved.
-- [ ] **8.7.** Store cuts, fills, banks, portals and foundation adjustments as reversible local changes to the base terrain.
+- [x] **8.1.** Index GSI ground grids. Start with a 10 m base and prefer compatible 5 m, 1 m or finer local surveys where available. Preserve voids and resolution boundaries. Test one coastal and one mountainous sample before processing the island.
+- [x] **8.2.** Stream a terrain preview in the browser. Support WASD flight, mouse look, speed control, jumping to a place, selecting an area and inspecting elevation, source, resolution and gaps.
+- [x] **8.3–8.4.** Align land and sea, then solve lakes, rivers and canals with their own water levels, banks and downstream profiles. Preserve islands, embankments and space below bridges.
+- [x] **8.5–8.6.** Map broadleaf and conifer forests, evergreen and deciduous groups, bamboo, grass, rice paddies, other fields and built land. Fall back to broader classes or unknown where needed. Place individual trees after roads and lots are reserved.
+- [x] **8.7.** Store cuts, fills, banks, portals and foundation adjustments as reversible local changes to the base terrain.
 
 **Pass when** the viewer can fly from Tokyo Bay to the mountains without visible cracks at resolution changes. Inspect the same river, shoreline and missing-data sample at two scales. Turning off local adjustments restores the original ground.
+
+**Checked on the pilot.** The [stage 8 report](ISLAND.md#pilot-checks) covers the browser flight from Tokyo Bay past Fuji, two-scale shoreline and river checks, the raw DEM void and the reversible cut. The full island has a coarse overview. Review fine coverage per site, water estimates and survey compatibility before using the terrain for a road deck.
 
 <a id="network"></a>
 ## 9. Road and rail network

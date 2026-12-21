@@ -6,6 +6,10 @@ A standalone desktop tool for exploring [Japan Horizon source data](../../docs/w
 
 With a saved selection, run `python3 tools/world-store/world_sources.py --store STORE coverage` from the repository root. Replace `STORE` with the private data directory. The [world sources guide](../../docs/world/WORLD_SOURCES.md) covers polygon and route selection, overlapping windows, revisions, shared points and protected edits. This stage leaves the viewer, published Studio grid and installed map unchanged.
 
+## Fly over Honshu
+
+Use the [terrain flight guide](../../docs/world/ISLAND.md) to prepare a private overview, inspect elevation sources, water, land cover and local edits, or save a polygon for stage 7. With an existing store, run `python3 tools/world-store/island.py --store STORE prepare --overview --pilots` once to download the initial grids. Start the viewer with the same store and choose **Honshu** or open [the flight view](http://127.0.0.1:18796/island). Flight uses local data. Only **Load GSI detail** requests additional grids.
+
 ## Explore a live selection
 
 On macOS, double-click `WorldViewer.command`. On any desktop run the following from the repository root. On Windows use `py -3` in place of `python3`.

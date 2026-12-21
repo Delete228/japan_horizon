@@ -92,8 +92,8 @@ def _snapshot(folder, key, url, source, online, parse, limit, **extra):
     return value, record
 
 
-def _png(data):
-    """Decode just GSI's 256 × 256 noninterlaced RGB8 elevation format."""
+def _png(data, *, alpha=False):
+    """Decode just GSI's 256 × 256 noninterlaced RGB8 elevation or RGBA8 cover format."""
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Expected a PNG elevation tile")
     offset, packed = 8, bytearray()
@@ -104,7 +104,7 @@ def _png(data):
         if zlib.crc32(data[offset+4:end]) != struct.unpack_from(">I", data, end)[0]:
             raise ValueError("Bad PNG checksum")
         if offset == 8:
-            if tag != b"IHDR" or data[start:end] != struct.pack(">II5B", 256, 256, 8, 2, 0, 0, 0):
+            if tag != b"IHDR" or data[start:end] != struct.pack(">II5B", 256, 256, 8, 6 if alpha else 2, 0, 0, 0):
                 raise ValueError("Unexpected GSI PNG format")
         elif tag == b"IDAT":
             packed.extend(data[start:end])
@@ -114,21 +114,23 @@ def _png(data):
     else:
         raise ValueError("Incomplete PNG")
     decoder = zlib.decompressobj()
-    size = 256 * 769
+    channels = 4 if alpha else 3
+    stride = 256 * channels
+    size = 256 * (stride + 1)
     rows = decoder.decompress(packed, size + 1)
     if len(rows) != size or not decoder.eof:
         raise ValueError("Wrong PNG scanline count")
-    pixels = bytearray(256 * 768)
+    pixels = bytearray(256 * stride)
     for row in range(256):
-        mode = rows[row * 769]
+        mode = rows[row * (stride + 1)]
         if mode > 4:
             raise ValueError("Unknown PNG filter")
-        for i in range(768):
-            j = row * 768 + i
-            left = pixels[j-3] if i >= 3 else 0
-            above = pixels[j-768] if row else 0
+        for i in range(stride):
+            j = row * stride + i
+            left = pixels[j-channels] if i >= channels else 0
+            above = pixels[j-stride] if row else 0
             if mode == 4:  # Paeth
-                corner = pixels[j-771] if row and i >= 3 else 0
+                corner = pixels[j-stride-channels] if row and i >= channels else 0
                 a, b = abs(above - corner), abs(left - corner)
                 c = abs(above + left - 2 * corner)
                 delta = left if a <= b and a <= c else above if b <= c else corner
@@ -136,7 +138,7 @@ def _png(data):
                 delta = (left + above) // 2
             else:
                 delta = left if mode == 1 else above if mode == 2 else 0
-            pixels[j] = (rows[row*769 + 1 + i] + delta) & 255
+            pixels[j] = (rows[row*(stride + 1) + 1 + i] + delta) & 255
     return pixels
 
 

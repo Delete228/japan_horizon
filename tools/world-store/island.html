@@ -1,0 +1,97 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Honshu · Japan Horizon</title>
+<link rel="stylesheet" href="/island.css">
+<script defer src="/island_render.js"></script>
+<script defer src="/island.js"></script>
+</head>
+<body>
+<canvas id="terrain" tabindex="0" aria-label="Terrain flight. Drag to look around. Scroll to approach. Use WASD to fly and Q or E to descend or climb."></canvas>
+<header>
+  <div class="bar brand">
+    <a href="/" title="Return to world viewer" aria-label="World viewer"><svg viewBox="0 0 40 40" width="36" height="36"><circle cx="20" cy="20" r="20" fill="#df613f"/><path d="M1 26L11 19L14 21L23 10L39 26L30 24L23 18L21 21L18 20L12 26Z" fill="white"/><path d="M5 30H35M11 34H29" stroke="white" stroke-width="1.5"/></svg></a>
+    <div>Honshu<small>JAPAN HORIZON</small></div>
+    <select id="place" aria-label="Fly to">
+      <option value="fuji">Mount Fuji</option><option value="honshu">All Honshu</option>
+      <option value="bay">Tokyo Bay</option><option value="kanda">Kanda River</option>
+      <option value="hachioji">Hachioji</option><option value="biwa">Lake Biwa</option>
+      <option value="custom" disabled>Free flight</option>
+    </select>
+    <button id="locate" title="Go to coordinates" aria-label="Go to coordinates"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button>
+  </div>
+  <nav class="bar" aria-label="Map layer">
+    <button data-mode="relief" aria-pressed="true">Relief</button>
+    <button data-mode="land" aria-pressed="false">Land cover</button>
+    <button data-mode="coverage" aria-pressed="false">Sources</button>
+  </nav>
+  <div class="bar tools">
+    <button id="select" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="4 3"/></svg>Select area</button>
+    <button id="help" aria-label="Flight guide" title="Flight guide">?</button>
+  </div>
+</header>
+<aside id="legend" class="bar" hidden></aside>
+<div id="status" role="status">Loading terrain…</div>
+<section id="area" class="bar" hidden>
+  <div class="line"><b id="size">Drag across the terrain</b><button id="clear" aria-label="Clear selection">×</button></div>
+  <div id="chosen" hidden>
+    <div class="line"><select id="detail" aria-label="Download detail">
+      <option value="14">10 m</option><option value="15">5 m</option><option value="17">1 m</option>
+    </select><button class="active" id="fetch">Load GSI detail</button></div>
+    <div class="line"><button id="save">Save GeoJSON ↓</button><span>12 tiles max</span></div>
+  </div>
+</section>
+<div class="dial">
+  <button id="north" title="Face north" aria-label="Face north"><span>N</span>
+    <svg viewBox="0 0 36 36"><path d="M18 1L24 18L18 15L12 18Z" fill="#de5b3e"/><path d="M18 35L24 18L18 21L12 18Z" fill="#26524d"/></svg>
+  </button>
+  <button id="up" title="Climb (E)" aria-label="Climb">+</button><button id="down" title="Descend (Q)" aria-label="Descend">−</button>
+</div>
+<div id="reticle"></div>
+<section class="bar panel flight">
+  <div class="line"><small>FLIGHT</small><b id="altitude">—</b></div>
+  <label class="line">Speed <input type="range" id="speed" min="0" max="8" step="0.1" value="4"><output id="rate" for="speed"></output></label>
+  <details id="settings" open>
+    <summary>Terrain settings</summary>
+    <label class="line">Grid source<select id="zoom">
+      <option value="17">Best available</option><option value="15">Up to 5 m</option>
+      <option value="14">Up to 10 m</option><option value="8">Overview</option>
+    </select></label>
+    <label class="line">Vertical scale<input type="range" id="stretch" min="1" max="8" step=".5" value="1"><output id="scale" for="stretch">1×</output></label>
+    <div class="line"><label><input type="checkbox" id="water" checked>Water</label>
+      <label><input type="checkbox" id="edits" checked>Local edits</label></div>
+  </details>
+  <div class="tip">WASD fly · Q / E altitude · Shift boost</div>
+</section>
+<section class="bar panel sample">
+  <div class="line"><small id="where">SAMPLE</small><span id="coord">—</span></div>
+  <div id="elevation">—</div>
+  <div id="class">Move over the terrain to inspect</div>
+  <div id="source"></div><div id="change"></div>
+  <div class="tip" id="spacing">Waiting for the grid</div>
+</section>
+<footer>Derived from <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer">国土地理院</a> · GLCNMO v2 · <button id="credits">Data credits</button></footer>
+<dialog id="jump">
+  <form id="coords">
+    <h2>Fly to coordinates</h2>
+    <label>Latitude (° N)<input type="number" required step="any" min="33.35" max="41.65" id="lat"></label>
+    <label>Longitude (° E)<input type="number" required step="any" min="130.7" max="142.2" id="lon"></label>
+    <label>Altitude (m)<input type="number" required min="20" max="1400000" id="alt"></label>
+    <div class="line"><button type="button" id="cancel">Cancel</button><button class="active">Fly here</button></div>
+  </form>
+</dialog>
+<dialog id="guide">
+  <form method="dialog"><button aria-label="Close" class="close">×</button></form>
+  <h2>Honshu flight guide</h2>
+  <p>Drag to look around, scroll to approach the pointer or double-click a point to fly above it. W, A, S and D move horizontally. E climbs and Q descends. Hold Shift for a faster flight. Press N to face north.</p>
+  <p>Use Select area and drag to export a polygon or load more detail. Each download adds up to 12 GSI tiles. A 5 m request checks three surveys. Escape clears the selection.</p>
+  <p>Each reading describes the nearest displayed grid vertex. Purple hatching indicates missing height. Turn off Water to see voids below it. The survey, the spacing of the downloaded pixels and the spacing of preview vertices can differ. Vertical scale only changes the view.</p>
+  <h3>Local revision</h3>
+  <p id="revision"></p>
+  <p>Elevation and processed GLCNMO v2 (2008) · <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer">GSI</a>, Chiba University and collaborating organizations. Local overlays may include <a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noreferrer">MLIT Project PLATEAU</a>, MAFF and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL</a>. Coarse land cover and inferred water levels are provisional. Snow shading is illustrative.</p>
+</dialog>
+</body>
+</html>

@@ -26,6 +26,7 @@ import context_layers
 import environment
 import generation
 import heights
+import island
 import landscape
 import plots
 import profiles
@@ -41,6 +42,10 @@ import world_store as store
 HERE = Path(__file__).resolve().parent
 PILOT = (139.76824, 35.69535, 139.77376, 35.69985)
 ASSETS = {
+    "/island": ("island.html", "text/html"),
+    "/island.css": ("island.css", "text/css"),
+    "/island.js": ("island.js", "text/javascript"),
+    "/island_render.js": ("island_render.js", "text/javascript"),
     "/": ("atlas.html", "text/html"),
     "/atlas.css": ("atlas.css", "text/css"),
     "/environment.js": ("environment.js", "text/javascript"),
@@ -178,6 +183,7 @@ class Viewer(ThreadingHTTPServer):
         self.root, self.online = root, online
         self.lock = threading.Lock()
         self.status = "Ready"
+        self.terrain = island.Service(root, online)
         self.bake_lock = threading.Lock()
         self.bake = None
         with closing(store.connect(root, create=True)):
@@ -282,7 +288,8 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get("X-World-Viewer") != "1"
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {})
-        if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch", "/api/studio", "/api/generation"):
+        if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch",
+                             "/api/studio", "/api/generation", "/api/island"):
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -290,6 +297,16 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected a small JSON selection.")
             self.connection.settimeout(10)
             value = json.loads(self.rfile.read(length))
+            if self.path == "/api/island":
+                try:
+                    result = self.server.terrain.request(value)
+                except RuntimeError as exc:
+                    return self.reply(409, {"error": str(exc)})
+                except ValueError as exc:
+                    return self.reply(400, {"error": str(exc)})
+                except landscape.ERRORS:
+                    return self.reply(422, {"error": "Cannot read the terrain revision."})
+                return self.reply(200, result)
             if self.path == "/api/generation":
                 if not isinstance(value, dict):
                     raise ValueError("Expected a generation request.")
