@@ -20,6 +20,7 @@ import webbrowser
 import acquire
 import carriageways
 import movements
+import network_view
 import roadgraph
 import viaducts
 import context_layers
@@ -42,6 +43,9 @@ import world_store as store
 HERE = Path(__file__).resolve().parent
 PILOT = (139.76824, 35.69535, 139.77376, 35.69985)
 ASSETS = {
+    "/network": ("network.html", "text/html"),
+    "/network.css": ("network.css", "text/css"),
+    "/network.js": ("network.js", "text/javascript"),
     "/island": ("island.html", "text/html"),
     "/island.css": ("island.css", "text/css"),
     "/island.js": ("island.js", "text/javascript"),
@@ -267,6 +271,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, self.server.generation_status())
             except production.ERRORS:
                 return self.reply(422, {"error": "Cannot read generation progress."})
+        if self.path == "/api/networks":
+            try:
+                return self.reply(200, network_view.listing(self.server.root))
+            except production.ERRORS + (KeyError, TypeError):
+                return self.reply(422, {"error": "Cannot read local networks."})
         if self.path == "/api/batches":
             try:
                 return self.reply(200, production.overview(self.server.root))
@@ -289,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {})
         if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch",
-                             "/api/studio", "/api/generation", "/api/island"):
+                             "/api/studio", "/api/generation", "/api/island", "/api/network"):
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -297,6 +306,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected a small JSON selection.")
             self.connection.settimeout(10)
             value = json.loads(self.rfile.read(length))
+            if self.path == "/api/network":
+                try:
+                    return self.reply(200, network_view.view(self.server.root, value))
+                except ValueError as exc:
+                    return self.reply(400, {"error": str(exc)})
+                except production.ERRORS + (KeyError, TypeError):
+                    return self.reply(422, {"error": "Cannot read this network."})
             if self.path == "/api/island":
                 try:
                     result = self.server.terrain.request(value)
