@@ -2,7 +2,7 @@
 
 [Game milestones](../../PLAN.md) · [World architecture](../../ARCHITECTURE.md#world) · [Source catalog](RESEARCH.md) · [Pilot checklist](#pilot)
 
-**Next up is 9.1.** Define editable road and rail alignments with junction examples. Use the [Honshu flight viewer](ISLAND.md) and [stage 7 world sources](WORLD_SOURCES.md) for terrain and identity checks. Keep the playable Akihabara 5 × 5 as a comparison.
+**Next up is 10.1.** Use the [stage 9 network and review report](NETWORK.md#pilot-results) for the Manseibashi route. Resolve flagged approaches and clearances on that route, then generate a continuous driving surface. Keep the playable Akihabara 5 × 5 as a comparison.
 
 **The next driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
 
@@ -27,7 +27,7 @@ A check on stages 1–6 records a **working pilot**. Keep release checks open un
 - [x] **1–6.** [Source research through the local driving pilot](#pilot).
 - [x] **7.** [World sources and area selection](#sources)
 - [x] **8.** [Honshu terrain, water and land cover](#terrain)
-- [ ] **9.** [Road and rail network](#network)
+- [x] **9.** [Road and rail network](#network)
 - [ ] **10.** [Continuous driving surfaces and structures](#drive)
 - [ ] **11.** [Districts, lots and building shapes](#districts)
 - [ ] **12.** [Factory automation and Qwen review](#factory)
@@ -71,15 +71,18 @@ Bring forward parts of stage 12 as repeated questions appear in the [existing qu
 <a id="network"></a>
 ## 9. Road and rail network
 
-- [ ] **9.1.** Specify editable alignments and junctions that compile into the existing [`jh.scene.v1` contract](../art/WORLD_GENERATOR_SPEC.md#scene). Include small examples of a through street, a T-junction, a split, a merge, a roundabout, a ramp above a road and a rail crossing.
-- [ ] **9.2–9.3.** Reconcile overlapping surveys. Keep directed lanes, access and explicit movements in the road graph. Keep rail connectivity separate. Classify ends as genuine, restricted, outside coverage or unresolved.
-- [ ] **9.4–9.6.** Fit curves in plan. Use horizontal distance in meters for elevation, width, lane transitions and crossfall. Preserve measured anchors. Join position, tangent, grade and cross section at shared ports. Bound changes in grade and curvature.
-- [ ] **9.7.** Solve each junction with all approaches. Trim approach strips at shared edges. A same-level junction owns one continuous surface. Lane movements define paths across it and add no asphalt. Only explicit links connect levels.
-- [ ] **9.8–9.10.** Solve static [railways](RAILWAYS.md), roads, water crossings, bridge undersides, tunnels and support clearances together. Compare candidate repairs against the evidence and all affected routes. Save the selected reconstruction and uncertainty.
+- [x] **9.1.** Specify editable alignments and junctions that compile into the existing [`jh.scene.v1` contract](../art/WORLD_GENERATOR_SPEC.md#scene). Include small examples of a through street, a T-junction, a split, a merge, a roundabout, a ramp above a road and a rail crossing.
+- [x] **9.2–9.3.** Reconcile overlapping surveys. Keep directed lanes, access and explicit movements in the road graph. Keep rail connectivity separate. Classify ends as genuine, restricted, outside coverage or unresolved.
+- [x] **9.4–9.6.** Fit curves in plan. Use horizontal distance in meters for elevation, width, lane transitions and crossfall. Preserve measured anchors. Join position, tangent, grade and cross section at shared ports. Bound changes in grade and curvature.
+- [x] **9.7.** Solve each junction with all approaches. Trim approach strips at shared edges. A same-level junction owns one continuous surface. Lane movements define paths across it and add no asphalt. Only explicit links connect levels.
+- [x] **9.8–9.10.** Solve static [railways](RAILWAYS.md), roads, water crossings, bridge undersides, tunnels and support clearances together. Compare candidate repairs against the evidence and all affected routes. Save the selected reconstruction and uncertainty.
+- [x] **9.11.** [Estimate the workload](NETWORK.md#stage-911-estimate) on matching full and graph-only batches. Separate Tokyo geometry, serial model calls, Japan graph time and engineering effort. Leave the national import for a separate decision.
 
 **Simplification rule.** Approximate lane counts, curves and the layout of an interchange when evidence is weak. A simpler junction is acceptable if it preserves required routes, access, separation and clearances. Compare the allowed entrance-to-exit pairs before and after. If a shortcut would join independent roads, keep them separate and flag the gap. Qwen can rank plausible alternatives.
 
 **Pass when** every expected movement in the examples is reachable, forbidden pairs stay unreachable and changing the selection boundary leaves the solved junction intact. Inspect measured and reconstructed profiles separately in all three pilot areas.
+
+**Checked on the pilot.** The [network guide](NETWORK.md) covers the seven scenes, all 94 ordered pairs, unchanged junctions after moving the display boundary, three real pilots and a 5 × 5 grid. Use [Network](http://127.0.0.1:18796/network) for measured and fitted profiles. The grid retained 10,291 of 10,385 expected movements. The remaining 94, unresolved restrictions, profile warnings, support gaps and clearance conflicts stay open. Stage 9 checks the reconstruction tools. A driving route needs separate acceptance under stage 10.
 
 <a id="drive"></a>
 ## 10. Continuous driving surfaces and structures
