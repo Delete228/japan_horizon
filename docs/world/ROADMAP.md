@@ -2,9 +2,7 @@
 
 [Game milestones](../../PLAN.md) · [World architecture](../../ARCHITECTURE.md#world) · [Source catalog](RESEARCH.md) · [Pilot checklist](#pilot)
 
-**Next up is [10.1](#drive).** Check the physical road on a short Manseibashi route using the [reviewed network](GAMEPLAY.md#pilot-results). Keep the installed Akihabara 5 × 5 for comparison.
-
-**The next driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
+**Next up is [route acceptance](#drive).** Review the [B600 replay results](DRIVING.md#pilot-results) before placing buildings. The Manseibashi route passed on Thor. Inspect the remaining departures, collisions and start placements by junction. Keep the [network review](GAMEPLAY.md#pilot-results) and the driving results separate.
 
 ## How the parts fit together
 
@@ -135,12 +133,15 @@ Keep Tokyo recognizable at 1:1 scale. Prioritize connected routes, smooth drivin
 <a id="drive"></a>
 ## 10. Continuous driving surfaces and structures
 
-- [ ] **10.1.** Generate the physical surface and visible road from the same solved sections and junction triangles. Give each piece of pavement one owner at its level. Track the current supporting surface and valid neighbors while allowing the driver to leave the road.
-- [ ] **10.2.** Build bridge bodies, viaducts, portals, embankments, retaining walls and openings around the carrier. Preserve the ground and lower road under a bridge. Reject water above a dry deck and supports inside the driving envelope.
-- [ ] **10.3.** Fit markings to that surface. Trace curbs, sidewalks, barriers and deliberate medians along actual boundaries. Keep entrances, crossings and lane transitions clear.
-- [ ] **10.4.** Replay the same inputs over joins at several speeds. Log support ID, contact height, grade change and body motion around each seam. Compare a continuous control road with the same road split at a chunk edge. Set numeric tolerances from these runs.
+- [x] **10.1.** Generate the physical surface and visible road from the same solved sections and junction triangles. Give each piece of pavement one owner at its level. Track the current supporting surface and valid neighbors while allowing the driver to leave the road.
+- [x] **10.2.** Build bridge bodies, viaducts, portals, embankments, retaining walls and openings around the carrier. Preserve the ground and lower road under a bridge. Reject water above a dry deck and supports inside the driving envelope.
+- [x] **10.3.** Fit markings to that surface. Trace curbs, sidewalks, barriers and deliberate medians along actual boundaries. Keep entrances, crossings and lane transitions clear.
+- [x] **10.4.** Replay the same inputs over joins at several speeds. Log support ID, contact height, grade change and body motion around each seam. Compare a continuous control road with the same road split at a chunk edge. Set numeric tolerances from these runs.
+- [x] **10.5.** [Bake the reviewed pilot without buildings](DRIVING.md). Replay directed movements on all four pilots, report boundary exclusions separately and test the 5 × 5 in the Android client. Keep the previous detailed pilot available for comparison.
 
-**First drive.** Start at Manseibashi and head toward Akihabara Station with buildings hidden. Then test a split and merge at Edobashi and reconstructed gradients at Hachioji. Drive every intended branch headlessly and inspect the same route in game. Require no holes, duplicate tops, unintended steps, false level switches, blocked lanes or recovery onto the wrong deck.
+**Pilot status.** The tools are implemented. The B600 completed 347 m through 18 changes of supporting surface in the desktop simulations. The same route passed on AYN Thor. A subsequent offline seam correction removed one height step each in Akihabara and Edobashi. Of 10,250 interior movements in Akihabara 5 × 5, 135 still need investigation at 108 junctions. An automated driving failure may be a steering error. Stage acceptance remains open.
+
+**Acceptance drive.** Start at Manseibashi and head toward Akihabara Station with buildings hidden. Then test a split and merge at Edobashi and reconstructed gradients at Hachioji. Drive every intended branch headlessly and inspect the same route in game. Require no holes, duplicate tops, unintended steps, false level switches, blocked lanes or recovery onto the wrong deck.
 
 <a id="districts"></a>
 ## 11. Districts, lots and building shapes

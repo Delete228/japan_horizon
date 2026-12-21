@@ -2,6 +2,10 @@
 
 [Map stages](ROADMAP.md) · [Generate a district](PRODUCTION.md) · [Studio and authoring](AUTHORING.md) · [Game controls](../../README.md)
 
+## Road tests without buildings
+
+Use the [driving surface guide](DRIVING.md) to bake a reviewed `*_play` network as a standalone `JHMAP003` and run a B600 over its junctions. This is a separate desktop command. Pass the resulting file to `install_map.py --map PATH --serial SERIAL` for Android. The standard viewer action below still builds a district with Studio models.
+
 ## From a grid to the road
 
 1. In the [viewer](../../tools/world-store/README.md), use **Generate**, choose a saved center, enable **Build Studio models** and start the run. The number of Studio workers controls local CPU work. Qwen takes one question at a time.

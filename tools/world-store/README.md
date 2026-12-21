@@ -18,6 +18,10 @@ Use the [reconstruction and manual queue guide](../../docs/world/RECONSTRUCTION.
 
 Run `python3 tools/world-store/gameplay.py verify pilots` to replay saved driving revisions offline. Open **Network → Driving review → Needs work** for an existing `*_play` run. The [driving review guide](../../docs/world/GAMEPLAY.md) covers generating a revision, serial Qwen review and a private MCP trial. The [Tokyo sample](../../docs/world/REGION_SAMPLE.md) measures 36 further areas.
 
+## Test the pavement in game
+
+After the driving review, run `python3 tools/world-store/drive_bake.py akihabara_5x5_play` with `JH_WORLD_STORE` set. Use the [driving surface guide](../../docs/world/DRIVING.md) to run the offline B600 probes, inspect failures and install just the road map. The private output keeps the Studio district on the desktop intact.
+
 ## Inspect road and rail networks
 
 Follow the [stage 9 network guide](../../docs/world/NETWORK.md) with prepared world sources, a terrain revision and Python 3.11+. Run `python3 tools/world-store/network_examples.py` for the seven offline examples or `python3 tools/world-store/network.py --store STORE pilots` to compile the three saved surveys. Open **Network** in the viewer to compare measured and fitted profiles, junction geometry, missing turns, support gaps and clearances. The [timing estimator](../../docs/world/NETWORK.md#stage-911-estimate) compares matched batches. These commands leave the installed map unchanged.
