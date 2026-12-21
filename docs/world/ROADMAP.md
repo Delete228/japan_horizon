@@ -2,7 +2,7 @@
 
 [Game milestones](../../PLAN.md) · [World architecture](../../ARCHITECTURE.md#world) · [Source catalog](RESEARCH.md) · [Pilot checklist](#pilot)
 
-**Next up is 10.1.** Use the [reconstructed network and manual queue](RECONSTRUCTION.md#pilot-results) for the Manseibashi route. Resolve flagged approaches and clearances on that route, then generate a continuous driving surface. Keep the playable Akihabara 5 × 5 as a comparison.
+**Next up is [10.1](#drive).** Check the physical road on a short Manseibashi route using the [reviewed network](GAMEPLAY.md#pilot-results). Keep the installed Akihabara 5 × 5 for comparison.
 
 **The next driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
 
@@ -27,7 +27,7 @@ A check on stages 1–6 records a **working pilot**. Keep release checks open un
 - [x] **1–6.** [Source research through the local driving pilot](#pilot).
 - [x] **7.** [World sources and area selection](#sources)
 - [x] **8.** [Honshu terrain, water and land cover](#terrain)
-- [x] **9.** [Road and rail network](#network)
+- [x] **9.** [Road and rail network](#network) · [9.30–9.38 pilot results](#gameplay)
 - [ ] **10.** [Continuous driving surfaces and structures](#drive)
 - [ ] **11.** [Districts, lots and building shapes](#districts)
 - [ ] **12.** [Factory automation and Qwen review](#factory)
@@ -98,9 +98,39 @@ Bring forward parts of stage 12 as repeated questions appear in the [existing qu
 
 **Simplification rule.** Approximate lane counts, curves and the layout of an interchange when evidence is weak. A simpler junction is acceptable if it preserves required routes, access, separation and clearances. Compare the allowed entrance-to-exit pairs before and after. If a shortcut would join independent roads, keep them separate and flag the gap. Qwen can rank alternatives and propose numerical edits within the local constraints.
 
-**Pass when** every expected movement in the examples is reachable, forbidden pairs stay unreachable and changing the selection boundary leaves the solved junction intact. Inspect measured and reconstructed profiles separately in all three pilot areas.
+**Acceptance for 9.1–9.29.** Every expected movement in the examples is reachable, forbidden pairs stay unreachable and changing the selection boundary leaves the solved junction intact. Inspect measured and reconstructed profiles separately in all three pilot areas.
 
-**Checked on the pilot.** The [original solver](NETWORK.md#pilot-results) passed the seven examples and all 94 ordered edge pairs. The [repair pass](NETWORK_REPAIR.md) regenerated and replayed four local areas. In the [Akihabara grid](http://127.0.0.1:18796/network#akihabara_5x5_fixed), 10,329 of 10,385 expected movements compiled. Of 685 observations, 485 remained in 371 groups before [agent reconstruction](RECONSTRUCTION.md#pilot-results). Check the unresolved turn relations and profile warnings separately. Route acceptance and wheel contact remain open under stage 10.
+**Baseline through 9.29.** The [original solver](NETWORK.md#pilot-results) passed the seven examples and all 94 ordered edge pairs. The [repair pass](NETWORK_REPAIR.md) regenerated and replayed four local areas. In the [Akihabara grid](http://127.0.0.1:18796/network#akihabara_5x5_fixed), 10,329 of 10,385 expected movements compiled. Of 685 observations, 485 remained in 371 groups before [agent reconstruction](RECONSTRUCTION.md#pilot-results). After reconstruction, 10,332 movements compiled and 396 observations remained across 133 pending jobs.
+
+<a id="gameplay"></a>
+### 9.30–9.38. Decide what matters to the driver
+
+Keep Tokyo recognizable at 1:1 scale. Prioritize connected routes, smooth driving, distinct levels and familiar landmarks. Keep the survey intact. Save local adjustments in a separate, replayable layer of game geometry.
+
+- [x] **9.30. Classify every observation before scheduling a repair.** Apply deterministic rules first. Tag the cause, affected objects, road or rail level, route and collision impact, visibility, evidence quality and any measured deviation with its units. Keep unknown values explicit. Group repeated causes and send only ambiguous cases to Qwen with compact tags, local context and the relevant game rules.
+- [x] **9.31. Fit whole approaches.** Let the solver adjust connected profiles and terrain together. Blend position, slope and curvature into unchanged neighbors. Prefer moving decorative railways over disturbing a good driving surface. Protect authored connections.
+- [x] **9.32. Resolve routine conflicts automatically.** Smooth width changes, preserve real lane transitions, relocate supports, adjust road edges and reshape local terrain. Recheck every affected crossing and approach.
+- [x] **9.33. Simplify interchanges.** Allow different curves, lane counts and ramp layouts. Preserve required entrances, exits, directions, forbidden movements and separation between levels.
+- [x] **9.34. Extend MCP to whole sites.** Give Qwen the surrounding approaches, boundaries and constraints. Let it propose coordinated changes. The solver computes the smooth geometry and validates the complete proposal before saving it.
+- [x] **9.35. Let Qwen inspect and retry.** Compare before and after views, sections and measured failures. Retrieve [permitted reference images](RESEARCH.md) when they can change a decision. Run one request at a time and revalidate reused solutions.
+- [x] **9.36. Audit decisions in the viewer.** Filter by impact, tags and action. Show the evidence, rule version and reason for each decision. Sample accepted deviations, test against known failures and reopen decisions when geometry, evidence or rules change.
+- [x] **9.37. Reassess the full backlog.** Replay all four pilots from the pinned baseline in a separate revision. Classify first, then run automatic repairs and Qwen. Preserve prior history. Reserve the manual Codex queue for exceptional sites and unresolved blockers. Processing that queue requires a separate maintainer request.
+- [x] **9.38. Estimate Tokyo coverage.** Test several dozen districts including stacked stations, major interchanges, waterfront and hills. Measure remaining blockers per 100 road km, Qwen calls, elapsed time and manual workload. Forecast the 23 wards and Tama separately before scheduling a citywide run.
+
+**Decision rules for 9.30.** Keep impact and action separate from queue state. A mixed job retains every observation and the highest unresolved risk.
+
+| Impact | Example | Action |
+| --- | --- | --- |
+| Driving blocker | A required turn is missing, a support obstructs a lane or water crosses a dry deck | Repair and recheck. Block route approval until the check passes. |
+| Visual defect | A decorative rail support floats clear of all traffic | Schedule a visual fix by visibility and importance. |
+| Acceptable deviation | Riverbed depth is unknown under a dry bridge and no playable surface, tunnel or foundation depends on it | Record the reason and skip repair. |
+| Uncertain | Missing depth could affect a tunnel below the river | Ask Qwen for a recommendation. Keep possible driving blockers open until the relevant checks pass. |
+
+**Acceptance.** Account for all 396 Akihabara observations in 133 pending jobs by original kind (`turn`, `conflict`, `unresolved`, `support`). Track the 220 profile warnings and 22 unresolved turn relations separately. Count verified repairs, accepted deviations, deferred visuals and unresolved cases independently. Never count a waiver as a repair. Require repeatable decisions from saved inputs, no missed blockers in regression cases and no lost routes. Stage 10 verifies wheel contact on the Manseibashi drive.
+
+**Planning targets.** For jobs that require repairs, aim for 85–95% resolved by algorithms, 5–15% with Qwen and under 0.1% requiring Codex. Track the final resolver once per job and report open jobs separately. Validate these estimates on new districts.
+
+**Verified on the pilot.** The [driving review](GAMEPLAY.md#pilot-results) classified all 396 observations. Of 121 blockers and 14 uncertain observations, 107 blockers and all 14 uncertain observations were resolved. Eleven openings and three turns still need work in nine jobs. Keep 146 visual observations and 115 accepted deviations separate. All four pilot networks and [36 additional Tokyo windows](REGION_SAMPLE.md#driving-review) reproduced offline with no lost movements or new forbidden turns. The automation targets remain open. Hold citywide production until the station and interchange backlog is smaller.
 
 <a id="drive"></a>
 ## 10. Continuous driving surfaces and structures

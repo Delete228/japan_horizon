@@ -14,6 +14,10 @@ Use the [terrain flight guide](../../docs/world/ISLAND.md) to prepare a private 
 
 Use the [reconstruction and manual queue guide](../../docs/world/RECONSTRUCTION.md). Start with `python3 tools/world-store/reconstruct.py prepare pilots`, then `work pilots --calls 100` for a bounded batch or `status pilots` to inspect progress. Qwen jobs are serial. The separate Codex lane waits for an explicit review request. Use `publish pilots` and verify the resulting `*_deep` snapshots before relying on them.
 
+## Review the driving network
+
+Run `python3 tools/world-store/gameplay.py verify pilots` to replay saved driving revisions offline. Open **Network → Driving review → Needs work** for an existing `*_play` run. The [driving review guide](../../docs/world/GAMEPLAY.md) covers generating a revision, serial Qwen review and a private MCP trial. The [Tokyo sample](../../docs/world/REGION_SAMPLE.md) measures 36 further areas.
+
 ## Inspect road and rail networks
 
 Follow the [stage 9 network guide](../../docs/world/NETWORK.md) with prepared world sources, a terrain revision and Python 3.11+. Run `python3 tools/world-store/network_examples.py` for the seven offline examples or `python3 tools/world-store/network.py --store STORE pilots` to compile the three saved surveys. Open **Network** in the viewer to compare measured and fitted profiles, junction geometry, missing turns, support gaps and clearances. The [timing estimator](../../docs/world/NETWORK.md#stage-911-estimate) compares matched batches. These commands leave the installed map unchanged.

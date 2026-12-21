@@ -4,6 +4,8 @@
 
 The factory can run on a server with Qwen alone. It stores every validated change locally. Unfinished jobs wait in a separate Codex queue until the maintainer explicitly requests a review. The server has no Codex worker loop, API client or key. The game has no dependency on this service.
 
+For a published `*_play` area, use the [driving review](GAMEPLAY.md) first. Its `pending` command filters work by impact and validated changes. The historical queue below still describes the parent revision.
+
 ## Operator workflow
 
 Use Python 3.11+ with the matching checkout, Studio kit and private `JH_WORLD_STORE`. Start with the four [repaired parent runs](NETWORK_REPAIR.md#run-and-inspect). Run commands from the repository root. Replace `pilots` with one parent name to operate on one area.
