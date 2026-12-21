@@ -33,10 +33,36 @@ def _working(original):
                             basis=e["basis"][:]) for e in original["edges"]])
 
 
-def _check_profiles(original, data):
+def _joined_chords(original,data):
+    """The sole endpoint exception is a whole inferred rail join translated vertically."""
+    degrees = Counter(k for e in original["edges"] for k in (e["a"],e["b"]))
+    moved = {}
+    if len(original["nodes"])!=len(data["nodes"]):
+        raise ValueError("Changed node count")
+    for a,b in zip(original["nodes"],data["nodes"]):
+        if a==b:
+            continue
+        if (a["network"]!="rail" or degrees[a["id"]]!=2 or a.get("basis")!="inferred"
+                or a!=dict(b,z=a["z"]) or a["z"] is None or b["z"] is None
+                or not math.isfinite(b["z"]) or abs(a["z"]-b["z"])>4.+1e-6):
+            raise ValueError("Moved a locked join")
+        moved[a["id"]] = b["z"]-a["z"]
+    for a,b in zip(original["edges"],data["edges"]):
+        for side,pair in (("a",(0,1)),("b",(-1,-2))):
+            delta = moved.get(a[side])
+            if delta is not None and (a["network"]!="rail" or a["structure"] not in ("bridge","tunnel")
+                    or any(a["basis"][i]!="inferred" or a["samples"][i][2] is None
+                           or b["samples"][i][2] is None or
+                           abs((b["samples"][i][2]-a["samples"][i][2])-delta)>1e-6 for i in pair)):
+                raise ValueError("Break in the translated terminal chord")
+    return moved
+
+
+def _check_profiles(original, data, *, connected=False):
     network_fit.validate(data["nodes"],data["edges"])
     if len(original["edges"]) != len(data["edges"]):
         raise ValueError("Changed edge count")
+    moved = _joined_chords(original,data) if connected else {}
     changed = 0
     for a,b in zip(original["edges"],data["edges"]):
         if any(a[k]!=b[k] for k in ("id","s_m","a","b","attrs","basis","observed","eligible")):
@@ -48,7 +74,8 @@ def _check_profiles(original, data):
         for i,(p,q) in enumerate(zip(a["samples"],b["samples"])):
             if p==q:
                 continue
-            if (a["basis"][i]!="inferred" or i<2 or i>=len(a["samples"])-2 or p[:2]!=q[:2]
+            if (a["basis"][i]!="inferred" or (i<2 and a["a"] not in moved)
+                    or (i>=len(a["samples"])-2 and a["b"] not in moved) or p[:2]!=q[:2]
                     or p[3:]!=q[3:] or None in (p[2],q[2]) or not math.isfinite(q[2])):
                 raise ValueError("Moved a locked station or end chord")
             changed += 1
