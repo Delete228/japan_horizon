@@ -2,7 +2,7 @@
 
 [Game milestones](../../PLAN.md) · [World architecture](../../ARCHITECTURE.md#world) · [Source catalog](RESEARCH.md) · [Pilot checklist](#pilot)
 
-**Next up is 10.1.** Use the [repaired network and remaining cases](NETWORK_REPAIR.md#pilot-results) for the Manseibashi route. Resolve flagged approaches and clearances on that route, then generate a continuous driving surface. Keep the playable Akihabara 5 × 5 as a comparison.
+**Next up is 10.1.** Use the [reconstructed network and manual queue](RECONSTRUCTION.md#pilot-results) for the Manseibashi route. Resolve flagged approaches and clearances on that route, then generate a continuous driving surface. Keep the playable Akihabara 5 × 5 as a comparison.
 
 **The next driving test** is a continuous road over water and under a railway, with buildings hidden. Test one short route early while the island builds in the background.
 
@@ -85,12 +85,22 @@ Bring forward parts of stage 12 as repeated questions appear in the [existing qu
 - [x] **9.17.** Cache exact decisions. Transfer only unanimous preferences from separate sites, cells and prompt contexts. Revalidate each use.
 - [x] **9.18.** Regenerate all three pilots and the Akihabara grid. Compare cases at the same camera position and report the remaining issues separately.
 - [x] **9.19.** [Estimate processing time](NETWORK_REPAIR.md#time-and-scope) including local repair. Record serial inference separately and retain the national import allowance.
+- [x] **9.20.** Combine related observations into bounded work orders on a pinned revision.
+- [x] **9.21.** Expose scoped measurements, previews and submissions through [MCP](RECONSTRUCTION.md#manual-codex-handoff). Keep source files and the game isolated.
+- [x] **9.22.** Provide plan, oblique, approach and section diagrams, local evidence and explicit missing-image results.
+- [x] **9.23.** Define the first numeric World Patch operations and support atomic batches. Preserve measured anchors and the legal graph.
+- [x] **9.24.** Run Qwen serially. Let it ask for evidence, propose numbers, see the rejected constraint and retry.
+- [x] **9.25.** Validate protected routes, terminal grades, clearance, neighboring approaches, support envelopes and the Studio scene. Reject stale or partial batches.
+- [x] **9.26.** Revalidate saved proposals and unanimous templates. Retain failed attempts with their reason.
+- [x] **9.27.** Leave unfinished work in a durable Codex queue. Require a manual claim. Support independent subagents with separate leases.
+- [x] **9.28.** Follow the live queue and compare a published result with its repaired parent in the network viewer.
+- [x] **9.29.** [Measure all four areas](RECONSTRUCTION.md#pilot-results), inspect the residual cases and verify offline reproduction.
 
-**Simplification rule.** Approximate lane counts, curves and the layout of an interchange when evidence is weak. A simpler junction is acceptable if it preserves required routes, access, separation and clearances. Compare the allowed entrance-to-exit pairs before and after. If a shortcut would join independent roads, keep them separate and flag the gap. Qwen can rank plausible alternatives.
+**Simplification rule.** Approximate lane counts, curves and the layout of an interchange when evidence is weak. A simpler junction is acceptable if it preserves required routes, access, separation and clearances. Compare the allowed entrance-to-exit pairs before and after. If a shortcut would join independent roads, keep them separate and flag the gap. Qwen can rank alternatives and propose numerical edits within the local constraints.
 
 **Pass when** every expected movement in the examples is reachable, forbidden pairs stay unreachable and changing the selection boundary leaves the solved junction intact. Inspect measured and reconstructed profiles separately in all three pilot areas.
 
-**Checked on the pilot.** The [original solver](NETWORK.md#pilot-results) passed the seven examples and all 94 ordered edge pairs. The [repair pass](NETWORK_REPAIR.md) regenerated and replayed four local areas. In the [Akihabara grid](http://127.0.0.1:18796/network#akihabara_5x5_fixed), 10,329 of 10,385 expected movements compiled. Of 685 observations, 485 remain in 371 groups. Check the unresolved turn relations and profile warnings separately. Route acceptance and wheel contact remain open under stage 10.
+**Checked on the pilot.** The [original solver](NETWORK.md#pilot-results) passed the seven examples and all 94 ordered edge pairs. The [repair pass](NETWORK_REPAIR.md) regenerated and replayed four local areas. In the [Akihabara grid](http://127.0.0.1:18796/network#akihabara_5x5_fixed), 10,329 of 10,385 expected movements compiled. Of 685 observations, 485 remained in 371 groups before [agent reconstruction](RECONSTRUCTION.md#pilot-results). Check the unresolved turn relations and profile warnings separately. Route acceptance and wheel contact remain open under stage 10.
 
 <a id="drive"></a>
 ## 10. Continuous driving surfaces and structures

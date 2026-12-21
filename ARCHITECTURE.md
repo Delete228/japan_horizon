@@ -288,6 +288,8 @@ The [offline world sources](docs/world/WORLD_SOURCES.md) implement the first ste
 7. Split into cells once the geometry is consistent. Boundary vertices belong to the shared boundary. Each object has a single owner. Assemble physics data, instances of repeated details, near-field models, combined distant blocks and mountain silhouettes.
 8. Produce a list of versions and checksums. Rebuild changed objects and affected neighbors. Test repeat builds with identical inputs and different worker counts. After a local edit, check that the output matches a full build.
 
+[Transport reconstruction](docs/world/RECONSTRUCTION.md) gives the server one serial Qwen lane. Unfinished work remains in a separate manual Codex queue. Each claim binds to a specific source revision. Validate numerical changes against the latest accepted journal and reject concurrent stale submissions. The offline compiler replays the accepted operations without a live model or queue. Keep evidence, rejected candidates and operational timing in the private store.
+
 The project stores AI output as an ordinary accepted edit or asset. A rebuild reuses that output without asking the agent to generate it again. Even with a single generation key, we need stable processing order, pinned tool versions, consistent rounding and no incidental timestamps.
 
 The builder’s unit of work is a node keyed by hashes of its inputs, parameters, algorithm version, target platform and schema. Joins also depend on neighboring data. Changing a street recomputes dependent intersections, collisions, visuals and indices. Changing a palette affects visual assets only. Publish a generation only after validating it in full. ASTC and other texture format profiles must leave the driving surface unchanged.

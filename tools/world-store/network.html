@@ -34,11 +34,26 @@
   <select id="run" aria-label="Study area"></select>
   <div id="summary"></div>
   <div id="repairs" hidden>
-   <h2>Repair results</h2>
+   <h2 id="stage">Repair results</h2>
    <div id="delta"></div><div id="breakdown"></div>
    <p id="effort"></p>
   </div>
   <button id="swap" hidden>Compare</button>
+  <button id="deeper" hidden>View reconstruction here</button>
+  <details id="queue" hidden>
+   <summary>Reconstruction queue <span id="queueBadge"></span></summary>
+   <div class="queueRow">
+    <select id="queueState" aria-label="Task state"></select>
+    <button id="queueRefresh">Refresh</button>
+   </div>
+   <p id="queueStatus" role="status"></p>
+   <div class="queueRow">
+    <select id="queueJob" aria-label="Reconstruction task"></select>
+    <button id="queueFocus" disabled>Locate</button>
+   </div>
+   <p id="queueInfo"></p>
+   <div id="queueLog" aria-label="Task history"></div>
+  </details>
   <h2>Route checks</h2>
   <p id="states"></p>
   <div id="review"><select id="type" aria-label="Review group"><option value="missing">Missing turns</option><option value="clearance">Crossings</option><option value="support">Support gaps</option><option value="profile">Profiles</option><option value="changes" id="changed" hidden>Repaired cases</option></select>

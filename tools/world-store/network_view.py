@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Read-only review of published local networks. No Studio imports or worker launches."""
 
+from collections import Counter, defaultdict
 import json
+import re
 
+import network_dispatch
 import production
 
 
@@ -28,12 +31,17 @@ def listing(root):
     return dict(runs=rows)
 
 
-def view(root, body):
+def _selection(root, body):
     if not isinstance(body, dict) or set(body) != {"name","result"}:
         raise ValueError("Select a saved network.")
     entry = _record(root,body["name"])
     if entry["graph_only"] or body["result"] != entry["result"]:
         raise ValueError("Network changed. Reload the list.")
+    return entry
+
+
+def view(root, body):
+    entry = _selection(root, body)
     output = production.read(root/"network"/"v1", entry["result"])
     j, c = output["junctions"], output["checks"]
     missing = {e for row in output["audit"]["missing"] for e in row[1:]}
@@ -55,6 +63,14 @@ def view(root, body):
 
 
 def _changes(data):
+    if "reconstruction" in data:
+        rec = data["reconstruction"]
+        methods = defaultdict(set)
+        for edit in rec["edits"]:
+            methods[edit["case"]].add(edit["patch"]["op"])
+        return [dict(edges=row["edges"], point=row["point"], kind=row["kind"],
+                     count=len(row["fixed"]), methods=sorted(methods[row["case"]] or {"nearby edit"}))
+                for row in rec["changes"] if row["fixed"]]
     repair = data.get("repair")
     if not repair:
         return []
@@ -84,3 +100,64 @@ def _changes(data):
         rows.append(dict(edges=edges,point=point,kind=row["kind"],
                          count=len(row["fixed"]),methods=sorted(methods)))
     return rows
+
+
+def _patch(value):
+    """Only numeric proposal fields and the operation name belong in the inspector."""
+    def metric(x, depth=0):
+        return (type(x) in (float, int) or
+                (depth < 2 and isinstance(x, list) and all(metric(v, depth+1) for v in x)))
+
+    if not isinstance(value, dict):
+        return {}
+    fields = {"depth_m", "radius_m", "power", "gap", "posts", "cuts_m",
+              "delta_m", "shift_m", "reach_m", "thickness_m"}
+    data = {k:v for k,v in value.items() if k in fields and metric(v)}
+    op = value.get("op")
+    if isinstance(op, str) and re.fullmatch("[a-z_]{1,32}", op):
+        data["op"] = op
+    return data
+
+
+def _activity(event, cases):
+    """Keep lease metadata, tool payloads, raw model text and image bytes private."""
+    kind = event.get("event")
+    if kind == "inference":
+        return dict(event=kind, case=event.get("case"), seconds=event.get("seconds", 0),
+                    tokens=event.get("tokens", 0))
+    if kind == "accepted":
+        edit = event["edit"]
+        return dict(event=kind, actor=edit["actor"], case=cases.index(edit["case"]),
+                    patch=_patch(edit["patch"]), reason=edit["reason"],
+                    cleared=edit["result"].get("cleared"), estimated=edit["result"].get("estimated", False))
+    fields = {"tool": ("name", "case"), "skipped": ("case", "reason"),
+              "rejected": ("case", "error"), "handoff": ("reason", "remaining"),
+              "complete": ("reason", "remaining"), "unknown": ("case", "reason"),
+              "cache_miss": ("case",), "reused": ("case",), "transport_error": ("case",)}
+    if kind not in fields:
+        return None
+    item = {k:event[k] for k in fields[kind] if k in event and type(event[k]) in (str, int)}
+    if isinstance(event.get("patch"), dict):
+        item["patch"] = _patch(event["patch"])
+    return dict(item, event=kind)
+
+
+def queue(root, body):
+    """Read dispatch progress for a saved revision. Deep runs share the parent queue."""
+    entry = _selection(root, body)
+    if "reconstruction" in entry:
+        rec = entry["reconstruction"]
+        name, result = rec["base"], rec["parent"]
+    elif "repair" in entry:
+        name, result = entry["name"], entry["result"]
+    else:
+        raise ValueError("Select a repaired or reconstructed network.")
+    jobs = []
+    for row in network_dispatch.Queue.snapshot(root, name, result):
+        payload = row["payload"]
+        events = [_activity(e, payload["cases"]) for e in row["history"]]
+        jobs.append(dict(id=row["id"], kind=row["kind"], state=row["state"], lane=row["lane"],
+                         updated=row["updated"], attempts=row["attempts"], point=payload["point"],
+                         observations=payload["observations"], cases=len(payload["cases"]),
+                         causes=payload["causes"], history=[e for e in events if e]))
+    return dict(run=name, revision=result, jobs=jobs, states=dict(Counter(j["state"] for j in jobs)))

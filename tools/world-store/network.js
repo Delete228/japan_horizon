@@ -215,19 +215,177 @@ function review(step = 0) {
     redraw();
 }
 
+// The inspector only follows the private queue. Opening it never starts a worker.
+let queueTimer, queueRows = [], queueRequest = 0, pinned = "", selectionKey = "";
+const filters = {all:"All tasks", claimed:"Active", qwen:"Qwen pending",
+    codex:"Codex pending", solved:"Solved", blocked:"Blocked"};
+for (const [state,label] of Object.entries(filters)) $("queueState").add(new Option(label,state));
+
+function visibleJobs() {
+    const state = $("queueState").value;
+    return queueRows.filter(r => state === "all" || r.state === state);
+}
+
+function countLabel(value, unit) {
+    const plural = unit === "patch" ? "patches" : unit+"s";
+    return value + " " + (value === 1 ? unit : plural);
+}
+
+function jobLabel(job) {
+    const state = job.state === "claimed" ? human(job.lane) + " active" : job.state;
+    return human(job.kind) + " · " + state + " · " + job.id.slice(-6);
+}
+
+function currentJob() {
+    const rows = visibleJobs();
+    return rows.find(j => j.id === pinned) || rows[0];
+}
+
+function queueDetails() {
+    const job = currentJob(), log = $("queueLog");
+    $("queueFocus").disabled = !job;
+    if (!job) {
+        $("queueInfo").textContent = queueRows.length ? "No tasks with this state." : "";
+        log.replaceChildren();
+        return;
+    }
+    const reasons = Object.entries(job.causes).map(([k,n]) => n + " " + human(k));
+    const calls = job.history.filter(e => e.event === "inference");
+    const seconds = calls.reduce((s,e) => s+(e.seconds || 0), 0);
+    const tokens = calls.reduce((s,e) => s+(e.tokens || 0), 0);
+    $("queueInfo").textContent = [job.id, countLabel(job.cases,"case"), countLabel(job.observations,"observation"),
+        countLabel(job.attempts,"claim"), countLabel(calls.length,"call"), seconds.toFixed(1)+" s",
+        countLabel(tokens,"token")].join(" · ") + ". " + reasons.join(", ");
+    const key = [job.id,job.history.length].join("/");
+    if (log.dataset.key === key && log.childElementCount) return;
+    log.dataset.key = key;
+    log.replaceChildren();
+    log.scrollTop = 0;
+    for (const e of job.history.slice().reverse()) {
+        const line = document.createElement("div"), heading = document.createElement("b");
+        const detail = [e.event === "handoff" ? "handoff · unverified suggestion" : e.event, e.actor, e.name, e.case == null ? null : "case " + e.case,
+            e.remaining == null ? null : e.remaining + " remaining",
+            e.cleared == null ? null : e.cleared + " cleared"];
+        if (e.estimated) detail.push("estimated");
+        if (e.event === "inference") detail.push((e.seconds || 0).toFixed(1)+" s", (e.tokens || 0)+" tokens");
+        const label = detail.filter(Boolean).map(human).join(" · ");
+        heading.textContent = label.charAt(0).toUpperCase()+label.slice(1);
+        line.className = e.event;
+        line.append(heading);
+        if (e.patch) {
+            const patch = document.createElement("code");
+            patch.textContent = JSON.stringify(e.patch);
+            line.append(patch);
+        }
+        line.append(e.error || e.reason || "");
+        log.append(line);
+    }
+}
+
+function queueOptions() {
+    const rows = visibleJobs(), picker = $("queueJob");
+    if (pinned && !rows.some(t => t.id === pinned)) pinned = "";
+    const options = [{id:"",label:rows.length ? "Latest · "+jobLabel(rows[0]) : "No tasks"},
+        ...rows.map(job => ({id:job.id, label:jobLabel(job)}))];
+    if (picker.options.length !== options.length || options.some(({id,label},i) =>
+        picker.options[i].value !== id || picker.options[i].text !== label)) {
+        picker.replaceChildren(...options.map(({id,label}) => new Option(label,id)));
+    }
+    picker.value = pinned;
+    picker.disabled = !rows.length;
+    queueDetails();
+}
+
+function locateJob() {
+    const job = currentJob();
+    if (!job || !data) return;
+    pinned = $("queueJob").value = job.id;
+    const [x,y] = job.point;
+    let distance = Infinity;
+    for (const edge of data.edges) for (const p of edge.samples) {
+        const d = (p[0]-x)**2 + (p[1]-y)**2;
+        if (d < distance) { distance = d; focus = edge; cz = p[2] ?? 0; }
+    }
+    cx = x; cy = y;
+    task = {point:[x,y,cz], edges:[], fixed:false};
+    $("reason").textContent = "Queue · " + jobLabel(job);
+    $("reason").classList.remove("resolved");
+    $("layer").value = "fit";
+    $("road").checked = $("rail").checked = true;
+    if (job.kind === "support") $("piers").checked = true;
+    zoom = Math.max(1,Math.min(canvas.clientHeight,canvas.clientWidth)/175);
+    profile(); redraw();
+}
+
+async function pollQueue() {
+    clearTimeout(queueTimer);
+    if (!data || $("queue").hidden) return;
+    const {name,result} = data.record;
+    const generation = ticket, request = ++queueRequest;
+    const current = () => generation === ticket && request === queueRequest;
+    try {
+        const response = await fetch("/api/network-queue", {method:"POST",body:JSON.stringify({name,result}),
+            headers:{"Content-Type":"application/json","X-World-Viewer":"1"}});
+        const {error,revision,jobs,states} = await response.json();
+        if (!current()) return;
+        if (!response.ok) throw Error(error || "Cannot read the queue.");
+        if (selectionKey !== revision) {
+            pinned = "";
+            selectionKey = revision;
+            $("queueState").value = "all";
+        }
+        queueRows = jobs.sort((a,b) => (b.state==="claimed")-(a.state==="claimed") || b.updated-a.updated);
+        for (const option of $("queueState").options) {
+            const n = option.value === "all" ? jobs.length : (states[option.value] || 0);
+            option.text = filters[option.value] + " (" + n + ")";
+        }
+        $("queueBadge").textContent = jobs.length ? (states.solved || 0)+"/"+jobs.length+" solved" : "Empty";
+        const calls = jobs.flatMap(job => job.history.filter(e => e.event === "inference"));
+        const elapsed = calls.reduce((sum, e) => sum + (e.seconds || 0), 0);
+        $("queueStatus").textContent = jobs.length ?
+            (states.claimed || 0) + " active · " + (states.qwen || 0) + " Qwen · " + (states.codex || 0) +
+            " Codex · " + (states.blocked || 0) + " blocked. " + countLabel(calls.length,"call") +
+            " in " + elapsed.toFixed(1) + " s. Refreshes every 5 s." :
+            "No queued tasks for this revision.";
+        queueOptions();
+    } catch (e) {
+        if (current()) {
+            $("queueBadge").textContent = "Offline";
+            $("queueStatus").textContent = e.message;
+            queueRows = [];
+            queueOptions();
+        }
+    } finally {
+        if (current() && $("queue").open) queueTimer = setTimeout(pollQueue,5000);
+    }
+}
+
+$("queueState").onchange = () => { pinned = ""; queueOptions(); };
+$("queueJob").onchange = () => { pinned = $("queueJob").value; queueDetails(); };
+$("queueFocus").onclick = locateJob;
+$("queueRefresh").onclick = pollQueue;
+$("queue").ontoggle = () => { if ($("queue").open) pollQueue(); else clearTimeout(queueTimer); };
+
 function comparison() {
-    const entry = data.record, fix = entry.repair;
+    const entry = data.record, deep = entry.reconstruction, fix = deep || entry.repair;
+    $("stage").textContent = deep ? "Reconstruction results" : "Repair results";
+    $("queue").hidden = !fix;
+    if (fix) pollQueue();
     $("repairs").hidden = !fix;
     $("changed").hidden = !fix;
     if (!fix && $("type").value === "changes") $("type").value = "missing";
     const other = runs.findIndex(row => fix ? row.result === fix.parent : row.repair?.parent === entry.result);
-    $("swap").hidden = other < 0;
-    $("swap").textContent = fix ? "View original here" : "View repairs here";
-    $("swap").onclick = () => {
-        if (!data || other < 0) return;
-        $("run").selectedIndex = other;
-        load({cx,cy,cz,zoom,id:focus?.id});
-    };
+    function link(id, target) {
+        $(id).hidden = target < 0;
+        $(id).onclick = () => {
+            if (!data || target < 0) return;
+            $("run").selectedIndex = target;
+            load({cx,cy,cz,zoom,id:focus?.id});
+        };
+    }
+    link("swap",other);
+    link("deeper",runs.findIndex(row => row.reconstruction?.parent === entry.result));
+    $("swap").textContent = deep ? "View repairs here" : fix ? "View original here" : "View repairs here";
     if (!fix) return;
     const {before,after} = fix;
     $("delta").textContent = (before.total-after.total) + " cleared · " + after.total + " open";
@@ -240,8 +398,9 @@ function comparison() {
         $("breakdown").append(group);
     }
     $("effort").textContent = after.groups + " open cases · " + entry.seconds.toFixed(1) +
-        " s · " + entry.review.calls + " live calls · " + entry.review.cached + " cached · " +
-        entry.review.rules + " by rule. Provisional geometry.";
+        (deep ? " s to publish · " : " s · ") + (deep ? countLabel(deep.patches,"patch") + " · " +
+        countLabel(deep.calls,"model call") : countLabel(entry.review.calls,"live call") + " · " + entry.review.cached + " cached · " +
+        entry.review.rules + " by rule") + ". Provisional geometry.";
 }
 
 function populate(camera) {
@@ -308,6 +467,15 @@ function populate(camera) {
 
 async function load(camera) {
     const token = ++ticket;
+    clearTimeout(queueTimer);
+    $("queue").hidden = true;
+    $("queueBadge").textContent = "";
+    $("queueStatus").textContent = "Loading tasks…";
+    $("queueInfo").textContent = "";
+    $("queueLog").replaceChildren();
+    $("queueJob").replaceChildren();
+    $("queueFocus").disabled = true;
+    queueRows = [];
     const {name,result} = runs[$("run").selectedIndex];
     display("Loading " + human(name) + "…");
     data = focus = drag = null;

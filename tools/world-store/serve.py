@@ -298,7 +298,8 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get_content_type() != "application/json"):
             return self.reply(403, {})
         if self.path not in ("/api/area", "/api/photo", "/api/window", "/api/batch",
-                             "/api/studio", "/api/generation", "/api/island", "/api/network"):
+                             "/api/studio", "/api/generation", "/api/island", "/api/network",
+                             "/api/network-queue"):
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -306,9 +307,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected a small JSON selection.")
             self.connection.settimeout(10)
             value = json.loads(self.rfile.read(length))
-            if self.path == "/api/network":
+            if self.path in ("/api/network", "/api/network-queue"):
                 try:
-                    return self.reply(200, network_view.view(self.server.root, value))
+                    read = network_view.view if self.path == "/api/network" else network_view.queue
+                    return self.reply(200, read(self.server.root, value))
                 except ValueError as exc:
                     return self.reply(400, {"error": str(exc)})
                 except production.ERRORS + (KeyError, TypeError):

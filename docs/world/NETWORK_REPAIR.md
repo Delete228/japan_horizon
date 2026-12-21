@@ -4,6 +4,8 @@
 
 Stages 9.12–9.19 recover missing movements and test alternate structure layouts before generating collision. Each run keeps its original graph, survey and case list. A cleared check can mean a better geometric test, a changed representation or a provisional structure. Stage 10 must still test the driving surface.
 
+Continue with [transport reconstruction](RECONSTRUCTION.md) to propose numerical edits, inspect evidence and queue unresolved work for manual Codex review.
+
 ## Run and inspect
 
 Use Python 3.11+ and the [private store and original runs](NETWORK.md#run-locally). Run from the repository root with `JH_WORLD_STORE` set outside the checkout. The batch requires the full `akihabara`, `edobashi`, `hachioji` and `akihabara_5x5` networks. Only the estimate needs the matching graph-only sample.

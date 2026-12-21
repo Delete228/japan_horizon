@@ -30,6 +30,8 @@ Write in clear English for an international audience. Follow the spelling in the
 
 For offline building generators, transport structures and authored districts, follow the [Building Studio instructions](tools/world-builder/AGENTS.md) and [map handoff](docs/art/authoring/MAP_HANDOFF.md). Keep work on the map producer and the asset kit in their assigned worktrees.
 
+Only process the manual transport reconstruction queue when the maintainer asks. Follow the [Codex handoff](docs/world/RECONSTRUCTION.md#manual-codex-handoff). Assign one task and one MCP owner to each subagent, then publish and verify the combined result.
+
 ## Shared devices and agent control
 
 - Read docs/DEBUG.md before operating the game. Prefer headless tests first. Use the opt-in debug build for live automated tests on Mac or AYN Thor. Never assume a running game is free for input.

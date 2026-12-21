@@ -56,5 +56,21 @@ code{font-size:11px;color:var(--road);overflow-wrap:anywhere}
 #breakdown{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;margin-top:9px}
 #breakdown span{font-size:11px;color:var(--mute)}
 #breakdown b{font-size:14px}
-#swap{margin-top:10px;color:var(--rail);width:100%}
+#swap,#deeper{margin-top:10px;color:var(--rail);width:100%}
 #reason.resolved{color:var(--rail)}
+
+#queue{border-top:1px solid var(--line);margin-top:17px}
+#queue summary{cursor:pointer;font-weight:600;color:var(--ink);padding-top:15px}
+#queue summary:hover,#queueBadge{color:var(--rail)}
+#queueBadge{float:right;font-size:12px;margin-top:2px}
+.queueRow{display:flex;gap:8px;margin:10px 0}
+.queueRow select{min-width:0;flex:1}
+.queueRow button{width:76px}
+#queueStatus,#queueInfo{font-size:12px;overflow-wrap:anywhere}
+#queueLog{max-height:207px;overflow:auto;font-size:12px;overflow-wrap:anywhere;border-radius:6px;background:#0d1f2b}
+#queueLog div{border-left:2px solid var(--line);padding:7px 10px;color:var(--mute)}
+#queueLog div+div{border-top:1px solid var(--line)}
+#queueLog .accepted,#queueLog .complete{border-left-color:var(--rail)}
+#queueLog .rejected,#queueLog .handoff{border-left-color:var(--hot)}
+#queueLog b{font-size:12px}
+#queueLog code{display:block}
