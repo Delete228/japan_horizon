@@ -62,7 +62,9 @@ def checksum(path):
             magic = read(8)
         else:
             core_size = size
-        require(magic == b"JHMAP001" and 16 < core_size <= detail.MAX_SECTION, "Invalid game map core")
+        road_only = magic == b"JHMAP003" and core_size == size
+        require(16 < core_size and ((road_only and core_size <= 96<<20) or
+                (magic == b"JHMAP001" and core_size <= detail.MAX_SECTION)), "Invalid game map core")
         expected, = struct.unpack("<I", read(4))
         require(zlib.crc32(read(core_size-12)) == expected, "Map checksum mismatch. Bake the grid again.")
         index = read(index_size)
@@ -105,9 +107,10 @@ def install(path: Path, serial: str):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True, help="Device serial from adb devices")
+    parser.add_argument("--map", type=Path, help="Explicit local bake, including road-only JHMAP003")
     args = parser.parse_args()
     try:
-        result = install(installed_map(), args.serial)
+        result = install(args.map or installed_map(), args.serial)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Map installation failed. {exc}\n")
     print(f"Installed {DESTINATION} (SHA-256 {result}). Reopen the pause menu and select World.")
