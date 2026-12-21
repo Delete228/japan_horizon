@@ -246,7 +246,7 @@ def _subruns(edge, direction, lanes, points, levels, kit):
         start = end
 
 
-def _simplify(points, anchors, tolerance):
+def _simplify(points, anchors, tolerance, vertical=.02):
     """Retry a failed strip only within a bounded distance of its source.
 
     Keep observed stations exactly. Test the full original interval at every
@@ -276,7 +276,7 @@ def _simplify(points, anchors, tolerance):
                 break
             previous = t
             residual = [v-x-(y-x)*t for v, x, y in zip(p, a, b)]
-            err = max(math.hypot(*residual[:2])/tolerance, abs(residual[2])/.02,
+            err = max(math.hypot(*residual[:2])/tolerance, abs(residual[2])/vertical,
                       abs(residual[3])/.05, abs(residual[4])/.0001)
             if err > worst:
                 worst, split = err, i
@@ -286,14 +286,26 @@ def _simplify(points, anchors, tolerance):
     return [points[i] for i in sorted(keep)]
 
 
-def _compile(edge, trims, levels, kit, issues):
+def _compile(edge, trims, levels, kit, issues, *, retry=False):
     original = _trim(edge, trims)
     anchors = {tuple(p[:2]) for p, basis in zip(edge["samples"], edge["basis"])
                if basis in ("observed", "authored")}
     size = len(original)+1
-    for tolerance in (0., .02, .12, .35):
-        points = _simplify(original, anchors, tolerance) if tolerance else original
-        if len(points) >= size:
+    options = [(v, .02, False) for v in (0., .02, .12, .35)]
+    apexes_added = False
+    if retry:
+        options.extend((plan, z, True) for z in (.02, .03, .05) for plan in (.2, .3, .4, .5, .6))
+    for tolerance, vertical, protected_bends in options:
+        if protected_bends and not apexes_added:
+            # Keep the apex of each sharp bend even when it is unmeasured.
+            # Otherwise short alternating chords can fold the inside lane.
+            axes = [_direction(a, b) for a, b in zip(original, original[1:])]
+            bends = [0.] + [1.-a*c-b*d for (a, b), (c, d) in zip(axes, axes[1:])] + [0.]
+            apexes_added = True
+            anchors.update(tuple(original[k][:2]) for k in range(1, len(bends)-1)
+                           if bends[k] > max(.03, bends[k-1]) and bends[k] >= bends[k+1])
+        points = _simplify(original, anchors, tolerance, vertical) if tolerance else original
+        if not protected_bends and len(points) >= size:
             continue
         size = len(points)
         try:
@@ -308,6 +320,8 @@ def _compile(edge, trims, levels, kit, issues):
         if tolerance:
             issues.append(dict(code="simplified_run", edge=edge["id"], plan_limit_m=tolerance,
                                omitted=len(original)-size, reason=str(failure)))
+            if protected_bends:
+                issues[-1]["height_limit_m"] = vertical
         if len(layout) == 2 and edge["lanes"] == 1:
             issues.append(dict(code="shared_lane", edge=edge["id"]))
         for run, *_ in parts:
@@ -530,7 +544,7 @@ def _scene(grid, records, ports, patches, objects, kit, issues, crossings, runs)
     return site
 
 
-def solve(nodes, edges, movements, *, grid="network", kit=None, crossings=()):
+def solve(nodes, edges, movements, *, grid="network", kit=None, crossings=(), repairs=None):
     """Compile fitted edges in one local frame. A failed cut never grants a turn."""
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", grid):
         raise ValueError("Invalid scene grid")
@@ -579,13 +593,22 @@ def solve(nodes, edges, movements, *, grid="network", kit=None, crossings=()):
                 cut = following
             trims[key][side] = cut
 
+    # An accepted local trial supplies the two cuts together. Keep the original
+    # station samples and widths intact. The default solve remains unchanged.
+    for key, cuts in (repairs or {}).items():
+        if (key not in edges or edges[key]["network"] != "road" or len(cuts) != 2
+                or not all(math.isfinite(c) and c >= 0 for c in cuts)
+                or sum(cuts) >= edges[key]["s_m"][-1]-.005):
+            raise ValueError("Invalid junction retry")
+        trims[key] = list(cuts)
     for edge in ordered:
         key, samples = edge["id"], edge["samples"]
         if any(p[2] is None for p in samples):
             issues.append(dict(code="unknown_height", edge=key))
             continue
         try:
-            parts = _compile(edge, trims[key], levels, kit, issues)
+            parts = _compile(edge, trims[key], levels, kit, issues,
+                             retry=bool(repairs and key in repairs))
         except ValueError as exc:
             code = str(exc)
             issues.append(dict(code=code, edge=key) if re.fullmatch("[a-z_]+", code)
