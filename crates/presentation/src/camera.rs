@@ -286,9 +286,14 @@ fn boom_clearance(plots: &[simulation::Plot], origin: Vec3, offset: Vec3) -> f32
 
 // Sweep the chase boom from roof height against the actual oriented walls and
 // bridge supports. Overhanging floors above the camera do not shorten the boom.
-fn district_eye(map: &simulation::BakedMap, origin: Vec3, eye: Vec3) -> Vec3 {
+fn district_eye(
+    map: &simulation::BakedMap,
+    origin: Vec3,
+    eye: Vec3,
+    city: Option<&crate::mesh::City>,
+) -> Vec3 {
     let pivot = origin + Vec3::Y * 1.4;
-    let motion = eye - pivot;
+    let motion = city.map_or(eye - pivot, |scene| scene.camera_boom(pivot, eye - pivot));
     let mut reach = 1_f32;
     for block in map.near_blocks(origin.x, origin.z, motion.length() + 0.5) {
         let delta = pivot - Vec3::from(block.center);
@@ -336,6 +341,16 @@ impl View {
         sim: &Simulation,
         aspect: f32,
         chase: ChasePose,
+    ) -> (Mat4, Mat4, Vec3) {
+        self.matrices_for_city(sim, aspect, chase, None)
+    }
+
+    pub(super) fn matrices_for_city(
+        &self,
+        sim: &Simulation,
+        aspect: f32,
+        chase: ChasePose,
+        city: Option<&crate::mesh::City>,
     ) -> (Mat4, Mat4, Vec3) {
         let c = &sim.car;
         let origin = Vec3::new(c.x, c.y, c.z);
@@ -422,7 +437,7 @@ impl View {
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
             let mut eye_offset = follow.transform_vector3(offset);
             if let Some(map) = &sim.track.map {
-                eye_offset = district_eye(map, origin, origin + eye_offset) - origin;
+                eye_offset = district_eye(map, origin, origin + eye_offset, city) - origin;
             } else if c.x < -310. {
                 let reach = boom_clearance(&sim.track.district.plots, origin, eye_offset);
                 eye_offset.x *= reach;

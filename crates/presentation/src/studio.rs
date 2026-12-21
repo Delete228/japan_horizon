@@ -98,8 +98,13 @@ impl StudioMap {
             return Err("Expected a regular local map file");
         }
         let magic = read(&mut file, 8)?;
-        if magic == b"JHMAP001" {
-            if info.len() > BakedMap::MAX_BYTES as u64 {
+        if magic == b"JHMAP001" || magic == b"JHMAP003" {
+            let limit = if magic == b"JHMAP003" {
+                BakedMap::MAX_BYTES
+            } else {
+                BakedMap::LEGACY_MAX_BYTES
+            };
+            if info.len() > limit as u64 {
                 return Err("Oversized driving map");
             }
             file.rewind().map_err(|_| "Cannot rewind the local map")?;
@@ -120,7 +125,7 @@ impl StudioMap {
         let index_len = header.count()?;
         let checksum = header.word()?;
         let count = header.count()?;
-        if core_len > BakedMap::MAX_BYTES
+        if core_len > BakedMap::LEGACY_MAX_BYTES
             || index_len > MAX_INDEX
             || count > 64_000
             || count * 68 > index_len
@@ -131,7 +136,12 @@ impl StudioMap {
         if start > info.len() {
             return Err("Truncated Studio header");
         }
-        let map = BakedMap::decode(&read(&mut file, core_len)?)?;
+        let core = read(&mut file, core_len)?;
+        if !core.starts_with(b"JHMAP001") {
+            return Err("Invalid Studio driving core");
+        }
+        let map = BakedMap::decode(&core)?;
+        drop(core);
         let index = read(&mut file, index_len)?;
         if crc32fast::hash(&index) != checksum {
             return Err("Studio index checksum mismatch");
@@ -398,6 +408,36 @@ mod tests {
         let crc = crc32fast::hash(&bytes[12..]);
         bytes[8..12].copy_from_slice(&crc.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn standalone_road_mesh_has_no_studio_archive() {
+        let mut data = core();
+        data[..8].copy_from_slice(b"JHMAP003");
+        let version = data.windows(3).position(|w| w == b".v1").unwrap();
+        data[version + 2] = b'3';
+        // Turn the fixture's obstacle into a support.
+        let end = data.len();
+        data[end - 4..].copy_from_slice(&1u32.to_le_bytes());
+        data.extend(1u32.to_le_bytes());
+        data.extend(
+            [-4f32, 2., 4., 4., 2., 4., 0., 2., -5.]
+                .map(f32::to_le_bytes)
+                .concat(),
+        );
+        data.extend([1u32, 0].map(u32::to_le_bytes).concat());
+        let crc = crc32fast::hash(&data[12..]);
+        data[8..12].copy_from_slice(&crc.to_le_bytes());
+        let (map, studio) = open(&data).unwrap();
+        assert!(studio.is_none());
+        assert_eq!(map.triangles.len(), 1);
+        assert_eq!(map.triangles[0].points[2], [0., 2., -5.]);
+        assert_eq!(map.blocks[0].kind, 1);
+        assert!(open(&data[..data.len() - 1]).is_err());
+        let mut wrapped = b"JHMAP002".to_vec();
+        wrapped.extend([data.len() as u32, 0, 0, 0].map(u32::to_le_bytes).concat());
+        wrapped.extend(data);
+        assert!(matches!(open(&wrapped), Err("Invalid Studio driving core")));
     }
 
     fn triangle() -> Vec<u8> {

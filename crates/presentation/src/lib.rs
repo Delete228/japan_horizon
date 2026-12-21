@@ -402,7 +402,9 @@ impl Renderer {
         let view = frame.texture.create_view(&Default::default());
         let (w, h) = (self.config.width as f32, self.config.height as f32);
         let chase = self.chase.update(sim, self.view.chase_percent);
-        let (vp, car, eye) = self.view.matrices_with_chase(sim, w / h, chase);
+        let (vp, car, eye) = self
+            .view
+            .matrices_for_city(sim, w / h, chase, self.city.as_ref());
         if let Some(city) = &mut self.city {
             city.update(&self.device, eye, vp);
         }

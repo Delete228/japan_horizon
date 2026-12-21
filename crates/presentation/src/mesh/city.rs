@@ -1,5 +1,7 @@
 //! Runtime chunks for a local free-roam map. The compact simulation data is
 //! always resident. Only the presentation uploads or evicts vertex buffers.
+mod transport;
+
 use super::{Mesh, Vertex};
 use crate::visibility::Visibility;
 use glam::{Mat4, Vec2, Vec3};
@@ -16,8 +18,9 @@ const MAX_RESIDENT: usize = (128 << 20) / size_of::<Vertex>();
 
 #[derive(Clone, Copy)]
 enum Item {
-    Ground(usize),
+    Ground { index: usize, wet: u8 },
     Link(usize),
+    Face(usize),
     Solid(usize),
 }
 
@@ -33,6 +36,11 @@ struct Chunk {
     center: Vec2,
     radius: f32,
     items: Vec<Item>,
+    // The fixed mesh has an exact vertex count, so a page always fits as a
+    // unit. Zero selects the legacy distance-dependent span builder.
+    fixed_vertices: usize,
+    fine: bool,
+    occluders: Vec<u32>,
     upload: Option<Uploaded>,
 }
 
@@ -50,37 +58,81 @@ impl City {
         let mut chunks = BTreeMap::new();
         // Own each complete shape once. Enlarge the range for long viaducts
         // and large stations so neither end disappears before the other.
+        let t = &map.terrain;
+        let legacy = map.triangles.is_empty();
         let mut add = |x: f32, z: f32, extent: f32, item| {
             let pos = Vec2::new(x, z);
             let key = (pos / CELL).floor();
-            let chunk = chunks
-                .entry(key.as_ivec2().to_array())
-                .or_insert_with(Chunk::default);
-            chunk.center = (key + Vec2::splat(0.5)) * CELL;
+            let (vertices, fine) = match item {
+                _ if legacy => (0, false),
+                Item::Face(i) => (3, transport::fine(map.triangles[i].kind)),
+                Item::Solid(_) => (36, false), // JHMAP003 only permits support boxes.
+                Item::Ground { index, wet } => {
+                    let (row, col) = (index / t.cols, index % t.cols);
+                    let sides = [row == 0, row + 2 == t.rows, col == 0, col + 2 == t.cols];
+                    let top = (2 - wet.count_ones() as usize) * 3;
+                    let vertices = top + sides.into_iter().filter(|b| *b).count() * 6;
+                    if vertices == 0 {
+                        return;
+                    }
+                    (vertices, false)
+                }
+                Item::Link(_) => unreachable!("legacy span in solved mesh"),
+            };
+            let pages = chunks
+                .entry((fine, key.as_ivec2().to_array()))
+                .or_insert_with(Vec::<Chunk>::new);
+            if pages
+                .last()
+                .is_none_or(|page| page.fixed_vertices + vertices > MAX_CHUNK)
+            {
+                pages.push(Chunk {
+                    center: (key + Vec2::splat(0.5)) * CELL,
+                    fine,
+                    ..Chunk::default()
+                });
+            }
+            let chunk = pages.last_mut().unwrap();
             chunk.radius = chunk.radius.max(chunk.center.distance(pos) + extent);
+            chunk.fixed_vertices += vertices;
+            if let Item::Face(i) = item
+                && transport::occluder(map.triangles[i].kind)
+            {
+                chunk.occluders.push(i as u32);
+            }
             chunk.items.push(item);
         };
-        let t = &map.terrain;
+        let water = (!legacy).then(|| transport::water_mask(t, &map.triangles));
         for j in 0..t.rows - 1 {
             for i in 0..t.cols - 1 {
+                let index = j * t.cols + i;
+                let wet = water.as_ref().map_or(0, |mask| mask[index]);
                 add(
                     t.x + (i as f32 + 0.5) * t.step,
                     t.z + (j as f32 + 0.5) * t.step,
                     t.step,
-                    Item::Ground(j * t.cols + i),
+                    Item::Ground { index, wet },
                 );
             }
         }
-        for (i, s) in map.spans.iter().enumerate() {
-            let a = Vec3::from(s.a);
-            let b = Vec3::from(s.b);
-            let mid = (a + b) * 0.5;
-            add(
-                mid.x,
-                mid.z,
-                (a.x - b.x).hypot(a.z - b.z) * 0.5 + s.half_width,
-                Item::Link(i),
-            );
+        if legacy {
+            for (i, s) in map.spans.iter().enumerate() {
+                let a = Vec3::from(s.a);
+                let b = Vec3::from(s.b);
+                let mid = (a + b) * 0.5;
+                add(
+                    mid.x,
+                    mid.z,
+                    (a.x - b.x).hypot(a.z - b.z) * 0.5 + s.half_width,
+                    Item::Link(i),
+                );
+            }
+        } else {
+            // Spans in a solved map are only for the minimap and lower display.
+            for (i, face) in map.triangles.iter().enumerate() {
+                let (center, extent) = transport::bounds(face);
+                add(center.x, center.y, extent, Item::Face(i));
+            }
         }
         for (i, b) in map.blocks.iter().enumerate() {
             add(
@@ -92,7 +144,7 @@ impl City {
         }
         Some(Self {
             map: Arc::clone(map),
-            chunks: chunks.into_values().collect(),
+            chunks: chunks.into_values().flatten().collect(),
             scratch: Mesh {
                 layer: 1,
                 ..Mesh::default()
@@ -125,15 +177,20 @@ impl City {
         }
         self.anchor = Some(pos);
         let distance = |c: &Chunk| c.center.distance(pos) - c.radius;
-        self.chunks
-            .sort_unstable_by(|a, b| distance(a).total_cmp(&distance(b)));
+        // Reserve the nearest complete surface and structural bodies first.
+        // Decorative line work can only use the remaining vertex budget.
+        self.chunks.sort_unstable_by(|a, b| {
+            a.fine
+                .cmp(&b.fine)
+                .then_with(|| distance(a).total_cmp(&distance(b)))
+        });
         for chunk in &mut self.chunks {
             let d = distance(chunk);
-            if d > HORIZON
+            if !chunk.in_range(d)
                 || chunk
                     .upload
                     .as_ref()
-                    .is_some_and(|u| u.detailed != (d <= DETAIL))
+                    .is_some_and(|u| u.detailed != chunk.detailed(d))
             {
                 chunk.upload = None;
             }
@@ -141,8 +198,13 @@ impl City {
         let mut free = MAX_RESIDENT;
         for chunk in &mut self.chunks {
             let d = distance(chunk);
-            if d > HORIZON {
-                break;
+            if !chunk.in_range(d) {
+                continue;
+            }
+            if chunk.fixed_vertices > free {
+                chunk.upload = None;
+                free = 0;
+                continue;
             }
             if let Some(upload) = &chunk.upload {
                 if upload.count <= free {
@@ -152,10 +214,10 @@ impl City {
                 }
                 continue;
             }
-            if free < 256 {
+            if chunk.fixed_vertices == 0 && free < 256 {
                 continue;
             }
-            let near = d <= DETAIL;
+            let near = chunk.detailed(d);
             let mesh = &mut self.scratch;
             chunk.build(mesh, &self.map, near, free.min(MAX_CHUNK));
             if mesh.verts.is_empty() {
@@ -200,14 +262,26 @@ impl City {
 }
 
 impl Chunk {
+    fn in_range(&self, distance: f32) -> bool {
+        distance <= if self.fine { DETAIL } else { HORIZON }
+    }
+
+    fn detailed(&self, distance: f32) -> bool {
+        self.fixed_vertices == 0 && distance <= DETAIL
+    }
+
     fn build(&self, mesh: &mut Mesh, map: &BakedMap, near: bool, limit: usize) {
         mesh.verts.clear();
+        if self.fixed_vertices > limit {
+            return;
+        }
         for &item in &self.items {
             let start = mesh.verts.len();
             match item {
-                Item::Ground(i) => ground(mesh, &map.terrain, i),
+                Item::Ground { index, wet } => ground(mesh, &map.terrain, index, wet),
                 Item::Link(i) => link(mesh, &map.terrain, &map.spans[i], near),
                 Item::Solid(i) => solid(mesh, &map.blocks[i], near),
+                Item::Face(i) => transport::draw(mesh, &map.triangles[i]),
             }
             // Even an extremely dense third-party file cannot cause a
             // single oversized allocation or a partial triangle on upload.
@@ -216,10 +290,11 @@ impl Chunk {
                 break;
             }
         }
+        debug_assert!(self.fixed_vertices == 0 || mesh.verts.len() == self.fixed_vertices);
     }
 }
 
-fn ground(m: &mut Mesh, t: &Terrain, i: usize) {
+fn ground(m: &mut Mesh, t: &Terrain, i: usize, wet: u8) {
     let pt = |k: usize| {
         [
             t.x + (k % t.cols) as f32 * t.step,
@@ -228,12 +303,15 @@ fn ground(m: &mut Mesh, t: &Terrain, i: usize) {
         ]
     };
     // NE to SW diagonal, identical to Terrain::height.
-    m.tiled_quad(
-        [pt(i + 1), pt(i), pt(i + t.cols), pt(i + t.cols + 1)],
-        0xb4ac9f,
-        jh_art::SIDEWALK,
-        4.,
-    );
+    // Keep the rim even where the baker supplies the entire river surface.
+    let start = m.verts.len();
+    if wet & 1 == 0 {
+        m.tri(pt(i + 1), pt(i), pt(i + t.cols), 0xb4ac9f);
+    }
+    if wet & 2 == 0 {
+        m.tri(pt(i + 1), pt(i + t.cols), pt(i + t.cols + 1), 0xb4ac9f);
+    }
+    m.tile(start, jh_art::SIDEWALK, 4.);
     let column = i % t.cols;
     let row = i / t.cols;
     for (end, a, b) in [
@@ -689,7 +767,7 @@ mod tests {
         map.terrain.heights[0] = 1.;
         map.terrain.heights[1] = 3.;
         map.terrain.heights[3] = 2.;
-        ground(&mut mesh, &map.terrain, 0);
+        ground(&mut mesh, &map.terrain, 0, 0);
         for triangle in mesh.verts[..6].as_chunks::<3>().0 {
             let center = triangle.iter().map(|v| Vec3::from(v.p)).sum::<Vec3>() / 3.;
             assert!((center.y - map.terrain.height(center.x, center.z)).abs() < 0.001);
@@ -708,6 +786,161 @@ mod tests {
         };
         chunk.build(&mut mesh, &map, false, 37);
         assert_eq!(mesh.verts.len(), 36, "limit applies to whole items");
+    }
+
+    fn with_faces(faces: Vec<simulation::MapTriangle>) -> City {
+        let mut sim = Simulation::default();
+        let old = pilot();
+        let map = BakedMap::with_triangles(
+            old.spawn,
+            old.spans,
+            vec![old.blocks[1]],
+            old.terrain,
+            faces,
+        );
+        sim.set_world(Some(Arc::new(map)));
+        City::new(&sim.track).unwrap()
+    }
+
+    #[test]
+    fn water_replaces_only_the_compiled_terrain_half_and_keeps_the_map_rim() {
+        let water = |points| simulation::MapTriangle {
+            points,
+            owner: 1,
+            kind: 6,
+        };
+        // A corner of the first cell plus both halves of the next cell.
+        let mut city = with_faces(vec![
+            water([[-12., 0., -12.], [-12., 0., -6.], [-6., 0., -12.]]),
+            water([[0., 0., -12.], [0., 0., 0.], [12., 0., -12.]]),
+            water([[0., 0., 0.], [12., 0., -12.], [12., 0., 0.]]),
+        ]);
+        let mut terrain = Vec::new();
+        let mut rim = 0;
+        for chunk in &city.chunks {
+            chunk.build(&mut city.scratch, &city.map, false, MAX_CHUNK);
+            assert_eq!(city.scratch.verts.len(), chunk.fixed_vertices);
+            for tri in city.scratch.verts.as_chunks::<3>().0 {
+                if tri[0].material == jh_art::SIDEWALK {
+                    terrain.push(tri.each_ref().map(|v| v.p));
+                } else if tri[0].color == super::super::color(0xf58b47) {
+                    rim += 1;
+                }
+            }
+        }
+        assert_eq!(terrain.len(), 5);
+        assert!(terrain.contains(&[[0., 0., -12.], [-12., 0., 0.], [0., 0., 0.]]));
+        assert_eq!(rim, 16);
+    }
+
+    #[test]
+    fn pavement_spanning_a_chunk_edge_keeps_the_contact_plane_and_exact_vertices() {
+        use simulation::MapTriangle;
+        let points = [[92., -0.1, 0.], [100., 0.3, 0.], [92., 0.1, 8.]];
+        let mut city = with_faces(vec![
+            MapTriangle {
+                points,
+                owner: 1,
+                kind: 0,
+            },
+            MapTriangle {
+                points: points.map(|[x, y, z]| [x, y + 0.02, z]),
+                owner: 1,
+                kind: 11,
+            },
+        ]);
+        let mut found = 0;
+        let mut detail = 0;
+        for chunk in &city.chunks {
+            assert!(!chunk.items.iter().any(|item| matches!(item, Item::Link(_))));
+            chunk.build(&mut city.scratch, &city.map, false, MAX_CHUNK);
+            assert_eq!(city.scratch.verts.len(), chunk.fixed_vertices);
+            for face in city.scratch.verts.as_chunks::<3>().0 {
+                if face[0].material == jh_art::ASPHALT {
+                    found += 1;
+                    assert!(chunk.in_range(HORIZON));
+                    assert_eq!(face.each_ref().map(|v| v.p), points);
+                    let center = face.iter().map(|v| Vec3::from(v.p)).sum::<Vec3>() / 3.;
+                    let (owner, y, _) = city
+                        .map
+                        .support_at(center.x, center.y, center.z, None)
+                        .unwrap();
+                    assert_eq!(owner, 1);
+                    assert!((y - center.y).abs() < 1e-6);
+                    for v in face {
+                        assert_eq!(v.uv, [v.p[0] / 4., v.p[2] / 4.]);
+                        assert!(Vec2::new(v.p[0], v.p[2]).distance(chunk.center) <= chunk.radius);
+                    }
+                }
+            }
+            if chunk.fine {
+                detail += 1;
+                assert!(!chunk.in_range(DETAIL + 1.));
+                assert_eq!(city.scratch.verts.len(), 3);
+                assert_eq!(city.scratch.verts[0].color, super::super::color(0xe2e3d9));
+            }
+            // A memory limit cannot tear a cell in the middle of a surface.
+            chunk.build(
+                &mut city.scratch,
+                &city.map,
+                false,
+                chunk.fixed_vertices - 1,
+            );
+            assert!(city.scratch.verts.is_empty());
+        }
+        assert_eq!((found, detail), (1, 1));
+    }
+
+    #[test]
+    fn boom_stops_below_a_deck_from_either_side_including_the_shared_edge() {
+        use simulation::MapTriangle;
+        let a = [-3., 3., 1.];
+        let b = [3., 3., 1.];
+        let c = [3., 3., 7.];
+        let d = [-3., 3., 7.];
+        let city = with_faces(vec![
+            MapTriangle {
+                points: [a, b, c],
+                owner: 3,
+                kind: 8,
+            },
+            MapTriangle {
+                points: [a, d, c],
+                owner: 3,
+                kind: 8,
+            },
+        ]);
+        let motion = Vec3::new(0., 4., 8.);
+        for x in [-1., 0., 1.] {
+            let pivot = Vec3::new(x, 1., 0.);
+            let boom = city.camera_boom(pivot, motion);
+            assert!((1. < boom.y) && (pivot + boom).y < 2.75);
+            assert_eq!(boom.z, motion.z, "a low roof need not hide the car");
+            let reverse = city.camera_boom(pivot + motion, -motion);
+            assert!((pivot + motion + reverse).y > 3.);
+            assert_eq!(city.camera_boom(pivot, Vec3::Z * 8.), Vec3::Z * 8.);
+            assert_eq!(city.camera_boom(pivot + Vec3::X * 8., motion), motion);
+        }
+    }
+
+    #[test]
+    fn lowered_boom_checks_a_wall_hidden_behind_the_first_ceiling_hit() {
+        use simulation::MapTriangle;
+        let city = with_faces(vec![
+            MapTriangle {
+                points: [[-3., 3., 1.], [3., 3., 1.], [0., 3., 8.]],
+                owner: 1,
+                kind: 16,
+            },
+            MapTriangle {
+                points: [[-3., 0., 6.], [3., 0., 6.], [0., 3., 6.]],
+                owner: 1,
+                kind: 16,
+            },
+        ]);
+        let boom = city.camera_boom(Vec3::Y, Vec3::new(0., 4., 8.));
+        assert!((5.5..6.).contains(&boom.z));
+        assert!(boom.y < 1.75);
     }
 
     #[test]
@@ -750,10 +983,15 @@ mod tests {
         assert!(size_of_val(hud.verts.as_slice()) as u64 <= crate::HUD_BYTES);
         for chunk in &city.chunks {
             let d = chunk.center.distance(origin) - chunk.radius;
-            if d > HORIZON {
+            if !chunk.in_range(d) {
                 continue;
             }
-            chunk.build(&mut city.scratch, &city.map, d <= DETAIL, MAX_CHUNK + 256);
+            chunk.build(
+                &mut city.scratch,
+                &city.map,
+                chunk.detailed(d),
+                MAX_CHUNK + 256,
+            );
             assert!(city.scratch.verts.len() <= MAX_CHUNK);
             total += city.scratch.verts.len();
             resident += 1;
