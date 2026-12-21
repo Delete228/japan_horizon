@@ -215,6 +215,8 @@ def tool(name, description, properties, required=()):
 class Session:
     """A client may hold one task. No configuration, approval, file or HTTP tools."""
 
+    server_name = "jh-map-review"
+
     def __init__(self, root, queue, image):
         self.root, self.queue, self.image = root, queue, image
         self.phase, self.current = "new", None
@@ -279,7 +281,7 @@ class Session:
             version = params.get("protocolVersion")
             result = dict(protocolVersion=version if version in PROTOCOLS else PROTOCOLS[0],
                           capabilities={"tools": {"listChanged": False}},
-                          serverInfo={"name": "jh-map-review", "version": "1.0"})
+                          serverInfo={"name": self.server_name, "version": "1.0"})
             self.phase = "negotiated"
         elif self.phase != "ready":
             return error(-32002, "Initialize the session first")

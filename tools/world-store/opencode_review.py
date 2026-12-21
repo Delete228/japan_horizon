@@ -15,15 +15,16 @@ EXTRA_RESERVE = 4096
 AGENT = "map-review"
 
 
-def config(system, model, brief=False):
+def config(system, model, brief=False, *, structured=False):
     deny = [dict(action="*", resource="*", effect="deny")]
-    agent = dict(description="Chooses one value for a map review", mode="primary",
+    description = "Proposes a bounded map edit" if structured else "Chooses one value for a map review"
+    agent = dict(description=description, mode="primary",
                  system=system+" Use no tools.", permissions=deny)
     provider, name = model.split("/", 1)
     name = name.split("#", 1)[0]
     settings = dict(agents={AGENT: agent}, permissions=deny)
-    if brief:
-        body = dict(temperature=0, max_tokens=64)
+    if brief or structured:
+        body = dict(temperature=0, max_tokens=384 if structured else 64)
         if "qwen" in name.lower():
             body["chat_template_kwargs"] = {"enable_thinking": False}
         settings["providers"] = {provider: dict(models={name: dict(body=body)})}
@@ -76,12 +77,12 @@ class OpenCode:
         if not self.exe or not re.fullmatch(r"[\w.-]+/[\w.:/#-]+", self.model):
             raise ValueError("Set JH_REVIEW_OPENCODE_MODEL and check JH_OPENCODE_BIN")
 
-    def post(self, messages, photo):
+    def post(self, messages, photo, *, structured=False):
         system, question = messages
         with TemporaryDirectory(prefix="map-review-") as tmp:
             # No repository instructions, project MCP configuration, lease or owner ID.
             cwd = Path(tmp).resolve()
-            (cwd/"opencode.jsonc").write_text(json.dumps(config(system, self.model, self.brief)), encoding="utf-8")
+            (cwd/"opencode.jsonc").write_text(json.dumps(config(system, self.model, self.brief, structured=structured)), encoding="utf-8")
             command = [self.exe, "run", "--standalone", "--archived", "--format", "json",
                        "--agent", AGENT, "--model", self.model, "--title", "Map review"]
             if photo:

@@ -387,7 +387,11 @@ def main(argv=None):
                     print(encode(run(root,args.name,args.project,args.window,edit=edits,
                                      limit=limit,graph_only=args.graph_only)))
         elif args.command == "verify":
-            if read(root,args.name).get("repair"):
+            rec = read(root,args.name)
+            if rec.get("reconstruction"):
+                import reconstruction
+                print(encode(reconstruction.snapshot(root,args.name,None,verify=True)))
+            elif rec.get("repair"):
                 import network_repair
                 print(encode(network_repair.verify_run(root,args.name)))
             else:
