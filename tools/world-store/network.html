@@ -40,6 +40,26 @@
   </div>
   <button id="swap" hidden>Compare</button>
   <button id="deeper" hidden>View reconstruction here</button>
+  <button id="gameSwap" hidden>View driving review here</button>
+  <div id="driving" hidden>
+   <h2>Driving review</h2>
+   <strong id="risk"></strong>
+   <p id="totals"></p>
+   <div class="queueRow">
+    <select id="impact" aria-label="Initial impact"><option value="">All impacts</option>
+     <option value="blocker">Blocker</option><option value="uncertain">Uncertain</option>
+     <option value="visual">Visual</option><option value="acceptable">Acceptable</option></select>
+    <select id="action" aria-label="Action"><option value="">All actions</option>
+     <option value="open">Needs work</option><option value="repair">Repair</option>
+     <option value="inspect">Inspect</option><option value="repaired">Repaired</option>
+     <option value="accept">Accepted</option><option value="defer">Deferred</option></select>
+   </div>
+   <select id="tag" aria-label="Observation tag"></select>
+   <div class="queueRow"><select id="decision" aria-label="Observation"></select>
+    <button id="locate">Locate</button></div>
+   <div id="policy" aria-live="polite"></div>
+   <p id="audit"></p>
+  </div>
   <details id="queue" hidden>
    <summary>Reconstruction queue <span id="queueBadge"></span></summary>
    <div class="queueRow">

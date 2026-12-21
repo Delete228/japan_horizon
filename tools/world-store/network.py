@@ -388,7 +388,10 @@ def main(argv=None):
                                      limit=limit,graph_only=args.graph_only)))
         elif args.command == "verify":
             rec = read(root,args.name)
-            if rec.get("reconstruction"):
+            if rec.get("gameplay"):
+                import gameplay
+                print(encode(gameplay.replay(root,rec)))
+            elif rec.get("reconstruction"):
                 import reconstruction
                 print(encode(reconstruction.snapshot(root,args.name,None,verify=True)))
             elif rec.get("repair"):

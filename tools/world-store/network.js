@@ -366,8 +366,77 @@ $("queueFocus").onclick = locateJob;
 $("queueRefresh").onclick = pollQueue;
 $("queue").ontoggle = () => { if ($("queue").open) pollQueue(); else clearTimeout(queueTimer); };
 
+function decisions() {
+    const play = data.record.gameplay;
+    $("driving").hidden = !play;
+    if (!play) return;
+    const {actions:a,impact:i,total,jobs} = play.summary, posts = data.support_audit;
+    const n = a.repair || 0, unknown = a.inspect || 0;
+    $("risk").textContent = n + " blockers · " + unknown + " uncertain";
+    $("risk").classList.toggle("clear", !n && !unknown);
+    $("totals").textContent = total + " observations in " + jobs + " jobs. Initially " +
+        (i.blocker||0) + " blockers. " + (a.repaired||0) + " repaired · " +
+        (a.defer||0) + " visual · " + (a.accept||0) + " accepted.";
+    $("audit").textContent = play.version + " · " + posts.tested + " supports tested, " +
+        posts.moved.length + " moved, " + posts.omitted_candidates.length + " omitted, " +
+        posts.remaining.length + " flagged. Check wheel contact separately.";
+    $("impact").value = "";
+    $("action").value = n || unknown ? "open" : "";
+    const tags = new Set(data.decisions.flatMap(r => r.tags));
+    $("tag").replaceChildren(new Option("All tags",""), ...[...tags].sort().map(k=>new Option(human(k),k)));
+    filterDecisions();
+}
+
+function filterDecisions() {
+    if (!data) return;
+    const action = $("action").value, impact = $("impact").value, tag = $("tag").value;
+    const rows = data.decisions.filter(r => (!impact || r.impact===impact) && (!tag || r.tags.includes(tag)) &&
+        (!action || (action==="open" ? ["inspect","repair"].includes(r.action) : action===r.action)));
+    $("decision").replaceChildren(...rows.map((r,i) =>
+        new Option((i+1)+" / "+rows.length+" · "+human(r.rule),r.id)));
+    $("locate").disabled = !rows.length;
+    explainDecision();
+}
+
+function explainDecision(locate=false) {
+    if (!data) return;
+    const row = data.decisions.find(r=>r.id===$("decision").value);
+    const box = $("policy");
+    box.replaceChildren();
+    if (!row) { box.textContent="No observations match."; return; }
+    const line = (tag,text) => {
+        const item = document.createElement(tag);
+        item.textContent = text; box.append(item);
+    };
+    line("b",human(row.impact)+" → "+human(row.action)+(row.method ? " · "+human(row.method) : ""));
+    line("p",row.reason);
+    const m = row.measurements;
+    if ("clearance_m" in m) line("p","Initial opening "+metres(m.clearance_m)+
+        (m.game_limit_m!=null ? " · game limit "+metres(m.game_limit_m) : ""));
+    if ("stations" in m) line("p",m.stations+" missing stations · "+metres(m.from_m)+" to "+metres(m.to_m));
+    if (row.check) line("p","Suggested check · "+human(row.check));
+    if (row.final_m!=null) line("p","Final opening "+metres(row.final_m));
+    line("p",row.evidence.map(human).join(", ")+" · "+row.tags.map(human).join(" · "));
+    if (!locate) return;
+    [cx,cy] = row.point;
+    focus = index.get(row.edges[0]);
+    const nearest = focus.samples.reduce((a,b) =>
+        Math.hypot(a[0]-cx,a[1]-cy)<Math.hypot(b[0]-cx,b[1]-cy)?a:b);
+    cz = nearest[2] ?? 0;
+    task = {point:[cx,cy,cz],edges:row.edges,fixed:row.action==="repaired"};
+    $("layer").value = "fit";
+    $("road").checked = $("rail").checked = true;
+    if (row.kind==="support") $("piers").checked = true;
+    $("reason").textContent = human(row.rule)+" · "+human(row.action);
+    $("reason").classList.toggle("resolved",task.fixed);
+    zoom = Math.max(1,Math.min(canvas.clientHeight,canvas.clientWidth)/150);
+    profile(); redraw();
+}
+
 function comparison() {
     const entry = data.record, deep = entry.reconstruction, fix = deep || entry.repair;
+    const play = entry.gameplay;
+    decisions();
     $("stage").textContent = deep ? "Reconstruction results" : "Repair results";
     $("queue").hidden = !fix;
     if (fix) pollQueue();
@@ -383,9 +452,10 @@ function comparison() {
             load({cx,cy,cz,zoom,id:focus?.id});
         };
     }
-    link("swap",other);
+    link("gameSwap",runs.findIndex(row=>row.gameplay?.parent===entry.result));
+    link("swap",play ? runs.findIndex(row=>row.result===play.parent) : other);
     link("deeper",runs.findIndex(row => row.reconstruction?.parent === entry.result));
-    $("swap").textContent = deep ? "View repairs here" : fix ? "View original here" : "View repairs here";
+    $("swap").textContent = play ? "View baseline here" : deep ? "View repairs here" : fix ? "View original here" : "View repairs here";
     if (!fix) return;
     const {before,after} = fix;
     $("delta").textContent = (before.total-after.total) + " cleared · " + after.total + " open";
@@ -430,7 +500,7 @@ function populate(camera) {
             label:a.label + " → " + b.label + (why ? " · " + why : "")});
     }
     for (const c of data.crossings) {
-        if (!["unresolved","conflict"].includes(c.status)) continue;
+        if (!["unresolved","conflict"].includes(c.status) || c.game_clear) continue;
         const ids = [c.a,c.b].filter(id => index.has(id));
         if (ids.length) tasks.clearance.push({point:[c.x,c.y,c.z_a_m ?? c.z_b_m ?? 0],edges:ids,
             label:human(c.kind) + " · " + human(c.reason || c.status) + " · " + metres(c.clearance_m)});
@@ -469,6 +539,7 @@ async function load(camera) {
     const token = ++ticket;
     clearTimeout(queueTimer);
     $("queue").hidden = true;
+    $("driving").hidden = true;
     $("queueBadge").textContent = "";
     $("queueStatus").textContent = "Loading tasks…";
     $("queueInfo").textContent = "";
@@ -495,6 +566,9 @@ async function load(camera) {
     } catch (e) { if (token === ticket) display(e.message); }
 }
 
+for (const name of ["action","impact","tag"]) $(name).onchange = filterDecisions;
+$("decision").onchange = () => explainDecision();
+$("locate").onclick = () => explainDecision(true);
 $("run").onchange = () => load();
 $("type").onchange = () => { if (data) review(); };
 $("next").onclick = () => { if (data) review(1); };

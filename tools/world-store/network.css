@@ -74,3 +74,13 @@ code{font-size:11px;color:var(--road);overflow-wrap:anywhere}
 #queueLog .rejected,#queueLog .handoff{border-left-color:var(--hot)}
 #queueLog b{font-size:12px}
 #queueLog code{display:block}
+
+#driving{margin-top:15px;border-top:1px solid var(--line)}
+#driving #risk{font-size:16px;color:var(--hot)}
+#driving #risk.clear{color:var(--rail)}
+#tag,#gameSwap{width:100%}
+#gameSwap{margin-top:10px;color:var(--rail)}
+#policy{background:#0d1f2b;padding:10px;border-radius:6px;overflow-wrap:anywhere}
+#policy b{color:var(--rail)}
+#policy p{margin:5px 0 0;font-size:12px}
+#totals,#audit{font-size:12px}

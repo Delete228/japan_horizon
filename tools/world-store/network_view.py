@@ -53,8 +53,13 @@ def view(root, body):
         record.update(label=e["attrs"].get("name:en") or e["attrs"].get("name") or
                       e["attrs"].get("highway") or e["attrs"].get("railway") or e["network"],
                       material_basis=e.get("material_basis"), lost=e["id"] in missing)
+        if e.get("game_shift_m"):
+            record["basis"] = ["adjusted" if shift and basis=="observed" else basis
+                               for basis,shift in zip(e["basis"],e["game_shift_m"],strict=True)]
         edges.append(record)
-    return dict(changes=_changes(output),edges=edges, boxes=output["boxes"], record=entry, movements=output["movements"],
+    play = output.get("gameplay")
+    return dict(changes=_changes(output),decisions=play["observations"] if play else [],
+                support_audit=play["supports"] if play else None,edges=edges, boxes=output["boxes"], record=entry, movements=output["movements"],
                 crossings=c["crossings"], supports=c["supports"], issues=j["issues"],
                 support_issues=[row for row in c["issues"] if row["code"] == "support_review"],
                 runs=[dict(edge=r["edge"], samples=r["samples"]) for r in j["runs"]],
@@ -63,6 +68,9 @@ def view(root, body):
 
 
 def _changes(data):
+    if "gameplay" in data:
+        return [dict(edges=r["edges"],point=r["point"],kind=r["kind"],count=1,methods=[r["method"]])
+                for r in data["gameplay"]["observations"] if r["action"]=="repaired"]
     if "reconstruction" in data:
         rec = data["reconstruction"]
         methods = defaultdict(set)
