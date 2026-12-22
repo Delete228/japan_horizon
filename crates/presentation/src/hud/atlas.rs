@@ -138,7 +138,10 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
     let atlas = &sim.atlas;
     let view = View::new(atlas, w, h, 1.);
     let city = atlas.pilot == Some(Pilot::Akihabara);
-    let pass = matches!(atlas.pilot, Some(Pilot::HarunaA | Pilot::HarunaB));
+    let pass = matches!(
+        atlas.pilot,
+        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2)
+    );
     let at = |x: f32, y: f32| [x * s, y * s, 0.];
     let map = |x, z| view.point([x, z]);
     let scale = view.scale;
@@ -159,7 +162,7 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
             (2., "2 M"),
             (1., "1 M"),
         ],
-        Some(Pilot::HarunaA | Pilot::HarunaB) => [
+        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2) => [
             (500., "500 M"),
             (250., "250 M"),
             (100., "100 M"),
@@ -241,15 +244,17 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
         Some(([(x + u) * 0.5, -(n + v) * 0.5], zoom, name, side, LANDMARK))
     });
     let points = &sim.track.points;
-    let ends = [
-        (points.first(), "1160 M", -1.),
-        (points.last(), "753 M", 1.),
-    ]
-    .into_iter()
-    .filter_map(|(p, name, side)| {
-        let p = p.filter(|_| pass)?;
-        Some(([p.x, p.z], 1., name, side, LANDMARK))
-    });
+    let finish = if atlas.pilot == Some(Pilot::HarunaB2) {
+        "750 M"
+    } else {
+        "753 M"
+    };
+    let ends = [(points.first(), "1160 M", -1.), (points.last(), finish, 1.)]
+        .into_iter()
+        .filter_map(|(p, name, side)| {
+            let p = p.filter(|_| pass)?;
+            Some(([p.x, p.z], 1., name, side, LANDMARK))
+        });
     for (world, min_zoom, name, side, tint) in bay.chain(shops).chain(ends) {
         if atlas.zoom < min_zoom || (name == "AKIHABARA" && atlas.zoom > 2.) {
             continue;
@@ -384,6 +389,7 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
         Some(Pilot::Akihabara) => "AKIHABARA",
         Some(Pilot::HarunaA) => "HARUNA A",
         Some(Pilot::HarunaB) => "HARUNA B",
+        Some(Pilot::HarunaB2) => "HARUNA B2",
         None => "TOKYO BAY",
     };
     label(m, title, at(46., 21.), 4.5 * s, 1., ICE);
@@ -469,7 +475,12 @@ mod tests {
         let mut m = Mesh::default();
         let color = |n: u32| [16, 8, 0].map(|shift| ((n >> shift) & 255) as f32 / 255.);
         let has = |m: &Mesh, tint| m.verts.iter().any(|v| v.color == color(tint));
-        for pilot in [Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB] {
+        for pilot in [
+            Pilot::Akihabara,
+            Pilot::HarunaA,
+            Pilot::HarunaB,
+            Pilot::HarunaB2,
+        ] {
             let city = pilot == Pilot::Akihabara;
             let mut sim = Simulation::with_pilot(pilot);
             sim.atlas.open = true;
@@ -510,7 +521,12 @@ mod tests {
     #[test]
     fn rotating_pilot_instruments_stay_inside_their_panel() {
         let mut m = Mesh::default();
-        for pilot in [Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB] {
+        for pilot in [
+            Pilot::Akihabara,
+            Pilot::HarunaA,
+            Pilot::HarunaB,
+            Pilot::HarunaB2,
+        ] {
             let mut sim = Simulation::with_pilot(pilot);
             for p in sim.track.points.iter().step_by(13) {
                 (sim.car.x, sim.car.z, sim.car.yaw) = (p.x, p.z, p.yaw);

@@ -4,19 +4,29 @@
 use crate::{Pilot, Point, Track, akiba, wrap};
 
 pub(crate) fn samples(pilot: Pilot) -> Vec<Point> {
-    let variant = match pilot {
+    let original = include_str!("../../../docs/proposals/kanto/pass/centerline.csv");
+    let (table, variant) = match pilot {
         Pilot::Akihabara => return station_drive(),
-        Pilot::HarunaA => "A",
-        Pilot::HarunaB => "B",
+        Pilot::HarunaA => (original, Some("A")),
+        Pilot::HarunaB => (original, Some("B")),
+        Pilot::HarunaB2 => (
+            include_str!("../../../docs/proposals/kanto/pass/b2.csv"),
+            None,
+        ),
     };
-    include_str!("../../../docs/proposals/kanto/pass/centerline.csv")
+    table
         .lines()
         .skip(1)
         .filter_map(|row| {
-            let (name, values) = row.split_once(',').expect("pass variant");
-            if name != variant {
-                return None;
-            }
+            let values = if let Some(variant) = variant {
+                let (name, values) = row.split_once(',').expect("pass variant");
+                if name != variant {
+                    return None;
+                }
+                values
+            } else {
+                row
+            };
             let mut values = values.split(',');
             let mut number = || {
                 values
@@ -33,7 +43,7 @@ pub(crate) fn samples(pilot: Pilot) -> Vec<Point> {
                 pitch: (number() * 0.01).atan(),
                 // The drawing measures heading counterclockwise from east.
                 yaw: wrap((90. - number()).to_radians()),
-                half_width: 4.,
+                half_width: if variant.is_some() { 4. } else { number() },
             })
         })
         .collect()
@@ -79,8 +89,24 @@ impl Track {
             yaw: wrap(a.yaw + t * wrap(b.yaw - a.yaw)),
             pitch: a.pitch + t * (b.pitch - a.pitch),
             distance,
-            half_width: a.half_width,
+            half_width: a.half_width + t * (b.half_width - a.half_width),
         }
+    }
+
+    // Differentiate the same interpolated edge used for the B2 mesh.
+    // Width changes move both rails outward. The center chord also moves
+    // across the interpolated heading, in opposite senses for the two rails.
+    pub(crate) fn b2_edge_slope(&self, p: Point, lateral: f32) -> f32 {
+        if p.distance <= 0. || p.distance >= self.length {
+            return 0.;
+        }
+        let i = self.points.partition_point(|a| a.distance <= p.distance);
+        let (a, b) = (self.points[i - 1], self.points[i]);
+        let (sin, cos) = p.yaw.sin_cos();
+        let (dx, dz) = (b.x - a.x, b.z - a.z);
+        let ahead = dx * sin - dz * cos - lateral * wrap(b.yaw - a.yaw);
+        let across = dx * cos + dz * sin;
+        (b.half_width - a.half_width + lateral.signum() * across) / ahead
     }
 
     pub(crate) fn project_pilot(&self, x: f32, z: f32, previous: f32) -> (Point, f32) {
@@ -157,11 +183,11 @@ mod tests {
 
     #[test]
     fn both_rails_project_back_to_the_same_station_in_every_bend() {
-        for kind in [Pilot::HarunaA, Pilot::HarunaB] {
+        for kind in [Pilot::HarunaA, Pilot::HarunaB, Pilot::HarunaB2] {
             let track = Track::pilot(kind);
-            for i in 0..=6732 {
+            for i in 0..=track.length as usize {
                 let p = track.sample(i as f32);
-                for lateral in [-4., 4.] {
+                for lateral in [-p.half_width, p.half_width] {
                     let (s, c) = p.yaw.sin_cos();
                     let (q, offset) =
                         track.project(p.x + lateral * c, p.z + lateral * s, p.distance - 2.);
@@ -170,5 +196,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn widening_follows_the_surface_and_both_contact_normals() {
+        let t = Track::pilot(Pilot::HarunaB2);
+        assert_eq!(Pilot::HarunaB2.id(), "haruna-b2");
+        let b = Track::pilot(Pilot::HarunaB);
+        assert!(t.length < b.length && t.length > 5000.);
+        let edge = |p: Point, s: f32| {
+            [
+                p.x + p.yaw.cos() * s * p.half_width,
+                p.z + p.yaw.sin() * s * p.half_width,
+            ]
+        };
+        for pair in t.points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let p = t.sample((a.distance + b.distance) * 0.5);
+            assert!((p.half_width - 0.5 * (a.half_width + b.half_width)).abs() < 0.00001);
+            assert!((3.89..=5.01).contains(&p.half_width));
+            assert!((b.half_width - a.half_width).abs() < 0.25);
+            assert!(p.pitch.tan().abs() <= 0.101);
+            assert!(wrap(b.yaw - a.yaw).abs() <= (b.distance - a.distance) / 24.);
+            for side in [-1., 1.] {
+                let [x, z] = edge(a, side);
+                let [u, v] = edge(b, side);
+                let slope = t.b2_edge_slope(p, p.half_width * side);
+                let (s, c) = p.yaw.sin_cos();
+                let dot = (side * c - slope * s) * (u - x) + (side * s + slope * c) * (v - z);
+                assert!(dot.abs() < 0.003, "normal at {} m, dot {dot}", p.distance);
+            }
+        }
+        assert!(t.points.iter().any(|p| p.half_width > 4.9));
+        assert!(t.points.iter().any(|p| p.half_width < 4.));
     }
 }

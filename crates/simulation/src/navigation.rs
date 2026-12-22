@@ -68,7 +68,10 @@ impl Network {
 
     fn build(track: &Track) -> Self {
         let mut network = Self::default();
-        if matches!(track.pilot, Some(Pilot::HarunaA | Pilot::HarunaB)) {
+        if matches!(
+            track.pilot,
+            Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2)
+        ) {
             // A pass has no turn-offs. A nearby switchback is never a junction.
             for (i, point) in track.points.iter().enumerate() {
                 network.nodes.push(Node {
@@ -223,7 +226,9 @@ impl Atlas {
     pub fn frame(&self) -> ([f32; 2], [f32; 2]) {
         match self.pilot {
             Some(Pilot::Akihabara) => ([400., 350.], [60., -84.]),
-            Some(Pilot::HarunaA | Pilot::HarunaB) => ([4500., 2550.], [2000., -1050.]),
+            Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2) => {
+                ([4500., 2550.], [2000., -1050.])
+            }
             None => ([8800., 7000.], [-3700., -900.]),
         }
     }

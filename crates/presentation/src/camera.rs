@@ -437,7 +437,7 @@ impl View {
             let mut eye_offset = follow.transform_vector3(offset);
             let reach = match sim.track.pilot {
                 Some(Pilot::Akihabara) => station_clearance(origin, eye_offset),
-                Some(Pilot::HarunaA | Pilot::HarunaB) => {
+                Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2) => {
                     // Keep a sideways look inside the shoulder where the
                     // terrain starts rising into the rock cut.
                     let p = sim.track.sample(c.distance);
@@ -473,7 +473,12 @@ mod tests {
 
     #[test]
     fn pilot_views_follow_the_road_above_sea_level() {
-        for pilot in [Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB] {
+        for pilot in [
+            Pilot::Akihabara,
+            Pilot::HarunaA,
+            Pilot::HarunaB,
+            Pilot::HarunaB2,
+        ] {
             let mut sim = Simulation::with_pilot(pilot);
             for d in [0., 46., sim.track.length * 0.5, sim.track.length] {
                 sim.teleport(d, 10.);
@@ -497,7 +502,7 @@ mod tests {
                         let eye = side.matrices(&sim, 1.78).2;
                         let p = sim.track.sample(d);
                         let lateral = (eye.x - p.x) * p.yaw.cos() + (eye.z - p.z) * p.yaw.sin();
-                        assert!((lateral.abs() - 5.).abs() < 0.002);
+                        assert!((lateral.abs() - (p.half_width + 1.)).abs() < 0.002);
                     }
                 }
             }

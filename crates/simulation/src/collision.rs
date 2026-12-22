@@ -138,8 +138,10 @@ pub(super) fn resolve(
             }
             // Gradient of |offset| - half_width. One meter of centerline
             // spans a different distance at the inside and outside rails.
-            let slope = if track.pilot.is_some() {
-                0. // Constant-width pass with no practice pad.
+            let slope = if track.pilot == Some(super::Pilot::HarunaB2) {
+                track.b2_edge_slope(p, d)
+            } else if track.pilot.is_some() {
+                0. // The two comparison passes have constant width.
             } else {
                 track.width_slope(p.distance) / (1. - track.curvature(p.distance) * d)
             };

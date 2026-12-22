@@ -7,6 +7,7 @@ pub enum Pilot {
     Akihabara,
     HarunaA,
     HarunaB,
+    HarunaB2,
 }
 
 impl Pilot {
@@ -15,6 +16,7 @@ impl Pilot {
             Self::Akihabara => "akihabara",
             Self::HarunaA => "haruna-a",
             Self::HarunaB => "haruna-b",
+            Self::HarunaB2 => "haruna-b2",
         }
     }
 }
@@ -53,7 +55,10 @@ impl Track {
             for (p, d) in [(points[0], -5.), (*points.last().unwrap(), 5.)] {
                 let (s, c) = p.yaw.sin_cos();
                 let end = |w: f32| [p.x + d * s + w * c, p.z - d * c + w * s];
-                district.walls.push(Wall::new(end(-4.5), end(4.5), 0.12));
+                let width = p.half_width + 0.5;
+                district
+                    .walls
+                    .push(Wall::new(end(-width), end(width), 0.12));
             }
         }
         Self {
@@ -199,7 +204,7 @@ mod tests {
 
     #[test]
     fn passes_have_two_solid_ends_and_a_return_drive_without_a_shortcut() {
-        for pilot in [Pilot::HarunaA, Pilot::HarunaB] {
+        for pilot in [Pilot::HarunaA, Pilot::HarunaB, Pilot::HarunaB2] {
             let mut sim = Simulation::with_pilot(pilot);
             let end = sim.track.sample(sim.track.length);
             sim.navigate(Some([end.x, end.z]));

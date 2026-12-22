@@ -4,7 +4,7 @@ use model::{Input, STEP};
 use simulation::{Base, Car, Pilot, Simulation, Track, akiba};
 
 // Limit lateral acceleration in bends and propagate a 3 m/s² braking
-// allowance back along the road. Both descents use the same controller.
+// allowance back along the road. All descents use the same controller.
 fn speed_plan(track: &Track, city: bool) -> Vec<f32> {
     let (cruise, lateral): (f32, f32) = if city { (12., 2.5) } else { (23., 5.) };
     let mut squared = vec![cruise * cruise; track.points.len()];
@@ -137,4 +137,9 @@ fn akihabara_out_and_back_over_manseibashi() {
 fn haruna_descent_with_both_hairpin_layouts() {
     drive(Pilot::HarunaA, &[2232., 2720., 3208.]);
     drive(Pilot::HarunaB, &[2276., 2848., 3292.]);
+}
+
+#[test]
+fn haruna_b2_descent_with_variable_shoulders() {
+    drive(Pilot::HarunaB2, &[1868., 2380., 2764.]);
 }
