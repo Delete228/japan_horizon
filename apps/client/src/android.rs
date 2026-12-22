@@ -70,8 +70,11 @@ fn input(
                 if local && let Some(p) = m.pointers().next() {
                     if game.menu.open {
                         if !game.stats.lower_panel
-                            && let Some((row, delta)) =
-                                presentation::pause_hit(p.x() / w, p.y() / h)
+                            && let Some((row, delta)) = presentation::PauseView::hit(
+                                p.x() / w,
+                                p.y() / h,
+                                game.menu.pilot_actions(),
+                            )
                         {
                             game.menu_tap(row, delta);
                         }
@@ -224,6 +227,20 @@ fn request_refresh(app: &AndroidApp, limit: u16) -> jni::errors::Result<()> {
     })
 }
 
+fn leave_drive(app: &AndroidApp, request: menu::LeaveDrive) -> jni::errors::Result<()> {
+    with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            "finishPilot",
+            "(Z)V",
+            &[JValue::Bool(u8::from(
+                request == menu::LeaveDrive::ExitGame,
+            ))],
+        )?;
+        Ok(())
+    })
+}
+
 fn selected_pilot(app: &AndroidApp) -> jni::errors::Result<Option<simulation::Pilot>> {
     use simulation::Pilot;
     with_activity(app, |env, activity| {
@@ -252,6 +269,7 @@ fn android_main(app: AndroidApp) {
             Client::default()
         }
     };
+    game.menu.pilot = game.sim.track.pilot.is_some();
     if let Some(path) = app.internal_data_path() {
         game.load_settings(path);
     }
@@ -349,6 +367,13 @@ fn android_main(app: AndroidApp) {
             let agent = game.stats.agent_control;
             let started = Instant::now();
             let skipped = game.frame(true);
+            // Finish on the UI thread and keep polling until Android destroys
+            // the native activity, including window teardown and focus loss.
+            if let Some(request) = game.take_leave_drive()
+                && let Err(e) = leave_drive(&app, request)
+            {
+                eprintln!("Japan Horizon | Cannot close the current drive: {e}");
+            }
             let limit = game.menu.prefs.fps_limit;
             pacer.finish(started, limit, skipped);
             if limit != requested_fps {

@@ -286,7 +286,7 @@ pub fn draw(
 }
 
 const PAUSE_TITLE: &str = "PAUSED";
-const PAUSE_OPTIONS: [&str; PauseView::RESET_ROW as usize] = [
+const PAUSE_OPTIONS: [&str; PauseView::PILOT_ROWS as usize] = [
     "RESUME",
     "ANTI-ALIASING",
     "ANISOTROPY",
@@ -294,8 +294,11 @@ const PAUSE_OPTIONS: [&str; PauseView::RESET_ROW as usize] = [
     "FPS LIMIT",
     "SPEED FOV",
     "CHASE LAG",
+    "RETURN TO START",
+    "CHANGE ROUTE",
+    "EXIT GAME",
 ];
-const RESET: &str = "RETURN TO START";
+const CONFIRM_EXIT: &str = "CONFIRM EXIT";
 const CONFIRM_RESET: &str = "CONFIRM RESET";
 const AGENT_NOTICE: &str = "AI AGENT IN CONTROL";
 
@@ -326,21 +329,24 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
         1.,
         MINT,
     );
-    let reset = if menu.confirm_reset {
-        CONFIRM_RESET
-    } else {
-        RESET
-    };
-    for (i, title) in PAUSE_OPTIONS.into_iter().chain([reset]).enumerate() {
-        let top = PauseView::row_top(i as u8) * h;
-        let height = PauseView::ROW_HEIGHT * h;
+    for (i, &title) in PAUSE_OPTIONS[..usize::from(PauseView::rows(menu.pilot_actions))]
+        .iter()
+        .enumerate()
+    {
+        let (top, height) = PauseView::row_bounds(i as u8, menu.pilot_actions);
+        let (top, height) = (top * h, height * h);
         let mid = top + 0.5 * height;
         let active = i == usize::from(menu.row);
-        let reset_row = i == PAUSE_OPTIONS.len();
-        let accent = if reset_row { AMBER } else { MINT };
+        let title = match i as u8 {
+            PauseView::RESET_ROW if active && menu.confirming => CONFIRM_RESET,
+            PauseView::EXIT_ROW if active && menu.confirming => CONFIRM_EXIT,
+            _ => title,
+        };
+        let destructive = matches!(i as u8, PauseView::RESET_ROW | PauseView::EXIT_ROW);
+        let accent = if destructive { AMBER } else { MINT };
         let fg = if active {
             NIGHT
-        } else if reset_row {
+        } else if destructive {
             AMBER
         } else {
             LIGHT
@@ -348,7 +354,7 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
         let bg = if active { accent } else { 0x19283e };
         m.panel(0.23 * w, top, 0., 0.54 * w, height, bg);
         lettering(m, title, 0.255 * w, mid - 12.25 * s, 3.5 * s, fg);
-        if i == 0 || reset_row {
+        if i == 0 || i >= usize::from(PauseView::RESET_ROW) {
             label(
                 m,
                 ">",
@@ -827,6 +833,7 @@ fn display_glyph(ch: char) -> [u8; 7] {
         'T' => [31, 4, 4, 4, 4, 4, 4],
         'U' => [17, 17, 17, 17, 17, 17, 14],
         'V' => [17, 17, 17, 17, 17, 10, 4],
+        'X' => [17, 17, 10, 4, 10, 17, 17],
         'Y' => [17, 17, 10, 4, 4, 4, 4],
         '-' => [0, 0, 0, 31, 0, 0, 0],
         _ => [0; 7],
@@ -862,11 +869,12 @@ mod tests {
         for ch in "AUTO0123456789%".chars() {
             assert_ne!(glyph(ch), 0, "missing value glyph {ch}");
         }
-        for text in
-            PAUSE_OPTIONS
-                .into_iter()
-                .chain([PAUSE_TITLE, RESET, CONFIRM_RESET, AGENT_NOTICE])
-        {
+        for text in PAUSE_OPTIONS.into_iter().chain([
+            PAUSE_TITLE,
+            CONFIRM_EXIT,
+            CONFIRM_RESET,
+            AGENT_NOTICE,
+        ]) {
             for ch in text.chars().filter(|&ch| ch != ' ') {
                 assert_ne!(display_glyph(ch), [0; 7], "missing {ch} in {text}");
             }
@@ -885,7 +893,8 @@ mod tests {
             fps_limit: 0,
             fov_percent: 200,
             chase_percent: 150,
-            confirm_reset: true,
+            confirming: true,
+            pilot_actions: false,
         };
         let sim = Simulation::default();
         let mut stats = Stats {
@@ -916,6 +925,29 @@ mod tests {
             assert_eq!(crate::pause_hit(0.5, y + 0.035), None);
         }
         agent_banner(&mut m, 1280., 720.);
+        assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
+
+        stats.menu = Some(PauseView {
+            row: PauseView::EXIT_ROW,
+            pilot_actions: true,
+            ..menu
+        });
+        draw(&mut m, 1280., 720., &sim, Input::default(), &stats, false);
+        let rows = m
+            .verts
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .filter(|v| (v[0].p[0] / 1280. - 0.23).abs() < 0.0001);
+        assert_eq!(rows.clone().count(), usize::from(PauseView::PILOT_ROWS));
+        for (i, row) in rows.enumerate() {
+            let y = (row[0].p[1] + row[2].p[1]) / 1440.;
+            assert_eq!(PauseView::hit(0.5, y, true), Some((i as u8, 0)));
+            assert_eq!(PauseView::hit(0.5, y + 0.028, true), None);
+            if i >= PauseView::RESET_ROW as usize {
+                assert_eq!(PauseView::hit(0.735, y, true), Some((i as u8, 0)));
+            }
+        }
         assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
     }
 

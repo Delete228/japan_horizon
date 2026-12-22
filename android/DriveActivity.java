@@ -36,6 +36,17 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         return getIntent().getStringExtra("pilot");
     }
 
+    // Keep the picker underneath the drive unless the player confirms Exit.
+    public void finishPilot(final boolean exitGame) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || isDestroyed() || pilotId() == null) return;
+                if (exitGame) finishAffinity();
+                else finish();
+            }
+        });
+    }
+
     // Called by android_main on a preference change, even on single-screen devices.
     public void setFrameLimit(final int fps) {
         runOnUiThread(new Runnable() {
@@ -173,8 +184,8 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int HEADER = 26, LOOKAHEAD = 256, ROUTE = 0xffccff3f;
         private final float[] data = new float[HEADER + 2 * LOOKAHEAD];
         private final Path navigation = new Path();
-        // Same layout as panel.rs. MENU = 0 shows the map, 1..8 selects a row.
-        private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, RESET = 17, AGENT = 18;
+        // Same layout as panel.rs. MENU = 0 shows the map, otherwise a one-based row.
+        private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, CONFIRM = 17, AGENT = 18;
         private static final int FPS_LIMIT = 19, SPEED_FOV = 20, CHASE_LAG = 21;
         // Palette and packed geometry come from panel.rs. Build paths once;
         // only the active route and the world-to-screen transform change.
@@ -488,22 +499,33 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             }
         }
 
+        private static final int RESET_ROW = 7, EXIT_ROW = 9;
         private static final String[] ACTIONS = {
-            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "FPS limit", "Speed FOV", "Chase lag", "Return to start"
+            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "FPS limit", "Speed FOV", "Chase lag",
+            "Return to start", "Change route", "Exit game"
         };
         private static final String[] HINTS = {
             "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tires",
             "Maximum frames per second", "View widening at speed", "Delay when following a slide", ""
         };
         private static final int AMBER = 0xffffcc6a;
-        private static final float MENU_TOP = 0.125f, PITCH = 0.102f, GAP = 7;
+        private static final float MENU_TOP = 0.125f, GAP = 7;
         private int pressedRow = -1, pressedDelta;
+
+        // Match PauseView. The agent and the regular game keep eight rows.
+        private int menuRows() {
+            return data[12] >= AKIBA && data[AGENT] == 0 ? ACTIONS.length : RESET_ROW + 1;
+        }
+
+        private float menuPitch() {
+            return panelHeight() * 0.816f / menuRows();
+        }
 
         private int hitRow(float x, float y) {
             if (x < 26 || x >= 874 || y < 0) return -1;
-            float pitch = panelHeight() * PITCH;
+            float pitch = menuPitch();
             int row = (int) (y / pitch);
-            return row < ACTIONS.length && y - row * pitch < pitch - GAP ? row : -1;
+            return row < menuRows() && y - row * pitch < pitch - GAP ? row : -1;
         }
 
         private float panelScale() {
@@ -520,7 +542,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             float x = (e.getX() - getWidth() * .5f) / scale + 450;
             float y = (e.getY() - getHeight() * .5f) / scale + h * (.5f - MENU_TOP);
             int row = hitRow(x, y);
-            int delta = row > 0 && row < ACTIONS.length - 1 && x >= 554
+            int delta = row > 0 && row < RESET_ROW && x >= 554
                     ? (x < 655 ? -1 : x >= 762 ? 1 : 0) : 0;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -569,23 +591,24 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             label(c, "Paused", 98, header + 17, 49, TEXT);
             ink.setTextAlign(Paint.Align.RIGHT);
             label(c, AREA[area], 864, header + 8, 24, ROAD[area]);
-            float pitch = h * PITCH;
-            for (int i = 0; i < ACTIONS.length; i++) {
+            float pitch = menuPitch();
+            for (int i = 0; i < menuRows(); i++) {
                 float top = h * MENU_TOP + i * pitch;
                 float mid = top + (pitch - GAP) / 2;
                 boolean selected = i + 1 == data[MENU];
-                boolean resetRow = i == ACTIONS.length - 1;
-                boolean reset = resetRow && data[RESET] != 0;
+                boolean destructive = i == RESET_ROW || i == EXIT_ROW;
+                boolean confirm = selected && destructive && data[CONFIRM] != 0;
                 boolean enabled = !(i == 1 && data[MSAA] == 0 || i == 2 && data[AF] == 0);
-                int accent = reset ? AMBER : MINT;
-                int fg = selected ? BG : resetRow ? AMBER : TEXT;
+                int accent = confirm ? AMBER : MINT;
+                int fg = selected ? BG : destructive ? AMBER : TEXT;
                 int sub = selected ? 0xff204b50 : SOFT;
                 ink.setColor(selected ? accent : TILE);
                 c.drawRoundRect(26, top, 874, top + pitch - GAP, 15, 15, ink);
                 ink.setTextAlign(Paint.Align.LEFT);
-                if (i == 0 || resetRow) {
-                    label(c, reset ? "Confirm reset" : ACTIONS[i], 60, mid + 11, 32, fg);
-                    if (reset) {
+                if (i == 0 || i >= RESET_ROW) {
+                    String title = confirm ? (i == EXIT_ROW ? "Confirm exit" : "Confirm reset") : ACTIONS[i];
+                    label(c, title, 60, mid + 11, 32, fg);
+                    if (confirm) {
                         ink.setTextAlign(Paint.Align.RIGHT);
                         label(c, "Press again", 838, mid + 9, 24, fg);
                     } else {
@@ -593,8 +616,12 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     }
                     continue;
                 }
-                label(c, ACTIONS[i], 60, mid - 3, 28, fg);
-                label(c, HINTS[i], 60, mid + 21, 19, sub);
+                if (pitch >= 61) {
+                    label(c, ACTIONS[i], 60, mid - 3, 28, fg);
+                    label(c, HINTS[i], 60, mid + 21, 19, sub);
+                } else {
+                    label(c, ACTIONS[i], 60, mid + 10, 28, fg);
+                }
                 ink.setTextAlign(Paint.Align.CENTER);
                 if (!enabled) {
                     label(c, "Unavailable", 708, mid + 9, 24, sub);

@@ -18,7 +18,7 @@ cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b
 
 ### Play on AYN Thor
 
-Open **Kanto Pilot**. Select a drive with the D-pad and A, or tap the name. Use the Android system Back gesture while driving to return to the selector. In the pause menu or atlas, Back first closes the panel. Select opens the map. A sets the route and X jumps to the cursor. Y advances to the next checkpoint while driving. The lower screen follows the active scene and switches to settings on pause.
+Open **Kanto Pilot**. Select a drive with the D-pad and A, or tap the name. Press **Start** and select **Change route** to return to the selector. **Return to start** restarts the current drive. **Exit game** requires a second press to confirm. **B** cancels confirmation. The Android system Back gesture while driving also returns to the selector. In the pause menu or atlas, Back first closes the panel. Select opens the map. A sets the route and X jumps to the cursor. Y advances to the next checkpoint while driving. The lower screen follows the active scene and switches to settings on pause.
 
 For local developers the optional ARM64 APK has a separate application ID, `org.japanhorizon.kanto`. It can coexist with the regular local game and its saved settings. Use the same SDK and toolchain as for the standard Android build. Run `adb devices -l` and set `THOR_SERIAL` to the Thor connection shown in the first column. Use that serial even if only one device is listed.
 

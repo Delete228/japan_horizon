@@ -110,7 +110,7 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         menu.filter(|m| m.af_supported)
             .map_or(0., |m| f32::from(m.graphics.af)),
         f32::from(u8::from(menu.is_some_and(|m| m.sound))),
-        f32::from(u8::from(menu.is_some_and(|m| m.confirm_reset))),
+        f32::from(u8::from(menu.is_some_and(|m| m.confirming))),
         f32::from(u8::from(stats.agent_control)),
         menu.map_or(0., |m| f32::from(m.fps_limit)),
         menu.map_or(0., |m| f32::from(m.fov_percent)),
@@ -138,7 +138,9 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_menuTap(
     row: i32,
     delta: i32,
 ) {
-    if !(0..i32::from(presentation::PauseView::ROWS)).contains(&row) || !(-1..=1).contains(&delta) {
+    if !(0..i32::from(presentation::PauseView::PILOT_ROWS)).contains(&row)
+        || !(-1..=1).contains(&delta)
+    {
         return;
     }
     if let Ok(mut panel) = PANEL.lock()
