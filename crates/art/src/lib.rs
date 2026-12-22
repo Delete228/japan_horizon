@@ -13,7 +13,7 @@ pub const VEHICLES: [&str; 5] = ["b600", "supercar", "suv", "drift", "rally"];
 const B600: usize = 0;
 const RALLY: usize = 4;
 
-/// Rally and B600 have identical hubs and share the original editable starter mesh.
+/// Rally reuses the legacy B600 starter mesh. Realign its arches to the Rally hubs.
 pub fn template_name(slot: usize) -> &'static str {
     VEHICLES[if slot == RALLY { B600 } else { slot }]
 }

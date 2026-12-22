@@ -16,7 +16,7 @@ All five profiles have been compared against recorded commands in the [lab](../.
 
 Separate gamepad response from vehicle dynamics. First compare the raw horizontal axis with the recorded steering command using both modes of the [pad lab](../../tools/physics-lab/README.md). Use the same time alignment for both modes. Then replay the recorded commands directly to isolate steering lock, lateral grip and recovery. When comparing a reversal on asphalt, record the time to reverse yaw and the distance to recover lateral grip. Check responses under power and on gravel separately. A good command match alone does not establish that a slide feels natural.
 
-The [local scenarios](../../crates/simulation/src/profiles.rs) use synthetic commands. The Supercar takes 1.32 s from 300 to 120 km/h on level asphalt, or 1.85 s without downforce. Rally responds more quickly on asphalt, the SUV stays planted on gravel and Drift can hold a slide or catch it by reducing throttle. The B600 leaves the driver to catch handbrake slides on asphalt and assists small steering corrections at speed on gravel. Long linked slides and recovery after a fast handbrake entry still need driving feedback.
+The [local scenarios](../../crates/simulation/src/profiles.rs) use synthetic commands. The Supercar takes 1.33 s from 300 to 120 km/h on level asphalt, or 1.86 s without downforce. Rally responds more quickly on asphalt, the SUV stays planted on gravel and Drift can hold a slide or catch it by reducing throttle. The B600 leaves the driver to catch handbrake slides on asphalt and assists small steering corrections at speed on gravel. Long linked slides and recovery after a fast handbrake entry still need driving feedback.
 
 For a fresh comparison, repeat short and long handbrake pulls with the same entry speed and three pedal states. Measure the rear wheel return, body slip and rotation at release, then after 300 ms and one second. Keep the new runs separate from the calibration set. Check high-speed braking and fast steering reversals on a physical controller before accepting the handling.
 
@@ -94,7 +94,7 @@ The driver compared three setups for the 1995 Mitsubishi Pajero. The matching D 
 
 **Next comparison.** Keep the chosen B600 tune for later measurements. Compare acceleration, steering corrections and traction over the same field and gravel route. The reported speed is an observation, not a speed cap. Exact tune settings are pending.
 
-**Body ideas.** Favor an original design inspired by the previous-generation Mitsubishi L200 Triton. Pajero Sport and Pajero are alternatives. Three distinct bodies could share one handling profile. This remains open. The driver could not find a Suzuki Jimny in the game and prefers a Japanese vehicle over the GMC Jimmy.
+**Body ideas.** Favor an original design inspired by the previous-generation Mitsubishi L200 Triton. Pajero Sport and Pajero are alternatives. Three distinct bodies could share one handling profile. The later [Kanto chassis pass](CHASSIS.md) selects the five-door Pajero IV for the body and retains the earlier tuned mass. The driver could not find a Suzuki Jimny in the game and prefers a Japanese vehicle over the GMC Jimmy.
 
 **World idea to test.** Allow exits beyond the road where appropriate. Try gravel shoulders and rougher terrain where an off-road vehicle has a clear advantage. Barrier placement and terrain behavior remain open.
 

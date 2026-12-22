@@ -88,18 +88,19 @@ Export a static GLB in meters with triangles and opaque materials. Keep the name
 
 **Vending machine.** Edit [model.glb](art/props/vending_machine/model.glb). Place the origin at the midpoint of the bottom rear edge. In meters, the bounds are ±0.72 on X, 0 to 2.06 on Y and 0 to 0.16 on Z toward the street. Use up to 48 triangles. The `VENDING_ELECTRIC` front automatically takes the district’s material.
 
-**Cars.** Import `template.glb` from the appropriate folder. Export only the body as `body.glb` alongside the template. To restore the procedural model, move your `body.glb` to a drafts folder outside `art/`. The wheels move independently. Leave room for steering and suspension travel. Test braking and all camera views in the game. The current limit per body is 32,000 triangles and ±8 m on each axis. The front points toward −Z, up is +Y and right is +X. Place the origin on the ground below the center of mass.
+**Cars.** Export only the body as `body.glb` under `art/vehicles/<profile>/`. To restore the procedural model, move your `body.glb` to a drafts folder outside `art/`. The wheels move independently. Leave room for steering and suspension travel. Test braking and all camera views in the game. The current limit per body is 32,000 triangles and ±8 m on each axis. The front points toward −Z, up is +Y and right is +X. Place the origin on the ground below the center of mass.
 
-Five playable profiles use four body templates. Rally AWD shares the [B600 body slot](art/vehicles/b600). Its procedural body has blue paint and plate `04-19`. A custom `art/vehicles/b600/body.glb` supplies the body and colors for both profiles. Check both in the game after changing it.
+Each profile has a distinct procedural body. To override Rally alone, supply `art/vehicles/rally/body.glb`. If Rally has no override, an existing custom B600 body still applies to both for backward compatibility. Packs with a dedicated Rally body use JHA2. The loader also accepts four-slot JHA1 packs.
 
-Use these in-game hub positions when sizing wheel arches. Each template leaves 0.06 m ahead of and behind the tire with the wheels pointing straight ahead.
+The four original `template.glb` files have legacy mounts. Realign the wheel arches and origin before exporting an override. With an imported body the renderer still caps visible tire width at 230 mm for the legacy arches. This can make wide tires appear too narrow. The simulation always uses the full specified width. Use the following hub centers at rest. Each pair lists front then rear, in meters. Use both signs for X. Check full lock, brake dive and roll with the [chassis tests](docs/physics/CHASSIS.md).
 
-| Template | Hub X, m | Hub Y and tire radius, m | Front axle Z, m | Rear axle Z, m |
+| Profile | Absolute X | Y and tire radius | Front Z | Rear Z |
 |---|---:|---:|---:|---:|
-| [B600 and Rally AWD](art/vehicles/b600/template.glb) | ±0.75 | 0.310 | −1.1844 | 1.3356 |
-| [Supercar](art/vehicles/supercar/template.glb) | ±0.75 | 0.340 | −1.5344 | 1.2056 |
-| [SUV](art/vehicles/suv/template.glb) | ±0.79 | 0.310 | −1.4250 | 1.4250 |
-| [Drift](art/vehicles/drift/template.glb) | ±0.75 | 0.324 | −1.3356 | 1.1844 |
+| B600 | 0.6775 / 0.6725 | 0.2946 / 0.2946 | −1.128 | 1.272 |
+| Supercar | 0.8325 / 0.816 | 0.325 / 0.3625 | −1.4924 | 1.1726 |
+| SUV | 0.785 / 0.785 | 0.3876 / 0.3876 | −1.39 | 1.39 |
+| Rally AWD | 0.775 / 0.775 | 0.325 / 0.325 | −1.22905 | 1.38595 |
+| Drift | 0.75 / 0.7525 | 0.3226 / 0.3346 | −1.431 | 1.269 |
 
 The [district generator](crates/presentation/src/mesh/district.rs) currently assembles individual buildings. You can change both the generator and the renderer to try new shapes, assembly rules or effects. Check any format changes against the game, the Art Workshop and the tests.
 

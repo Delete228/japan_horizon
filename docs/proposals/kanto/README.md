@@ -13,7 +13,7 @@ cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b
 cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b2
 ```
 
-- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 465 m. For the approach to the second hairpin, press it three times from rest. This puts the car at 2,550 m on A and B, or 2,150 m on B2.
+- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 465 m. For the approach to the second hairpin, press it three times from rest. This puts the car at 2,550 m on A and B, or 2,082 m on B2. Both B and B2 leave 298 m to the center of the second hairpin. The fifth stop on B2 is the lookout at 3,452 m.
 - **M or Select** opens the map. Move with the arrows or the stick and zoom with − and + or LB and RB. **Enter or A** sets a route. **X** moves the car to a nearby drivable point. **Backspace or Y** clears the route. Close the map with **Esc or B**. The current route replaces the suggested line.
 - **C** cycles through camera views. Keep the same camera and car across the mountain variants. To drive uphill, use the map to jump to the very end. The car faces back along the road.
 
@@ -33,7 +33,9 @@ For wireless ADB select the paired connection listed for **AYN Thor**. The norma
 
 ### What to look for
 
-**Akihabara.** Start at Manseibashi, follow the mint guide north, turn left twice, then turn left toward the station. Look for the yellow fascia just before the right turn. At 486 m the view opens toward the shops. By 499 m the sign has moved out of the forward view. For a second drive set a pin on the narrow dead end immediately east of namco. Its single vehicle entrance is at the south. Look back across that crossing for the New Akihabara Center storefront. The maintainer recognized the alley provisionally. Only the outside matters here. The shopping passage and JR forecourt stay closed to cars. The railway has occupied bays and open street crossings. Trains and a walkable interior are outside this trial.
+**Akihabara.** Start at Manseibashi, follow the mint guide north and take three lefts. At 486 m the yellow Radio Kaikan sign comes into view. Turn right to follow the original line. On the second run continue straight onto the pavers. Pull into the 15 × 3 m loading bay beside the display windows. Continue past Sofmap, then head south between namco and the occupied railway bays. Look across the zebra crossing for New Akihabara Center.
+
+**Yodobashi.** Head east on the return street under the station. Turn north, pass under Sobu and turn east at the four-way intersection. Look for the T under the Showa expressway. The JR doors, the indoor market and the walk on the south side of Yodobashi stay closed to cars. See the [street plan](streets/README.md), [store study](streets/yodobashi.md) and [reusable shop parts](../../../crates/presentation/src/mesh/kanto/shops/README.md). These are original, compressed streets. The study keeps the short straight axes and the existing bridge rise. On the nearest loading street we moved the walls closer, leaving 3.5 m between the road and buildings on each side.
 
 **Haruna.** At the top, descend toward the wooded section. The three main turns in A have similar radii. In B a wider first turn feeds a much tighter second one. Look for the first braking cue before the bend. Can a driver decide how much to slow down with the map hidden from view? A and B share the same grade and a 406.6 m drop. [B2](pass/B2.md) shortens the approach, shifts the second bend about 61 m east and varies the paved shoulders from 0.4 to 1.5 m per side. It descends 410.4 m. Compare B and B2 in the same car, then repeat with a steady push against the outside rail. There is no through connection to Tokyo or to a separate valley road yet.
 
@@ -50,12 +52,12 @@ The [test driver](../../../crates/simulation/tests/kanto.rs) follows ordinary st
 
 | Drive | Horizontal length | Time | Maximum offset from guide | Speeds at the three hairpin centers |
 |---|---:|---:|---:|---|
-| Akihabara | 718.85 m | 75.9 s | 0.33 m | — |
-| Haruna A | 6,732 m | 312.1 s | 0.47 m | 51.2, 51.3, 51.2 km/h |
-| Haruna B | 6,732 m | 312.0 s | 0.82 m | 60.2, 41.9, 49.7 km/h |
-| Haruna B2 | 6,204 m | 288.3 s | 1.01 m | 60.2, 42.1, 50.6 km/h |
+| Akihabara | 718.85 m | 75.9 s | 0.32 m | — |
+| Haruna A | 6,732 m | 312.1 s | 0.48 m | 51.2, 51.3, 51.2 km/h |
+| Haruna B | 6,732 m | 312.0 s | 0.83 m | 60.2, 41.9, 49.7 km/h |
+| Haruna B2 | 6,204 m | 288.3 s | 1.00 m | 60.2, 42.1, 50.6 km/h |
 
-All four runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. The speed contrast makes B worth a manual comparison. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
+All four runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. Three additional drives cover the bay, the namco lane and the eastern junctions. See the [chassis notes](../../physics/CHASSIS.md) for the B600 used here. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
 
 The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. The three mountain drives read the checked [A and B table](pass/centerline.csv) and [B2 table](pass/b2.csv) embedded at compile time. The normal mobile package still opens Tokyo Bay.
 

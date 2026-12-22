@@ -29,15 +29,15 @@ fn example() -> Result<Simulation, &'static str> {
 
 ## Factory profiles
 
-Each profile sets its own chassis and transmission. Front torque is the initial share before the center coupling responds to wheelspin. The wheelbase is the distance between axles and the track width is the distance between the left and right wheel centers.
+Each profile sets its own chassis and transmission. Front torque is the initial share before the center coupling responds to wheelspin. The wheelbase is the distance between axles and the track width is the distance between the left and right wheel centers. Track pairs list front then rear. See [chassis geometry and mass evidence](physics/CHASSIS.md) for sources, assumptions and test coverage.
 
 | Car | Mass | Yaw inertia, kg·m² | Wheelbase | Track width | Front torque | Forward gears | Upshift |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| B600 AWD | 1073 kg | 1377 | 2.52 m | 1.50 m | 33% | 8 | 8260 RPM |
-| Supercar | 1050 kg | 1900 | 2.74 m | 1.50 m | 34.5% | 4 | 9520 RPM |
-| SUV | 2050 kg | 4200 | 2.85 m | 1.58 m | 30.5% | 5 | 4975 RPM |
-| Rally AWD | 1270 kg | 1750 | 2.52 m | 1.50 m | 48% | 6 | 6600 RPM |
-| Drift RWD | 1080 kg | 1440 | 2.52 m | 1.50 m | 0% | 5 | 9900 RPM |
+| B600 AWD | 1073 kg | 1249 | 2.40 m | 1.355 / 1.345 m | 33% | 8 | 8260 RPM |
+| Supercar | 1050 kg | 1797 | 2.665 m | 1.665 / 1.632 m | 34.5% | 4 | 9520 RPM |
+| SUV | 2050 kg | 3996 | 2.78 m | 1.57 m | 30.5% | 5 | 4975 RPM |
+| Rally AWD | 1270 kg | 1750 | 2.615 m | 1.55 m | 48% | 6 | 6600 RPM |
+| Drift RWD | 1080 kg | 1653 | 2.70 m | 1.50 / 1.505 m | 0% | 5 | 9900 RPM |
 
 These are effective values for the simulation. Torque and power are separate ceilings on the engine curve. The steering columns are the unitless `steering_response`, `high_speed_steering` and `countersteer_gain` settings.
 
@@ -49,13 +49,13 @@ These are effective values for the simulation. Torque and power are separate cei
 | Rally AWD | 412 | 221 | 3600 | 1.55 | 1.70 | 0.72 |
 | Drift RWD | 500 | 520 | 6700 | 1.45 | 2.20 | 1.13 |
 
-The SUV uses ratios of 3.00, 1.92, 1.35, 1.00 and 0.738 with a 3.37 final drive.
+The SUV uses ratios of 3.00, 1.92, 1.35, 1.00 and 0.738 with a final drive of 3.37 × 0.3876 / 0.31 ≈ 4.214.
 
 The service brake column gives total torque. The handbrake column gives torque per rear wheel. The last three columns show the fraction of grip retained at rear lock with the lever fully applied, the gravel braking multiplier and the asphalt lateral force multiplier.
 
 | Car | Service brake, N·m | Handbrake, N·m | Locked grip | Gravel braking | Cornering grip |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| B600 AWD | 5500 | 2060 | 1.00 | 1.18 | 1.21 |
+| B600 AWD | 5227 | 2060 | 1.00 | 1.18 | 1.21 |
 | Supercar | 13600 | 4600 | 1.00 | 1.00 | 1.50 |
 | SUV | 19000 | 3650 | 0.90 | 1.00 | 1.22 |
 | Rally AWD | 7100 | 3400 | 0.53 | 1.28 | 1.29 |
@@ -191,13 +191,13 @@ At low speed the handbrake takes priority over the throttle. Up to 8.5 m/s, appl
 
 ### Service brake
 
-`brake_torque_nm` specifies the total service torque before axle distribution. The B600 uses 5500 N·m with 65.5% going to the front axle. For an input `b` from 0 to 1, pressure is `b × (1 + brake_curve × (1 − b))`. The B600 uses −0.15 for finer modulation and the other profiles use 0.55. All reach full pressure at full travel. On level asphalt the B600 stops from 100 km/h in 66.6 m at 35% input, 42.5 m at 60% and 36.9 m under full braking.
+`brake_torque_nm` specifies the total service torque before axle distribution. The B600 uses approximately 5227 N·m with 65.5% going to the front axle. For an input `b` from 0 to 1, pressure is `b × (1 + brake_curve × (1 − b))`. The B600 uses −0.15 for finer modulation and the other profiles use 0.55. All reach full pressure at full travel. On level asphalt the B600 stops from 100 km/h in 66.6 m at 35% input, 42.8 m at 60% and 36.9 m under full braking.
 
 Under braking the B600 reduces outward rack speed by up to 69% on asphalt and 83% on gravel. The reduction follows pedal travel and builds over 8–17 m/s of forward speed. Unwinding and full handbrake bypass the reduction. Countersteering above 0.04 rad of sideslip bypasses only the asphalt contribution. As cornering builds, `brake_rear_loss` lets the rear rotate under heavy braking on the B600 and Supercar. It reduces rear lateral force as pressure rises from 68% to 100%, speed along the tire from 6 to 13 m/s and absolute tire slip angle from 0.02 to 0.10 rad.
 
 `braking_grip` changes the limit on longitudinal force opposing wheel motion on asphalt. The design range is 0.8–1.85 and the standard upgrade ceiling is 1.35. The B600 uses 1.15 and the original coupe uses 1.0. As the driver presses the pedal, the multiplier changes from one to the configured value in proportion to normalized pedal travel. With the pedal released, the multiplier is one even if the handbrake is on. In a corner, braking uses some of the available grip. ABS limits net braking torque under overlapping throttle and brake inputs. It releases pressure as wheels slow relative to the road. Under hard straight-line braking at speed, `abs_slip_margin` allows up to 0.20 extra tread speed deficit on the B600. Cornering, low speed and gravel reduce that margin. The model omits hydraulic pressure pulses.
 
-The Supercar’s front and rear downforce coefficients are 0.95 and 1.20 N/(m/s)². Under full braking on level asphalt, the Supercar slows from 300 to 120 km/h in 1.32 s. With both coefficients set to zero and the same drag, it takes 1.85 s.
+The Supercar’s front and rear downforce coefficients are 0.95 and 1.20 N/(m/s)². Under full braking on level asphalt, the Supercar slows from 300 to 120 km/h in 1.33 s. With both coefficients set to zero and the same drag, it takes 1.86 s.
 
 ### Road surface and terrain
 
@@ -220,11 +220,11 @@ The [profile tests](../crates/simulation/src/profiles.rs) compare factory setups
 
 | Car | `gravel_retention` | `gravel_bite` | 0–100 km/h on gravel | 100–0 on asphalt | 100–0 on gravel | Sideslip angle |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| B600 AWD | 0.84 | 0.67 | 4.43 s | 36.9 m | 42.3 m | 23.0° |
-| Supercar | 0.34 | 0.05 | 7.83 s | 14.5 m | 63.7 m | 10.9° |
-| SUV | 0.92 | 0.95 | 4.69 s | 19.5 m | 35.6 m | 2.0° |
-| Rally AWD | 0.91 | 0.98 | 4.33 s | 26.7 m | 30.8 m | 1.5° |
-| Drift RWD | 0.53 | 0.25 | 11.97 s | 22.4 m | 60.9 m | 41.2° |
+| B600 AWD | 0.84 | 0.67 | 4.43 s | 36.9 m | 42.3 m | 23.4° |
+| Supercar | 0.34 | 0.05 | 7.83 s | 14.6 m | 64.5 m | 11.0° |
+| SUV | 0.92 | 0.95 | 4.69 s | 20.3 m | 35.6 m | 1.9° |
+| Rally AWD | 0.91 | 0.98 | 4.32 s | 27.0 m | 30.7 m | 1.4° |
+| Drift RWD | 0.53 | 0.25 | 12.08 s | 22.4 m | 61.2 m | 40.2° |
 
 The SUV keeps substantial traction on gravel. The Supercar spins its tires and needs the longest stopping distance. Drift RWD shows the largest slide angle. All five recover in this test when the driver lifts, countersteers at 45% for half a second and centers the stick for 2.5 s. Each finishes with lateral speed below 0.5 m/s and yaw rate below 0.1 rad/s in magnitude.
 
@@ -244,7 +244,7 @@ In the city, on gravel and on the winding mountain road, the [elevation profile]
 
 The client starts with `Setup::b600()`, a 1073 kg car with up to 440 kW of power, up to 533 N·m of torque and a 9000 RPM redline. The initial torque split of 33% front and 67% rear is a working approximation chosen for how the car responds. The gear ratios match engine RPM to road speed using the model’s wheel radius. Tests use synthetic inputs.
 
-Start 12 m before the skidpad marker at 17 m/s. Apply 40% steering and 10% throttle for half a second. Hold the steering steady and apply full throttle for a second and a half. The B600 reaches 15.6° of sideslip. Release everything for one second and check that the car regains grip and avoids contact.
+Start 12 m before the skidpad marker at 17 m/s. Apply 40% steering and 10% throttle for half a second. Hold the steering steady and apply full throttle for a second and a half. The B600 reaches 16.7° of sideslip. Release everything for one second and check that the car regains grip and avoids contact.
 
 To test countersteering on level asphalt or gravel, start at 24 m/s. Hold 72% steering and 30% throttle for 40 steps. Keep the steering command steady, lift and apply the handbrake for 30 steps. Release the handbrake and hold 75% throttle for one second. With the stick centered, the rack returns to center and sideslip exceeds 20° at the end of that second. With 50% countersteering, the final angle is less than half as large.
 
@@ -272,14 +272,14 @@ The turn-in test measures the change in direction of travel after one second on 
 
 | Car | 60 km/h | 90 km/h | 130 km/h |
 | --- | ---: | ---: | ---: |
-| B600 AWD | 21.1° / 28.5° | 16.9° / 20.4° | 13.3° / 14.9° |
-| Supercar | 21.2° / 36.3° | 22.5° / 34.2° | 21.2° / 30.9° |
-| SUV | 18.3° / 31.2° | 13.5° / 21.3° | 10.1° / 14.8° |
-| Rally AWD | 21.6° / 34.6° | 16.9° / 24.7° | 13.1° / 17.6° |
-| Drift RWD | 20.7° / 31.2° | 16.6° / 21.8° | 13.1° / 15.4° |
+| B600 AWD | 21.7° / 28.9° | 17.3° / 20.6° | 13.5° / 14.9° |
+| Supercar | 21.5° / 36.6° | 22.6° / 34.0° | 21.2° / 30.1° |
+| SUV | 18.7° / 31.5° | 13.8° / 21.5° | 10.2° / 14.9° |
+| Rally AWD | 21.3° / 34.3° | 16.7° / 24.6° | 13.0° / 17.6° |
+| Drift RWD | 21.1° / 31.4° | 16.8° / 21.9° | 13.2° / 15.5° |
 
 - Press LB or V to toggle STEER A/B independently of CURVE/LINEAR. Changing cars restores A. B slows travel away from center by up to 36% per step while preserving the return rate and full lock. The two modes converge when countersteering in an established slide. In the B600 at 17 m/s and 45% throttle, after 12 steps at full steering the front wheel angle is 6.01° in A and 4.41° in B.
-- A rail exerts normal and sliding friction impulses. For side contact above 10 m/s the game filters the measured normal impulse over 90 ms. Extra rubbing resistance builds up to 16 m/s and stops once the car clears the rail by 8 cm. This uses the magnitude of forward speed in both directions. The extra loss is capped at 14 m/s². Check that a brush costs little, while using the rail through the second bend on Haruna B costs time.
+- A rail exerts normal and sliding friction impulses. For side contact above 10 m/s the game filters the measured normal impulse over 90 ms. Extra rubbing resistance builds up to 13 m/s and stops once the car clears the rail by 8 cm. This uses the magnitude of forward speed in both directions. The extra loss is capped at 21 m/s². Check that a brush costs little, while using the rail through the second bend on [Haruna B and B2](proposals/kanto/pass/B2.md#can-a-driver-save-time-by-leaning-on-the-rail) costs time.
 - Each body has separate front and rear distances from the center of mass and its own width. The contact box extends as far as the tire radius and section width if needed. Mirrors and wings are cosmetic. The overlay uses the same box. Changing these clearances leaves the suspension, wheel centers and tire forces untouched.
 - When the driver steers away from a barrier the car is pressing against, sustained rubbing against the wall further reduces longitudinal speed. This driving assist never sets the car’s heading or shifts it sideways.
 - In the city you can drive between buildings. Walls stop the car body. A bollard bends on light contact and falls if the contact point speed exceeds 1.5 m/s or penetration exceeds 25 cm. Starting a new run restores the bollards.
@@ -305,7 +305,7 @@ From there, change one factor per pair of runs. Replay the same inputs when comp
 
 ## How to test handling
 
-`cargo test -p simulation profiles -- --nocapture` compares five variants on the same track. For the Drift RWD, enter the powered corner on the skidpad as in the B600 test. The car reaches 21.5° of sideslip. Hold 45% countersteering for one second. Half throttle sustains the slide at 20.4° and 30% throttle brings it down to 2.8°. A separate test, `low_speed_handbrake_stops_even_with_throttle_and_repeated_taps`, checks both directions, abrupt and gradual steering, and sequences of 50, 100 and 200 ms taps. See the [physics lab](../tools/physics-lab/README.md) for repeatable input traces on level ground.
+`cargo test -p simulation profiles -- --nocapture` compares five variants on the same track. For the Drift RWD, enter the powered corner on the skidpad as in the B600 test. The car reaches 20.9° of sideslip. Hold 45% countersteering for one second. Half throttle sustains the slide at 21.8° and 30% throttle brings it down to 3.5°. A separate test, `low_speed_handbrake_stops_even_with_throttle_and_repeated_taps`, checks both directions, abrupt and gradual steering, and sequences of 50, 100 and 200 ms taps. See the [physics lab](../tools/physics-lab/README.md) for repeatable input traces on level ground.
 
 ### References for future comparisons
 
