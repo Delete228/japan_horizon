@@ -4,9 +4,10 @@
 
 from math import atan2, cos, degrees, hypot, radians, sin
 from pathlib import Path
+import re
 import sys
 
-from study import LOWER
+from study import LOWER, alignment as original
 
 HERE = Path(__file__).resolve().parent
 STEP = 4
@@ -142,13 +143,42 @@ def check(rows):
           f"max rail taper {max(abs(q[6]-p[6])/STEP for p,q in zip(rows, rows[1:])):.3%}")
 
 
+def comparison(svg, rows):
+    """Keep B and B2 north-up, registered at turn one, with a common scale."""
+    b = original("B")
+
+    def draw(name, points):
+        nonlocal svg
+        data = "M" + " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+        svg, n = re.subn(f'id="{name}" d="[^"]+"', f'id="{name}" d="{data}"', svg)
+        assert n == 1
+
+    def register(line, start, end, first, second, name):
+        _, x, y, *_ = line[first//STEP]
+        draw(name, ((760 + 1.1*(p[1]-x), 458 - 1.1*(p[2]-y))
+                    for p in line[start//STEP:end//STEP+1]))
+        apex = line[second//STEP]
+        return apex[1]-x, apex[2]-y
+
+    bx, by = register(b, 2000, 3440, 2276, 2848, "previous")
+    x, y = register(rows, 1592, 2912, 1868, 2380, "revision")
+    assert abs(x - bx - 60) < 2 and abs(y - by) < 2
+    print(f"Second bend relative to first   {x-bx:+.2f} m east   {y-by:+.2f} m north")
+    for route, name in [(b, "profileB"), (rows, "profileB2")]:
+        draw(name, ((90 + p[0]*0.19, 681 + (1200-p[3])*0.33) for p in route[::3]))
+    return svg
+
+
 if __name__ == "__main__":
     if not __debug__ or sys.argv[1:] not in ([], ["--write"]):
         sys.exit("Run python3 b2.py [--write] without -O")
-    data = csv_data(alignment())
+    samples = alignment()
+    data = csv_data(samples)
     check([tuple(map(float, line.split(","))) for line in data.splitlines()[1:]])
-    path = HERE / "b2.csv"
-    if "--write" in sys.argv:
-        path.write_bytes(data.encode())
-    elif path.read_bytes() != data.encode():
-        sys.exit("b2.csv differs. Run with --write and review the changes.")
+    drawing = HERE / "b2.svg"
+    artwork = comparison(drawing.read_text(encoding="utf8"), samples)
+    for path, text in [(HERE / "b2.csv", data), (drawing, artwork)]:
+        if "--write" in sys.argv:
+            path.write_bytes(text.encode())
+        elif path.read_bytes() != text.encode():
+            sys.exit(f"{path.name} differs. Run with --write and review the changes.")
