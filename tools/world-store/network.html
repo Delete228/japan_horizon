@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Network inspector · Japan Horizon</title>
+<link rel="stylesheet" href="/network.css">
+<script defer src="/network.js"></script>
+</head>
+<body>
+<header>
+ <a href="/" title="World viewer"><svg viewBox="0 0 38 30" aria-hidden="true"><circle cx="21" cy="14" r="13" fill="#ff7656"/><path d="M0 28 15 9l5 6 3-3 15 16" fill="#142631" stroke="#142631" stroke-width="3"/><path d="M6 22 15 11 22 20" fill="none" stroke="white" stroke-width="2"/></svg>Japan Horizon</a>
+ <span>Network inspector</span>
+ <nav><a href="/">World viewer</a><a href="/island">Honshu</a></nav>
+</header>
+<main>
+ <section aria-label="Network map">
+  <canvas id="map" aria-label="Drag to pan, scroll to zoom and click a line to inspect its profile"></canvas>
+  <div id="toolbar">
+   <select id="layer" aria-label="Map layer"><option value="fit">Fitted network</option><option value="observed">Measured heights</option><option value="studio">Junction geometry</option><option value="review">Open issues</option></select>
+   <button id="tilt" aria-pressed="false">Oblique</button><button id="home">Fit area</button>
+  </div>
+  <div id="legend">
+   <label><input type="checkbox" id="road" checked>Roads</label>
+   <label><input type="checkbox" id="rail" checked>Rail</label>
+   <label><input type="checkbox" id="piers">Supports</label>
+  </div>
+  <div id="notice" role="status">Loading saved runs…</div>
+  <small id="credits">© OpenStreetMap contributors · ODbL / GSI / PLATEAU</small>
+ </section>
+ <aside>
+  <h2>Study area</h2>
+  <select id="run" aria-label="Study area"></select>
+  <div id="summary"></div>
+  <div id="repairs" hidden>
+   <h2 id="stage">Repair results</h2>
+   <div id="delta"></div><div id="breakdown"></div>
+   <p id="effort"></p>
+  </div>
+  <button id="swap" hidden>Compare</button>
+  <button id="deeper" hidden>View reconstruction here</button>
+  <button id="gameSwap" hidden>View driving review here</button>
+  <div id="driving" hidden>
+   <h2>Driving review</h2>
+   <strong id="risk"></strong>
+   <p id="totals"></p>
+   <div class="queueRow">
+    <select id="impact" aria-label="Initial impact"><option value="">All impacts</option>
+     <option value="blocker">Blocker</option><option value="uncertain">Uncertain</option>
+     <option value="visual">Visual</option><option value="acceptable">Acceptable</option></select>
+    <select id="action" aria-label="Action"><option value="">All actions</option>
+     <option value="open">Needs work</option><option value="repair">Repair</option>
+     <option value="inspect">Inspect</option><option value="repaired">Repaired</option>
+     <option value="accept">Accepted</option><option value="defer">Deferred</option></select>
+   </div>
+   <select id="tag" aria-label="Observation tag"></select>
+   <div class="queueRow"><select id="decision" aria-label="Observation"></select>
+    <button id="locate">Locate</button></div>
+   <div id="policy" aria-live="polite"></div>
+   <p id="audit"></p>
+  </div>
+  <details id="queue" hidden>
+   <summary>Reconstruction queue <span id="queueBadge"></span></summary>
+   <div class="queueRow">
+    <select id="queueState" aria-label="Task state"></select>
+    <button id="queueRefresh">Refresh</button>
+   </div>
+   <p id="queueStatus" role="status"></p>
+   <div class="queueRow">
+    <select id="queueJob" aria-label="Reconstruction task"></select>
+    <button id="queueFocus" disabled>Locate</button>
+   </div>
+   <p id="queueInfo"></p>
+   <div id="queueLog" aria-label="Task history"></div>
+  </details>
+  <h2>Route checks</h2>
+  <p id="states"></p>
+  <div id="review"><select id="type" aria-label="Review group"><option value="missing">Missing turns</option><option value="clearance">Crossings</option><option value="support">Support gaps</option><option value="profile">Profiles</option><option value="changes" id="changed" hidden>Repaired cases</option></select>
+   <button id="prev" aria-label="Previous issue">←</button><button id="next" aria-label="Next issue">→</button></div>
+  <p id="reason"></p>
+  <h2>Selected alignment</h2>
+  <strong id="label">Select a road or rail line</strong>
+  <p id="info"></p>
+  <canvas id="plot" aria-label="Elevation in meters by distance along alignment"></canvas>
+  <div id="key"><span>● Measured</span><span>━ Fitted</span><span>◆ Authored</span></div>
+  <p id="detail"></p><code id="source"></code>
+  <p id="hint">Drag to pan · Scroll to zoom · Click a line to inspect. Oblique view exaggerates height 3×. Support locations are estimates.</p>
+ </aside>
+</main>
+</body>
+</html>

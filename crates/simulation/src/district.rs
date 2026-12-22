@@ -54,7 +54,7 @@ pub struct Rail {
     pub kind: RoadKind,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct District {
     pub(crate) index: index::Index,
     pub roads: Vec<Road>,
@@ -624,6 +624,9 @@ impl RoadKind {
 impl Simulation {
     /// The deck tangent for gravity, contact shadow and wheel presentation.
     pub fn ground(&self) -> Point {
+        if let Some(map) = &self.track.map {
+            return map.ground(&self.car);
+        }
         let p = self.track.sample(self.car.distance);
         if self.car.x < JOIN {
             District::contact(p, &self.car)
@@ -633,11 +636,16 @@ impl Simulation {
     }
 
     pub fn road_kind(&self) -> Option<RoadKind> {
-        (self.car.x < JOIN).then(|| self.track.district.nearest(self.car.x, self.car.z).0.kind)
+        (self.track.map.is_none() && self.car.x < JOIN)
+            .then(|| self.track.district.nearest(self.car.x, self.car.z).0.kind)
     }
 
     pub fn travel(&mut self, kind: RoadKind, speed: f32) {
         if !speed.is_finite() {
+            return;
+        }
+        if self.track.map.is_some() {
+            self.teleport(0., speed);
             return;
         }
         let [x, z, yaw] = kind.start(&self.track.district);

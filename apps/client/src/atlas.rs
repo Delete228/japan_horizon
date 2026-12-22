@@ -50,7 +50,7 @@ fn bounded([x, z]: [f32; 2]) -> [f32; 2] {
 
 impl Client {
     pub(super) fn map_input(&mut self, pad: Pad, prev: Pad, button: Option<MenuButton>) {
-        if !self.local_menu_allowed() || self.menu.open {
+        if !self.local_menu_allowed() || self.menu.open || self.sim.track.map.is_some() {
             return;
         }
         if button == Some(MenuButton::Start) {
@@ -74,7 +74,7 @@ impl Client {
     }
 
     pub(super) fn map_action(&mut self, action: MapHit) {
-        if !self.local_menu_allowed() || self.menu.open {
+        if !self.local_menu_allowed() || self.menu.open || self.sim.track.map.is_some() {
             return;
         }
         let atlas = &mut self.sim.atlas;

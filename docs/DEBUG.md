@@ -121,7 +121,7 @@ After the debug server starts successfully, the agent gets control for 15 second
 
 #### Checking the pause menu
 
-`vehicle_state.menu.row` is zero-based and becomes `null` when the menu closes. The `menu` block also reports `lower_panel` and the current preferences. The top-level `paused` flag covers both the menu and `simulation_pause`. Opening and closing the menu leaves the debug clock setting intact.
+`vehicle_state.menu.row` is zero-based and becomes `null` when the menu closes. The `menu` block also reports `lower_panel` and the current preferences. On an installed district, `road` is `tokyo` or `local`, `track_length` is zero and `off_road` reflects the selected supporting span. The practice autopilot supplies no inputs in this mode. The top-level `paused` flag covers both the menu and `simulation_pause`. Opening and closing the menu leaves the debug clock setting intact.
 
 | Row | Action | Field in `menu` |
 | ---: | --- | --- |
@@ -133,8 +133,11 @@ After the debug server starts successfully, the agent gets control for 15 second
 | 5 | Speed FOV | `fov_percent` (0, 50, 100, 150 or 200) |
 | 6 | Chase lag | `chase_percent` (0, 50, 100, 150 or 200) |
 | 7 | Return to start | `confirm` becomes true after the first `accept`. A second `accept` resets the run |
+| 8 | World | Appears with an [installed local map](world/BAKING.md) or an active district. Check the current world on screen. |
 
-1. Record the initial settings. From Resume send `up` four times to reach FPS limit. From Auto, `left` selects 120. Check that `ticks`, position and speed stay fixed while you change settings.
+Switching World starts a new drive at rest and keeps the menu open. Switching back to Tokyo Bay returns to Arcade. The atlas, route and test jump are available only in the bundled world. Before a controlled comparison, save a `simulation_snapshot` with the menu closed. Restore it with the menu closed to recover the earlier track and vehicle state. Releasing control restores display preferences only. Reopen the pause menu to discover a newly baked file. An invalid file leaves the current drive untouched.
+
+1. Record the initial settings. From Resume send `down` four times to reach FPS limit. From Auto, `left` selects 120. Check that `ticks`, position and speed stay fixed while you change settings.
 2. Close the menu with `back`. With the game in the foreground, sample `display.fps` after several update intervals. Compare with `menu.fps_limit` and `display.physics_hz` during normal play. A cap of 30 FPS should still allow about 120 physics steps per second. On Android, verify the actual main display mode separately. The system can decline a 120 Hz request. Auto clears the request.
 3. To isolate Speed FOV, use `simulation_pause` at speed, select camera 0, 1, 3 or 5 with `overlay=false` and compare screenshots at 0% and 100% with the menu closed. The lens widens on all five cars. The diagnostic overlay, overhead and custom views ignore this control.
 4. Compare Chase lag at 0% and 100% on the same reversal with camera 0 or 3. Advance the clock in small batches of one to four ticks with a rendered frame between batches. A jump over 250 ms resets camera history.

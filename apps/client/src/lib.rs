@@ -48,6 +48,11 @@ struct Client {
     pan: atlas::Pan,
     stick_response: StickResponse,
     renderer: Option<Renderer>,
+    // A debug snapshot may keep an older map alive after its file was replaced.
+    archives: Vec<(
+        std::sync::Weak<simulation::BakedMap>,
+        std::sync::Arc<presentation::StudioMap>,
+    )>,
     sim: Simulation,
     camera: presentation::DriverCamera,
     audio: audio::Audio,
@@ -73,6 +78,7 @@ impl Default for Client {
             stick_response: StickResponse::default(),
             sim,
             renderer: None,
+            archives: Vec::new(),
             camera: Default::default(),
             audio: Default::default(),
             #[cfg(feature = "debug-api")]
@@ -102,7 +108,19 @@ impl Client {
             pollster::block_on(Renderer::new(target, w, h, &self.sim.track))
                 .expect("Graphics initialization"),
         );
+        self.attach_buildings();
         self.suspend();
+    }
+    fn attach_buildings(&mut self) {
+        self.archives.retain(|(key, _)| key.strong_count() > 0);
+        if let (Some(renderer), Some(map)) = (&mut self.renderer, &self.sim.track.map)
+            && let Some((_, files)) = self
+                .archives
+                .iter()
+                .find(|(key, _)| std::ptr::eq(key.as_ptr(), &**map))
+        {
+            renderer.attach_buildings(files.clone());
+        }
     }
     fn suspend(&mut self) {
         self.audio.suspend();
@@ -183,8 +201,13 @@ impl Client {
             self.debug
                 .physics_stats(self.stats.physics_hz, self.stats.step_ms);
             self.debug.menu = self.menu.debug_state(self.stats.lower_panel);
+            let previous_track = std::sync::Arc::as_ptr(&self.sim.track);
             self.debug
                 .poll(&mut self.sim, self.stats.fps, self.stats.frame_ms);
+            // Restoring a diagnostic snapshot can bring back a different world.
+            if previous_track != std::sync::Arc::as_ptr(&self.sim.track) {
+                self.sync_track();
+            }
             self.stats.agent_control = self.debug.agent_active();
             self.agent_menu();
         }

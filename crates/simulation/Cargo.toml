@@ -8,3 +8,5 @@ license.workspace = true
 
 [dependencies]
 model.workspace = true
+crc32fast = "1"
+serde_json.workspace = true

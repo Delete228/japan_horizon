@@ -402,12 +402,20 @@ impl Debug {
         v["launch_active"] = json!(c.launch_active(self.peek(self.local).handbrake));
         v["skidpad_distance"] = json!(sim.track.skidpad_distance());
         v["track_length"] = json!(sim.track.length);
-        v["road"] = json!(sim.road_kind().map_or("circuit", simulation::RoadKind::id));
+        let (road, off_road) = match &sim.track.map {
+            Some(map) => (
+                if map.tokyo() { "tokyo" } else { "local" },
+                sim.ground().half_width == 0.,
+            ),
+            None => (
+                sim.road_kind().map_or("circuit", simulation::RoadKind::id),
+                sim.road_kind().is_some() && sim.track.district.deck_clearance(c.x, c.y, c.z) > 0.,
+            ),
+        };
+        v["road"] = json!(road);
         v["posts_down"] = json!(sim.posts.iter().filter(|p| p.is_broken()).count());
-        v["loose"] = json!(sim.track.district.wheel_surfaces(c));
-        v["off_road"] = json!(
-            sim.road_kind().is_some() && sim.track.district.deck_clearance(c.x, c.y, c.z) > 0.
-        );
+        v["loose"] = json!(sim.wheel_surfaces());
+        v["off_road"] = json!(off_road);
         v["paused"] = json!(self.paused || self.menu.row.is_some() || sim.atlas.open);
         if self.server.is_some() {
             v["menu"] = json!({"row":self.menu.row, "confirm":self.menu.confirming,
@@ -490,6 +498,18 @@ fn controls(args: &Value) -> Result<Input> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn off_road_follows_the_current_deck_at_a_crossing() {
+        let debug = Debug::headless();
+        let mut sim = Simulation::default();
+        sim.car.x = simulation::District::FLYOVER_X + 10.;
+        sim.car.z = simulation::District::CROSSING_Z;
+        sim.car.y = 10.;
+        assert_eq!(debug.state(&sim)["off_road"], true);
+        sim.car.y = 0.;
+        assert_eq!(debug.state(&sim)["off_road"], false);
+    }
 
     #[test]
     fn menu_requires_claim_and_guards_against_advancing_a_paused_car() {

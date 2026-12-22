@@ -161,3 +161,13 @@ Captured in Building Studio on macOS ARM64 with WebGL 2. The 40 and 100 km/h app
 Compare the Arcade chase camera at rest and after 180 steps at 70% throttle. In the first pass the station stood behind a broad empty apron. Narrow, deep commercial parcels and tighter setbacks now frame the exit. A black-and-white crossing and the station clock mark the turn. At the summit the first panorama left daylight below the far ridgeline. The lower horizon and lighter haze now reveal the bay and tower between the slopes.
 
 On Apple M4, inspect the station, scramble, pagoda, double ramp and summit in the game. The full-screen route preview also has headless mesh checks. On AYN Thor the stationary Arcade start showed 119 FPS, 8.4 ms per frame and 120 Hz physics on the lower panel. This is a single sample. Sustained frame times, thermal behavior and physical controller feel still need a longer drive. The shoreline remains angular and distant buildings lose signage.
+
+## R-009
+
+**Studio buildings in the local district · 20 December 2026 · Codex · Pilot**
+
+Can we restore recognizable facade details while leaving driving conditions unchanged? Compare a fixed chase view, hood view and five stationary cameras in the same private Akihabara 5 × 5. The [new bake](../world/BAKING.md#studio-container) preserves the earlier driving core byte for byte. It streams the same published kit geometry used by the viewer. No new source art was added.
+
+The offscreen Metal check on an Apple M4 at 1280 × 720 showed different windows, doors, roof equipment and storefronts in place of repeated window strips. In the initial chase view after streaming, 20 buildings used the near mesh, 51 used the middle mesh and 363 used the far mesh. The complete frame grew from 48 draws and 94,459 triangles to 477 draws and 298,867 triangles. At that viewpoint the resident Studio vertex buffers occupied 47.9 MB. These counts exclude staging allocations and do not predict sustained frame rate.
+
+Some street-facing walls still lack decoration. Inspect the source frontage and sign requests before revising materials. Measure camera turns, rapid approaches, visibility behind occluders, controller response and sustained frame times on Thor before setting final thresholds. This trial keeps the existing art direction.

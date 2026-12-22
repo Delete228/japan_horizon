@@ -22,11 +22,14 @@ pub struct PauseView {
     pub fov_percent: u16,
     pub chase_percent: u16,
     pub confirm_reset: bool,
+    /// Extra row when a local district is available.
+    pub world: Option<&'static str>,
 }
 
 impl PauseView {
     pub const ROWS: u8 = 8;
     pub const RESET_ROW: u8 = Self::ROWS - 1;
+    pub const WORLD_ROW: u8 = Self::ROWS;
     pub(super) const ROW_HEIGHT: f32 = 0.063;
 
     pub(super) fn row_top(row: u8) -> f32 {
@@ -39,11 +42,12 @@ pub fn pause_hit(x: f32, y: f32) -> Option<(u8, i8)> {
     if !(0.23..=0.77).contains(&x) {
         return None;
     }
-    let row = (0..PauseView::ROWS).find(|&row| {
+    // The client rejects taps on the optional row when no district is installed.
+    let row = (0..=PauseView::WORLD_ROW).find(|&row| {
         let top = PauseView::row_top(row);
         (top..top + PauseView::ROW_HEIGHT).contains(&y)
     })?;
-    let delta = if !(1..PauseView::RESET_ROW).contains(&row) {
+    let delta = if row == 0 || row == PauseView::RESET_ROW {
         0
     } else if (0.56..=0.63).contains(&x) {
         -1

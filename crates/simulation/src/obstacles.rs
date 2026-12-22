@@ -107,12 +107,14 @@ impl Hull {
     }
 }
 
-pub(super) fn resolve(
-    c: &mut Car,
-    district: &District,
-    posts: &mut [PostState],
-    touching: &mut bool,
-) -> bool {
+struct Wall {
+    center: V,
+    /// World direction and half-size along this axis and the perpendicular.
+    facing: V,
+    half: V,
+}
+
+fn solids(c: &mut Car, walls: impl Iterator<Item = Wall>, touching: &mut bool) -> bool {
     let [rear, front, width] = collision::bounds(c);
     let (sin, cos) = c.yaw.sin_cos();
     let to_local = |[x, z]: V| [x * sin - z * cos, x * cos + z * sin];
@@ -121,38 +123,75 @@ pub(super) fn resolve(
         axes: [[1., 0.], [0., 1.]],
         half: [(front - rear) * 0.5, width],
     };
-    let radius = front.max(-rear).hypot(width);
     let mut contacts = [Contact::default(); 8];
     let mut count = 0;
     let mut gap = f32::INFINITY;
-    let nearby = district.index.near_plots(c.x, c.z);
-    for i in 0..nearby.map_or(district.plots.len(), <[usize]>::len) {
-        let plot = &district.plots[nearby.map_or(i, |indices| indices[i])];
-        let delta = move_by(plot.centre, [c.x, c.z], -1.);
-        let reach = radius + plot.radius() + 0.08;
-        if dot(delta, delta) > reach * reach {
-            continue;
-        }
+    for plot in walls {
+        let delta = move_by(plot.center, [c.x, c.z], -1.);
         let [f, r] = to_local(plot.facing);
         let wall = Hull {
             centre: to_local(delta),
             axes: [[f, r], [-r, f]],
-            half: [plot.depth() * 0.5, plot.width * 0.5],
+            half: plot.half,
         };
         gap = gap.min(car.against(wall, c, &mut contacts, &mut count));
     }
-    for &[x, z, w, d] in &district.fixtures {
-        if (c.x - x).abs() > w + radius || (c.z - z).abs() > d + radius {
-            continue;
+    collision::apply(c, &mut contacts[..count], gap, touching)
+}
+
+pub(super) fn resolve_blocks<'a>(
+    c: &mut Car,
+    blocks: impl Iterator<Item = &'a super::Block>,
+    touching: &mut bool,
+) -> bool {
+    let y = c.y;
+    let walls = blocks.filter_map(|block| {
+        let [x, base, z] = block.center;
+        let [w, h, d] = block.half;
+        // Allow the car to pass under a raised floor or above a short pier.
+        if base - h > y + 1.8 || base + h < y + 0.1 {
+            return None;
         }
-        let fixture = Hull {
-            centre: to_local([x - c.x, z - c.z]),
-            axes: [[sin, cos], [-cos, sin]],
+        let (s, k) = block.yaw.sin_cos();
+        Some(Wall {
+            center: [x, z],
+            facing: [k, s],
             half: [w, d],
-        };
-        gap = gap.min(car.against(fixture, c, &mut contacts, &mut count));
-    }
-    let impact = collision::apply(c, &mut contacts[..count], gap, touching);
+        })
+    });
+    solids(c, walls, touching)
+}
+
+pub(super) fn resolve(
+    c: &mut Car,
+    district: &District,
+    posts: &mut [PostState],
+    touching: &mut bool,
+) -> bool {
+    let [rear, front, width] = collision::bounds(c);
+    let radius = front.max(-rear).hypot(width);
+    let center = [c.x, c.z];
+    let nearby = district.index.near_plots(c.x, c.z);
+    let plots = (0..nearby.map_or(district.plots.len(), <[usize]>::len)).filter_map(|i| {
+        let plot = &district.plots[nearby.map_or(i, |indices| indices[i])];
+        let delta = move_by(plot.centre, center, -1.);
+        let reach = radius + plot.radius() + 0.08;
+        (dot(delta, delta) <= reach * reach).then_some(Wall {
+            center: plot.centre,
+            facing: plot.facing,
+            half: [plot.depth() * 0.5, plot.width * 0.5],
+        })
+    });
+    let fixtures = district.fixtures.iter().filter_map(|&[x, z, w, d]| {
+        ((center[0] - x).abs() <= w + radius && (center[1] - z).abs() <= d + radius).then_some(
+            Wall {
+                center: [x, z],
+                facing: [1., 0.],
+                half: [w, d],
+            },
+        )
+    });
+    let impact = solids(c, plots.chain(fixtures), touching);
     for (&position, post) in district.posts.iter().zip(posts) {
         post.update(c, position, radius);
     }

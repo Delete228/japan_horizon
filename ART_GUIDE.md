@@ -78,6 +78,8 @@ Editing a shared material changes every instance. Use seamless textures with gen
 
 For Building Studio slots, open the lowercase material folder and edit `albedo.png`. The game and the offline kit share those images. The Art Workshop shows them in the **Building Studio** section of its texture library.
 
+The client embeds all 67 [Studio kit materials](art/world/kit/v1/materials) as `KIT_` slots. The 17 short Rust names above are aliases for those same layers in Tokyo Bay. Look for the prefixed names in the Art Workshop. A model names the kit texture by its lowercase directory name. For example, `window_01` maps to `KIT_WINDOW_01`. Shared uppercase names retain their existing slots. A new or revised texture requires matching art in the client and the offline compiler. [Building detail](docs/world/BAKING.md#building-detail) follows the three published Studio levels.
+
 The current importer accepts single-frame PNGs with 8-bit RGB or fully opaque RGBA, up to 2048 × 2048 pixels and 20 MiB. Add a new slot to [SLOTS](crates/art/src/lib.rs) and to the relevant surface or style. To experiment separately, run `python3 tools/generate_starter_art.py` to recreate the starter set in `output/`. This leaves the artists’ PNGs in `art/` untouched.
 
 ![Timber facades in Old Town](docs/old-town.png)

@@ -48,7 +48,7 @@ impl Targets {
         let mut weight_sum = 0.;
         let mut gravel_load = 0.;
         let mut traction = 0.;
-        let loose = sim.track.district.wheel_surfaces(car);
+        let loose = sim.wheel_surfaces();
         for (wheel, coverage) in car.wheels.iter().zip(loose) {
             // Estimate tread speed relative to the ground in m/s. A locked wheel
             // quiets as the car stops, but a stationary burnout can still roar.

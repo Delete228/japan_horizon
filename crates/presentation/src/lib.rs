@@ -19,6 +19,8 @@ mod reload;
 mod scene;
 mod skid;
 mod street;
+mod studio;
+pub use studio::StudioMap;
 mod visibility;
 
 // The low bits identify a texture array layer. Decals use edge clamping instead of tiling.
@@ -120,6 +122,7 @@ pub struct Renderer {
     af_supported: bool,
     uniform: wgpu::Buffer,
     scene: scene::Scene,
+    city: Option<mesh::City>,
     materials: scene::Materials,
     #[cfg(all(feature = "art-dev", not(target_os = "android")))]
     preview: Option<reload::Watcher>,
@@ -273,6 +276,7 @@ impl Renderer {
             graphics: Graphics::default(),
             uniform,
             scene,
+            city: mesh::City::new(track),
             materials,
             #[cfg(all(feature = "art-dev", not(target_os = "android")))]
             preview: reload::Watcher::start(track, art)?,
@@ -285,6 +289,37 @@ impl Renderer {
                 ..Default::default()
             },
         })
+    }
+
+    /// Replace a world between frames. Driving and display preferences are independent.
+    pub fn set_track(&mut self, track: &Track) {
+        let art = baked();
+        self.city = mesh::City::new(track);
+        self.scene = scene::Prepared::new(track, &art).upload(&self.device);
+        #[cfg(all(feature = "art-dev", not(target_os = "android")))]
+        {
+            self.preview = None;
+            scene::Materials::write(&self.materials.texture, &self.queue, &art.mips);
+            self.preview = reload::Watcher::start(track, art).unwrap_or_else(|err| {
+                eprintln!("Japan Horizon | Artwork preview unavailable | {err}");
+                None
+            });
+        }
+        self.last_geometry = (0, 0);
+        self.chase = camera::Chase::default();
+        self.skids = skid::Skids::default();
+        self.street = street::Street::default();
+        #[cfg(feature = "debug-api")]
+        {
+            self.trail = diagnostic::Trail::default();
+        }
+    }
+
+    /// Bind the presentation archive that was opened with this exact map.
+    pub fn attach_buildings(&mut self, archive: std::sync::Arc<StudioMap>) {
+        if let Some(city) = &mut self.city {
+            city.attach(archive);
+        }
     }
 
     pub fn resize(&mut self, w: u32, h: u32) {
@@ -368,7 +403,12 @@ impl Renderer {
         let view = frame.texture.create_view(&Default::default());
         let (w, h) = (self.config.width as f32, self.config.height as f32);
         let chase = self.chase.update(sim, self.view.chase_percent);
-        let (vp, car, eye) = self.view.matrices_with_chase(sim, w / h, chase);
+        let (vp, car, eye) = self
+            .view
+            .matrices_for_city(sim, w / h, chase, self.city.as_ref());
+        if let Some(city) = &mut self.city {
+            city.update(&self.device, eye, vp);
+        }
         let deck = contact_plane(sim);
         let data = Frame {
             vp: vp.to_cols_array(),
@@ -380,7 +420,11 @@ impl Renderer {
                 input.brake.max(input.handbrake),
             ],
             eye: eye
-                .extend(if self.view.camera == 2 { 0. } else { 0.72 })
+                .extend(match self.view.camera {
+                    2 => 0.,
+                    4 if self.city.is_some() => 0.17,
+                    _ => 0.72,
+                })
                 .to_array(),
             deck: deck.to_cols_array(),
             wheels: std::array::from_fn(|i| wheel_pose(&sim.car, deck, i).to_cols_array()),
@@ -454,6 +498,11 @@ impl Renderer {
             }
             if show_car {
                 pass.draw(selected.clone(), 0..1);
+            }
+            if let Some(city) = &self.city {
+                let (draws, vertices) = city.draw(&mut pass, vp, eye);
+                calls += draws;
+                submitted += vertices;
             }
             pass.set_vertex_buffer(0, self.overlay.slice(..));
             pass.draw(0..hud_vertices, 0..1);

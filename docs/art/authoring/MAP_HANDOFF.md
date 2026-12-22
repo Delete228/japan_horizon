@@ -1,4 +1,4 @@
-# Map inputs, storage and the remaining stage 5 work
+# Map inputs, storage and district review
 
 [Generator handoff](README.md) · [Authored projects](PROJECTS.md) · [Building Studio](../../../tools/world-builder/README.md) · [Spatial precision](../../../ARCHITECTURE.md#world)
 
@@ -6,7 +6,7 @@ A building index supports a building-only study. For street work supply the comp
 
 ## Generated files
 
-**Use the right checkout.** On main at `ba9f181`, `tools/world-store/` contains the shared trait catalog. The producer, viewer and `docs/world/PRODUCTION.md` are in the separate `codex/world-viewer` checkout (tested at `f72c9a6`). Once combined, the same relative paths apply. The building agent can work from an existing export without running map acquisition, importing the map branch or calling Qwen.
+**Use the right checkout.** The combined `codex/world-viewer` checkout includes kit 3 and the [map authoring tools](../../world/AUTHORING.md). A designer with only Building Studio may use the `context` folder of a prepared project as the export. Leave the original context and map queue untouched.
 
 Use `JH_WORLD_STORE` for the absolute private store path and `EXPORT` for the chosen export root. Keep both outside any source checkout. The map owner supplies those locations and the run ID privately. `RUN` below is the durable name of a collection, for example `akihabara_3x3`. There is no hard-coded store path in a building record.
 
@@ -17,8 +17,9 @@ Use `JH_WORLD_STORE` for the absolute private store path and `EXPORT` for the ch
 | `automation/queue.sqlite3`, `identities.sqlite3` | Local decisions, leases, budgets and stable source identities. The map producer owns both. Do not hand-edit or merge these files. |
 | `environment/v1/direction.json` | Optional early profiles and site directions. A later [project edit](PROJECTS.md#single-building) has a different base. |
 | `automation/exports/<run>_<result-prefix>/` | Recommended `EXPORT` location. The current CLI allows any **new** private directory. The folder name is a convenience. Compare the full digest in the index. |
-| `authoring/v1/projects/<project_id>/` | Proposed private `PROJECT` directory for a brief, author choices and explicit edits. |
-| `authoring/v1/builds/<project_id>/<revision>/` | Proposed private review output, including the resolved records and three GLB levels. Always use a new directory. |
+| `authoring/<run>_<result-prefix>_kit3/<project_id>/` | Suggested private `PROJECT` folder. `init` accepts a fresh path. The context includes building evidence and optional scene inputs. |
+| `automation/runs/<run>/studio/<result>/` | Pinned previews, progress and the active and previous revision pointers. |
+| `automation/studio/` | Private content-addressed GLBs, PNGs and resolved records. Use `bundle` for an ordinary review directory. |
 
 The following commands work in the **map checkout**. Set `RUN` and `JH_WORLD_STORE` first. Skip export when the required revision already exists. Use a new `EXPORT` for a fresh copy. The building agent only needs the files listed below.
 
@@ -53,15 +54,15 @@ Use text and stable IDs for editable intent. Retain the original geometry or an 
 
 Before moving a district, restore its referenced data and stable identity registry and verify digests. A Git revision alone cannot recreate missing evidence. The brief creates no remote, upload or synchronization job.
 
-## Map team backlog
+## Map team responsibilities
 
-These are proposed map changes. Building Studio receives resolved inputs. Keep existing map writers free to implement these on their own branch. All filenames in the table are under `tools/world-store/` on the map branch.
+The [map production report](../../world/PRODUCTION.md#akihabara-district-preview-with-kit-3) records the actual pilot coverage. The transport inputs are provisional studies. Every map-based structural change must pass the neighborhood checks before activation. All filenames below are relative to `tools/world-store/`.
 
 | Stage | Files and scope | Acceptance |
 | --- | --- | --- |
 | 5.5 · Repair the common cases | `building_records.py`, `environment_checks.py`, `carriageways.py`, `rail_profile.py`, `roadgraph.py`, `tile_seams.py` | Prioritize usable routes, overhead clearance, intersections, overlaps and visible seams. Track corrected, estimated and unresolved counts separately. |
 | 5.6 · Ask fewer visual questions | `review_tasks.py`, `review_queue.py`, `review_worker.py`, `automatic.py` | Reuse exact evidence and approved rules. Send one bounded question at a time through Qwen. Report unique calls, cache hits, abstentions and reversals. |
-| 5.7 · Select and author places | `production.py`, `environment.py`, `registry.py`, `serve.py` and new scene export code | Export complete sites and a connected scene with stable child IDs, shared transforms, reserves, credits and outside connections. Apply [projects](PROJECTS.md) after the automatic pass. |
+| 5.7 · Select and author places | `production.py`, `authoring.py`, `map_scenes.py`, `studio_scenes.py` and `district_gate.py` | Export complete sites and a connected scene with stable child IDs, shared transforms, reserves, credits and outside connections. Apply [projects](PROJECTS.md) after the automatic pass. |
 | 5.8 · Inspect actual meshes | `atlas.js`, `world_panel.js`, `batch_panel.js`, `environment.js`, `scene.js` and the local server | Compare source, automatic draft and authored result from the same camera. Display the resolved kit meshes and materials. Replace proxies once. Surface missing assets and stale edits. Keep a working previous view on failure. |
 
 ### Routine defaults and exceptions
@@ -73,4 +74,4 @@ These are proposed map changes. Building Studio receives resolved inputs. Keep e
 - **Decision reuse.** Check trusted local rules first. Cache by task type, normalized alternatives, feature class, coarse locality, evidence digest, schema, prompt, model and rule revisions. Keep site-specific evidence bound to the correct object and revision. Never transfer one building's visual answer to another. Reuse across objects only through a separately validated rule with explicit eligibility, exceptions, held-out checks and a reversible version. Conflicts invalidate the rule for the affected class. Recheck each proposed application locally.
 - **Visual questions.** Use a licensed crop with the target marked, coarse context such as an urban shopping district, known measurements and closed choices plus `unknown`. Ask for observable pavement, lane boundaries or visible stories. Distinguish likely asphalt from observed asphalt. Location alone cannot prove a surface. Never infer metric heights or access rights from a single photo. Keep Qwen serial and outside the build loop. Author choices always win within their verified scope.
 
-The next map acceptance run should compare the same pinned 3 × 3 grid before and after, including previously unresolved inner rings, conflicting heights and tile-edge copies. Repeat with a different ordering, verify the combined digest and check that replay makes zero new inference calls. Game baking and nationwide rollout remain separate stages.
+For each map acceptance run compare the same pinned 3 × 3 grid before and after, including previously unresolved inner rings, conflicting heights and tile-edge copies. Repeat with a different ordering, verify the combined digest and check that replay makes zero new inference calls. Game baking and nationwide rollout remain separate stages.

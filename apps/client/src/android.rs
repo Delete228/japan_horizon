@@ -75,8 +75,9 @@ fn input(
                         {
                             game.menu_tap(row, delta);
                         }
-                    } else if let Some(hit) =
-                        presentation::map_hit(&game.sim.atlas, [w, h], [p.x(), p.y()])
+                    } else if game.sim.track.map.is_none()
+                        && let Some(hit) =
+                            presentation::map_hit(&game.sim.atlas, [w, h], [p.x(), p.y()])
                     {
                         state.menu_touch = true;
                         game.map_action(hit);
@@ -221,6 +222,9 @@ fn android_main(app: AndroidApp) {
     if let Some(path) = app.internal_data_path() {
         game.load_settings(path);
     }
+    // NativeActivity supplies getExternalFilesDir(null) here. Keep preferences
+    // internal and read the optional map without a shared storage permission.
+    game.menu.map_root = app.external_data_path().filter(|root| root.is_absolute());
     let mut state = Controls::default();
     let mut pacer = pacing::FramePacer::default();
     let mut requested_fps = 0;

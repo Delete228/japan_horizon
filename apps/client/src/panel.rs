@@ -32,7 +32,7 @@ fn palette(kind: RoadKind) -> u8 {
 
 // Dashboard.readPanel consumes a fixed header followed by a bounded
 // lookahead. The same buffers are reused by both sides of the JNI call.
-const HEADER: usize = 26;
+const HEADER: usize = 28;
 const LOOKAHEAD: usize = 256;
 
 struct Panel {
@@ -53,30 +53,43 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
     let Ok(mut panel) = PANEL.try_lock() else {
         return stats.lower_panel;
     };
-    // The district is immutable for the life of the session. Reuse it
-    // instead of rebuilding track geometry on the Android UI thread.
-    panel.track.get_or_insert_with(|| Arc::clone(&sim.track));
+    // A world change invalidates both the cached lower map and unconsumed
+    // touch input. The revision fits exactly in the float snapshot.
+    if panel
+        .track
+        .as_ref()
+        .is_none_or(|old| !Arc::ptr_eq(old, &sim.track))
+    {
+        panel.track = Some(Arc::clone(&sim.track));
+        panel.data[23] = (panel.data[23] + 1.) % 65536.;
+        panel.last_draw = None;
+        panel.tap = None;
+    }
     let car = &sim.car;
     let menu = stats.menu;
     if menu.is_none() || stats.agent_control {
         panel.tap = None;
     }
+    let revision = panel.data[23];
     let [tx, tz] = sim.atlas.target.unwrap_or_default();
     let mut count = 0;
     let mut last = [car.x, car.z];
-    for &[x, _, z] in &sim.atlas.route {
-        if (x - last[0]).hypot(z - last[1]) < 4. && [x, z] != [tx, tz] {
-            continue;
-        }
-        let i = HEADER + 2 * count;
-        panel.data[i..i + 2].copy_from_slice(&[x, z]);
-        last = [x, z];
-        count += 1;
-        if count == LOOKAHEAD {
-            break;
+    // Route coordinates belong to the bundled world only.
+    if sim.track.map.is_none() {
+        for &[x, _, z] in &sim.atlas.route {
+            if (x - last[0]).hypot(z - last[1]) < 4. && [x, z] != [tx, tz] {
+                continue;
+            }
+            let i = HEADER + 2 * count;
+            panel.data[i..i + 2].copy_from_slice(&[x, z]);
+            last = [x, z];
+            count += 1;
+            if count == LOOKAHEAD {
+                break;
+            }
         }
     }
-    panel.data[..HEADER].copy_from_slice(&[
+    let header: [f32; HEADER] = [
         car.x,
         car.z,
         car.yaw,
@@ -89,7 +102,11 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         car.speed.hypot(car.side_speed) * 3.6,
         car.side_speed.atan2(car.speed.abs().max(0.1)).to_degrees(),
         car.steering.to_degrees(),
-        sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
+        match &sim.track.map {
+            Some(map) if map.tokyo() => 17.,
+            Some(_) => 18.,
+            None => sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
+        },
         // Dashboard menu snapshot. Row is one-based (zero shows the map).
         // Zero quality means unavailable, one is the unfiltered setting.
         menu.map_or(0., |m| f32::from(m.row) + 1.),
@@ -103,11 +120,20 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         menu.map_or(0., |m| f32::from(m.fps_limit)),
         menu.map_or(0., |m| f32::from(m.fov_percent)),
         menu.map_or(0., |m| f32::from(m.chase_percent)),
-        sim.atlas.distance,
+        match menu.and_then(|m| m.world) {
+            Some("TOKYO BAY") => 1.,
+            Some("TOKYO") => 2.,
+            Some("LOCAL MAP") => 3.,
+            Some("INVALID MAP") => 4.,
+            _ => 0.,
+        },
+        revision,
+        if count == 0 { 0. } else { sim.atlas.distance },
         tx,
         tz,
         count as f32,
-    ]);
+    ];
+    panel.data[..HEADER].copy_from_slice(&header);
     panel
         .last_draw
         .is_some_and(|last| now.saturating_duration_since(last) < Duration::from_millis(500))
@@ -125,13 +151,17 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_menuTap(
     _: JClass,
     row: i32,
     delta: i32,
+    revision: i32,
 ) {
-    if !(0..i32::from(presentation::PauseView::ROWS)).contains(&row) || !(-1..=1).contains(&delta) {
+    let world = i32::from(presentation::PauseView::WORLD_ROW);
+    if !(0..=world).contains(&row) || !(-1..=1).contains(&delta) {
         return;
     }
     if let Ok(mut panel) = PANEL.lock()
         && panel.data[13] > 0.
         && panel.data[18] == 0.
+        && panel.data[23] as i32 == revision
+        && (row != world || panel.data[22] != 0.)
     {
         panel.tap = Some((row as u8, delta as i8));
     }
@@ -142,6 +172,7 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
     env: JNIEnv,
     _: JClass,
     output: JFloatArray,
+    displayed: i32,
 ) -> jboolean {
     let Ok(mut panel) = PANEL.lock() else {
         return 0;
@@ -154,11 +185,13 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
     {
         return 0;
     }
-    panel.last_draw = Some(Instant::now());
+    // Keep the upper HUD while the lower display is missing its new map.
+    panel.last_draw =
+        (panel.data[13] > 0. || displayed == panel.data[23] as i32).then(Instant::now);
     1
 }
 
-// Decoded once per view. Circuit count, then center and right-edge offset
+// Decoded once per world revision. Circuit count, then center and right-edge offset
 // plus elevation for each point, then six floats per district feature.
 // Roads (palette), flyovers (-4) and fences (-2) store width and two endpoints.
 // Buildings (-1) and landmarks (-5) store width, center and the full
@@ -168,8 +201,14 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_readPanel(
 pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     env: JNIEnv,
     _: JClass,
+    revision: i32,
 ) -> jfloatArray {
-    let Some(track) = PANEL.lock().ok().and_then(|p| p.track.clone()) else {
+    let Some(track) = PANEL
+        .lock()
+        .ok()
+        .filter(|p| p.data[23] as i32 == revision)
+        .and_then(|p| p.track.clone())
+    else {
         return std::ptr::null_mut();
     };
     let map = &track.district;
@@ -180,73 +219,94 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
         let (s, c) = p.yaw.sin_cos();
         path.extend([p.x, p.z, p.half_width * c, p.half_width * s, p.y]);
     }
-    path.extend([
-        -3.,
-        0.,
-        District::BAY_WEST,
-        District::BAY_NORTH,
-        2000.,
-        District::BAY_SOUTH,
-    ]);
-    path.extend([
-        -3.,
-        0.,
-        District::SEA_WEST,
-        -5500.,
-        2000.,
-        District::BEACH_NORTH,
-    ]);
-    path.extend([
-        -3.,
-        0.,
-        District::PACIFIC_WEST,
-        District::BEACH_NORTH,
-        2000.,
-        District::PACIFIC_SOUTH,
-    ]);
-    path.extend([
-        -6.,
-        0.,
-        District::BEACH_WEST,
-        District::BEACH_NORTH,
-        District::BEACH_EAST,
-        District::BEACH_SOUTH,
-    ]);
-    for road in &map.roads {
-        path.extend([
-            if road.is_pad() && road.is_loose() {
-                8.
-            } else {
-                f32::from(palette(road.kind))
-            },
-            // A negative width marks a rectangular pad with square ends.
-            (if road.is_pad() { -2. } else { 2. }) * road.half_width,
-            road.a[0],
-            road.a[1],
-            road.b[0],
-            road.b[1],
-        ]);
-        if road.is_flyover() {
-            // Outline the raised crossing only. Ramp joins stay visibly open.
+    if let Some(world) = &track.map {
+        // The lower map omits decorative geometry, water and railways.
+        path.reserve(world.spans.len() * 6);
+        for road in &world.spans {
+            let color = match road.kind {
+                0 => 0.,
+                1 => 2.,
+                3 => 5.,
+                _ => continue,
+            };
             path.extend([
-                -4.,
+                color,
                 2. * road.half_width,
                 road.a[0],
-                District::CROSSING_Z - 90.,
+                road.a[2],
                 road.b[0],
-                District::CROSSING_Z + 90.,
+                road.b[2],
             ]);
         }
-    }
-    for plot in &map.plots {
-        path.extend([if plot.is_landmark() { -5. } else { -1. }, plot.width]);
-        path.extend(plot.centre);
-        path.extend(plot.facing.map(|a| a * plot.depth()));
-    }
-    for fence in &map.fences {
-        path.extend([-2., 0.]);
-        path.extend(fence.a);
-        path.extend(fence.b);
+    } else {
+        path.extend([
+            -3.,
+            0.,
+            District::BAY_WEST,
+            District::BAY_NORTH,
+            2000.,
+            District::BAY_SOUTH,
+        ]);
+        path.extend([
+            -3.,
+            0.,
+            District::SEA_WEST,
+            -5500.,
+            2000.,
+            District::BEACH_NORTH,
+        ]);
+        path.extend([
+            -3.,
+            0.,
+            District::PACIFIC_WEST,
+            District::BEACH_NORTH,
+            2000.,
+            District::PACIFIC_SOUTH,
+        ]);
+        path.extend([
+            -6.,
+            0.,
+            District::BEACH_WEST,
+            District::BEACH_NORTH,
+            District::BEACH_EAST,
+            District::BEACH_SOUTH,
+        ]);
+        for road in &map.roads {
+            path.extend([
+                if road.is_pad() && road.is_loose() {
+                    8.
+                } else {
+                    f32::from(palette(road.kind))
+                },
+                // A negative width marks a rectangular pad with square ends.
+                (if road.is_pad() { -2. } else { 2. }) * road.half_width,
+                road.a[0],
+                road.a[1],
+                road.b[0],
+                road.b[1],
+            ]);
+            if road.is_flyover() {
+                // Outline the raised crossing only. Ramp joins stay visibly open.
+                path.extend([
+                    -4.,
+                    2. * road.half_width,
+                    road.a[0],
+                    District::CROSSING_Z - 90.,
+                    road.b[0],
+                    District::CROSSING_Z + 90.,
+                ]);
+            }
+        }
+        for plot in &map.plots {
+            path.extend([if plot.is_landmark() { -5. } else { -1. }, plot.width]);
+            path.extend(plot.centre);
+            path.extend(plot.facing.map(|a| a * plot.depth()));
+        }
+        for fence in &map.fences {
+            path.extend([-2., 0.]);
+            path.extend(fence.a);
+            path.extend(fence.b);
+        }
     }
     let Ok(result) = env.new_float_array(path.len() as i32) else {
         return std::ptr::null_mut();

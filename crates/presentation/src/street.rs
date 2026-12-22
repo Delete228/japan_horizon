@@ -60,9 +60,11 @@ impl Street {
                 bollard(mesh, [x, z], p);
             }
         }
-        journey::guidance(mesh, sim);
-        journey::trains(mesh, sim);
-        journey::scenery(mesh, sim);
+        if sim.track.map.is_none() {
+            journey::guidance(mesh, sim);
+            journey::trains(mesh, sim);
+            journey::scenery(mesh, sim);
+        }
         self.gravel(mesh, sim);
         mesh.layer = previous;
     }
@@ -70,6 +72,12 @@ impl Street {
     // Small chips come from actual rear contact positions, remain in world
     // space and age on the fixed clock, including when the camera is paused.
     fn gravel(&mut self, m: &mut Mesh, sim: &Simulation) {
+        let ground = |x, z| {
+            sim.track
+                .map
+                .as_ref()
+                .map_or_else(|| District::height(x, z), |map| map.terrain.height(x, z))
+        };
         let tick = sim.ticks;
         let c = &sim.car;
         let origin = Vec3::new(c.x, c.y, c.z);
@@ -81,7 +89,7 @@ impl Street {
         }
         if self.last.is_none_or(|(t, _)| tick - t >= 4) {
             self.last = Some((tick, origin));
-            let loose = sim.track.district.wheel_surfaces(c);
+            let loose = sim.wheel_surfaces();
             let (s, k) = c.yaw.sin_cos();
             for i in [2, 3] {
                 let energy = (c.speed.abs() * 0.04 + c.wheels[i].longitudinal_slip.abs()).min(1.);
@@ -94,7 +102,7 @@ impl Street {
                 let jitter = ((tick % 173) as f32 + i as f32 * 4.9).sin();
                 let back = -c.speed.signum() * (2.4 + jitter);
                 self.stones[self.next] = Stone {
-                    origin: Vec3::new(x, District::height(x, z) + 0.06, z),
+                    origin: Vec3::new(x, ground(x, z) + 0.06, z),
                     velocity: Vec3::new(
                         back * s + k * jitter,
                         2.2 + 0.5 * jitter,
@@ -111,7 +119,7 @@ impl Street {
                 continue;
             }
             let p = rock.origin + rock.velocity * age - Vec3::Y * (4.905 * age * age);
-            if p.y < District::height(p.x, p.z) {
+            if p.y < ground(p.x, p.z) {
                 continue;
             }
             let d = 0.045 - 0.05 * age;

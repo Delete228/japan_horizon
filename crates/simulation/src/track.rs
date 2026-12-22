@@ -1,6 +1,7 @@
 //! Two unequal outside arcs joined by their internal tangents.
 //! The continuous track coordinate identifies the deck even at the crossing.
 use std::f32::consts::{FRAC_PI_3, PI, TAU};
+use std::sync::Arc;
 
 const A: f32 = FRAC_PI_3;
 const RIGHT: f32 = 89.;
@@ -22,6 +23,8 @@ pub struct Point {
 
 #[derive(Clone, Debug)]
 pub struct Track {
+    /// An installed free-roam district has no practice circuit or practice obstacles.
+    pub map: Option<Arc<super::BakedMap>>,
     pub district: super::District,
     pub points: Vec<Point>,
     pub length: f32,
@@ -31,6 +34,7 @@ impl Default for Track {
     fn default() -> Self {
         let length = (LEFT + RIGHT) * (2. * A.tan() + SWEEP);
         let mut track = Self {
+            map: None,
             district: super::District::new(),
             length,
             points: Vec::new(),
@@ -44,18 +48,33 @@ impl Default for Track {
 }
 
 impl Track {
+    pub(crate) fn from_map(map: Arc<super::BakedMap>) -> Self {
+        Self {
+            map: Some(map),
+            district: super::District::default(),
+            points: Vec::new(),
+            length: 0.,
+        }
+    }
+
     /// The west exit crosses the outer edge of the skidpad.
     pub fn exit_open(&self, x: f32, z: f32) -> bool {
-        x < -236. && z.abs() <= super::district::WIDTH
+        self.map.is_none() && x < -236. && z.abs() <= super::district::WIDTH
     }
 
     /// Center of the broad, paved practice area on the left turn.
     pub fn skidpad_distance(&self) -> f32 {
+        if self.map.is_some() {
+            return 0.;
+        }
         self.length + BRIDGE - LEFT * (A.tan() + SWEEP * 0.5)
     }
 
     /// Horizontal arc length, in meters. x is east, -z is north, yaw increases clockwise.
     pub fn sample(&self, distance: f32) -> Point {
+        if let Some(map) = &self.map {
+            return map.spawn;
+        }
         let d = distance.rem_euclid(self.length);
         let s = d - BRIDGE;
         let r = RIGHT * A.tan();

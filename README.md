@@ -4,6 +4,8 @@
 
 Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five cars and start on the shopping avenue outside Akihabara Station. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
 
+Desktop and Android builds from this branch can also load a [private local map](docs/world/BAKING.md). After installing a map, press **Esc → Up → Enter → Esc** to switch worlds. On Android, [copy the map over ADB](docs/world/BAKING.md#android) and use **Start → D-pad Up → A → Start**. Repeat to return to Tokyo Bay. The full-screen atlas and route planner are available in Tokyo Bay. Imported districts have a separate minimap.
+
 | Platform | Release file | How to play |
 | --- | --- | --- |
 | Android 8+, Vulkan 1.1 | `universal.apk` | Install the APK. It supports four architectures. On AYN Thor, the second screen shows the navigation map |

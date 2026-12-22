@@ -93,12 +93,22 @@ pub(super) struct Menu {
     confirm_reset: bool,
     epoch: u32,
     pub file: Option<PathBuf>,
+    pub(super) map_root: Option<PathBuf>,
     pub prefs: Preferences,
+    world: Option<&'static str>,
     #[cfg(feature = "debug-api")]
     agent_backup: Option<Preferences>,
 }
 
 impl Menu {
+    fn rows(&self) -> u8 {
+        PauseView::ROWS + u8::from(self.world.is_some())
+    }
+
+    fn district_path(&self) -> Option<PathBuf> {
+        Some(self.map_root.as_ref()?.join("maps").join("tokyo.jhmap"))
+    }
+
     pub fn cancel_confirmation(&mut self) {
         self.confirm_reset = false;
     }
@@ -129,6 +139,7 @@ impl Menu {
             fov_percent: self.prefs.fov_percent,
             chase_percent: self.prefs.chase_percent,
             confirm_reset: self.confirm_reset,
+            world: self.world,
         })
     }
 
@@ -159,6 +170,61 @@ impl Menu {
 }
 
 impl Client {
+    fn refresh_world(&mut self) {
+        self.menu.world = if let Some(map) = &self.sim.track.map {
+            Some(if map.tokyo() { "TOKYO" } else { "LOCAL MAP" })
+        } else {
+            self.menu
+                .district_path()
+                .filter(|path| path.is_file())
+                .map(|_| "TOKYO BAY")
+        };
+        if self.menu.row >= self.menu.rows() {
+            self.menu.row = 0;
+        }
+    }
+
+    pub(super) fn sync_track(&mut self) {
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_track(&self.sim.track);
+        }
+        self.attach_buildings();
+        self.camera.center();
+        self.previous = None;
+        self.pending = None;
+        self.accumulator = 0.;
+        self.refresh_world();
+    }
+
+    fn switch_world(&mut self) {
+        let next = if self.sim.track.map.is_some() {
+            None
+        } else {
+            let Some(path) = self.menu.district_path() else {
+                return;
+            };
+            match presentation::StudioMap::open(&path) {
+                Ok((map, studio)) => {
+                    let map = std::sync::Arc::new(map);
+                    if let Some(files) = studio {
+                        self.archives.push((std::sync::Arc::downgrade(&map), files));
+                    }
+                    Some(map)
+                }
+                Err(error) => {
+                    eprintln!("Japan Horizon | {error}");
+                    self.menu.world = Some("INVALID MAP");
+                    return;
+                }
+            }
+        };
+        self.sim.set_world(next);
+        if self.sim.track.map.is_none() {
+            self.sim.travel(simulation::RoadKind::Arcade, 0.);
+        }
+        self.sync_track();
+    }
+
     pub(super) fn load_settings(&mut self, folder: PathBuf) {
         let path = folder.join("display-v1.bin");
         if let Ok(bytes) = fs::read(&path)
@@ -167,6 +233,10 @@ impl Client {
             self.menu.prefs = prefs;
         }
         self.menu.file = Some(path);
+        #[cfg(not(target_os = "android"))]
+        {
+            self.menu.map_root = Some(folder);
+        }
     }
 
     pub(super) fn paused(&self) -> bool {
@@ -181,6 +251,9 @@ impl Client {
         self.pan = Default::default();
         self.menu.open = paused;
         self.menu.row = 0;
+        if paused {
+            self.refresh_world();
+        }
         self.menu.confirm_reset = false;
         self.menu.epoch = self.menu.epoch.wrapping_add(1);
         self.input = Default::default();
@@ -203,7 +276,7 @@ impl Client {
     }
 
     pub(super) fn menu_tap(&mut self, row: u8, delta: i8) {
-        if !self.local_menu_allowed() || !self.menu.open || row >= PauseView::ROWS {
+        if !self.local_menu_allowed() || !self.menu.open || row >= self.menu.rows() {
             return;
         }
         if row != self.menu.row {
@@ -247,8 +320,9 @@ impl Client {
             Back => self.set_pause(false),
             Up | Down => {
                 self.menu.confirm_reset = false;
-                let step = if button == Up { PauseView::ROWS - 1 } else { 1 };
-                self.menu.row = (self.menu.row + step) % PauseView::ROWS;
+                let rows = self.menu.rows();
+                let step = if button == Up { rows - 1 } else { 1 };
+                self.menu.row = (self.menu.row + step) % rows;
             }
             Left | Right | Accept => match self.menu.row {
                 0 if button == Accept => self.set_pause(false),
@@ -286,6 +360,7 @@ impl Client {
                     }
                 }
                 PauseView::RESET_ROW => self.menu.confirm_reset = false,
+                PauseView::WORLD_ROW if self.menu.world.is_some() => self.switch_world(),
                 _ => {}
             },
             Start => unreachable!(),
@@ -407,6 +482,119 @@ mod tests {
         assert_eq!(game.menu.row, 6);
         assert!(game.paused() && !game.menu.confirm_reset);
         assert_eq!(game.menu.prefs, Preferences::default());
+    }
+
+    #[test]
+    fn district_folder_is_independent_of_private_settings() {
+        let mut game = Client::default();
+        let files = std::env::temp_dir().join(format!("jh-external-{}", std::process::id()));
+        let internal = files.with_file_name(format!("jh-internal-{}", std::process::id()));
+        game.load_settings(internal.clone());
+        game.menu.map_root = Some(files.clone());
+        assert_eq!(
+            game.menu.district_path().unwrap(),
+            files.join("maps/tokyo.jhmap")
+        );
+        assert_eq!(game.menu.file, Some(internal.join("display-v1.bin")));
+        game.menu.map_root = None;
+        assert!(game.menu.district_path().is_none());
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn discovering_and_rejecting_a_bad_district_preserves_the_drive() {
+        let dir = std::env::temp_dir().join(format!("jh-maps-{}", std::process::id()));
+        let path = dir.join("maps/tokyo.jhmap");
+        let mut game = Client::default();
+        game.load_settings(dir.clone());
+        game.sim.teleport(222., 27.);
+        game.menu_button(Start);
+        assert_eq!(game.menu.rows(), PauseView::ROWS);
+        game.menu_tap(PauseView::WORLD_ROW, 1);
+        assert_eq!(game.menu.row, 0);
+        game.menu_button(Back);
+
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"incomplete").unwrap();
+        game.menu_button(Start);
+        game.menu_button(Up);
+        assert_eq!(game.menu.row, PauseView::WORLD_ROW);
+        assert_eq!(game.menu.world, Some("TOKYO BAY"));
+        game.menu_button(Accept);
+        assert_eq!(game.menu.world, Some("INVALID MAP"));
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(simulation::BakedMap::MAX_BYTES as u64 + 1)
+            .unwrap();
+        assert!(presentation::StudioMap::open(&path).is_err());
+        fs::remove_file(&path).unwrap();
+        game.menu_button(Left);
+        assert!(game.paused() && game.sim.track.map.is_none());
+        assert_eq!((game.sim.car.distance, game.sim.car.speed), (222., 27.));
+        fs::remove_dir(dir.join("maps")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn world_selection_can_return_to_practice_without_an_installed_file() {
+        use simulation::{BakedMap, Terrain};
+        let mut game = Client::default();
+        let spawn = game.sim.track.sample(0.);
+        let terrain = Terrain {
+            x: -250.,
+            z: -250.,
+            cols: 2,
+            rows: 2,
+            step: 500.,
+            heights: vec![0.; 4],
+        };
+        let map = BakedMap::new(spawn, vec![], vec![], terrain);
+        game.sim.set_world(Some(std::sync::Arc::new(map)));
+        game.sync_track();
+        game.map_action(presentation::MapHit::Toggle);
+        assert!(!game.paused());
+        game.menu_button(Start);
+        assert_eq!(game.menu.view(true, true).unwrap().world, Some("LOCAL MAP"));
+        let (row, delta) = presentation::pause_hit(0.735, 0.83).unwrap();
+        assert_eq!((row, delta), (PauseView::WORLD_ROW, 1));
+        game.menu_tap(row, delta);
+        assert!(game.paused() && game.sim.track.map.is_none());
+        assert!(game.menu.world.is_none());
+        assert_eq!(game.sim.road_kind(), Some(simulation::RoadKind::Arcade));
+        assert_eq!(game.menu.row, 0);
+        assert_eq!(game.sim.car.speed, 0.);
+        assert_eq!(game.sim.setup().base, simulation::Base::B600);
+        game.menu_button(Accept);
+        assert!(!game.paused());
+        assert_eq!(game.input, Input::default());
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    #[ignore = "set JH_TEST_MAP to a locally installed maps/tokyo.jhmap"]
+    fn switch_installed_map_from_pause_and_return() {
+        let path = PathBuf::from(std::env::var_os("JH_TEST_MAP").expect("JH_TEST_MAP"));
+        let mut game = Client::default();
+        game.load_settings(path.parent().unwrap().parent().unwrap().to_path_buf());
+        assert_eq!(game.menu.district_path().unwrap(), path);
+        game.menu_button(Start);
+        assert_eq!(game.menu.world, Some("TOKYO BAY"));
+        game.menu_button(Up);
+        game.menu_button(Accept);
+        assert!(game.paused() && game.sim.track.map.is_some());
+        assert!(matches!(game.menu.world, Some("TOKYO" | "LOCAL MAP")));
+        game.menu_button(Back);
+        assert!(!game.paused());
+        game.menu_button(Start);
+        game.menu_button(Up);
+        game.menu_button(Accept);
+        game.menu_button(Back);
+        assert!(!game.paused() && game.sim.track.map.is_none());
+        assert_eq!(game.sim.road_kind(), Some(simulation::RoadKind::Arcade));
+        game.map_action(presentation::MapHit::Toggle);
+        assert!(game.sim.atlas.open);
+        assert_eq!(game.sim.car.speed, 0.);
     }
 
     #[test]

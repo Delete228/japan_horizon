@@ -3,6 +3,7 @@ package org.japanhorizon.engine;
 import android.app.NativeActivity;
 import android.app.Presentation;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -22,9 +23,9 @@ import java.util.regex.Pattern;
 @SuppressWarnings("deprecation")
 public final class DriveActivity extends NativeActivity implements DisplayManager.DisplayListener {
     static { System.loadLibrary("jh_client"); }
-    private static native float[] route();
-    private static native boolean readPanel(float[] out);
-    private static native void menuTap(int row, int delta);
+    private static native float[] route(int revision);
+    private static native boolean readPanel(float[] out, int displayed);
+    private static native void menuTap(int row, int delta, int revision);
 
     private DisplayManager manager;
     private Presentation panel;
@@ -163,23 +164,26 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int BG = 0xff090f19, TILE = 0xff131f30, TEXT = 0xfff3f7fc;
         private static final int SOFT = 0xffa4b8cf, MINT = 0xff54ead0, ORANGE = 0xffff794f;
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private static final int DISTANCE = 22, PIN_X = 23, PIN_Z = 24, SAMPLES = 25;
-        private static final int HEADER = 26, LOOKAHEAD = 256, ROUTE = 0xffccff3f;
+        private static final int DISTANCE = 24, PIN_X = 25, PIN_Z = 26, SAMPLES = 27;
+        private static final int HEADER = 28, LOOKAHEAD = 256, ROUTE = 0xffccff3f;
         private final float[] data = new float[HEADER + 2 * LOOKAHEAD];
         private final Path navigation = new Path();
-        // Same layout as panel.rs. MENU = 0 shows the map, 1..8 selects a row.
+        // Same layout as panel.rs. MENU = 0 shows the map, 1..9 selects a row.
         private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, RESET = 17, AGENT = 18;
         private static final int FPS_LIMIT = 19, SPEED_FOV = 20, CHASE_LAG = 21;
+        private static final int WORLD = 22, REVISION = 23;
+        private static final String[] WORLDS = {"", "Tokyo Bay", "Tokyo", "Local map", "Invalid map"};
         // Palette and packed geometry come from panel.rs. Build paths once;
         // only the active route and the world-to-screen transform change.
         private static final int[] ROAD = {
             0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5,
             0xff66b9b6, 0xffb4895e, 0xffff719d, 0xffffd46b, 0xff69dbff, 0xffb9dd77, 0xffe69259,
-            0xffc2a2ff, 0xffcedfff, 0xffffcc83
+            0xffc2a2ff, 0xffcedfff, 0xffffcc83, MINT, MINT
         };
         private static final String[] AREA = {
             "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "HILL", "PROVING GROUND",
-            "GRAVEL PAD", "ARCADE", "TEMPLE", "HARBOR", "FIELDS", "TRAIL", "PASS", "SUMMIT", "BEACH"
+            "GRAVEL PAD", "ARCADE", "TEMPLE", "HARBOR", "FIELDS", "TRAIL", "PASS", "SUMMIT", "BEACH",
+            "TOKYO", "LOCAL MAP"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {
@@ -198,7 +202,63 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private float zoom;
         private long previousFrame;
 
+        private int displayed = -1, failed = -1;
+        private Bitmap district;
+        private float west, north, pixelsPerMeter;
+
+        // Cache at most 2048² pixels per district. Replaying tens of thousands
+        // of path segments on every UI frame would starve touch and telemetry.
+        private void buildDistrict(float[] points) {
+            float east = -Float.MAX_VALUE, south = -Float.MAX_VALUE;
+            west = north = Float.MAX_VALUE;
+            for (int i = 1; i + 5 < points.length; i += 6) {
+                float margin = points[i + 1] / 2 + 2;
+                west = Math.min(west, Math.min(points[i + 2], points[i + 4]) - margin);
+                east = Math.max(east, Math.max(points[i + 2], points[i + 4]) + margin);
+                north = Math.min(north, Math.min(points[i + 3], points[i + 5]) - margin);
+                south = Math.max(south, Math.max(points[i + 3], points[i + 5]) + margin);
+            }
+            pixelsPerMeter = Math.min(3f, 2048f / Math.max(east - west, south - north));
+            int width = Math.min(2048, (int) Math.ceil((east - west) * pixelsPerMeter));
+            int height = Math.min(2048, (int) Math.ceil((south - north) * pixelsPerMeter));
+            Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            image.setDensity(Bitmap.DENSITY_NONE); // Meter scale is independent of the display density.
+            Canvas c = new Canvas(image);
+            c.scale(pixelsPerMeter, pixelsPerMeter);
+            c.translate(-west, -north);
+            Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pen.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = 1; i + 5 < points.length; i += 6) {
+                pen.setColor(ROAD[(int) points[i]]);
+                pen.setStrokeWidth(Math.max(1.5f / pixelsPerMeter, points[i + 1]));
+                c.drawLine(points[i + 2], points[i + 3], points[i + 4], points[i + 5], pen);
+            }
+            district = image;
+        }
+
         private void buildMap(float[] points) {
+            circuit.rewind();
+            bridge.rewind();
+            markings.rewind();
+            grid.rewind();
+            buildings.rewind();
+            fences.rewind();
+            water.rewind();
+            sand.rewind();
+            landmarks.rewind();
+            flyover.rewind();
+            flyoverWidth = 0;
+            streets.clear();
+            district = null;
+            previousFrame = 0;
+            for (int offset = -1000; offset <= 1000; offset += 50) {
+                grid.moveTo(offset, -1000); grid.lineTo(offset, 1000);
+                grid.moveTo(-1000, offset); grid.lineTo(1000, offset);
+            }
+            if (points[0] == 0) {
+                buildDistrict(points);
+                return;
+            }
             // Follow both edges around the variable-width skidpad.
             int n = (int) points[0];
             boolean onBridge = false;
@@ -275,10 +335,6 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             for (float x = START; x > FINISH; x -= 16) {
                 markings.moveTo(x, 0);
                 markings.lineTo(x - 7, 0);
-            }
-            for (int offset = -1000; offset <= 1000; offset += 50) {
-                grid.moveTo(offset, -1000); grid.lineTo(offset, 1000);
-                grid.moveTo(-1000, offset); grid.lineTo(1000, offset);
             }
         }
 
@@ -374,6 +430,40 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             c.restore();
             c.translate(-data[0], -data[1]);
 
+            if (district != null) {
+                c.translate(west, north);
+                c.scale(1 / pixelsPerMeter, 1 / pixelsPerMeter);
+                ink.setFilterBitmap(true);
+                c.drawBitmap(district, 0, 0, ink);
+            } else {
+                drawPractice(c);
+            }
+            c.restore();
+            stroke(c, arrow, BG, 8);
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(ORANGE);
+            c.drawPath(arrow, ink);
+            c.restore();
+
+            float bar = 50 * zoom;
+            ink.setColor(BG);
+            c.drawRoundRect(44, bottom - 53, 126 + bar, bottom - 16, 10, 10, ink);
+            label(c, "50 m", 56, bottom - 28, 18, TEXT);
+            ink.setStrokeWidth(3);
+            c.drawLine(110, bottom - 34, 110 + bar, bottom - 34, ink);
+            c.drawLine(110, bottom - 40, 110, bottom - 29, ink);
+            c.drawLine(110 + bar, bottom - 40, 110 + bar, bottom - 29, ink);
+            if (data[SAMPLES] > 0) {
+                ink.setColor(BG);
+                c.drawRoundRect(720, bottom - 53, 855, bottom - 16, 10, 10, ink);
+                ink.setTextAlign(Paint.Align.RIGHT);
+                value(c, DISTANCE, 0, 812, bottom - 28, 20, ROUTE);
+                ink.setTextAlign(Paint.Align.LEFT);
+                label(c, "m", 819, bottom - 28, 18, TEXT);
+            }
+        }
+
+        private void drawPractice(Canvas c) {
             ink.setStyle(Paint.Style.FILL);
             ink.setColor(0xff164461);
             c.drawPath(water, ink);
@@ -425,47 +515,28 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 ink.setColor(ROUTE);
                 c.drawCircle(data[PIN_X], data[PIN_Z], 10 / zoom, ink);
             }
-            c.restore();
-            stroke(c, arrow, BG, 8);
-            ink.setStyle(Paint.Style.FILL);
-            ink.setColor(ORANGE);
-            c.drawPath(arrow, ink);
-            c.restore();
-
-            float bar = 50 * zoom;
-            ink.setColor(BG);
-            c.drawRoundRect(44, bottom - 53, 126 + bar, bottom - 16, 10, 10, ink);
-            label(c, "50 m", 56, bottom - 28, 18, TEXT);
-            ink.setStrokeWidth(3);
-            c.drawLine(110, bottom - 34, 110 + bar, bottom - 34, ink);
-            c.drawLine(110, bottom - 40, 110, bottom - 29, ink);
-            c.drawLine(110 + bar, bottom - 40, 110 + bar, bottom - 29, ink);
-            if (data[SAMPLES] > 0) {
-                ink.setColor(BG);
-                c.drawRoundRect(720, bottom - 53, 855, bottom - 16, 10, 10, ink);
-                ink.setTextAlign(Paint.Align.RIGHT);
-                value(c, DISTANCE, 0, 812, bottom - 28, 20, ROUTE);
-                ink.setTextAlign(Paint.Align.LEFT);
-                label(c, "m", 819, bottom - 28, 18, TEXT);
-            }
         }
 
+        private static final int RESET_ROW = 7, WORLD_ROW = 8;
+        private int menuRows() { return data[WORLD] == 0 ? WORLD_ROW : WORLD_ROW + 1; }
+        private float menuPitch() { return 0.816f * panelHeight() / menuRows(); }
+
         private static final String[] ACTIONS = {
-            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "FPS limit", "Speed FOV", "Chase lag", "Return to start"
+            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "FPS limit", "Speed FOV", "Chase lag", "Return to start", "World"
         };
         private static final String[] HINTS = {
             "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tires",
-            "Maximum frames per second", "View widening at speed", "Delay when following a slide", ""
+            "Maximum frames per second", "View widening at speed", "Delay when following a slide", "", "Switch and return to the start"
         };
         private static final int AMBER = 0xffffcc6a;
-        private static final float MENU_TOP = 0.125f, PITCH = 0.102f, GAP = 7;
+        private static final float MENU_TOP = 0.125f, GAP = 7;
         private int pressedRow = -1, pressedDelta;
 
         private int hitRow(float x, float y) {
             if (x < 26 || x >= 874 || y < 0) return -1;
-            float pitch = panelHeight() * PITCH;
+            float pitch = menuPitch();
             int row = (int) (y / pitch);
-            return row < ACTIONS.length && y - row * pitch < pitch - GAP ? row : -1;
+            return row < menuRows() && y - row * pitch < pitch - GAP ? row : -1;
         }
 
         private float panelScale() {
@@ -482,7 +553,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             float x = (e.getX() - getWidth() * .5f) / scale + 450;
             float y = (e.getY() - getHeight() * .5f) / scale + h * (.5f - MENU_TOP);
             int row = hitRow(x, y);
-            int delta = row > 0 && row < ACTIONS.length - 1 && x >= 554
+            int delta = row > 0 && row != RESET_ROW && x >= 554
                     ? (x < 655 ? -1 : x >= 762 ? 1 : 0) : 0;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -492,7 +563,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 case MotionEvent.ACTION_UP:
                     if (row >= 0 && row == pressedRow && delta == pressedDelta
                             && !(row == 1 && data[MSAA] == 0 || row == 2 && data[AF] == 0)) {
-                        menuTap(row, delta);
+                        menuTap(row, delta, (int) data[REVISION]);
                     }
                     pressedRow = -1;
                     break;
@@ -514,6 +585,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         }
 
         private String setting(int row) {
+            if (row == WORLD_ROW) return WORLDS[(int) data[WORLD]];
             if (row == 3) return data[AUDIO] == 1 ? "On" : "Off";
             if (row == 4) return data[FPS_LIMIT] == 0 ? "Auto" : Integer.toString((int) data[FPS_LIMIT]);
             if (row == 5 || row == 6) return (int) data[row == 5 ? SPEED_FOV : CHASE_LAG] + "%";
@@ -531,12 +603,12 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             label(c, "Paused", 98, header + 17, 49, TEXT);
             ink.setTextAlign(Paint.Align.RIGHT);
             label(c, AREA[area], 864, header + 8, 24, ROAD[area]);
-            float pitch = h * PITCH;
-            for (int i = 0; i < ACTIONS.length; i++) {
+            float pitch = menuPitch();
+            for (int i = 0; i < menuRows(); i++) {
                 float top = h * MENU_TOP + i * pitch;
                 float mid = top + (pitch - GAP) / 2;
                 boolean selected = i + 1 == data[MENU];
-                boolean resetRow = i == ACTIONS.length - 1;
+                boolean resetRow = i == RESET_ROW;
                 boolean reset = resetRow && data[RESET] != 0;
                 boolean enabled = !(i == 1 && data[MSAA] == 0 || i == 2 && data[AF] == 0);
                 int accent = reset ? AMBER : MINT;
@@ -564,13 +636,13 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 }
                 chevron(c, 605, mid, -1, fg);
                 chevron(c, 812, mid, 1, fg);
-                label(c, setting(i), 708, mid + 11, 32, selected ? BG : MINT);
+                label(c, setting(i), 708, mid + 10, i == WORLD_ROW ? 24 : 32, selected ? BG : MINT);
             }
             ink.setTextAlign(Paint.Align.CENTER);
             if (data[AGENT] != 0) {
-                label(c, "AI AGENT IN CONTROL", 450, .95f * h, 24, AMBER);
+                label(c, "AI AGENT IN CONTROL", 450, .975f * h, 24, AMBER);
             } else {
-                label(c, "D-pad   ·   A  Select   ·   B / START  Back", 450, .95f * h, 23, SOFT);
+                label(c, "D-pad   ·   A  Select   ·   B / START  Back", 450, .975f * h, 23, SOFT);
             }
             ink.setTextAlign(Paint.Align.LEFT);
         }
@@ -579,12 +651,32 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             if (!isShown() || getWindowVisibility() != VISIBLE) return;
             postInvalidateDelayed(33);
             c.drawColor(BG);
-            if (!readPanel(data)) return;
-            if (data[MENU] == 0 || data[AGENT] != 0) pressedRow = -1;
-            if (data[MENU] == 0 && circuit.isEmpty()) {
-                float[] points = route();
-                if (points == null || points.length < 6) return;
-                buildMap(points);
+            float oldWorld = data[WORLD], oldRevision = data[REVISION];
+            if (!readPanel(data, displayed)) {
+                pressedRow = -1;
+                return;
+            }
+            int revision = (int) data[REVISION];
+            if (data[MENU] == 0 || data[AGENT] != 0 || oldWorld != data[WORLD] || oldRevision != revision) {
+                pressedRow = -1;
+            }
+            if (data[MENU] == 0 && displayed != revision) {
+                if (revision == failed) return;
+                try {
+                    float[] points = route(revision);
+                    if (points == null) return;
+                    if (points.length < 6) {
+                        // A triangle map can omit minimap spans. Keep the main HUD.
+                        failed = revision;
+                        return;
+                    }
+                    buildMap(points);
+                    displayed = revision;
+                } catch (OutOfMemoryError | IllegalArgumentException error) {
+                    failed = revision;
+                    android.util.Log.w("JapanHorizon", "Lower map unavailable", error);
+                    return;
+                }
             }
             float scale = panelScale(), h = panelHeight();
             c.save();

@@ -223,7 +223,8 @@ impl Simulation {
 
     /// Snap to a safe centerline, never into the water or a building.
     pub fn jump_to(&mut self, p: [f32; 2]) {
-        if !p.iter().all(|v| v.is_finite()) {
+        // The atlas only contains the bundled road network and circuit.
+        if self.track.map.is_some() || !p.iter().all(|v| v.is_finite()) {
             return;
         }
         let graph = self.roads();
@@ -240,6 +241,9 @@ impl Simulation {
 
     pub fn navigate(&mut self, p: Option<[f32; 2]>) {
         self.atlas.clear();
+        if self.track.map.is_some() {
+            return;
+        }
         let Some(p) = p.filter(|p| p.iter().all(|v| v.is_finite())) else {
             return;
         };
@@ -258,6 +262,44 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::RoadKind;
+    #[test]
+    fn switching_worlds_drops_bundled_routes_and_obstacles() {
+        use crate::{BakedMap, Span, Terrain};
+        let mut s = Simulation::default();
+        s.navigate(Some([-610., -515.]));
+        assert!(s.atlas.target.is_some());
+        s.atlas.open = true;
+        let spawn = s.track.sample(0.);
+        let road = Span {
+            a: [spawn.x, spawn.y, spawn.z - 5.],
+            b: [spawn.x, spawn.y, spawn.z + 5.],
+            kind: 0,
+            half_width: 4.,
+        };
+        let terrain = Terrain {
+            x: spawn.x - 5.,
+            z: spawn.z - 5.,
+            step: 10.,
+            cols: 2,
+            rows: 2,
+            heights: vec![spawn.y; 4],
+        };
+        let map = BakedMap::new(spawn, vec![road], vec![], terrain);
+        s.set_world(Some(Arc::new(map)));
+        assert!(!s.atlas.open && s.atlas.target.is_none() && s.atlas.route.is_empty());
+        assert!(s.impacts.is_empty() && s.posts.is_empty());
+        s.navigate(Some([-610., -515.]));
+        s.jump_to([-1430., -1960.]);
+        assert!(s.atlas.network.is_none() && s.atlas.target.is_none());
+        assert_eq!([s.car.x, s.car.y, s.car.z], [spawn.x, spawn.y, spawn.z]);
+        s.set_world(None);
+        s.travel(RoadKind::Arcade, 0.);
+        assert_eq!(s.impacts.len(), s.track.district.props.len());
+        assert_eq!(s.posts.len(), s.track.district.posts.len());
+        s.navigate(Some([-610., -1680.]));
+        assert!(s.atlas.target.is_some());
+    }
+
     #[test]
     fn routes_are_connected_and_do_not_jump_decks() {
         let mut s = Simulation::default();

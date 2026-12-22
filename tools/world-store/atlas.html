@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World viewer · Japan Horizon</title>
+<link rel="stylesheet" href="/atlas.css">
+<script defer src="/terrain.js"></script>
+<script defer src="/roads.js"></script>
+<script defer src="/scene.js"></script>
+<script defer src="/network_panel.js"></script>
+<script defer src="/rail_view.js"></script>
+<script defer src="/environment.js"></script>
+<script defer src="/studio_mesh.js"></script>
+<script defer src="/studio_view.js"></script>
+<script defer src="/world_panel.js"></script>
+<script defer src="/batch_panel.js"></script>
+<script defer src="/atlas.js"></script>
+<style>
+.islandLink{color:var(--green);font-size:13px;font-weight:650;text-decoration:none;padding:5px}
+.islandLink:hover{text-decoration:underline}
+#grid{display:flex;align-items:center;gap:6px}
+#batches{width:min(756px,96vw);font-variant-numeric:tabular-nums}
+#batches .close{margin-left:12px}
+#batchRefresh{padding:6px 12px}
+#batchPicker{margin:14px 0 5px}
+#batchBody{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
+#batchBody>*{min-width:0}
+#batchProgress,#reviewProgress,#studioProgress{display:block;width:100%;accent-color:var(--green);height:10px;margin:7px 0 14px}
+#batchGrid{display:grid;gap:5px;margin:9px 0}
+#batchGrid button{min-width:0;min-height:64px;padding:6px 1px;background:#f2f4f3;opacity:1;color:var(--muted)}
+#batchGrid button:enabled{background:#e6f4ed;border-color:#b5d7ca;color:#146454}
+#batchGrid button:enabled:hover,#batchGrid [aria-current=true]:enabled{background:var(--green);color:white}
+#batchGrid [data-state=failed]{background:#fff0e7;color:#9c4328;border-color:#ebc9b7}
+#batchGrid [data-state=running]{background:#fef5d9;color:#70541e}
+#batchGrid span{display:block;font-size:11px;font-weight:500;margin-top:2px}
+#batchInfo,#batchErrors{overflow-wrap:anywhere}
+#batchSummary .pair{padding:5px 0;font-size:12px}
+#batchEdges h3{margin-top:0}
+#batchArea{color:var(--green);font-size:15px;font-weight:650}
+#batchScope{font-size:12px}
+#batchSummary table{overflow-wrap:anywhere}
+#batchSummary details{font-size:12px;margin-top:6px}
+#batchSummary table{margin-top:9px;border-collapse:collapse;width:100%;font-size:12px;text-align:right}
+#batchSummary :is(td,th){padding:4px 1px;border-bottom:1px solid #ebefec}
+#batchSummary th{font-weight:600;color:var(--muted)}
+#batchSummary tr>:first-child{text-align:left}
+@media(min-width:721px) and (max-width:925px){
+ header{padding:0 14px}
+ header .actions button,header .switch button{padding:8px 10px}
+ #grid span{display:none}
+}
+@media(max-width:720px){
+ #batches{padding:16px}
+ #batchBody{grid-template-columns:1fr;gap:14px}
+ #batchGrid button{min-height:52px}
+ #batchGrid{gap:3px}
+ #grid span{display:none}
+ #grid{padding:8px}
+}
+@media(max-width:545px){
+ header .actions,header .switch{gap:3px}
+ header .actions button,header .switch button{padding:7px 5px}
+ header #select svg{display:none}
+}
+@media(max-width:465px){
+ header .brand{display:none}
+ #batchGrid span{font-size:10px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#e35b3b"/><path d="M1 26L11 19L14 21L23 10L39 26L30 24L23 18L21 21L18 20L12 26Z" fill="white"/><path d="M5 30H35M11 34H29" stroke="white" stroke-width="1.5"/></svg>
+    <div>Japan Horizon<small>WORLD VIEWER</small></div>
+  </div>
+  <div class="switch">
+    <button id="flat" aria-pressed="true">2D map</button><button id="orbit" aria-pressed="false">3D scene</button>
+  </div>
+  <div class="actions">
+    <button id="grid" title="Open saved tile grids" aria-label="Grid" aria-haspopup="dialog"><svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true"><path d="M1 1H17V17H1ZM6.3 1V17M11.7 1V17M1 6.3H17M1 11.7H17" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span>Grid</span></button>
+    <a href="/network" class="islandLink">Network</a>
+    <a href="/island" class="islandLink">Honshu</a>
+    <button id="locate" title="Go to coordinates or open Akihabara">Locate</button>
+    <button id="select"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2"/></svg>Select area</button>
+    <button id="generate" class="strong" aria-haspopup="dialog">Generate</button>
+  </div>
+</header>
+<main>
+  <section id="map" aria-label="Interactive map">
+    <canvas id="paper"></canvas><canvas id="model" hidden></canvas><canvas id="overlay"></canvas>
+    <div id="tools">
+      <button id="north" title="North up" aria-label="North up"><b>N</b><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2L3 22L12 18Z" fill="#ed593a"/><path d="M12 2L21 22L12 18Z" fill="#24463f"/></svg></button>
+      <div><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></div>
+      <button id="fit" title="Fit selection">Fit</button>
+    </div>
+    <div id="mapTools" hidden>
+      <button id="aerial" aria-pressed="false">Aerial</button>
+      <button id="photos" aria-pressed="false">Photos</button>
+    </div>
+    <div id="sceneTools" hidden>
+      <label><input type="checkbox" id="guides"> Diagram guides</label>
+      <label><input type="checkbox" id="blocks" checked> Buildings</label>
+      <label><input type="checkbox" id="relief"> Relief</label>
+      <label>Z <input type="range" id="stretch" min="1" max="4" value="1" step=".5"><output>1×</output></label>
+    </div>
+    <button id="returnArea" hidden>← Show neighborhood</button>
+    <div id="help" hidden>Drag to orbit · Shift + drag to pan · Scroll to zoom</div>
+    <div id="levelKey" hidden>Level diagram · schematic heights</div>
+    <div id="legend"><span id="pierKey"><i class="slab"></i>Proposed spans</span><span id="railKey"><i class="red"></i>Elevated rail</span><span id="bandKey"><i class="band"></i>Airborne band</span><span id="roadKey"><i class="blue"></i>Road Z</span><span><i class="ochre"></i>Bridge</span><span id="lidarKey"><i class="green"></i>LiDAR</span></div>
+    <div id="hint"></div>
+    <div id="loading" role="status" hidden><div class="spinner"></div><span></span></div>
+    <div id="error" role="alert" hidden></div>
+    <div id="bar"><span id="scale"></span><span id="coordinates"></span><span id="ground"></span><span id="base" hidden><a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noreferrer">地理院タイル · GSI</a></span><button id="credits">Sources</button></div>
+  </section>
+  <aside>
+    <div class="area">
+      <div><div class="eyebrow" id="region">JAPAN</div><h1 id="name">Akihabara</h1></div>
+      <button id="reload" title="Retry this area" aria-label="Retry this area">↻</button>
+      <p id="summary"></p>
+    </div>
+    <div id="railModes" hidden>
+      <div class="head"><b>Rail heights</b><span id="railLength"></span></div>
+      <div class="switch" role="group" aria-label="Rail heights">
+        <button id="observed" aria-pressed="false" title="Screened airborne returns only">Observed</button>
+        <button id="rebuilt" aria-pressed="true" title="Continuous preview with confidence colors">Reconstructed</button>
+      </div>
+      <div id="railLegend"></div>
+    </div>
+    <nav><button id="check" aria-selected="true">Crossings</button><button id="network">Roads</button><button id="surroundings" disabled>World</button><button id="layers">Layers</button><button id="inspect">Inspect</button></nav>
+    <div id="scroll">
+      <details id="warnings" hidden><summary></summary><div></div></details>
+      <section id="checks">
+        <select aria-label="Crossing type" id="kind"></select>
+        <div id="sites" hidden></div>
+        <div id="step"><button id="previous" aria-label="Previous crossing">←</button><span id="number"></span><button id="next" aria-label="Next crossing">→</button></div>
+        <div id="section"></div>
+      </section>
+      <section id="roadPanel" hidden></section>
+      <section id="worldPanel" hidden></section>
+      <section id="layerList" hidden></section>
+      <section id="details" hidden></section>
+    </div>
+    <footer><span id="mode"></span><button id="sourceList">Data credits ↗</button></footer>
+  </aside>
+</main>
+<dialog id="batches" aria-labelledby="batchTitle">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <div class="head"><h2 id="batchTitle">Saved tile grids</h2><button id="batchRefresh">Refresh</button></div>
+  <p role="status" id="batchStatus"></p>
+  <details id="generation">
+    <summary>Generate a new grid</summary>
+    <form id="genForm">
+      <div class="genFields">
+        <label>Saved center<select id="genCenter" required></select></label>
+        <label>Grid size<select id="genSide"><option value="1">1 × 1</option><option value="3">3 × 3</option><option value="5" selected>5 × 5</option></select></label>
+        <label>New run ID<input id="genName" required maxlength="48" pattern="[a-z][a-z0-9_]{0,47}" title="Start with a lowercase letter. Use lowercase letters, digits and underscores." value="akihabara_5x5"></label>
+      </div>
+      <div class="genFields genLimits">
+        <label>Qwen calls<input id="genCalls" type="number" min="0" max="1000" value="1000" required></label>
+        <label>New photos<input id="genPhotos" type="number" min="0" max="100" value="100" required></label>
+        <label>Studio workers<input id="genWorkers" type="number" min="1" max="8" value="4" required></label>
+      </div>
+      <div class="genControls">
+        <label><input id="genOnline" type="checkbox" checked> Fetch online data</label>
+        <label><input id="genStudio" type="checkbox" checked> Build Studio models</label>
+      </div>
+      <p id="genConsent"></p>
+      <div class="head"><p id="genHint"></p><button id="genStart" class="strong" type="submit" disabled>Start with Qwen</button></div>
+    </form>
+  </details>
+  <div id="genJob" class="head" hidden>
+    <div role="status"><strong id="genProgress"></strong><p id="genMessage"></p></div>
+    <button id="genAction" hidden>Pause</button>
+  </div>
+  <p id="genError" class="note" role="alert" hidden></p>
+  <div class="head" id="batchPicker">
+    <select id="batchRun" aria-label="Grid run" hidden></select>
+    <button id="bake" disabled hidden>Bake for game</button>
+  </div>
+  <p id="bakeStatus" role="status" hidden></p>
+  <div id="batchBody" hidden>
+    <section>
+      <div class="head"><p id="batchTotals"></p><b>↑ N</b></div>
+      <p id="batchArea"></p>
+      <p id="batchScope">Generated map previews</p>
+      <progress id="batchProgress" aria-label="Tiles ready"></progress>
+      <div id="batchGrid" role="group" aria-label="Tiles from north to south"></div>
+      <p id="batchHint"></p>
+      <div id="batchWork" hidden>
+        <h3>Automatic checks</h3>
+        <strong id="reviewTotals"></strong>
+        <progress id="reviewProgress" aria-label="Automatic checks processed"></progress>
+        <p id="reviewActive"></p>
+      </div>
+      <div id="studioWork" hidden>
+        <h3>Building Studio</h3>
+        <span id="studioTotals"></span>
+        <progress id="studioProgress" aria-label="Buildings compiled"></progress>
+      </div>
+      <p id="batchInfo" aria-live="polite"></p>
+      <div id="batchErrors" hidden></div>
+    </section>
+    <section id="batchSummary" aria-label="Grid and review statistics">
+      <div id="batchEdges"></div>
+      <div id="batchQueue"></div>
+    </section>
+  </div>
+</dialog>
+<dialog id="go">
+  <form method="dialog">
+    <button value="close" class="close" aria-label="Close" formnovalidate>×</button>
+    <h2>Go to an area</h2><p>Choose a center in Japan or drag a rectangle with Select area.</p>
+    <label>Latitude<input id="lat" type="number" step="any" min="20" max="46" required></label>
+    <label>Longitude<input id="lon" type="number" step="any" min="122" max="154" required></label>
+    <label>Side length in meters<input id="size" type="number" min="5" max="1000" value="500" required></label>
+    <div class="actions"><button value="pilot" formnovalidate>Akihabara</button><button value="junction" formnovalidate>Edobashi</button><button value="fields" formnovalidate>Hachioji</button><button value="load" class="strong">Load area</button></div>
+    <label id="past" hidden>Saved areas
+      <select id="saved" aria-label="Saved areas"></select>
+    </label>
+    <button value="restore" id="restore" formnovalidate hidden>Open saved area</button>
+    <p>Online selections fetch missing source files. A new area may need several hundred megabytes.</p>
+  </form>
+</dialog>
+<dialog id="sources">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h2>Data credits</h2>
+  <p>For local research. All geometry is processed for the selected window. The locator map loads live <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI tiles</a> online.</p>
+  <p><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL 1.0</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/">Project PLATEAU terms</a></p>
+  <p><a href="https://catalog.data.metro.tokyo.lg.jp/dataset/t000029d0000000024">Tokyo Metropolitan Government · 23 wards airborne LiDAR (2024 release)</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · sampled where available.</p>
+  <p><a href="https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia">Wikimedia Commons</a> · geotagged photos link to their individual credits and licenses. A location does not establish the subject of a photo.</p>
+  <div id="records"></div>
+</dialog>
+<dialog id="slice">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <div class="eyebrow">40 M CROSS SECTION</div>
+  <h2 id="sliceTitle"></h2>
+  <p id="direction"></p>
+  <canvas id="plot" width="1640" height="690" aria-label="Local elevation profile"></canvas>
+  <div id="keys"><span><i class="green"></i>Airborne returns</span><span><i class="slate"></i>Road</span><span><i class="ochre"></i>Deck</span><span><i class="rust"></i>Underside</span></div>
+  <p id="sample"></p>
+  <p class="note">Airborne returns may include roofs, vehicles and wires. A sparse or empty band does not establish clearance. Elevations use each source’s own vertical reference.</p>
+  <div class="actions"><button id="back">← Previous</button><button id="forward">Next →</button></div>
+</dialog>
+</body>
+</html>
