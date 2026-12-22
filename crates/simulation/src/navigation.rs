@@ -1,7 +1,7 @@
 //! Road guidance operates on centerlines sampled from the playable world.
 //! Build a shortest-path tree toward the pin once. Missing a turn then costs
 //! only a new start lookup, with no search or allocation in the fixed step.
-use crate::{Car, District, Simulation, Track};
+use crate::{Car, District, Pilot, Simulation, Track};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::sync::Arc;
@@ -12,6 +12,7 @@ const NO_LINK: usize = usize::MAX;
 
 #[derive(Clone, Debug)]
 pub struct Atlas {
+    pub pilot: Option<Pilot>,
     pub open: bool,
     pub centre: [f32; 2],
     pub zoom: f32,
@@ -27,6 +28,7 @@ pub struct Atlas {
 impl Default for Atlas {
     fn default() -> Self {
         Self {
+            pilot: None,
             open: false,
             centre: [0.; 2],
             zoom: 1.,
@@ -66,6 +68,22 @@ impl Network {
 
     fn build(track: &Track) -> Self {
         let mut network = Self::default();
+        if matches!(track.pilot, Some(Pilot::HarunaA | Pilot::HarunaB)) {
+            // A pass has no turn-offs. A nearby switchback is never a junction.
+            for (i, point) in track.points.iter().enumerate() {
+                network.nodes.push(Node {
+                    p: [point.x, point.y, point.z],
+                    yaw: point.yaw,
+                    circuit: Some(point.distance),
+                    links: Vec::new(),
+                });
+                if i > 0 {
+                    network.connect(i - 1, i);
+                }
+            }
+            return network;
+        }
+        let city = track.pilot == Some(Pilot::Akihabara);
         let mut grid = HashMap::<[i32; 2], Vec<usize>>::new();
         // Centerline crossings are at most half a step away on each road.
         // Include height so a crossing cannot turn into a ramp at the flyover.
@@ -77,7 +95,9 @@ impl Network {
                 let t = j as f32 / steps as f32;
                 let x = a[0] + dx * t;
                 let z = a[1] + dz * t;
-                let y = if above {
+                let y = if city {
+                    crate::akiba::ground(-z)
+                } else if above {
                     District::flyover_height(z)
                 } else {
                     District::height(x, z)
@@ -110,6 +130,27 @@ impl Network {
                 grid.entry([u, v]).or_default().push(id);
             }
         };
+        if city {
+            // All junctions are explicit vertices. Inset the dead ends from
+            // the construction barriers so a parked car clears them.
+            for street in &crate::akiba::plan().roads {
+                let point = |[x, n]: [f32; 2]| {
+                    let end = if street.id == "station_lane" {
+                        91.
+                    } else {
+                        236.
+                    };
+                    [x.clamp(-116., 236.), -n.clamp(-68., end)]
+                };
+                for pair in street.points.windows(2) {
+                    let (a, b) = (point(pair[0]), point(pair[1]));
+                    if a != b {
+                        line(a, b, false);
+                    }
+                }
+            }
+            return network;
+        }
         for road in &track.district.roads {
             if !road.is_pad() {
                 line(road.a, road.b, road.is_flyover());
@@ -178,6 +219,33 @@ impl Network {
 }
 
 impl Atlas {
+    /// World-space extent and center, shared by pointer and gamepad.
+    pub fn frame(&self) -> ([f32; 2], [f32; 2]) {
+        match self.pilot {
+            Some(Pilot::Akihabara) => ([400., 350.], [60., -84.]),
+            Some(Pilot::HarunaA | Pilot::HarunaB) => ([4500., 2550.], [2000., -1050.]),
+            None => ([8800., 7000.], [-3700., -900.]),
+        }
+    }
+
+    pub fn bounded(&self, [x, z]: [f32; 2]) -> [f32; 2] {
+        if self.pilot.is_none() {
+            return [x.clamp(-8000., 500.), z.clamp(-4250., 2450.)];
+        }
+        let ([w, h], [u, v]) = self.frame();
+        [
+            x.clamp(u - w * 0.5, u + w * 0.5),
+            z.clamp(v - h * 0.5, v + h * 0.5),
+        ]
+    }
+
+    pub(crate) fn for_track(track: &Track) -> Self {
+        Self {
+            pilot: track.pilot,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn clear(&mut self) {
         self.target = None;
         self.distance = 0.;
@@ -230,10 +298,21 @@ impl Simulation {
         let n = &graph.nodes[graph.nearest(p, None)];
         let ([x, y, z], yaw, arc) = (n.p, n.yaw, n.circuit);
         if let Some(distance) = arc {
-            self.teleport(distance, 0.);
+            let mut start = self.track.sample(distance);
+            if self.track.pilot.is_some() && distance >= self.track.length - 8. {
+                start.yaw = crate::wrap(start.yaw + std::f32::consts::PI);
+            }
+            self.restart_at(start, 0.);
         } else {
             let mut start = self.track.district_point(x, z, yaw);
             start.y = y;
+            if self.track.pilot == Some(Pilot::Akihabara) {
+                start.distance = self.track.project(x, z, 0.).0.distance;
+                // Park facing away from the barriers at blind ends.
+                if x >= 232. || z <= -232. || ((x - 155.5).abs() < 0.1 && z <= -83.) {
+                    start.yaw = crate::wrap(yaw + std::f32::consts::PI);
+                }
+            }
             self.restart_at(start, 0.);
         }
     }

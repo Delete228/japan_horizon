@@ -141,6 +141,19 @@ pub(super) fn resolve(
         };
         gap = gap.min(car.against(wall, c, &mut contacts, &mut count));
     }
+    for wall in &district.walls {
+        let delta = move_by(wall.centre, [c.x, c.z], -1.);
+        if delta[0].abs() > wall.bounds[0] + radius || delta[1].abs() > wall.bounds[1] + radius {
+            continue;
+        }
+        let [f, r] = to_local(wall.tangent);
+        let hull = Hull {
+            centre: to_local(delta),
+            axes: [[f, r], [-r, f]],
+            half: wall.half,
+        };
+        gap = gap.min(car.against(hull, c, &mut contacts, &mut count));
+    }
     for &[x, z, w, d] in &district.fixtures {
         if (c.x - x).abs() > w + radius || (c.z - z).abs() > d + radius {
             continue;
@@ -248,6 +261,7 @@ mod tests {
             posts: vec![],
             props: vec![],
             fixtures: vec![],
+            walls: vec![],
         };
         (c, district)
     }

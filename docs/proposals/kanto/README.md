@@ -1,6 +1,46 @@
 # Kanto pilot · The first two drives
 
-**Design work in progress.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
+**Playable desktop study.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
+
+## Drive the three scenes
+
+Run one command from the checkout root. Without a pilot argument the game starts in Tokyo Bay as usual. Each pilot opens in its own scene with the B600, the standard driving model and the same controls as the base game.
+
+```sh
+cargo run --locked -p client --bin japan-horizon -- --pilot akihabara
+cargo run --locked -p client --bin japan-horizon -- --pilot haruna-a
+cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b
+```
+
+- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 465 m. On the pass the third stop is at 2,550 m before the second hairpin.
+- **M or Select** opens the map. Move with the arrows or the stick and zoom with − and + or LB and RB. **Enter or A** sets a route. **X** moves the car to a nearby drivable point. **Backspace or Y** clears the route. Close the map with **Esc or B**. The current route replaces the suggested line.
+- **C** cycles through camera views. Keep the same camera and car on both mountain variants. To drive uphill, use the map to jump to the very end. The car faces back along the road.
+
+### What to look for
+
+**Akihabara.** Start at Manseibashi, follow the mint guide north, turn left twice, then turn left toward the station. Look for the yellow fascia just before the right turn. At 486 m the view opens toward the shops. By 499 m the sign has moved out of the forward view. For a second drive set a pin on the narrow dead end immediately east of namco. Its single vehicle entrance is at the south. Look back across that crossing for the New Akihabara Center storefront. The maintainer recognized the alley provisionally. Only the outside matters here. The shopping passage and JR forecourt stay closed to cars. The railway has occupied bays and open street crossings. Trains and a walkable interior are outside this trial.
+
+**Haruna.** At the top, descend toward the wooded section. The three main turns in A have similar radii. In B a wider first turn feeds a much tighter second one. Look for the first braking cue before the bend. Can a driver decide how much to slow down with the map hidden from view? The two roads share the same grade and a 406.6 m drop. There is no through connection to Tokyo or to a separate valley road yet.
+
+### Reproduce the driving checks
+
+```sh
+python3 -B docs/proposals/kanto/streets/export.py
+python3 -B docs/proposals/kanto/pass/study.py
+cargo test --locked -p simulation --test kanto -- --nocapture
+```
+
+The [test driver](../../../crates/simulation/tests/kanto.rs) follows ordinary steering, throttle and brake inputs from rest to a stop. It looks ahead at curvature to plan a safe speed. It never changes the car pose while driving. The following numbers describe one macOS ARM64 run with the B600.
+
+| Drive | Horizontal length | Time | Maximum offset from guide | Speeds at the three hairpin centers |
+|---|---:|---:|---:|---|
+| Akihabara | 718.85 m | 75.9 s | 0.33 m | — |
+| Haruna A | 6,732 m | 312.1 s | 0.47 m | 51.2, 51.3, 51.2 km/h |
+| Haruna B | 6,732 m | 312.0 s | 0.82 m | 60.2, 41.9, 49.7 km/h |
+
+All three runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. The speed contrast makes B worth a manual comparison. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
+
+The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. Both mountain drives read the checked [station table](pass/centerline.csv) embedded at compile time. Only the desktop client exposes the selector. The standard mobile game remains on Tokyo Bay pending a separate hardware trial.
 
 ## Review the six sheets
 
@@ -19,7 +59,7 @@ python3 docs/proposals/kanto/blockout/build.py
 | [02 · Akihabara](station/README.md) | Follow the blue road from Manseibashi, the red return and the separate walking route. | Footprints and turns are schematic. A loop around the block could delay the reveal too long. |
 | [03 · Exit view](exit.svg) | Start without lettering. Try grayscale. Point to the entrance, then restore color and lettering. | A composition sketch with invented signs and artwork. It makes no claim to measured dimensions, signage rights or game rendering quality. |
 | [04 · Haruna](pass/README.md) | Move the slider. The markers compare A and B at equal distance, including the matched elevation profile. | Contours are illustrative. The straight sections of the hairpins may still feel too regular. |
-| [05 · Streets](streets/README.md) | Follow **Akihabara streets** from the regional plan. Hide side streets, then restore them to see how to return to the bridge. | The 719 m drive tests the geometry of one approach. The car, traffic and curbs still need a driving test. |
+| [05 · Streets](streets/README.md) | Follow **Akihabara streets** from the regional plan. Hide side streets, then restore them to see how to return to the bridge. | The 719 m drive tests the geometry of one approach. The B600 clears the guide. Passing traffic and wheel contact with curbs remain untested. |
 | [06 · Tokyo Station](tokyo_station/README.md) | Compare the open forecourt and brick facade at Marunouchi with the roof and curbside activity at Yaesu. | The regional diagram reserves a place for both approaches. The approaches still need scale and sightline tests in 3D. |
 
 The red lines on the regional plan show selected connections between neighborhoods. In Akihabara we expand one line into an avenue, cross streets and shared service access. The station sheet explains the places. Use the street study for dimensions. Keep the ordinary narrow plots and a continuous shop front as the big signs fall away from the station. Vary the widths, setbacks and roof levels in the next pass. Repeating this grid across Tokyo would erase the differences between districts.
@@ -48,8 +88,8 @@ The first draft makes the coastal route both shorter and potentially faster. Thi
 
 ## Next playable checks
 
-1. Keep a working Tokyo Bay baseline. Block out the station corner, rail deck and return lane using existing tools. Record a pedestrian view and the driver's view with signs on and off. Preserve the curb line, entrance and overhead clearance after rebuilding.
-2. Separately build the two mountain alignments with terrain cuts, banking, shoulders, barriers and a clear braking view. Use the same car, time of day and camera for the initial comparison. Check surface continuity and visibility in both directions. Keep the terrain and road independently editable.
+1. Review the station corner from the exit and the driver's seat. Compare the same view with the shop names hidden. Keep the lane and shop row distinct. Both Tokyo Station approaches have design approval. Test the open Marunouchi square and covered Yaesu curb in a separate study.
+2. Drive both descents manually before choosing one. Check braking visibility on the second hairpin in both directions. Both decks currently have longitudinal grade with no banking. Evaluate crossfall separately with matching wheel contact.
 3. Use the same fixed-step vehicle simulation, tune, grip, contact geometry and route rules on Thor and PC. Replay a shared input sequence and review differences in trajectory, contact and braking. Reduce decorative detail before sacrificing a route cue or changing gameplay. Keep the physics tune and building generator unchanged for this phase.
 4. Run the separate streaming trial before joining districts. Mark unsupported rewind or travel scenarios pending. Report actual device timings and thermal behavior when available. A drawing, an estimated journey time or a headless test cannot settle this.
 

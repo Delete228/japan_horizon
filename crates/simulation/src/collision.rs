@@ -132,7 +132,7 @@ pub(super) fn resolve(
             // glancing entry then meets the side of the road, not the pad's
             // curved end behind it. Both solvers use this same normal at JOIN.
             let side = z.abs() - super::district::WIDTH;
-            if x < -244. && side < depth {
+            if track.pilot.is_none() && x < -244. && side < depth {
                 gap = gap.min(-side);
                 if side >= -CONTACT_MARGIN {
                     contacts[count] =
@@ -147,8 +147,11 @@ pub(super) fn resolve(
             }
             // Gradient of |offset| - half_width. One meter of centerline
             // spans a different distance at the inside and outside rails.
-            let k = track.curvature(p.distance);
-            let slope = track.width_slope(p.distance) / (1. - k * d);
+            let slope = if track.pilot.is_some() {
+                0. // Constant-width pass with no practice pad.
+            } else {
+                track.width_slope(p.distance) / (1. - track.curvature(p.distance) * d)
+            };
             let scale = (1. + slope * slope).sqrt().recip();
             let (s, t) = p.yaw.sin_cos();
             let nx = (d.signum() * t - slope * s) * scale;

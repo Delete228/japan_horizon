@@ -29,8 +29,7 @@ struct View {
 
 impl View {
     fn new(atlas: &Atlas, w: f32, h: f32, unit: f32) -> Self {
-        let extent = [8800., 7000.];
-        let centre = [-3700., -900.];
+        let (extent, centre) = atlas.frame();
         let frame = [w - 50. * unit, h - 144. * unit];
         let scale = (frame[0] / extent[0]).min(frame[1] / extent[1]) * atlas.zoom.clamp(1., 32.);
         // At 1x the whole district is visible. Follow the reticle only when
@@ -138,6 +137,8 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
     let (w, h) = (w / s, h / s);
     let atlas = &sim.atlas;
     let view = View::new(atlas, w, h, 1.);
+    let city = atlas.pilot == Some(Pilot::Akihabara);
+    let pass = matches!(atlas.pilot, Some(Pilot::HarunaA | Pilot::HarunaB));
     let at = |x: f32, y: f32| [x * s, y * s, 0.];
     let map = |x, z| view.point([x, z]);
     let scale = view.scale;
@@ -149,14 +150,32 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
     // Grid and scale bar always use the same distance. At 1x the mountain
     // and field ranges are visible together with both coasts.
     let level = (atlas.zoom.clamp(1., 32.) as u32).ilog2() as usize;
-    let (meters, caption) = [
-        (1000., "1 KM"),
-        (500., "500 M"),
-        (250., "250 M"),
-        (100., "100 M"),
-        (50., "50 M"),
-        (25., "25 M"),
-    ][level];
+    let (meters, caption) = match atlas.pilot {
+        Some(Pilot::Akihabara) => [
+            (50., "50 M"),
+            (25., "25 M"),
+            (10., "10 M"),
+            (5., "5 M"),
+            (2., "2 M"),
+            (1., "1 M"),
+        ],
+        Some(Pilot::HarunaA | Pilot::HarunaB) => [
+            (500., "500 M"),
+            (250., "250 M"),
+            (100., "100 M"),
+            (50., "50 M"),
+            (25., "25 M"),
+            (10., "10 M"),
+        ],
+        None => [
+            (1000., "1 KM"),
+            (500., "500 M"),
+            (250., "250 M"),
+            (100., "100 M"),
+            (50., "50 M"),
+            (25., "25 M"),
+        ],
+    }[level];
     let pitch = scale * meters;
     let mut x = ox.rem_euclid(pitch);
     while x < w {
@@ -198,7 +217,40 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
         };
         Some((p.centre, zoom, name, side, LANDMARK))
     });
-    for (world, min_zoom, name, side, tint) in regions.chain(places).chain(buildings) {
+    let bay = regions
+        .chain(places)
+        .chain(buildings)
+        .filter(|_| atlas.pilot.is_none());
+    let sites = if city {
+        akiba::plan().buildings.as_slice()
+    } else {
+        &[]
+    };
+    let shops = sites.iter().filter_map(|b| {
+        let (zoom, name, side) = match b.id {
+            "station" => (1., "JR AKIBA", 0.),
+            "radio_kaikan" if atlas.zoom < 2. => (1., "KAIKAN", 0.),
+            "radio_kaikan" => (2., "RADIO KAIKAN", 0.),
+            "yodobashi" => (1., "YODOBASHI", 1.),
+            "radio_center" => (2., "RADIO CENTER", 0.),
+            "namco" => (2., "NAMCO", 0.),
+            _ => return None,
+        };
+        let [x, n] = b.footprint[0];
+        let [u, v] = b.footprint[2];
+        Some(([(x + u) * 0.5, -(n + v) * 0.5], zoom, name, side, LANDMARK))
+    });
+    let points = &sim.track.points;
+    let ends = [
+        (points.first(), "1160 M", -1.),
+        (points.last(), "753 M", 1.),
+    ]
+    .into_iter()
+    .filter_map(|(p, name, side)| {
+        let p = p.filter(|_| pass)?;
+        Some(([p.x, p.z], 1., name, side, LANDMARK))
+    });
+    for (world, min_zoom, name, side, tint) in bay.chain(shops).chain(ends) {
         if atlas.zoom < min_zoom || (name == "AKIHABARA" && atlas.zoom > 2.) {
             continue;
         }
@@ -241,20 +293,34 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
         label(m, name, at(x - half + 1., y - 5.5), 2.2 * s, 1., tint);
     }
 
-    if level == 0 && map(-8100., 0.)[0] > 245. {
+    let ([width, _], [centre, _]) = atlas.frame();
+    if level == 0 && !pass && map(centre - width * 0.5, 0.)[0] > 245. {
         let y = h * 0.5 - 94.;
         m.panel(30. * s, y * s, 0., 186. * s, 188. * s, INK);
         label(m, "MAP KEY", at(48., y + 20.), 3. * s, 1., MINT);
-        for (i, (caption, tint)) in [
-            ("YOUR CAR", ORANGE),
-            ("ROUTE", ROUTE),
-            ("BEACH", area(RoadKind::Beach).1),
-            ("DIRT TRAIL", area(RoadKind::Trail).1),
-            ("LANDMARK", LANDMARK),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let key = if city {
+            let line = if atlas.target.is_none() {
+                ("719 M DRIVE", SUGGESTED)
+            } else {
+                ("ROUTE", ROUTE)
+            };
+            [
+                ("YOUR CAR", ORANGE),
+                line,
+                ("KANDA RIVER", WATER),
+                ("STREET", CITY_STREET),
+                ("LANDMARK", LANDMARK),
+            ]
+        } else {
+            [
+                ("YOUR CAR", ORANGE),
+                ("ROUTE", ROUTE),
+                ("BEACH", area(RoadKind::Beach).1),
+                ("DIRT TRAIL", area(RoadKind::Trail).1),
+                ("LANDMARK", LANDMARK),
+            ]
+        };
+        for (i, (caption, tint)) in key.into_iter().enumerate() {
             let row = y + 55. + i as f32 * 26.;
             if i == 0 {
                 m.tri(
@@ -314,7 +380,13 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
     m.panel(0., 0., 0., w * s, 64. * s, INK);
     m.panel(0., (h - 64.) * s, 0., w * s, 64. * s, INK);
     m.panel(24. * s, 15. * s, 0., 7. * s, 34. * s, ORANGE);
-    label(m, "TOKYO BAY", at(46., 21.), 4.5 * s, 1., ICE);
+    let title = match atlas.pilot {
+        Some(Pilot::Akihabara) => "AKIHABARA",
+        Some(Pilot::HarunaA) => "HARUNA A",
+        Some(Pilot::HarunaB) => "HARUNA B",
+        None => "TOKYO BAY",
+    };
+    label(m, title, at(46., 21.), 4.5 * s, 1., ICE);
     label(m, "WORLD MAP", at(230., 25.), 3. * s, 1., MINT);
     let mag = ["1X", "2X", "4X", "8X", "16X", "32X"][level];
     label(m, mag, at(w * 0.5 - 168., 25.), 3. * s, 1., ICE);
@@ -389,6 +461,85 @@ mod tests {
                     assert!((hit[0] - centre[0]).hypot(hit[1] - centre[1]) < 0.01);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn pilots_share_the_pointer_frame_and_keep_their_own_geography() {
+        let mut m = Mesh::default();
+        let color = |n: u32| [16, 8, 0].map(|shift| ((n >> shift) & 255) as f32 / 255.);
+        let has = |m: &Mesh, tint| m.verts.iter().any(|v| v.color == color(tint));
+        for pilot in [Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB] {
+            let city = pilot == Pilot::Akihabara;
+            let mut sim = Simulation::with_pilot(pilot);
+            sim.atlas.open = true;
+            assert_eq!(sim.atlas.pilot, Some(pilot));
+            let end = sim.track.sample(sim.track.length);
+            let goal = if city { [68., -108.] } else { [end.x, end.z] };
+            for target in [None, Some(goal)] {
+                sim.navigate(target);
+                assert_eq!(sim.atlas.target.is_some(), target.is_some());
+                for zoom in [1., 2., 4., 8., 16., 32.] {
+                    sim.atlas.zoom = zoom;
+                    sim.atlas.centre = goal;
+                    for [w, h] in [[1280., 720.], [1024., 768.]] {
+                        let s = (w / 1280.0_f32).min(h / 720.);
+                        let view = View::new(&sim.atlas, w, h, s);
+                        let Some(MapHit::Cursor([x, z])) =
+                            map_hit(&sim.atlas, [w, h], view.point(goal))
+                        else {
+                            panic!("pilot cursor outside the map");
+                        };
+                        assert!((x - goal[0]).hypot(z - goal[1]) < 0.01);
+                        m.verts.clear();
+                        draw(&mut m, w, h, s, &sim);
+                        agent_banner(&mut m, w, h);
+                        assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
+                        assert!(m.verts.iter().all(|v| v.p.iter().all(|n| n.is_finite())));
+                        assert!(!has(&m, SAND));
+                        assert_eq!(has(&m, WATER), city);
+                        assert_eq!(has(&m, SHOP), city);
+                        assert_eq!(has(&m, SUGGESTED), city && target.is_none());
+                        assert_eq!(has(&m, ROUTE), target.is_some());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rotating_pilot_instruments_stay_inside_their_panel() {
+        let mut m = Mesh::default();
+        for pilot in [Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB] {
+            let mut sim = Simulation::with_pilot(pilot);
+            for p in sim.track.points.iter().step_by(13) {
+                (sim.car.x, sim.car.z, sim.car.yaw) = (p.x, p.z, p.yaw);
+                m.verts.clear();
+                navigator(&mut m, &sim, 696., 1.);
+                assert!(m.verts.len() < 40_000);
+                assert!(m.verts.iter().all(|v| {
+                    (27.99..=264.01).contains(&v.p[0]) && (551.99..=692.01).contains(&v.p[1])
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn pass_roads_share_edges_without_a_finish_to_start_shortcut() {
+        let sim = Simulation::with_pilot(Pilot::HarunaA);
+        let mut edges = Vec::new();
+        geography(
+            &sim,
+            [2000., -1050.],
+            1.,
+            5000.,
+            |x, z| [x, z],
+            |quad, _| edges.push(quad),
+        );
+        assert_eq!(edges.len() + 1, sim.track.points.len());
+        for pair in edges.windows(2) {
+            assert_eq!(pair[0][2], pair[1][1]);
+            assert_eq!(pair[0][3], pair[1][0]);
         }
     }
 

@@ -1,4 +1,5 @@
 mod district;
+mod kanto;
 mod material;
 mod terrain;
 use super::Vertex;
@@ -158,10 +159,14 @@ pub(super) fn build_with_art(track: &Track, art: &jh_art::Pack) -> (Mesh, u32, V
         }
     }
     m.layer = 1;
-    landscape(&mut m, track);
-    circuit(&mut m, track);
-    delineators(&mut m, track);
-    district::build(&mut m, track, art);
+    if track.pilot.is_some() {
+        kanto::build(&mut m, track);
+    } else {
+        landscape(&mut m, track);
+        circuit(&mut m, track);
+        delineators(&mut m, track);
+        district::build(&mut m, track, art);
+    }
     let split = m.verts.len() as u32;
     let vehicles = Vehicles(std::array::from_fn(|index| {
         let start = m.verts.len() as u32;

@@ -27,7 +27,7 @@ Use `plan()` in [plan.py](plan.py) or read the JSON. Coordinates are meters east
 - `buildings` and `rail` have counterclockwise footprint rings in the horizontal plane, plus base elevation and height. The 156 masses include six contiguous shells under the north–south railway and a low shop at the far side of the crossing. Yodobashi is represented by its district-facing edge. `bollards` marks the western boundary of the station square.
 - `upper` holds the station and hotel silhouettes separately. They add height above occupied footprints. The hotel spans the railway in the study. Keep it clear of the tracks, the Sobu crossing and the lane below.
 
-Checks cover shared crossings, building reserves, overhead clearance, sampled grade, left-hand travel on straights and a 1.25 m margin on either side of the sampled path. Test the full swept vehicle, opposing traffic, support placements, curbs, camera visibility and the turns on actual pavement before accepting the route. The game has not been driven on this plan.
+Checks cover shared crossings, building reserves, overhead clearance, sampled grade, left-hand travel on straights and a 1.25 m margin on either side of the sampled path. The desktop B600 test checks all four tires along the suggested drive and verifies the station lane and occupied strip using body contact. Test opposing traffic, curb behavior and recognition with a human driver before accepting the scene.
 
 ## Read the ground beneath the tracks
 
@@ -39,3 +39,8 @@ Switch off **Rail** in sheet 05. A narrow paved lane runs south between namco an
 | Yamanote | return, north | Occupied bays east of the south lane, clear sidewalks on both sides |
 
 The plan checks this list, the separation between the two facades and the continuous row of shops along the railway. For later districts review each span at street level, document both entrances to each crossing and test pedestrian and vehicle access separately. Keep collision and navigation consistent when bringing this geometry into the game.
+
+
+## Export the playable block
+
+Run `python3 -B export.py` here to check the simulation data or add `--write` to regenerate it. The shared data includes the occupied shops, rail supports, street posts, river edge and end barriers. The driving surface uses the same east and north coordinates as the drawing. World Z is negative north. Visual props can change independently of vehicle contact only when they have no physical footprint. See the [desktop comparison](../README.md#drive-the-three-scenes) for controls and measured drives.

@@ -182,6 +182,10 @@ sudo apt-get install build-essential pkg-config libasound2-dev libudev-dev libxk
 - [crates/debug-api](crates/debug-api/src) and [tools/mcp](tools/mcp/src) let you run headless scenarios or connect to the debug client over a local port, using ADB on Android.
 - [tools/physics-lab](tools/physics-lab/README.md) replays private [drive logs](tools/drive-log/README.md) through the vehicle simulation at 120 Hz. Compare launches, braking, slides and paths offline.
 
+## Optional Kanto drives
+
+The [desktop pilot](docs/proposals/kanto/README.md#drive-the-three-scenes) opens the Akihabara station approach or either Haruna descent with the regular driving controls. Tokyo Bay remains the default.
+
 ## Checking changes
 
 ```sh

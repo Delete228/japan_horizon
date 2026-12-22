@@ -37,15 +37,13 @@ impl Pan {
             // Short D-pad presses make small adjustments. Holding a direction
             // crosses a screen in about two seconds at any zoom level.
             self.held = (self.held + dt).min(0.35);
-            let step = dt * (380. + self.held * 8600.) / (sim.atlas.zoom * length.max(1.));
+            let relative_size = sim.atlas.frame().0[1] / 7000.;
+            let step =
+                dt * relative_size * (380. + self.held * 8600.) / (sim.atlas.zoom * length.max(1.));
             let pos = std::array::from_fn(|i| sim.atlas.centre[i] + step * self.axis[i]);
-            sim.atlas.centre = bounded(pos);
+            sim.atlas.centre = sim.atlas.bounded(pos);
         }
     }
-}
-
-fn bounded([x, z]: [f32; 2]) -> [f32; 2] {
-    [x.clamp(-8000., 500.), z.clamp(-4250., 2450.)]
 }
 
 impl Client {
@@ -88,11 +86,12 @@ impl Client {
                 self.set_pause(false);
                 self.sim.atlas.open = open;
                 if open {
-                    self.sim.atlas.centre = bounded([self.sim.car.x, self.sim.car.z]);
+                    self.sim.atlas.centre =
+                        self.sim.atlas.bounded([self.sim.car.x, self.sim.car.z]);
                     self.sim.atlas.zoom = 1.;
                 }
             }
-            MapHit::Cursor(p) => atlas.centre = bounded(p),
+            MapHit::Cursor(p) => atlas.centre = atlas.bounded(p),
             MapHit::ZoomIn => atlas.zoom = (atlas.zoom * 2.).min(32.),
             MapHit::ZoomOut => atlas.zoom = (atlas.zoom / 2.).max(1.),
             MapHit::Clear => self.sim.navigate(None),
@@ -111,6 +110,17 @@ mod tests {
     use super::*;
     use crate::controls::{DriveGate, MenuEdges};
     use model::Input;
+
+    #[test]
+    fn short_press_in_the_station_map_moves_a_few_meters() {
+        let mut sim = simulation::Simulation::with_pilot(simulation::Pilot::Akihabara);
+        let mut pan = Pan {
+            axis: [1., 0.],
+            held: 0.,
+        };
+        pan.advance(&mut sim, 0.1);
+        assert!((2.0..10.0).contains(&sim.atlas.centre[0]));
+    }
 
     #[test]
     fn map_uses_fresh_button_edges_and_respects_local_ownership() {

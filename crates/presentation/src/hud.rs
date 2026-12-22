@@ -1,7 +1,7 @@
 pub(crate) mod atlas;
 use super::{PauseView, Stats, mesh::Mesh};
 use model::Input;
-use simulation::{District, RoadKind, Simulation};
+use simulation::{District, Pilot, RoadKind, Simulation, akiba};
 
 // 3x5 pixel lettering shared by the telemetry overlay and the number plate.
 fn glyph(c: char) -> u16 {
@@ -187,7 +187,14 @@ pub fn draw(
         7.,
         ink,
     );
-    if let Some(kind) = sim.road_kind() {
+    if let Some(pilot) = sim.track.pilot {
+        let name = match pilot {
+            Pilot::Akihabara => "AKIBA",
+            Pilot::HarunaA => "PASS A",
+            Pilot::HarunaB => "PASS B",
+        };
+        text(45., 73., name, unit, mint);
+    } else if let Some(kind) = sim.road_kind() {
         let (name, tint) = area(kind);
         text(45., 73., name, unit, tint);
     } else {
@@ -461,7 +468,12 @@ const SAND: u32 = 0x634f41;
 fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
     let car = &sim.car;
     let (sin, cos) = car.yaw.sin_cos();
-    let zoom = 0.67 / (1. + car.speed.hypot(car.side_speed) * 0.012);
+    let close = if sim.track.pilot == Some(Pilot::Akihabara) {
+        1.38
+    } else {
+        0.67
+    };
+    let zoom = close / (1. + car.speed.hypot(car.side_speed) * 0.012);
     let origin = [146., bottom - 74.];
     let map = |x: f32, z: f32| {
         let (x, z) = (x - car.x, z - car.z);
@@ -478,9 +490,7 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
 
 const ROUTE: u32 = 0xccff3f;
 
-/// Map coordinates are logical HUD pixels. Only the instrument panel
-/// needs CPU clipping. The north-up atlas can use the whole framebuffer.
-fn geography(
+fn bay_geography(
     sim: &Simulation,
     [cx, cz]: [f32; 2],
     zoom: f32,
@@ -590,7 +600,61 @@ fn geography(
             if a.y < 4. { 0xabb8d1 } else { 0x63edc8 },
         );
     }
-    for road in &sim.track.district.roads {
+}
+
+const SUGGESTED: u32 = 0x72ecd5;
+const CITY_STREET: u32 = 0x8396b0;
+const SHOP: u32 = 0x42546b;
+
+fn city_geography(map: impl Fn(f32, f32) -> [f32; 2], mut patch: impl FnMut([[f32; 2]; 4], u32)) {
+    let city = akiba::plan();
+    for pair in city.north_bank.windows(2) {
+        let [x, n] = pair[0];
+        let [u, v] = pair[1];
+        patch([map(x, -n), map(u, -v), map(u, 42.), map(x, 42.)], WATER);
+    }
+    // The ground plan keeps occupied bays under the railway solid.
+    // Split each chamfered lot into a quad and a triangle for HUD clipping.
+    for b in &city.buildings {
+        let at = |i: usize| {
+            let [x, n] = b.footprint[i];
+            map(x, -n)
+        };
+        patch([at(0), at(1), at(2), at(3)], SHOP);
+        if b.footprint.len() == 5 {
+            patch([at(0), at(3), at(4), at(4)], SHOP);
+        }
+    }
+    for &[x, n, r] in &city.junctions {
+        let at = |i: i32| {
+            let (sin, cos) = (i as f32 * std::f32::consts::PI / 8.).sin_cos();
+            map(x + r * cos, -n + r * sin)
+        };
+        for i in (0..16).step_by(2) {
+            patch([map(x, -n), at(i), at(i + 1), at(i + 2)], CITY_STREET);
+        }
+    }
+}
+
+/// Map coordinates are logical HUD pixels. Only the instrument panel
+/// needs CPU clipping. The north-up atlas can use the whole framebuffer.
+fn geography(
+    sim: &Simulation,
+    [cx, cz]: [f32; 2],
+    zoom: f32,
+    radius: f32,
+    map: impl Fn(f32, f32) -> [f32; 2],
+    mut patch: impl FnMut([[f32; 2]; 4], u32),
+) {
+    let city = sim.track.pilot == Some(Pilot::Akihabara);
+    let pass = matches!(sim.track.pilot, Some(Pilot::HarunaA | Pilot::HarunaB));
+    if city {
+        city_geography(&map, &mut patch);
+    } else if !pass {
+        bay_geography(sim, [cx, cz], zoom, radius, &map, &mut patch);
+    }
+
+    for (i, road) in sim.track.district.roads.iter().enumerate() {
         let [x, z] = road.a;
         let [u, v] = road.b;
         let radius = radius + road.half_width;
@@ -602,9 +666,29 @@ fn geography(
             continue;
         }
         let r = road.half_width.max(1.1 / zoom);
+        if pass {
+            // Adjacent four-meter road segments share the normal at each
+            // station. This closes wedges in hairpins without joining ends.
+            let edge = |[x, z]: [f32; 2], index: usize, side: f32| {
+                let (sin, cos) = sim.track.points[index].yaw.sin_cos();
+                map(x + r * side * cos, z + r * side * sin)
+            };
+            patch(
+                [
+                    edge(road.a, i, -1.),
+                    edge(road.a, i, 1.),
+                    edge(road.b, i + 1, 1.),
+                    edge(road.b, i + 1, -1.),
+                ],
+                area(road.kind).1,
+            );
+            continue;
+        }
         let k = r / (u - x).hypot(v - z);
         let (dx, dz) = ((v - z) * k, (x - u) * k);
-        let tint = if road.is_pad() && road.is_loose() {
+        let tint = if city {
+            CITY_STREET
+        } else if road.is_pad() && road.is_loose() {
             0xb4895e
         } else {
             area(road.kind).1
@@ -647,6 +731,23 @@ fn geography(
         }
     }
     let Some([tx, tz]) = sim.atlas.target else {
+        if city {
+            // The two bridge lanes are separate ends of an optional drive.
+            let edge = |p: simulation::Point, side: f32| {
+                let (sin, cos) = p.yaw.sin_cos();
+                let width = side * 1.25 / zoom;
+                map(p.x + width * cos, p.z + width * sin)
+            };
+            for pair in sim.track.points.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                if (a.x - cx).abs().max((a.z - cz).abs()) < radius + 4. {
+                    patch(
+                        [edge(a, -1.), edge(a, 1.), edge(b, 1.), edge(b, -1.)],
+                        SUGGESTED,
+                    );
+                }
+            }
+        }
         return;
     };
     // Drop subpixel samples on long climbs. Extend each segment slightly
