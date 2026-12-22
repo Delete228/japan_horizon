@@ -225,6 +225,32 @@ mod tests {
     }
 
     #[test]
+    fn body_hits_the_b2_rail_at_the_widening_and_the_taper() {
+        let sim = Simulation::with_pilot(Pilot::HarunaB2);
+        let [tail, nose, half] = collision::bounds(&sim.car);
+        // The opening straight points east. At the widening, the rear
+        // reaches the rail first. The nose leads as the shoulder narrows.
+        for station in [18., 64., 162., 220.] {
+            let p = sim.track.sample(station);
+            let limit = [tail, 0., nose]
+                .map(|along| sim.track.sample(station + along).half_width)
+                .into_iter()
+                .fold(f32::INFINITY, f32::min);
+            for side in [-1., 1.] {
+                for gap in [-0.01, 0.01] {
+                    let mut car = sim.car;
+                    car.x = p.x;
+                    car.z = p.z + side * (limit - half - gap);
+                    car.yaw = p.yaw;
+                    car.side_speed = side;
+                    let (_, hit) = collision::resolve(&mut car, &sim.track, station, &mut false);
+                    assert_eq!(hit, gap < 0., "station {station}, side {side}, gap {gap}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn passes_have_two_solid_ends_and_a_return_drive_without_a_shortcut() {
         for pilot in [Pilot::HarunaA, Pilot::HarunaB, Pilot::HarunaB2] {
             let mut sim = Simulation::with_pilot(pilot);
