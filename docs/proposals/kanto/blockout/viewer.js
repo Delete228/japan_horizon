@@ -23,13 +23,13 @@ function driver(m) {
 }
 const views = [
   ['JR South','Electric Town South','Look right from the arcade, past the glass escalators. Can you find the entrance with the lettering off?', [135,117,1.65],199,21,111],
-  ['Driver','Left lane','Follow the bridge, pass beneath the tracks and take three lefts. Turn right before the bollards.'],
+  ['Driver','Left lane','Follow the bridge, pass beneath the tracks and take three lefts. Turn right at the paved frontage.'],
   ['Market','Radio Center','Small electronics stalls sit across the pedestrian aisle from the station shops.',[91,115,1.65],295,5,86],
   ['Card lane','Behind Radio Kaikan','A narrow pedestrian connection behind the shops. Look back toward the avenue.',[113,51,1.65],287,5,90],
   ['East side','Across the tracks','Compare the height of Yodobashi with the smaller market stalls on the station side.',[186,160,1.65],78,30,105],
-  ['Overview','The station district','North is up. The bridge leads to the wide avenue. Connected side streets stop short of the pedestrian square.',[60,-185,353],0,-53,74],
+  ['Overview','The station district','North is up. Follow the paved frontage past Radio Kaikan and turn south beside namco.',[86,-185,353],0,-53,74],
   ['Beside namco','South along the tracks','The arcade stands on the right. Follow the pavers between the shops and the café to the crossing.',[laneX-1.65,107,1.65],174,2,88],
-  ['Toward JR','North from the crossing','The café is on your right. The last stretch to JR is pedestrian. Drag to look back at the signal.',[laneX+.24,10,1.65],359,2,85]
+  ['Toward JR','North from the crossing','The café is on your right. Turn left at the top for Radio Kaikan. JR stays pedestrian. Drag to look back at the signal.',[laneX+.24,10,1.65],359,2,85]
 ];
 const jumps = [['Bridge',0],['Rail',188],['Approach',465],['Before',480],['Turning',486],['After',499],['Return',620],['End',total]];
 let mode=0, pan=0, tilt=0, frame=0, settle=0;
@@ -60,11 +60,14 @@ function map(cam) {
   for (const r of plan.roads) {
     path(r.points);
     g.lineWidth=r.width;
-    g.strokeStyle=r===lane?'#a8957c':'#81949a';
+    g.strokeStyle=r.kind==='access'?'#a8957c':'#81949a';
     g.stroke();
   }
+  path(plan.loadingBay);
+  g.fillStyle='#a8957c';
+  g.fill();
   g.fillStyle='#253b5077';
-  for (const r of plan.rail) {path(r.footprint);g.fill();}
+  for (const r of [...plan.rail,showa]) {path(r.footprint);g.fill();}
   path(drive);
   g.lineWidth=5;
   g.strokeStyle='#1359a6';

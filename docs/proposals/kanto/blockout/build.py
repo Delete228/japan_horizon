@@ -3,16 +3,21 @@
 """Pack an offline scene from the checked, authored street plan."""
 import json
 from pathlib import Path
-import runpy
+import sys
 
 HERE = Path(__file__).resolve().parent
-source = runpy.run_path(str(HERE.parent / "streets" / "plan.py"))
+sys.path.insert(0, str(HERE.parent / "streets"))
+import export
+import plan
+
 if not __debug__:
     raise SystemExit("Use python3 without -O to run the plan checks.")
-data = source["plan"]()
-data["length"] = source["check"](data)
+data = plan.plan()
+data["length"] = plan.check(data)
+data["piers"] = export.supports(data)
+data["barriers"] = export.closures(data)
 # Sample the source grade across the whole sheet, including the junction aprons.
-data["profile"] = [[n, source["ground"](n)]
+data["profile"] = [[n, plan.ground(n)]
                    for n in range(data["extent"][1], data["extent"][3] + 1)]
 page = (HERE / "view.html").read_text(encoding="utf8")
 scripts = ["const plan = " + json.dumps(data, separators=(",", ":")).replace("<", "\\u003c") + ";"]

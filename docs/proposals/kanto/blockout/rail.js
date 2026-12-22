@@ -145,17 +145,69 @@ function transit(plan) {
     }
   }
 
-  const store = sites.yodobashi;
-  shell(store, '#e1ddd3');
-  const [[sx,sy],[su],,,[,sv]] = store.footprint;
-  for (let z = 1; z < store.height-5; z += 5) {
-    panel(sx-.1,sy+.4,sx-.1,sv-.4,z,z+2.8,glass);
-    panel(sx+.4,sy-.1,su-.4,sy-.1,z,z+2.8,glass);
+  // Offset signs along each wall, including both diagonal street corners.
+  for (const site of plan.buildings.filter(b=>b.id==='yodobashi' || b.id.startsWith('sobu_shops_'))) {
+    const big = site===sites.yodobashi, ring = site.footprint;
+    shell(site,big?'#958a7d':'#625b55');
+    ring.forEach(([x,y],i)=>{
+      const [u,v] = ring[(i+1)%ring.length], len = Math.hypot(u-x,v-y);
+      const dx=(u-x)/len, dy=(v-y)/len;
+      const at=(s,d)=>[x+s*dx+d*dy,y+s*dy-d*dx];
+      const strip=(lo,hi,ink,d=.08)=>panel(...at(0,d),...at(len,d),lo,hi,ink);
+      const label=(lo,hi,text,fg,bg)=>sign(at(.45,.26),at(len-.45,.26),lo,hi,text,fg,bg);
+      strip(.1,4.2,'#243642');
+      const count=Math.ceil(len/3.7), bay=len/count;
+      for (let j=0;j<count;j++) {
+        const a=j*bay+.15, b=(j+1)*bay-.15;
+        panel(...at(a,.14),...at(b,.14),.32,3.52,j%3?glass:'#816b54');
+        panel(...at(a,.16),...at(b,.16),3.24,3.38,'#ffe6ac');
+      }
+      if (!big) {
+        const tone=blinds[Number(site.id.slice(-1))];
+        strip(3.7,4.8,tone);
+        if (i===1 || i===3) label(3.8,4.7,'SOBU SHOPS',cream,tone);
+        strip(5,5.9,steel);
+        return;
+      }
+      strip(4.2,5.8,'#a63b33');
+      strip(8,11,glass);
+      strip(34,36,steel);
+      for (let t=3;t<len;t+=3)
+        panel(...at(t-.07,.1),...at(t,.1),11,34,'#766b61');
+      if (i===2 || i===4) {
+        const tone=i===2?'#25588b':'#bf4232';
+        strip(7,34,tone,.16);
+        label(8,10,i===2?'AUDIO':'PHOTO',cream,tone);
+      } else if (i===1) {
+        strip(1,4.3,'#636866',.18);
+        for (let z=1.3;z<4.3;z+=.34) strip(z,z+.07,steel,.21);
+      } else {
+        label(38,43,'YODOBASHI AKIBA','#e6352c','#fff8ed');
+        label(4.3,5.7,'CAMERA   •   AUDIO',cream,'#a63b33');
+      }
+    });
   }
-  for (let y = sy+1; y < sv; y += 4) box(sx-.24,y,.2, sx,y+.28,store.height-6,concrete);
-  sign([sx-.3,sv-.16],[sx-.3,sy+.16],38.1,43.6,'YODOBASHI','#e6352c','#fff8ed');
-  sign([sx+.2,sy-.26],[su-.2,sy-.26],38.1,43.6,'Yodobashi Akiba','#e6352c','#fff8ed');
-  sign([sx-.4,sv-1],[sx-.4,sy+1],4,5.85,'CAMERA   •   AUDIO',cream,'#b73028');
+
+  // Showa crosses the railway on its own raised deck.
+  const highway = upper.showa_upper;
+  const [[left,start],,[right,finish]]=highway.footprint;
+  const roadTop=highway.base+highway.height;
+  shell(highway,steel);
+  for (const x of [left,right-.34])
+    box(x,start,roadTop,x+.34,finish,roadTop+1.1,concrete);
+  for (const [x,y] of plan.piers) {
+    const span=plan.rail.find(r=>{
+      const [[a,b],,[c,d]]=r.footprint;
+      return a<=x && x<=c && b<=y && y<=d;
+    });
+    const top=span?span.base:highway.base;
+    const foot=grade(y+.88);
+    box(x-.88,y-.88,foot,x+.88,y+.88,foot+.7,'#697f86');
+    box(x-.68,y-.68,foot+.7,x+.68,y+.68,top-.8,concrete);
+    box(x-1,y-1,top-.8,x+1,y+1,top,'#85999b');
+    if (!span && x<left)
+      box(x-.9,y-.92,top-2.1,left+right-x+.9,y+.92,top,'#6a7d82');
+  }
 
   for (const span of plan.rail) {
     const alongX = span.id === 'sobu';
@@ -179,18 +231,6 @@ function transit(plan) {
         beam(a,b,rail-.09,rail+.09,top+.15,top+.36,'#d8d9c9');
     }
 
-    // The roof support loop below now carries Sobu at x = 153.5.
-    // A ground pier there would cut through the extended JR station.
-    const piers = alongX ? [-88.5,-45,-10,10,84.5,184,210,236]
-                         : [-56,-7.7,23,53,82,126,160,182,202,232];
-    for (const p of piers) {
-      const base = alongX ? 0 : grade(p+.88);
-      beam(p-1,p+1,c+1,d-1,span.base-.8,span.base,'#85999b');
-      for (const t of [c+3,d-3]) {
-        beam(p-.68,p+.68,t-.68,t+.68,base,span.base-.8,concrete);
-        beam(p-.88,p+.88,t-.88,t+.88,base,base+.7,'#697f86');
-      }
-    }
     if (alongX) {
       for (const site of [market,sites.atre,sites.station]) {
         const [[west], [east]] = site.footprint;

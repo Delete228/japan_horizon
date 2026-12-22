@@ -8,6 +8,10 @@ function grade(y) {
 const riverRing = [[west,-42],...plan.northBank,[east,-42]];
 const lane = plan.roads.find(r=>r.id==='station_lane');
 const [[laneX, junctionY], [, plazaY]] = lane.points;
+const frontage = plan.roads.find(r=>r.id==='frontage');
+const [[frontX,frontY]] = frontage.points;
+const turn = plan.junctions.find(j=>j.streets.includes(lane.id) && j.streets.includes(frontage.id));
+const showa = plan.upper.find(b=>b.id==='showa_upper');
 const halfLane = lane.width/2;
 const laneStart = junctionY + plan.roads.find(r=>r.id==='return').width/2;
 const facingShop = plan.buildings.filter(b=>{
@@ -47,17 +51,18 @@ function pavement() {
     slab(12,118,75,6,'#cec7b6');
     for (let i=limit;i<cafeX;i+=1.6) slab(i,95,.055,23,'#9e988c');
     for (let i=95;i<118;i+=1.6) slab(limit,i,cafeX-limit,.055,'#9e988c');
-    line([[foot[0]+11,foot[1]],[foot[0]+11,106],[85,106],[85,121],[16,121]],.42,'#e7a93a');
-    line([[102,106],[102,95]],.42,'#e7a93a');
+    line([[foot[0]+11,foot[1]],[foot[0]+11,114],[85,114],[85,121],[16,121]],.42,'#e7a93a');
+    line([[limit,97],[151,97]],.42,'#e7a93a');
     const paintRoads = (extra,ink) => {
       for (const j of plan.junctions) {
+        if (j===turn) continue;
         g.beginPath();
         g.arc(...j.center.slice(0,2),j.radius+extra,0,Math.PI*2);
         g.fillStyle = ink;
         g.fill();
       }
       for (const r of plan.roads) {
-        if (r!==lane) line(r.points,r.width+extra*2,ink);
+        if (r.kind!=='access') line(r.points,r.width+extra*2,ink);
       }
     };
     paintRoads(1.8,'#cfcbc0');
@@ -73,7 +78,7 @@ function pavement() {
         p[1-axis] += offset;
         return p;
       });
-      if (r.kind==='service' || r===lane) continue;
+      if (r.kind==='service' || r.kind==='access') continue;
       let start = a[axis];
       for (const j of bypass.sort((i,j)=>i.center[axis]-j.center[axis]).concat({center:b,radius:0})) {
         const end = j.center[axis]-j.radius-1;
@@ -86,33 +91,46 @@ function pavement() {
           }
           if (wide && j.radius && end-start>12) {
             for (let x=-6;x<6;x+=.96) line(segment(end-3,end,x),.45,'#e2e1d9');
-            line([[-6.7,end-4],[-.1,end-4]],.4,'#f6f6ee');
+            line([[a[0]-6.7,end-4],[a[0]-.1,end-4]],.4,'#f6f6ee');
           }
         }
         start = j.center[axis]+j.radius+1;
       }
     }
-    // Pavers stop at the pedestrian square. Only the return street keeps its asphalt.
-    const wall = arcade.footprint[1][0];
-    const curb = laneX-halfLane, run = plazaY-laneStart;
+    // The shop frontage and station lane share one unmarked paved turn.
+    const wall = arcade.footprint[1][0], curb = laneX-halfLane;
+    const edgeY = frontY-frontage.width/2, run = edgeY-laneStart;
     slab(wall,laneStart,cafeX-wall,run,'#cdcac1');
-    for (let y=laneStart;y<plazaY;y+=.7) slab(wall,y,cafeX-wall,.06,'#aaa8a2');
-    slab(curb,laneStart,lane.width,run,'#747776');
-    const greys = ['#929593','#9d9d99','#989996','#969694','#a1a19d'];
-    for (let row=0;row<run*5;row++) {
-      for (let i=0;i<13;i++) {
-        const a = i*.4-(row%2)*.2;
-        const x = Math.max(a,0);
-        slab(curb+x,laneStart+row*.2,Math.min(a+.37,lane.width)-x,.17,
-             greys[(i*17+row*7+i*row)%greys.length]);
-      }
-    }
+    for (let y=laneStart;y<edgeY;y+=.7) slab(wall,y,cafeX-wall,.06,'#aaa8a2');
     for (const side of [-1,1]) {
       const edge = laneX+side*halfLane;
       slab(edge-.1,laneStart,.2,run,'#686d70');
       slab(edge+side*.17-.07,laneStart,.14,run,'#e2dfd6');
       for (let i=0;i<3;i++) slab(edge+side*(.6+i*.6),laneStart,.05,run,'#aaa8a2');
     }
+    g.save();
+    g.beginPath();
+    g.rect(curb,laneStart,lane.width,run);
+    g.rect(frontX,edgeY,laneX+halfLane-frontX,frontage.width);
+    g.moveTo(laneX+turn.radius,frontY);
+    g.arc(laneX,frontY,turn.radius,0,Math.PI*2);
+    g.moveTo(...plan.loadingBay[0]);
+    for (const [x,y] of plan.loadingBay.slice(1)) g.lineTo(x,y);
+    g.clip();
+    const greys = ['#929593','#9d9d99','#989996','#969694','#a1a19d'];
+    function pavers(x,y,w,h) {
+      slab(x,y,w,h,'#747776');
+      for (let row=0;row<h*5;row++) {
+        for (let i=0;i<=w/.4+1;i++) {
+          slab(x+i*.4-(row%2)*.2,y+row*.2,.37,.17,greys[(i*17+row*7+i*row)%greys.length]);
+        }
+      }
+    }
+    pavers(curb,laneStart,lane.width,run);
+    const bayY = Math.min(...plan.loadingBay.map(p=>p[1]));
+    pavers(frontX,bayY,laneX+turn.radius-frontX,frontY+turn.radius-bayY);
+    g.restore();
+    line(plan.loadingBay,.16,'#fff0cd');
     line([[laneX,laneStart],[laneX,2*junctionY-laneStart]],lane.width+.2,'#f9f7e9',[.9,.7]);
     // Soft daylight from the southeast. Shadows are illustrative ground decals.
     for (const b of [...plan.buildings,...plan.rail]) {
@@ -131,7 +149,7 @@ function pavement() {
       g.fillStyle = '#17283c40';
       g.fill();
     }
-    for (const r of plan.rail) {
+    for (const r of [...plan.rail,showa]) {
       const [[x,y],,[u,v]] = r.footprint;
       slab(x,y,u-x,v-y,'#13213973');
     }
@@ -149,6 +167,16 @@ function pavement() {
   for (const [x,y,z] of plan.bollards) {
     box(x-.09,y-.09,z,x+.09,y+.09,z+1,'#344351');
     box(x-.1,y-.1,z+.72,x+.1,y+.1,z+.86,'#ffcd50');
+  }
+  for (const [x,y,u,v] of plan.barriers) {
+    if (Math.min(y,v)<=0 || Math.max(y,v)>=north) continue;
+    const n = Math.ceil(Math.hypot(u-x,v-y)/2.4);
+    for (let i=0;i<=n;i++) {
+      const a=x+(u-x)*i/n, b=y+(v-y)*i/n;
+      box(a-.05,b-.05,0,a+.05,b+.05,.81,'#65747c');
+    }
+    for (const z of [.23,.72])
+      quad([x,y,z],[u,v,z],[u,v,z+.08],[x,y,z+.08],'#606e79');
   }
   for (const side of [-1,1]) {
     const x = side*8.56;
@@ -255,7 +283,7 @@ function laneFurniture() {
     blade(edge,u-1,a<25?'中古':'カード',a<25?'#2f6b66':'#9d3341');
   }
 
-  // Two clear pedestrian strips outside the bollards. The northern end is on foot.
+  // Posts follow the curbs and leave the northern turn open.
   function post(x,y) {
     box(x-.072,y-.072,0,x+.072,y+.072,.76,'#697980');
     box(x-.082,y-.082,.69,x+.082,y+.082,.77,'#d3d8d8');
@@ -265,7 +293,6 @@ function laneFurniture() {
     const x = laneX+side*(halfLane+.25);
     for (let y=plazaY;y>laneStart+4;y-=3) post(x,y);
   }
-  for (const dx of [-1.7,0,1.7]) post(laneX+dx,plazaY);
   const pole = laneX+halfLane+.52;
   for (let y=laneStart+12;y<plazaY+9;y+=17) {
     box(pole-.065,y-.065,0,pole+.065,y+.065,4.15,'#38494e');

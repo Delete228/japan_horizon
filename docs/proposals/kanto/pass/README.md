@@ -1,6 +1,6 @@
 # Haruna descent · Kanto 1B
 
-**Can the driver remember the tight second hairpin after one run?** Try B against the regular spacing of A. This original 2D experiment leaves the playable Tokyo Bay map unchanged.
+**Can the driver remember the tight second hairpin after one run?** Try B against the regular spacing of A. This original 2D experiment leaves the playable Tokyo Bay map unchanged. The [separate B2 drive](B2.md) shortens the approach, reshapes the turns and varies the shoulder width. The measurements below describe A and B.
 
 ![Downhill plan, both switchback layouts and shared elevation profile](pass.svg)
 

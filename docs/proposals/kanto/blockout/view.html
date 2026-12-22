@@ -23,7 +23,7 @@ nav{margin:14px 0 10px}
 figure{margin:0;position:relative;overflow:hidden;background:#d8e1e2;border-radius:8px}
 #scene{width:100%;height:clamp(300px,min(58vh,53vw),760px);display:block;cursor:grab;touch-action:none}
 #scene:active{cursor:grabbing}
-#map{display:block;width:150px;height:130px;background:#eeeade;border:1px solid #d0d5cd;border-radius:6px}
+#map{display:block;width:150px;height:auto;background:#eeeade;border:1px solid #d0d5cd;border-radius:6px}
 .details{display:grid;grid-template-columns:150px 1fr;gap:20px;align-items:center;margin:14px 0}
 h2{margin:0;font-size:19px;letter-spacing:-.02em}
 p{margin:3px 0 12px;color:#425c61}
@@ -51,7 +51,7 @@ footer{border-top:1px solid #cbd2c9;padding-top:9px}
 <nav aria-label="Camera positions" id="views"></nav>
 <figure><canvas id="scene" aria-label="Perspective view. Drag to look around."></canvas></figure>
 <section class="details">
-  <canvas id="map" width="360" height="312" aria-label="North-up plan showing the camera and the left-hand drive"></canvas>
+  <canvas id="map" width="412" height="312" aria-label="North-up plan showing the camera and the left-hand drive"></canvas>
   <div>
     <div class="row"><h2 id="caption"></h2><output id="distance" for="route"></output></div>
     <p id="prompt"></p>
