@@ -757,6 +757,7 @@ impl District {
         use collision::{CONTACT_MARGIN, Contact};
         let deck = Some(Self::on_flyover(c.x, c.y, c.z));
         if Self::free_boundary(c.x, c.z).0 < -5. || self.closest(c.x, c.z, deck).1 < -5. {
+            c.rail_load_mps2 = 0.;
             *touching = false;
             return false;
         }
@@ -790,7 +791,9 @@ impl District {
                 count += 1;
             }
         }
-        collision::apply(c, &mut contacts[..count], clearance, touching)
+        let impact = collision::apply(c, &mut contacts[..count], clearance, touching);
+        collision::rail_rub(c, &contacts[..count], clearance);
+        impact
     }
 }
 

@@ -145,6 +145,7 @@ pub struct Wheel {
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(test, derive(PartialEq))]
 struct Geometry {
+    body: [f32; 3],
     wheelbase: f32,
     half_track: f32,
     radius: f32,
@@ -154,9 +155,19 @@ struct Geometry {
 
 impl Geometry {
     fn new(setup: &VehicleSpec) -> Self {
+        let half_track = setup.track_m * 0.5;
         Self {
+            body: [
+                -setup
+                    .tail_m
+                    .max(setup.wheelbase_m * setup.front_weight + setup.wheel_radius_m),
+                setup
+                    .nose_m
+                    .max(setup.wheelbase_m * (1. - setup.front_weight) + setup.wheel_radius_m),
+                (setup.body_width_m * 0.5).max(half_track + setup.tire_width_m * 0.5),
+            ],
             wheelbase: setup.wheelbase_m,
-            half_track: setup.track_m * 0.5,
+            half_track,
             radius: setup.wheel_radius_m,
             front_weight: setup.front_weight,
             mass_to_inertia: setup.mass_kg / setup.yaw_inertia_kg_m2,
@@ -202,6 +213,8 @@ pub struct Car {
     pub lateral_accel: f32,
     pub(crate) pitch_bias: f32,
     pub(crate) roll_bias: f32,
+    /// Filtered normal load per unit mass during side contact with a track rail.
+    pub(super) rail_load_mps2: f32,
     shift_time: f32,
     boost: f32,
     pulling_away: bool,
@@ -235,6 +248,12 @@ impl Car {
 
     pub fn radius_m(&self) -> f32 {
         self.geometry.radius
+    }
+
+    /// Signed rear and front distances along the forward axis and half width
+    /// in meters. The art and diagnostic layers read the same envelope as contact.
+    pub fn body_bounds(&self) -> [f32; 3] {
+        self.geometry.body
     }
 
     pub(super) fn mass_to_inertia(&self) -> f32 {

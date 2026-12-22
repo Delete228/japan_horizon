@@ -1,24 +1,14 @@
 //! Inelastic contact against the actual curved and tapered road boundaries.
 use super::{Car, Point, Track};
 
-const HALF_LENGTH: f32 = 2.1;
-const HALF_WIDTH: f32 = 0.89;
 pub(super) const CONTACT_MARGIN: f32 = 0.002;
 const IMPACT_SPEED: f32 = 0.5; // m/s into the rail
 const IMPACT_YAW_LIMIT: f32 = 1.05; // rad/s (about 60°/s)
 // Sliding bodywork on a rail. Dimensionless Coulomb coefficient.
 const SLIDE_FRICTION: f32 = 0.45;
 
-/// Rear, front and half-width in car space. Include wheels on extended
-/// wheelbases while preserving the stock body's minimum envelope.
 pub(super) fn bounds(c: &Car) -> [f32; 3] {
-    let [half_track, nose] = c.hub_offset(1);
-    let tail = c.hub_offset(2)[1];
-    [
-        (-HALF_LENGTH).min(tail - c.radius_m()),
-        HALF_LENGTH.max(nose + c.radius_m()),
-        HALF_WIDTH.max(half_track + 0.14),
-    ]
+    c.body_bounds()
 }
 
 #[derive(Default, Clone, Copy)]
@@ -112,6 +102,7 @@ pub(super) fn resolve(
     // Even at the tight inside taper only the outer five meters of
     // the road can contain a body corner with its center on this side.
     if point.half_width - offset.abs() > 5. {
+        c.rail_load_mps2 = 0.;
         *touching = false;
         return (point, false);
     }
@@ -163,10 +154,32 @@ pub(super) fn resolve(
         }
     }
     let impact = apply(c, &mut contacts[..count], gap, touching);
+    rail_rub(c, &contacts[..count], gap);
     if count == 0 {
         return (point, false);
     }
     (track.project(c.x, c.z, point.distance).0, impact)
+}
+
+// A sliding rail may carry most of the cornering load. Successive panels
+// can hit the body several ticks apart. Filter the solver's side impulse
+// over a short contact window so load, not the number of hits, sets drag.
+pub(super) fn rail_rub(c: &mut Car, contacts: &[Contact], gap: f32) {
+    const DT: f32 = model::STEP as f32;
+    const RESPONSE_S: f32 = 0.09;
+    let speed = c.speed.abs();
+    if gap > 0.08 || speed <= 10. {
+        c.rail_load_mps2 = 0.;
+        return;
+    }
+    let impulse = contacts
+        .iter()
+        .map(|p| p.impulse * ((p.r.abs() - 0.8) * 5.).clamp(0., 1.))
+        .sum::<f32>();
+    c.rail_load_mps2 += (impulse - c.rail_load_mps2 * DT) / RESPONSE_S;
+    let sliding = ((speed - 10.) / 6.).min(1.);
+    let loss = (c.rail_load_mps2 * 2.2).min(14.) * sliding * DT;
+    c.speed -= c.speed.signum() * loss;
 }
 
 pub(super) fn apply(c: &mut Car, active: &mut [Contact], gap: f32, touching: &mut bool) -> bool {
@@ -238,6 +251,69 @@ mod tests {
     use model::Input;
 
     #[test]
+    fn rubbing_depends_on_side_load_and_lets_go_without_dragging_the_car() {
+        let press = |speed: f32, load: f32, ticks: usize| {
+            let mut car = Car::default();
+            car.speed = speed;
+            let contact = Contact {
+                r: 1.,
+                impulse: load * model::STEP as f32,
+                ..Contact::default()
+            };
+            for _ in 0..ticks {
+                rail_rub(&mut car, &[contact], 0.);
+            }
+            car
+        };
+        for dir in [-1., 1.] {
+            let speed = dir * 25.;
+            let tap = press(speed, 3., 1);
+            let skim = press(speed, 0.5, 60);
+            let mut rub = press(speed, 3., 60);
+            assert!((tap.speed - speed).abs() < 0.01);
+            assert!(skim.speed.abs() < speed.abs());
+            assert!(rub.speed.abs() + 1. < skim.speed.abs());
+            assert!(rub.speed * speed > 0.);
+            let exit = rub.speed;
+            rail_rub(&mut rub, &[], 0.1);
+            assert_eq!(rub.rail_load_mps2, 0.);
+            assert_eq!(rub.speed, exit);
+        }
+        assert_eq!(press(3., 10., 60).speed, 3.);
+    }
+
+    #[test]
+    fn contact_bounds_cover_the_wheels_and_leave_free_driving_alone() {
+        use crate::{Base, FlatRun, Tune};
+        for base in Base::PLAYABLE {
+            let setup = base.setup();
+            let mut larger = setup;
+            larger.body_width_m += 0.1;
+            larger.nose_m += 0.1;
+            larger.tail_m += 0.1;
+            let run = |setup| FlatRun::new(setup, Tune::default(), 20., [0.; 4]).unwrap();
+            let (mut a, mut b) = (run(setup), run(larger));
+            let [rear, front, half] = a.car().body_bounds();
+            assert!(half >= (setup.track_m + setup.tire_width_m) * 0.5);
+            assert!(front >= a.car().hub_offset(0)[1] + setup.wheel_radius_m);
+            assert!(rear <= a.car().hub_offset(2)[1] - setup.wheel_radius_m);
+            assert_ne!(a.car().body_bounds(), b.car().body_bounds());
+            for _ in 0..360 {
+                let cmd = Input {
+                    steer: 0.12,
+                    gas: 0.38,
+                    ..Input::default()
+                };
+                a.tick(cmd);
+                b.tick(cmd);
+            }
+            let (a, b) = (a.car(), b.car());
+            assert_eq!((a.x, a.z, a.speed, a.yaw), (b.x, b.z, b.speed, b.yaw));
+            assert_eq!(a.wheels, b.wheels);
+        }
+    }
+
+    #[test]
     fn b600_can_leave_a_curved_rail_after_a_broadside_hit() {
         for (side, speed, gas, brake, lock, limit) in [
             // At 35 m/s the outer rail requires more lateral force
@@ -256,7 +332,8 @@ mod tests {
             let mut sim = Simulation::with_setup(Setup::b600()).unwrap();
             sim.teleport(310., speed);
             let p = sim.track.sample(310.);
-            let offset = side * (p.half_width - HALF_WIDTH - 0.03);
+            let [rear, front, half] = sim.car.body_bounds();
+            let offset = side * (p.half_width - half - 0.03);
             sim.car.x += offset * p.yaw.cos();
             sim.car.z += offset * p.yaw.sin();
             sim.car.side_speed = side * 3.;
@@ -271,7 +348,7 @@ mod tests {
                 let car = &sim.car;
                 let (at, offset) = sim.track.project(car.x, car.z, car.distance);
                 let (s, c) = (car.yaw - at.yaw).sin_cos();
-                let extent = HALF_LENGTH * s.abs() + HALF_WIDTH * c.abs();
+                let extent = (rear * side * s).max(front * side * s) + half * c.abs();
                 if at.half_width - offset * side - extent > 0.5 {
                     free = true;
                     break;
@@ -293,8 +370,9 @@ mod tests {
         for side in [-1., 1.] {
             for speed in [-30., -4., 4., 30.] {
                 let mut c = Car::with_setup(p, speed, &Setup::b600());
-                c.x += side * (p.half_width - HALF_WIDTH) * p.yaw.cos();
-                c.z += side * (p.half_width - HALF_WIDTH) * p.yaw.sin();
+                let half = c.body_bounds()[2];
+                c.x += side * (p.half_width - half) * p.yaw.cos();
+                c.z += side * (p.half_width - half) * p.yaw.sin();
                 c.side_speed = side * 5.;
                 let (_, impact) = resolve(&mut c, &track, p.distance, &mut false);
                 assert!(impact);
