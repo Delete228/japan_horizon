@@ -67,6 +67,12 @@ impl Default for Client {
     fn default() -> Self {
         let mut sim = Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design");
         sim.travel(simulation::RoadKind::Arcade, 0.);
+        Self::from_simulation(sim)
+    }
+}
+
+impl Client {
+    fn from_simulation(sim: Simulation) -> Self {
         Self {
             menu: menu::Menu::default(),
             pan: atlas::Pan::default(),

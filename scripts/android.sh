@@ -17,7 +17,12 @@ import json, sys
 print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "client"))
 ')
 link_flags=(--replace-version --version-name "$version")
+pilot=${JH_KANTO:-0}
 if [[ -n ${JH_BUILD_NUMBER+x} ]]; then
+  if [[ $pilot != 0 ]]; then
+    echo 'Kanto is a local playtest only.' >&2
+    exit 2
+  fi
   if [[ ! $JH_BUILD_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || (( JH_BUILD_NUMBER > 2100000000 )); then
     echo 'JH_BUILD_NUMBER must be an integer from 1 to 2100000000.' >&2
     exit 2
@@ -44,17 +49,28 @@ work=$(mktemp -d "$root/target/apk.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 manifest=android/AndroidManifest.xml
 suffix=""
+sources=(android/DriveActivity.java)
+if [[ $pilot == 1 ]]; then
+  manifest=android/PilotManifest.xml
+  sources+=(android/PilotActivity.java)
+  suffix=-kanto
+fi
 if [[ ${JH_DEBUG:-0} == 1 ]]; then
   if [[ ! ${JH_DEBUG_TOKEN:-} =~ ^[0-9a-fA-F]{32,128}$ ]]; then
     echo 'Set JH_DEBUG_TOKEN to a random hex string (32–128 digits).' >&2
     exit 2
   fi
-  suffix=-debug
+  suffix+=-debug
   set -- --features debug-api "$@"
   sed '/<uses-sdk/i\
     <uses-permission android:name="android.permission.INTERNET"/>
 ' "$manifest" > "$work/AndroidManifest.xml"
   manifest=$work/AndroidManifest.xml
+  if [[ $pilot == 1 ]]; then
+    # Local MCP checks launch a particular drive before claiming control.
+    sed 's/android:exported="false"/android:exported="true"/' "$manifest" > "$work/PilotDebug.xml"
+    manifest=$work/PilotDebug.xml
+  fi
 fi
 build_abi() {
   local triple=$1 abi=$2
@@ -64,15 +80,17 @@ build_abi() {
   "$bin/llvm-nm" -D "$work/lib/$abi/libjh_client.so" | grep ' T ANativeActivity_onCreate$'
 }
 build_abi aarch64-linux-android arm64-v8a "$@"
-build_abi armv7-linux-androideabi armeabi-v7a "$@"
-build_abi x86_64-linux-android x86_64 "$@"
-build_abi i686-linux-android x86 "$@"
+if [[ $pilot != 1 ]]; then
+  build_abi armv7-linux-androideabi armeabi-v7a "$@"
+  build_abi x86_64-linux-android x86_64 "$@"
+  build_abi i686-linux-android x86 "$@"
+fi
 "$bt/aapt2" compile --dir android/res -o "$work/res.zip"
 "$bt/aapt2" link --manifest "$manifest" -I "$sdk/platforms/android-36/android.jar" \
     "${link_flags[@]}" -o "$work/base.apk" "$work/res.zip"
 mkdir -p "$work/classes"
 platform="$sdk/platforms/android-36/android.jar"
-javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform" -d "$work/classes" android/DriveActivity.java
+javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform" -d "$work/classes" "${sources[@]}"
 "$bt/d8" --min-api 26 --lib "$platform" --output "$work" "$work"/classes/org/japanhorizon/engine/*.class
 (cd "$work" && zip -q -0 base.apk classes.dex lib/*/libjh_client.so)
 "$bt/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
@@ -100,7 +118,9 @@ if [[ ! -f "$key" ]]; then
   keytool -genkeypair -keystore "$key" -alias debug -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Japan Horizon Local Development"
 fi
-out="$root/dist/japan-horizon-$version-universal${suffix}.apk"
+arch=universal
+if [[ $pilot == 1 ]]; then arch=arm64; fi
+out="$root/dist/japan-horizon-$version-$arch${suffix}.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" "$work/aligned.apk"
 "$bt/apksigner" verify --verbose "$out"
 "$bt/zipalign" -c -P 16 4 "$out"

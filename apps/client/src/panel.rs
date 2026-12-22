@@ -5,7 +5,7 @@ use jni::{
     objects::{JClass, JFloatArray},
     sys::{jboolean, jfloatArray},
 };
-use simulation::{District, RoadKind, Track};
+use simulation::{District, Pilot, RoadKind, Track, akiba};
 use std::sync::{Arc, Mutex};
 
 // Map palette indices shared with DriveActivity.Dashboard. Zero is the circuit.
@@ -53,9 +53,16 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
     let Ok(mut panel) = PANEL.try_lock() else {
         return stats.lower_panel;
     };
-    // The district is immutable for the life of the session. Reuse it
-    // instead of rebuilding track geometry on the Android UI thread.
-    panel.track.get_or_insert_with(|| Arc::clone(&sim.track));
+    // The Java activity may reopen in the same process with a new track.
+    if !panel
+        .track
+        .as_ref()
+        .is_some_and(|t| Arc::ptr_eq(t, &sim.track))
+    {
+        panel.track = Some(Arc::clone(&sim.track));
+        panel.last_draw = None;
+        panel.tap = None;
+    }
     let car = &sim.car;
     let menu = stats.menu;
     if menu.is_none() || stats.agent_control {
@@ -89,7 +96,12 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
         car.speed.hypot(car.side_speed) * 3.6,
         car.side_speed.atan2(car.speed.abs().max(0.1)).to_degrees(),
         car.steering.to_degrees(),
-        sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
+        match sim.track.pilot {
+            Some(Pilot::Akihabara) => 17.,
+            Some(Pilot::HarunaA) => 18.,
+            Some(Pilot::HarunaB) => 19.,
+            None => sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
+        },
         // Dashboard menu snapshot. Row is one-based (zero shows the map).
         // Zero quality means unavailable, one is the unfiltered setting.
         menu.map_or(0., |m| f32::from(m.row) + 1.),
@@ -172,46 +184,66 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     let Some(track) = PANEL.lock().ok().and_then(|p| p.track.clone()) else {
         return std::ptr::null_mut();
     };
+    let path = map_path(&track);
+    let Ok(result) = env.new_float_array(path.len() as i32) else {
+        return std::ptr::null_mut();
+    };
+    if env.set_float_array_region(&result, 0, &path).is_err() {
+        return std::ptr::null_mut();
+    }
+    result.into_raw()
+}
+
+// The first count describes the closed test circuit only. Pilot streets
+// use the ordinary open road records, even high above the valley.
+fn map_path(track: &Track) -> Vec<f32> {
     let map = &track.district;
     let features = map.roads.len() + map.plots.len() + map.fences.len() + 5;
     let mut path = Vec::with_capacity(1 + track.points.len() * 5 + features * 6);
-    path.push(track.points.len() as f32);
-    for p in &track.points {
-        let (s, c) = p.yaw.sin_cos();
-        path.extend([p.x, p.z, p.half_width * c, p.half_width * s, p.y]);
+    if track.pilot.is_some() {
+        path.push(0.);
+        if track.pilot == Some(Pilot::Akihabara) {
+            city_features(&mut path);
+        }
+    } else {
+        path.push(track.points.len() as f32);
+        for p in &track.points {
+            let (s, c) = p.yaw.sin_cos();
+            path.extend([p.x, p.z, p.half_width * c, p.half_width * s, p.y]);
+        }
+        path.extend([
+            -3.,
+            0.,
+            District::BAY_WEST,
+            District::BAY_NORTH,
+            2000.,
+            District::BAY_SOUTH,
+        ]);
+        path.extend([
+            -3.,
+            0.,
+            District::SEA_WEST,
+            -5500.,
+            2000.,
+            District::BEACH_NORTH,
+        ]);
+        path.extend([
+            -3.,
+            0.,
+            District::PACIFIC_WEST,
+            District::BEACH_NORTH,
+            2000.,
+            District::PACIFIC_SOUTH,
+        ]);
+        path.extend([
+            -6.,
+            0.,
+            District::BEACH_WEST,
+            District::BEACH_NORTH,
+            District::BEACH_EAST,
+            District::BEACH_SOUTH,
+        ]);
     }
-    path.extend([
-        -3.,
-        0.,
-        District::BAY_WEST,
-        District::BAY_NORTH,
-        2000.,
-        District::BAY_SOUTH,
-    ]);
-    path.extend([
-        -3.,
-        0.,
-        District::SEA_WEST,
-        -5500.,
-        2000.,
-        District::BEACH_NORTH,
-    ]);
-    path.extend([
-        -3.,
-        0.,
-        District::PACIFIC_WEST,
-        District::BEACH_NORTH,
-        2000.,
-        District::PACIFIC_SOUTH,
-    ]);
-    path.extend([
-        -6.,
-        0.,
-        District::BEACH_WEST,
-        District::BEACH_NORTH,
-        District::BEACH_EAST,
-        District::BEACH_SOUTH,
-    ]);
     for road in &map.roads {
         path.extend([
             if road.is_pad() && road.is_loose() {
@@ -248,11 +280,40 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
         path.extend(fence.a);
         path.extend(fence.b);
     }
-    let Ok(result) = env.new_float_array(path.len() as i32) else {
-        return std::ptr::null_mut();
-    };
-    if env.set_float_array_region(&result, 0, &path).is_err() {
-        return std::ptr::null_mut();
+    path
+}
+
+fn city_features(path: &mut Vec<f32>) {
+    let city = akiba::plan();
+    // The Kanda's north bank slopes. Code -7 adds the opposite bank Z
+    // to a pair of north-bank points so the water follows each segment.
+    for pair in city.north_bank.windows(2) {
+        let [[x, n], [u, v]] = [pair[0], pair[1]];
+        path.extend([-7., 42., x, -n, u, -v]);
     }
-    result.into_raw()
+    for building in &city.buildings {
+        // The first and third corners still bound each chamfered shop.
+        let [x, n] = building.footprint[0];
+        let [u, v] = building.footprint[2];
+        let landmark = matches!(
+            building.id,
+            "station" | "radio_kaikan" | "yodobashi" | "namco"
+        );
+        path.extend([
+            if landmark { -5. } else { -1. },
+            u - x,
+            (x + u) * 0.5,
+            -(n + v) * 0.5,
+            0.,
+            v - n,
+        ]);
+    }
+    for &[x, n, u, v] in &city.barriers {
+        path.extend([-2., 0., x, -n, u, -v]);
+    }
+    // Code -8 is the suggested station drive, separate from navigation.
+    for pair in city.drive.windows(2) {
+        let [[x, n], [u, v]] = [pair[0], pair[1]];
+        path.extend([-8., 0., x, -n, u, -v]);
+    }
 }

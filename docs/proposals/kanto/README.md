@@ -1,6 +1,6 @@
 # Kanto pilot · The first two drives
 
-**Playable desktop study.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
+**Playable desktop and Thor study.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
 
 ## Drive the three scenes
 
@@ -15,6 +15,20 @@ cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b
 - **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 465 m. On the pass the third stop is at 2,550 m before the second hairpin.
 - **M or Select** opens the map. Move with the arrows or the stick and zoom with − and + or LB and RB. **Enter or A** sets a route. **X** moves the car to a nearby drivable point. **Backspace or Y** clears the route. Close the map with **Esc or B**. The current route replaces the suggested line.
 - **C** cycles through camera views. Keep the same camera and car on both mountain variants. To drive uphill, use the map to jump to the very end. The car faces back along the road.
+
+### Play on AYN Thor
+
+Open **Kanto Pilot**. Select a drive with the D-pad and A, or tap the name. Use the Android system Back gesture while driving to return to the selector. In the pause menu or atlas, Back first closes the panel. Select opens the map. A sets the route and X jumps to the cursor. Y advances to the next checkpoint while driving. The lower screen follows the active scene and switches to settings on pause.
+
+For local developers the optional ARM64 APK has a separate application ID, `org.japanhorizon.kanto`. It can coexist with the regular local game and its saved settings. Use the same SDK and toolchain as for the standard Android build. Run `adb devices -l` and set `THOR_SERIAL` to the Thor connection shown in the first column. Use that serial even if only one device is listed.
+
+```sh
+JH_KANTO=1 ./scripts/android.sh &&
+test "$(adb -s "${THOR_SERIAL:?Select the Thor connection first}" shell getprop ro.product.model | tr -d '\r')" = "AYN Thor" &&
+    adb -s "$THOR_SERIAL" install --no-incremental -r dist/japan-horizon-0.1.13-arm64-kanto.apk
+```
+
+For wireless ADB select the paired connection listed for **AYN Thor**. The normal Kanto player APK requests no network permission. For a live automated test follow the [device ownership protocol](../../DEBUG.md). Only a local debug build allows a direct test launch into DriveActivity with a `pilot` string extra. The regular release script retains the four-ABI game and rejects the Kanto switch for numbered releases.
 
 ### What to look for
 
@@ -40,7 +54,7 @@ The [test driver](../../../crates/simulation/tests/kanto.rs) follows ordinary st
 
 All three runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. The speed contrast makes B worth a manual comparison. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
 
-The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. Both mountain drives read the checked [station table](pass/centerline.csv) embedded at compile time. Only the desktop client exposes the selector. The standard mobile game remains on Tokyo Bay pending a separate hardware trial.
+The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. Both mountain drives read the checked [station table](pass/centerline.csv) embedded at compile time. The normal mobile package still opens Tokyo Bay.
 
 ## Review the six sheets
 

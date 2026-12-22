@@ -6,7 +6,7 @@ use android_activity::{
 use controls::mobile::{Controls, Zone, zone};
 use jni::{
     JavaVM,
-    objects::{JObject, JValue},
+    objects::{JObject, JString, JValue},
 };
 use ndk::native_window::NativeWindow;
 use wgpu::rwh::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
@@ -193,31 +193,65 @@ fn input(
     InputStatus::Handled
 }
 
-// A hint for the main window only. The frame cap remains active even if the
-// system cannot switch modes or the secondary display is absent.
-fn request_refresh(app: &AndroidApp, limit: u16) -> jni::errors::Result<()> {
+fn with_activity<T>(
+    app: &AndroidApp,
+    call: impl FnOnce(&mut jni::JNIEnv<'_>, &JObject<'_>) -> jni::errors::Result<T>,
+) -> jni::errors::Result<T> {
     // SAFETY: AndroidApp owns both the VM handle and the activity global
     // reference. Borrow the latter as a transparent JObject for this call.
     let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
     let mut env = vm.attach_current_thread()?;
     let raw = app.activity_as_ptr() as jni::sys::jobject;
     let activity = unsafe { &*std::ptr::from_ref(&raw).cast::<JObject<'_>>() };
-    let result = env.call_method(
-        activity,
-        "setFrameLimit",
-        "(I)V",
-        &[JValue::Int(i32::from(limit))],
-    );
+    let result = call(&mut env, activity);
     if result.is_err() {
         env.exception_clear()?;
     }
-    result.map(|_| ())
+    result
+}
+
+// A hint for the main window only. The frame cap remains active even if the
+// system cannot switch modes or the secondary display is absent.
+fn request_refresh(app: &AndroidApp, limit: u16) -> jni::errors::Result<()> {
+    with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            "setFrameLimit",
+            "(I)V",
+            &[JValue::Int(i32::from(limit))],
+        )?;
+        Ok(())
+    })
+}
+
+fn selected_pilot(app: &AndroidApp) -> jni::errors::Result<Option<simulation::Pilot>> {
+    use simulation::Pilot;
+    with_activity(app, |env, activity| {
+        let id = env
+            .call_method(activity, "pilotId", "()Ljava/lang/String;", &[])?
+            .l()?;
+        if id.is_null() {
+            return Ok(None);
+        }
+        let id = JString::from(id);
+        let name: String = env.get_string(&id)?.into();
+        Ok([Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB]
+            .into_iter()
+            .find(|p| p.id() == name))
+    })
 }
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
     app.set_window_flags(WindowManagerFlags::FULLSCREEN, WindowManagerFlags::empty());
-    let mut game = Client::default();
+    let mut game = match selected_pilot(&app) {
+        Ok(Some(pilot)) => Client::from_simulation(Simulation::with_pilot(pilot)),
+        Ok(None) => Client::default(),
+        Err(error) => {
+            eprintln!("Japan Horizon | Cannot read pilot selection {error}");
+            Client::default()
+        }
+    };
     if let Some(path) = app.internal_data_path() {
         game.load_settings(path);
     }
