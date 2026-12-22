@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Narrow shops on the Akihabara approach and the end of the station lane.
-use super::{Mesh, cuboid, shell, sign, world};
+mod ground;
+mod site;
+#[cfg(test)]
+mod tests;
+mod upper;
+mod utilities;
+
+use super::{Mesh, cuboid, sign};
 use glam::Vec3;
-use jh_art::{
-    AD_H01, AD_H02, AD_H03, AD_H04, AD_H08, AD_V01, AD_V02, AD_V03, AD_V04, SHOP_01, SHOP_02,
-    WINDOW_03,
-};
+use jh_art::{AD_H01, AD_H02, AD_H03, AD_H04, AD_H08, AD_V01, AD_V02, AD_V03, AD_V04, WINDOW_03};
 use simulation::akiba::Building;
+use site::{Exposure, FOOT};
 
 const WALLS: [u32; 7] = [
     0xc6b9a7, 0xb8c2c4, 0xdfddcb, 0xc1afa0, 0x9ba9ad, 0xd0cabc, 0xac8172,
@@ -112,210 +117,189 @@ impl Front {
         }
     }
 
-    fn upper(&self, m: &mut Mesh, height: f32, index: usize, style: usize, detailed: bool) {
-        // Separate the compact masonry bays, a steel curtain wall, and
-        // older ribbon glazing by their proportions as well as their tint.
-        let pitch = [3.35, 4.15, 3.8, 3.15, 3.65][style];
-        let opening = [1.46, 3.38, 2.38, 1.94, 2.71][style];
-        let width = self.half - [0.24, 0.12, 0.5, 0.68, 0.38][style];
-        let count = (width * 2. / [3.4, 4.8, 2.7, 3.3, 4.2][style])
-            .round()
-            .max(1.) as usize;
-        let step = width * 2. / count as f32;
-        let gap = [0.06, 0.12, 0.29, 0.49, 0.2][style];
-        let mut floor = 0;
-        let mut y = 4.52;
-        if style == 1 && height > 8. {
-            self.panel(m, [-width, 4.15, width, height - 0.3], 0.025, 0x293e50);
+    fn tile(&self, m: &mut Mesh, rect: [f32; 4], depth: f32, art: u32, tint: u32, scale: f32) {
+        let start = m.verts.len();
+        self.panel(m, rect, depth, tint);
+        m.tile(start, art, scale);
+    }
+
+    // Four returns from the wall to an inset or a projection. No backing
+    // plane over an opening and no hidden face against a wall.
+    fn rim(&self, m: &mut Mesh, [l, b, r, t]: [f32; 4], depth: f32, trim: u32) {
+        for x in [l, r] {
+            self.side(m, x, [b, t], [0., depth], trim);
         }
-        while y + opening < height - 0.28 {
-            let lit = (index + floor * 3).is_multiple_of(7);
-            let tint = if lit {
-                0xffe4ab
-            } else {
-                [0xb2cedb, 0xb0cdd2, 0x95b2c2, 0xc7c8c0, 0x7397b6][style]
-            };
-            let material = if style == 1 || style == 4 {
-                jh_art::ELECTRIC_WINDOW
-            } else {
-                WINDOW_03
-            };
-            let bays = if detailed { count } else { 1 };
-            for i in 0..bays {
-                let a = -width + step * i as f32;
-                let b = if detailed { a + step } else { width };
-                let rect = [a + gap, y, b - gap, y + opening];
-                if detailed && lit && (i + index).is_multiple_of(3) {
-                    self.decal(m, rect, 0.06, jh_art::LIT_03, 0xffde9f);
-                } else if detailed || count == 1 {
-                    self.decal(m, rect, 0.06, material, tint);
-                } else {
-                    let [l, b, r, t] = rect;
-                    let repeat = count as f32;
-                    m.uv_quad(
-                        [[l, b], [r, b], [r, t], [l, t]]
-                            .map(|[x, h]| self.at(x, h, 0.06).to_array()),
-                        [[0., 1.], [repeat, 1.], [repeat, 0.], [0., 0.]],
-                        material,
-                        tint,
-                    );
-                }
-            }
-            if detailed && (style == 0 || style == 4) {
-                self.panel(m, [-width, y - 0.21, width, y - 0.04], 0.087, 0x54616a);
-            }
-            floor += 1;
-            y += pitch;
-        }
-        if detailed && height > 7. {
-            let tone = if style == 3 { 0x743e39 } else { 0x3a4856 };
-            self.panel(
-                m,
-                [-self.half, height - 0.4, self.half, height - 0.1],
-                0.07,
-                tone,
-            );
+        self.slab(
+            m,
+            [l, r],
+            b,
+            [0., depth],
+            if depth < 0. { 0x8c8b86 } else { 0x31333e },
+        );
+        self.slab(
+            m,
+            [l, r],
+            t,
+            [0., depth],
+            if depth < 0. { 0x34323a } else { trim },
+        );
+    }
+
+    fn side(&self, m: &mut Mesh, x: f32, [b, t]: [f32; 2], [back, front]: [f32; 2], tint: u32) {
+        m.quad(
+            [[b, back], [t, back], [t, front], [b, front]]
+                .map(|[y, d]| self.at(x, y, d).to_array()),
+            tint,
+        );
+    }
+
+    fn slab(&self, m: &mut Mesh, [l, r]: [f32; 2], y: f32, [back, front]: [f32; 2], tint: u32) {
+        m.quad(
+            [[l, back], [r, back], [r, front], [l, front]]
+                .map(|[x, d]| self.at(x, y, d).to_array()),
+            tint,
+        );
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Style {
+    Ribbon,
+    Curtain,
+    Arcade,
+    Flats,
+    Brick,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Display {
+    Corner { bridge: bool },
+    Blade,
+    Ordinary,
+}
+
+struct Shop {
+    id: usize,
+    height: f32,
+    brand: usize,
+    style: Style,
+    wall: u32,
+}
+
+impl Shop {
+    fn new(b: &Building) -> Self {
+        use Style::*;
+        let id =
+            b.id.strip_prefix("shop_")
+                .unwrap()
+                .parse::<usize>()
+                .expect("numbered shop");
+        let style = match id {
+            13 | 79 | 92 => Curtain,
+            14 | 83 | 94 => Arcade,
+            38 | 91 | 137 => Ribbon,
+            30 | 80 | 90 | 116 => Flats,
+            87 | 93 | 111 | 136 => Brick,
+            _ => [Ribbon, Curtain, Arcade, Flats, Brick][(id * 7 + id / 9) % 5],
+        };
+        let brand = match id {
+            14 | 83 | 94 => 0,
+            38 | 79 | 92 => 1,
+            22 | 95 | 137 => 2,
+            62 | 87 => 3,
+            30 | 91 | 136 => 4,
+            _ => (id * 3 + id / 7) % 5,
+        };
+        let wall = match style {
+            Arcade if id == 94 => 0xeee2ce,
+            Brick => [0xb87a63, 0xa26553, 0x976358][id % 3],
+            Curtain => [0x51636d, 0x445564, 0x526a74][id % 3],
+            _ => WALLS[(id * 3 + id / 5) % WALLS.len()],
+        };
+        Self {
+            id,
+            height: b.height,
+            brand,
+            style,
+            wall,
         }
     }
 
-    fn shopfront(&self, m: &mut Mesh, index: usize, brand: usize, street: bool) {
-        let w = self.half;
-        let bays = (2. * w / 6.5).ceil() as usize;
-        let step = 2. * w / bays as f32;
-        let food = brand >= 3;
-        let trim = [0x9e362e, 0x204584, 0x3f454a, 0x85244b, 0x623e32][brand];
-        let tone = if food { 0xffe4be } else { 0xfffdf0 };
-        self.panel(m, [-w, 0.03, w, 3.03], 0.025, 0x1f303c);
-        for i in 0..bays {
-            let a = i as f32 * step - w + 0.12;
-            let b = a + step - 0.24;
-            let door = street && i == index % bays && b - a > 3.25;
-            let l = if door { a + 1.39 } else { a };
-            if door {
-                self.decal(
-                    m,
-                    [a, 0.05, a + 1.32, 2.95],
-                    0.075,
-                    jh_art::DOOR_01,
-                    0xe7eef1,
-                );
-            }
-            self.decal(
-                m,
-                [l, 0.12, b, 2.95],
-                0.065,
-                if food { SHOP_02 } else { SHOP_01 },
-                tone,
-            );
-        }
-        if !street {
-            return;
-        }
-        let top = if food { 3.7 } else { 4.13 };
-        self.panel(m, [-w, 2.95, w, top], 0.14, trim);
-        let half = (w - 0.2).min(if food { 2.1 } else { 3.2 });
-        let offset = if w > 5. { (w - half) * 0.78 } else { 0. };
-        self.decal(
+    fn cladding(&self, f: &Front, m: &mut Mesh, bottom: f32, top: f32) {
+        let (material, scale) = match self.style {
+            Style::Curtain => (jh_art::METAL, 5.2),
+            Style::Brick => (jh_art::ELECTRIC_WALL, 1.85),
+            Style::Arcade => (jh_art::ELECTRIC_WALL, 3.6),
+            _ => (jh_art::CONCRETE, 4.),
+        };
+        let color = if f.right.x - f.right.z < 0. {
+            self.wall - ((self.wall & 0xf8f8f8) >> 3)
+        } else {
+            self.wall
+        };
+        f.tile(
             m,
-            [offset - half, 3.01, offset + half, top - 0.06],
-            0.2,
-            FASCIAS[brand],
-            0xffffff,
+            [-f.half, bottom, f.half, top],
+            0.,
+            material,
+            color,
+            scale,
         );
-        // A short sloping hood casts a dark line below the fascia. It ends
-        // above the sidewalk and leaves the street-level silhouette intact.
-        if food || index.is_multiple_of(3) {
-            let a = w - 0.11;
-            let points = [
-                self.at(-a, 3., 0.15),
-                self.at(a, 3., 0.15),
-                self.at(a, 2.7, 0.68),
-                self.at(-a, 2.7, 0.68),
-            ];
-            m.quad(
-                points.map(|p| p.to_array()),
-                if food { 0xa0553a } else { 0x426e77 },
-            );
-            self.panel(m, [-a, 2.54, a, 2.7], 0.68, 0x302e38);
-        }
     }
 }
 
 pub(super) fn build(m: &mut Mesh, b: &Building) {
-    let id: usize =
-        b.id.trim_start_matches("shop_")
-            .parse()
-            .expect("numbered shop");
-    let ring = &b.footprint;
-    let [_, south] = ring[0];
-    let [east, north] = ring[2];
-    let style = match id {
-        14 => 2,
-        13 | 79 => 1,
-        80 => 3,
-        136 => 4,
-        137 => 0,
-        _ => (id * 7 + b.height as usize) % 5,
-    };
-    let brand = match id {
-        14 | 83 => 0,
-        38 | 79 => 1,
-        22 | 95 | 137 => 2,
-        62 | 87 => 3,
-        30 | 91 | 136 => 4,
-        _ => (id * 3 + id / 7) % 5,
-    };
-    let wall = match style {
-        3 => 0xb47561,
-        4 => 0x899ea7,
-        _ => WALLS[(id * 3 + b.height as usize) % WALLS.len()],
-    };
-    shell(m, b, wall);
-    if b.id == "shop_153" {
-        center(m, b);
-        return;
-    }
-    for (edge, &[x, y]) in ring.iter().enumerate() {
-        let [u, v] = ring[(edge + 1) % ring.len()];
-        let span = (u - x).hypot(v - y);
-        if span < 3. || (south < 0. && edge == 0) || (id == 154 && edge != 2) {
-            continue;
-        }
-        let front = Front {
-            centre: Vec3::from_array(world([(x + u) * 0.5, (y + v) * 0.5, b.base])),
-            right: Vec3::new(u - x, 0., y - v) / span,
-            half: span * 0.5,
-        };
-        let chuo = x == u && matches!(x.abs(), 13.0 | 15.0);
-        let bridge = y == 11. && y == v && x.abs() < 45.;
-        let return_street = y == v && (y == 11. || y == -9.);
-        let along_road = x == u && matches!(x, -62.0 | -42.0 | 58.0 | 78.0 | 151.0 | 212.0);
-        let across_road = y == v && matches!(y, 46.0 | 66.0 | 97.0 | 119.0 | 181.0 | 203.0 | 205.0);
-        let street = chuo || return_street || along_road || across_road;
-        front.shopfront(m, id, brand, street);
-        front.upper(
-            m,
-            b.height,
-            id,
-            style,
-            chuo || bridge || along_road || across_road,
-        );
-        if matches!(id, 14 | 79) && (chuo || bridge) {
-            front.corner(m, id == 14, bridge);
-        } else if chuo && matches!(id, 22 | 38 | 62 | 83 | 87 | 95) && brand < POSTERS.len() {
-            front.blade(m, brand, 4.8 + 0.7 * (id % 3) as f32);
-        } else if street && b.height >= 12. && (id + edge).is_multiple_of(2) {
-            let left = 0.3 - front.half;
-            front.decal(
-                m,
-                [left, 4.34, left + 1.72, 11.22],
-                0.27,
-                POSTERS[brand % 4],
-                0xffffff,
-            );
-        }
+    let shop = Shop::new(b);
+    let id = shop.id;
+    site::roof(m, b);
+    for edge in 0..b.footprint.len() {
+        Front::edge(b, edge).exposed(b, |f, bottom, role| {
+            // Preserve the authored face at the end of the station lane.
+            if id == 153 && edge == 2 {
+                shop.cladding(f, m, bottom, b.height);
+                center(m, b);
+                return;
+            }
+            let street = match role {
+                Exposure::Street(road) if f.half >= 1.65 && b.height > 4.1 => road,
+                _ => {
+                    shop.cladding(f, m, bottom, b.height);
+                    let reveal = match role {
+                        Exposure::Gap(y) => y,
+                        _ => 0.,
+                    };
+                    f.back(m, &shop, reveal);
+                    return;
+                }
+            };
+            let chuo = street.id == "chuo";
+            let bridge = street.id == "return" && edge == 0 && matches!(id, 14 | 79);
+            let display =
+                if matches!(id, 14 | 79) && (chuo || bridge) && f.half >= 2.5 && b.height >= 20. {
+                    Display::Corner { bridge }
+                } else if chuo
+                    && matches!(id, 22 | 38 | 62 | 83 | 87 | 95)
+                    && f.half >= 2.5
+                    && b.height >= 12.
+                {
+                    Display::Blade
+                } else {
+                    Display::Ordinary
+                };
+            let detailed = chuo
+                || matches!(street.id, "reveal" | "arcade" | "loading" | "station_lane")
+                || (street.id == "return" && f.centre.x.abs() < 153.);
+            f.store(m, &shop, street.kind == "service", detailed);
+            f.upper(m, &shop, detailed, display);
+            match display {
+                Display::Corner { bridge } => f.corner(m, id == 14, bridge),
+                Display::Blade => f.blade(m, shop.brand, 4.8 + 0.7 * (id % 3) as f32),
+                Display::Ordinary => (),
+            }
+        });
     }
     if id == 122 {
+        let [east, north] = b.footprint[2];
         souvenir(m, east, north - 1., b.base);
     }
 }
