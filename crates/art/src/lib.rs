@@ -116,6 +116,15 @@ layers! {
     KIT_WINDOW_04 => "world/kit/v1/materials/window_04/albedo.png",
 }
 
+// Tokyo Bay and imported Studio models share the same texture layers.
+pub use self::{
+    KIT_AD_H01 as AD_H01, KIT_AD_H02 as AD_H02, KIT_AD_H03 as AD_H03, KIT_AD_H04 as AD_H04,
+    KIT_AD_H08 as AD_H08, KIT_AD_P01 as AD_P01, KIT_AD_P02 as AD_P02, KIT_AD_P04 as AD_P04,
+    KIT_AD_V01 as AD_V01, KIT_AD_V02 as AD_V02, KIT_AD_V03 as AD_V03, KIT_AD_V04 as AD_V04,
+    KIT_DOOR_01 as DOOR_01, KIT_LIT_03 as LIT_03, KIT_SHOP_01 as SHOP_01, KIT_SHOP_02 as SHOP_02,
+    KIT_WINDOW_03 as WINDOW_03,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Zeroable, Pod)]
 #[repr(C)]
 pub struct Style {

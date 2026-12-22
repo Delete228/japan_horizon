@@ -10,6 +10,7 @@ mod capture;
 #[cfg(feature = "debug-api")]
 mod diagnostic;
 mod hud;
+pub use hud::atlas::{MapHit, map_hit};
 mod mesh;
 mod pause;
 pub use pause::{Graphics, PauseView, pause_hit};
@@ -133,7 +134,7 @@ pub struct Renderer {
 }
 
 type Error = Box<dyn std::error::Error>;
-const HUD_BYTES: u64 = 40_000 * size_of::<Vertex>() as u64;
+const HUD_BYTES: u64 = 150_000 * size_of::<Vertex>() as u64;
 const STREAM_BYTES: u64 = HUD_BYTES + (skid::MAX_VERTICES * size_of::<Vertex>()) as u64;
 // Reversed depth needs floating-point precision near zero. Depth24Plus can
 // resolve to an integer format on mobile, losing that precision at distance.
@@ -434,14 +435,16 @@ impl Renderer {
         #[cfg(feature = "debug-api")]
         {
             self.trail.sample(sim.ticks, car.w_axis.truncate());
-            if self.view.overlay && stats.menu.is_none() {
+            if self.view.overlay && stats.menu.is_none() && !sim.atlas.open {
                 self.trail.draw(&mut self.hud, sim, vp, deck, w, h);
             }
         }
         if stats.agent_control {
             hud::agent_banner(&mut self.hud, w, h);
         }
-        self.street.draw(&mut self.hud, sim);
+        if !sim.atlas.open {
+            self.street.draw(&mut self.hud, sim);
+        }
         let hud_vertices = self.hud.verts.len() as u32;
         assert!(size_of_val(self.hud.verts.as_slice()) as u64 <= HUD_BYTES);
         self.skids.draw(&mut self.hud.verts, sim, deck);
@@ -488,7 +491,7 @@ impl Renderer {
             pass.set_pipeline(&pipeline.scene);
             pass.set_bind_group(0, self.materials.binding(self.graphics.af), &[]);
             pass.set_vertex_buffer(0, self.scene.vertices.slice(..));
-            for visible in self.scene.visibility.visible(vp) {
+            for visible in self.scene.visibility.visible(vp, eye) {
                 submitted += visible.len() as u32;
                 calls += 1;
                 pass.draw(visible, 0..1);
@@ -497,7 +500,7 @@ impl Renderer {
                 pass.draw(selected.clone(), 0..1);
             }
             if let Some(city) = &self.city {
-                let (draws, vertices) = city.draw(&mut pass, vp);
+                let (draws, vertices) = city.draw(&mut pass, vp, eye);
                 calls += draws;
                 submitted += vertices;
             }

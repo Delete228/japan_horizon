@@ -164,20 +164,26 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int BG = 0xff090f19, TILE = 0xff131f30, TEXT = 0xfff3f7fc;
         private static final int SOFT = 0xffa4b8cf, MINT = 0xff54ead0, ORANGE = 0xffff794f;
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[] data = new float[24];
+        private static final int DISTANCE = 24, PIN_X = 25, PIN_Z = 26, SAMPLES = 27;
+        private static final int HEADER = 28, LOOKAHEAD = 256, ROUTE = 0xffccff3f;
+        private final float[] data = new float[HEADER + 2 * LOOKAHEAD];
+        private final Path navigation = new Path();
         // Same layout as panel.rs. MENU = 0 shows the map, 1..9 selects a row.
         private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, RESET = 17, AGENT = 18;
         private static final int FPS_LIMIT = 19, SPEED_FOV = 20, CHASE_LAG = 21;
         private static final int WORLD = 22, REVISION = 23;
-        private static final String[] WORLDS = {"", "Test grounds", "Tokyo", "Local map", "Invalid map"};
-        // Palette and packed geometry come from panel.rs. Cache geometry once
-        // per world. A map frame only changes the world-to-screen transform.
+        private static final String[] WORLDS = {"", "Tokyo Bay", "Tokyo", "Local map", "Invalid map"};
+        // Palette and packed geometry come from panel.rs. Build paths once;
+        // only the active route and the world-to-screen transform change.
         private static final int[] ROAD = {
             0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5,
-            0xff66b9b6, 0xffb4895e, MINT
+            0xff66b9b6, 0xffb4895e, 0xffff719d, 0xffffd46b, 0xff69dbff, 0xffb9dd77, 0xffe69259,
+            0xffc2a2ff, 0xffcedfff, 0xffffcc83, MINT, MINT
         };
         private static final String[] AREA = {
-            "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "MOUNTAINS", "PROVING GROUND", "TOKYO", "LOCAL MAP"
+            "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "HILL", "PROVING GROUND",
+            "GRAVEL PAD", "ARCADE", "TEMPLE", "HARBOR", "FIELDS", "TRAIL", "PASS", "SUMMIT", "BEACH",
+            "TOKYO", "LOCAL MAP"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {
@@ -189,7 +195,9 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
 
         private final Path circuit = new Path(), bridge = new Path(), arrow = new Path();
         private final Path markings = new Path(), grid = new Path();
-        private final Path buildings = new Path(), fences = new Path();
+        private final Path buildings = new Path(), fences = new Path(), water = new Path();
+        private final Path flyover = new Path(), landmarks = new Path(), sand = new Path();
+        private float flyoverWidth;
         private final ArrayList<Street> streets = new ArrayList<>();
         private float zoom;
         private long previousFrame;
@@ -235,6 +243,11 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             grid.rewind();
             buildings.rewind();
             fences.rewind();
+            water.rewind();
+            sand.rewind();
+            landmarks.rewind();
+            flyover.rewind();
+            flyoverWidth = 0;
             streets.clear();
             district = null;
             previousFrame = 0;
@@ -270,22 +283,41 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             for (int i = 1 + 5 * n; i + 5 < points.length; i += 6) {
                 int kind = (int) points[i];
                 float width = points[i+1];
-                if (kind == -1) {
-                    // A corner from the facade normal and its perpendicular.
-                    // Quarter turns yield the other corners of this footprint.
+                if (kind == -1 || kind == -5) {
+                    // Reconstruct each rectangular footprint from its full
+                    // depth vector and the width perpendicular to it.
                     float x = points[i+2], z = points[i+3];
-                    float dx = (points[i+4] + points[i+5]) * width * 0.5f;
-                    float dz = (points[i+5] - points[i+4]) * width * 0.5f;
-                    buildings.moveTo(x + dx, z + dz);
-                    buildings.lineTo(x - dz, z + dx);
-                    buildings.lineTo(x - dx, z - dz);
-                    buildings.lineTo(x + dz, z - dx);
+                    float dx = points[i+4] * 0.5f, dz = points[i+5] * 0.5f;
+                    float ratio = width * 0.5f / (float) Math.hypot(dx, dz);
+                    float wx = dx * ratio, wz = dz * ratio;
+                    buildings.moveTo(x + dx - wz, z + dz + wx);
+                    buildings.lineTo(x + dx + wz, z + dz - wx);
+                    buildings.lineTo(x - dx + wz, z - dz - wx);
+                    buildings.lineTo(x - dx - wz, z - dz + wx);
                     buildings.close();
+                    if (kind == -5) {
+                        landmarks.moveTo(x, z - 7);
+                        landmarks.lineTo(x + 7, z);
+                        landmarks.lineTo(x, z + 7);
+                        landmarks.lineTo(x - 7, z);
+                        landmarks.close();
+                    }
                     continue;
                 }
                 if (kind == -2) {
                     fences.moveTo(points[i+2], points[i+3]);
                     fences.lineTo(points[i+4], points[i+5]);
+                    continue;
+                }
+                if (kind == -3 || kind == -6) {
+                    Path surface = kind == -3 ? water : sand;
+                    surface.addRect(points[i+2], points[i+3], points[i+4], points[i+5], Path.Direction.CW);
+                    continue;
+                }
+                if (kind == -4) {
+                    flyover.moveTo(points[i+2], points[i+3]);
+                    flyover.lineTo(points[i+4], points[i+5]);
+                    flyoverWidth = width;
                     continue;
                 }
                 if (kind < 0 || kind >= ROAD.length) continue;
@@ -421,13 +453,29 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             c.drawLine(110, bottom - 34, 110 + bar, bottom - 34, ink);
             c.drawLine(110, bottom - 40, 110, bottom - 29, ink);
             c.drawLine(110 + bar, bottom - 40, 110 + bar, bottom - 29, ink);
+            if (data[SAMPLES] > 0) {
+                ink.setColor(BG);
+                c.drawRoundRect(720, bottom - 53, 855, bottom - 16, 10, 10, ink);
+                ink.setTextAlign(Paint.Align.RIGHT);
+                value(c, DISTANCE, 0, 812, bottom - 28, 20, ROUTE);
+                ink.setTextAlign(Paint.Align.LEFT);
+                label(c, "m", 819, bottom - 28, 18, TEXT);
+            }
         }
 
         private void drawPractice(Canvas c) {
             ink.setStyle(Paint.Style.FILL);
+            ink.setColor(0xff164461);
+            c.drawPath(water, ink);
+            ink.setColor(0xff634f41);
+            c.drawPath(sand, ink);
             ink.setColor(0xff32465d);
             c.drawPath(buildings, ink);
             stroke(c, buildings, 0xff65819e, 1.3f / zoom);
+            stroke(c, landmarks, BG, 4 / zoom);
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(0xffffdc88);
+            c.drawPath(landmarks, ink);
             stroke(c, fences, 0xffbc8668, 2 / zoom);
             stroke(c, circuit, BG, 5 / zoom);
             ink.setStyle(Paint.Style.FILL);
@@ -446,11 +494,27 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 }
             }
             ink.setStrokeCap(Paint.Cap.BUTT);
+            stroke(c, flyover, BG, flyoverWidth + 6 / zoom);
+            stroke(c, flyover, 0xfff2f9ff, flyoverWidth);
             stroke(c, bridge, BG, 16 + 6 / zoom);
             stroke(c, bridge, 0xfff2f9ff, 16);
             stroke(c, markings, 0x88091c32, 1.7f / zoom);
             gate(c, START, MINT, "START");
             gate(c, FINISH, ROAD[1], "FINISH");
+            if (data[SAMPLES] > 0) {
+                navigation.rewind();
+                navigation.moveTo(data[0], data[1]);
+                for (int i = 0; i < data[SAMPLES]; i++) {
+                    navigation.lineTo(data[HEADER + 2*i], data[HEADER + 2*i + 1]);
+                }
+                stroke(c, navigation, BG, 12 / zoom);
+                stroke(c, navigation, ROUTE, 7 / zoom);
+                ink.setStyle(Paint.Style.FILL);
+                ink.setColor(BG);
+                c.drawCircle(data[PIN_X], data[PIN_Z], 14 / zoom, ink);
+                ink.setColor(ROUTE);
+                c.drawCircle(data[PIN_X], data[PIN_Z], 10 / zoom, ink);
+            }
         }
 
         private static final int RESET_ROW = 7, WORLD_ROW = 8;
@@ -600,7 +664,12 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 if (revision == failed) return;
                 try {
                     float[] points = route(revision);
-                    if (points == null || points.length < 6) return;
+                    if (points == null) return;
+                    if (points.length < 6) {
+                        // A triangle map can omit minimap spans. Keep the main HUD.
+                        failed = revision;
+                        return;
+                    }
                     buildMap(points);
                     displayed = revision;
                 } catch (OutOfMemoryError | IllegalArgumentException error) {

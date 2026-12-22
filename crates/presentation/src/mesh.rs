@@ -16,6 +16,7 @@ const HOT: u32 = 0xff4537;
 #[derive(Default)]
 pub(super) struct Mesh {
     pub verts: Vec<Vertex>,
+    pub lods: Vec<crate::visibility::Level>,
     pub layer: u32,
 }
 fn color(n: u32) -> [f32; 3] {
@@ -61,7 +62,7 @@ impl Mesh {
             tint,
         );
     }
-    fn block(&mut self, center: Point, size: Point, tint: u32) {
+    pub(super) fn block(&mut self, center: Point, size: Point, tint: u32) {
         let [x, y, z] = center;
         let [w, h, d] = size;
         self.panel(x - w / 2., y - h / 2., z + d / 2., w, h, tint);
@@ -646,28 +647,84 @@ fn landscape(m: &mut Mesh, track: &Track) {
     use std::f32::consts::TAU;
     // Fog is evaluated per vertex, so use a grid even on a level infield.
     let start = m.verts.len();
-    for x in -93..28 {
-        for z in -42..31 {
-            let tint = if x < -32 && z < -14 {
+    use simulation::District;
+    // The land stops at the quay. Leave an open channel under both decks.
+    for i in -175..42 {
+        let x = i as f32 * 50.;
+        for j in -98..60 {
+            let z = j as f32 * 50.;
+            if (-2650. ..-2100.).contains(&x) && (-1000. ..=-450.).contains(&z) {
+                continue;
+            }
+            if (x >= District::SEA_WEST && z <= District::BEACH_NORTH) || (x >= -300. && z <= -550.)
+            {
+                continue;
+            }
+            if x >= District::BAY_WEST && z > District::BAY_NORTH && z <= District::BAY_SOUTH {
+                continue;
+            }
+            let urban = ((-1675. ..-250.).contains(&x)
+                && z <= -300.
+                && z > District::BAY_SOUTH
+                && (z <= -800. || x >= -1000.))
+                || ((-2250. ..-400.).contains(&x) && z <= District::BAY_NORTH && z > -3100.);
+            let tint = if urban {
+                0x928d89
+            } else if x < -3500. || x < -1024. && z < -448. {
                 0x658554
             } else {
                 0x8ea659
             };
-            m.slab(x as f32 * 32., -0.14, z as f32 * 32., 32., 32., tint);
+            let tile = m.verts.len();
+            if (-3500. ..-2700.).contains(&x) && (-1900. ..=0.).contains(&z) {
+                for dx in [0., 25.] {
+                    for dz in [0., -25.] {
+                        m.slab(x + dx, -0.14, z + dz, 25., 25., tint);
+                    }
+                }
+            } else {
+                m.slab(x, -0.14, z, 50., 50., tint);
+            }
+            m.tile(
+                tile,
+                if urban {
+                    jh_art::CONCRETE
+                } else {
+                    jh_art::GRASS
+                },
+                5.,
+            );
         }
     }
-    m.tile(start, jh_art::GRASS, 5.);
     terrain::drape(m, start, 0.042);
-    // Continue the flat, fully fogged apron to the camera far plane even at
-    // the edge of the mountain course and at the mile turnaround.
-    for (x, z, w, h) in [
-        (-4100., 960., 1124., 2336.),
-        (896., 960., 1200., 2336.),
-        (-4100., -1376., 6196., 1200.),
-        (-4100., 2160., 6196., 1200.),
-    ] {
-        m.slab(x, -0.14, z, w, h, 0x8ea659);
+    // Outer sea and a receding headland. The near quays retain their own
+    // deeper water plane and the surf uses a separate foamy shoreline.
+    for i in 0..48 {
+        let x = -300. + i as f32 * 200.;
+        for j in 0..18 {
+            let z = -550. - j as f32 * 200.;
+
+            m.slab(x, -4.05, z, 200., 200., 0x236789);
+        }
     }
+    for i in 0..81 {
+        m.slab(
+            -3000. + i as f32 * 150.,
+            -4.2,
+            -4000.,
+            150.,
+            5500.,
+            0x25678a,
+        );
+    }
+    for j in 0..69 {
+        m.block(
+            [-300., -2.1, -575. - 50. * j as f32],
+            [1.5, 4., 50.],
+            0x6a7785,
+        );
+    }
+    group_static(m, start);
     race_flags(m, track);
     let mut seed = 317u32;
     let mut random = || {
@@ -685,7 +742,11 @@ fn landscape(m: &mut Mesh, track: &Track) {
         let at = |k: usize| {
             let a = TAU * (k % 224) as f32 / 224.;
             let t = a + phase;
+            // Sparse headlands in the east, open ocean to the north.
+            let coast = ((a.sin() + 0.68) * 1.25).clamp(0., 1.);
             let h = base
+                * coast
+                * (1. - 0.79 * a.cos().max(0.))
                 * (1.
                     + 0.28 * (3. * t).sin()
                     + 0.19 * (7. * t).cos()
@@ -697,14 +758,14 @@ fn landscape(m: &mut Mesh, track: &Track) {
         for i in 0..224 {
             let a = at(i);
             let b = at(i + 1);
-            let floor = |v: Point| [v[0], -0.023 * radius, v[2]];
+            let floor = |v: Point| [v[0], -0.20 * radius, v[2]];
             for (p, col, u) in [
                 (a, tint, i),
                 (b, tint, i + 1),
-                (floor(b), 0xe2af99, i + 1),
+                (floor(b), 0x5485a0, i + 1),
                 (a, tint, i),
-                (floor(b), 0xe2af99, i + 1),
-                (floor(a), 0xe2af99, i),
+                (floor(b), 0x5485a0, i + 1),
+                (floor(a), 0x5485a0, i),
             ] {
                 // The last column is a whole number of repeats around the horizon.
                 m.verts.push(Vertex {
@@ -813,12 +874,12 @@ fn landscape(m: &mut Mesh, track: &Track) {
         }
         m.tile(crown, jh_art::FOLIAGE, 3.);
     }
-    group_vegetation(m, start);
+    group_static(m, start);
 }
 
 // Scatter is random, while visibility batches are contiguous. Keep nearby
-// foliage together, preserving the draw order within each 64 m square.
-fn group_vegetation(m: &mut Mesh, start: usize) {
+// geometry together, preserving the draw order within each 64 m square.
+fn group_static(m: &mut Mesh, start: usize) {
     fn interleave(v: u32) -> u32 {
         let v = (v | v << 4) & 0x0f0f;
         let v = (v | v << 2) & 0x3333;
@@ -828,7 +889,7 @@ fn group_vegetation(m: &mut Mesh, start: usize) {
     debug_assert!(tail.is_empty());
     triangles.sort_by_cached_key(|tri| {
         let [x, _, z] = tri[0].p;
-        let cell = |p: f32| interleave(((p + 4096.) / 64.) as u32);
+        let cell = |p: f32| interleave(((p + 8192.) / 64.) as u32);
         cell(x) | (cell(z) << 1)
     });
 }

@@ -1,6 +1,7 @@
+pub(crate) mod atlas;
 use super::{PauseView, Stats, mesh::Mesh};
 use model::Input;
-use simulation::{RoadKind, Simulation};
+use simulation::{District, RoadKind, Simulation};
 
 // 3x5 pixel lettering shared by the telemetry overlay and the number plate.
 fn glyph(c: char) -> u16 {
@@ -43,6 +44,7 @@ fn glyph(c: char) -> u16 {
         '/' => 0o11244,
         '%' => 0o51245,
         '-' => 0o00700,
+        '+' => 0o02720,
         '<' => 0o12421,
         '>' => 0o42124,
         '.' => 0o00002,
@@ -56,6 +58,27 @@ fn physics_line(stats: &Stats) -> String {
         Some(ms) if ms < 1. => format!("PHYS {hz:3.0} HZ {ms:6.4} MS/STEP"),
         Some(ms) => format!("PHYS {hz:3.0} HZ {:6.2} MS/STEP", ms.min(999.99)),
         None => format!("PHYS {hz:3.0} HZ     -- MS/STEP"),
+    }
+}
+
+// Six characters fit between the left margin and the vehicle selector.
+fn area(kind: RoadKind) -> (&'static str, u32) {
+    match kind {
+        RoadKind::Mile => ("MILE", 0x63edc8),
+        RoadKind::Electric => ("NEON", 0xff90aa),
+        RoadKind::OldTown => ("TOWN", 0xbdabf7),
+        RoadKind::Rural => ("FARMS", 0x87c995),
+        RoadKind::Hill => ("HILL", 0xe695ed),
+        RoadKind::Gravel => ("DIRT", 0xe7ae77),
+        RoadKind::Proving => ("TEST", 0x66b9b6),
+        RoadKind::Arcade => ("ARCADE", 0xff719d),
+        RoadKind::Temple => ("TEMPLE", 0xffd46b),
+        RoadKind::Harbor => ("HARBOR", 0x69dbff),
+        RoadKind::Fields => ("FIELDS", 0xb9dd77),
+        RoadKind::Trail => ("TRAIL", 0xe69259),
+        RoadKind::Pass => ("PASS", 0xc2a2ff),
+        RoadKind::Summit => ("SUMMIT", 0xcedfff),
+        RoadKind::Beach => ("BEACH", 0xffcc83),
     }
 }
 
@@ -97,6 +120,10 @@ pub fn draw(
         pause(m, w, h, s, menu, stats.lower_panel);
         return;
     }
+    if sim.atlas.open {
+        atlas::draw(m, w, h, s, sim);
+        return;
+    }
     let ink = 0x111d31;
     let light = 0xfff2d8;
     let mint = 0x63edc8;
@@ -105,6 +132,12 @@ pub fn draw(
     let mut bar = |x: f32, y: f32, w: f32, h: f32, t| m.panel(x * s, y * s, 0., w * s, h * s, t);
     bar(24., 24., 258., 40., ink);
     bar(24., 24., 6., 40., 0xff4c36);
+    if sim.track.map.is_none() {
+        bar(292., 24., 154., 40., ink);
+    }
+    if sim.atlas.target.is_some() {
+        bar(292., 64., 154., 36., ink);
+    }
     if !stats.lower_panel {
         bar(r - 337., 24., 337., 64., ink);
         bar(24., b - 148., 244., 148., ink);
@@ -134,12 +167,19 @@ pub fn draw(
     } else {
         bar(24., 100., 258., 28., ink);
     }
+    if sim.atlas.target.is_some() {
+        atlas::distance(m, sim.atlas.distance, 303., 73., s);
+    }
     let unit = 3.;
     let mut text = |x: f32, y: f32, t: &str, scale: f32, tint| {
         label(m, t, [x * s, y * s, 0.], scale * s, 1., tint)
     };
     text(44., 36., "JAPAN HORIZON", unit, light);
     text(211., 36., env!("CARGO_PKG_VERSION"), unit, mint);
+    if sim.track.map.is_none() {
+        text(303., 36., "VIEW/M  MAP", unit, mint);
+    }
+
     text(
         r - 234.,
         b - 52.,
@@ -151,23 +191,20 @@ pub fn draw(
         7.,
         ink,
     );
-    let lap = match sim.road_kind() {
-        _ if sim.track.map.is_some() => if sim.track.map.as_ref().is_some_and(|map| map.tokyo()) {
-            "TOKYO"
-        } else {
-            "LOCAL"
-        }
-        .into(),
-        None => format!("LAP {:02}", sim.laps + 1),
-        Some(RoadKind::Mile) => "MILE".into(),
-        Some(RoadKind::Electric) => "NEON".into(),
-        Some(RoadKind::OldTown) => "TOWN".into(),
-        Some(RoadKind::Rural) => "FARMS".into(),
-        Some(RoadKind::Hill) => "PASS".into(),
-        Some(RoadKind::Gravel) => "DIRT".into(),
-        Some(RoadKind::Proving) => "TEST".into(),
-    };
-    text(45., 73., &lap, unit, mint);
+    if let Some(map) = &sim.track.map {
+        text(
+            45.,
+            73.,
+            if map.tokyo() { "TOKYO" } else { "LOCAL" },
+            unit,
+            mint,
+        );
+    } else if let Some(kind) = sim.road_kind() {
+        let (name, tint) = area(kind);
+        text(45., 73., name, unit, tint);
+    } else {
+        text(45., 73., &format!("LAP {:02}", sim.laps + 1), unit, mint);
+    }
     let name = sim.setup().base.label();
     text(126., 73., "<", unit, mint);
     text(200. - (name.len() * 6) as f32, 73., name, unit, light);
@@ -437,6 +474,11 @@ fn map_patch(m: &mut Mesh, quad: [[f32; 2]; 4], origin: [f32; 2], scale: f32, ti
     }
 }
 
+const WATER: u32 = 0x164461;
+const OVERPASS: u32 = 0xf2f9ff;
+const LANDMARK: u32 = 0xffdc88;
+const SAND: u32 = 0x634f41;
+
 fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
     let car = &sim.car;
     let (sin, cos) = car.yaw.sin_cos();
@@ -493,35 +535,124 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
                 tint,
             );
         }
+    } else {
+        geography(sim, [car.x, car.z], zoom, 142. / zoom, map, |quad, tint| {
+            map_patch(m, quad, origin, s, tint)
+        });
     }
-    let mut patch = |quad, tint| map_patch(m, quad, origin, s, tint);
-    for p in &sim.track.district.plots {
-        let [x, z] = p.centre;
-        if (x - car.x).abs().max((z - car.z).abs()) * zoom > 155. {
-            continue;
-        }
-        let [dx, dz] = p.facing.map(|a| a * p.width * 0.5);
+    for (r, tint) in [(12., 0x10172b), (9., 0xff553e)] {
+        let at = |x: f32, y: f32| [(origin[0] + r * x) * s, (origin[1] + r * y) * s, 0.];
+        m.tri(at(0., -1.), at(0.77, 0.8), at(-0.77, 0.8), tint);
+    }
+}
+
+const ROUTE: u32 = 0xccff3f;
+
+/// Map coordinates are logical HUD pixels. Only the instrument panel
+/// needs CPU clipping. The north-up atlas can use the whole framebuffer.
+fn geography(
+    sim: &Simulation,
+    [cx, cz]: [f32; 2],
+    zoom: f32,
+    radius: f32,
+    map: impl Fn(f32, f32) -> [f32; 2],
+    mut patch: impl FnMut([[f32; 2]; 4], u32),
+) {
+    // The road layer crosses the bay and traces routes on the open sand.
+    for (west, north, east, south, tint) in [
+        (
+            District::BAY_WEST,
+            District::BAY_NORTH,
+            16000.,
+            District::BAY_SOUTH,
+            WATER,
+        ),
+        (
+            District::SEA_WEST,
+            -16000.,
+            16000.,
+            District::BEACH_NORTH,
+            WATER,
+        ),
+        (
+            District::PACIFIC_WEST,
+            District::BEACH_NORTH,
+            16000.,
+            District::PACIFIC_SOUTH,
+            WATER,
+        ),
+        (
+            District::BEACH_WEST,
+            District::BEACH_NORTH,
+            District::BEACH_EAST,
+            District::BEACH_SOUTH,
+            SAND,
+        ),
+    ] {
         patch(
             [
-                map(x + dx - dz, z + dz + dx),
-                map(x + dx + dz, z + dz - dx),
-                map(x - dx + dz, z - dz - dx),
-                map(x - dx - dz, z - dz + dx),
+                map(west, north),
+                map(east, north),
+                map(east, south),
+                map(west, south),
+            ],
+            tint,
+        );
+    }
+    if zoom > 0.18 && (District::RAIL_X - cx).abs() <= radius {
+        // The rail line crosses several surface streets on an elevated deck.
+        for i in 0..48 {
+            let z = -1502. + 24. * i as f32;
+            let x = District::RAIL_X;
+            let r = 1. / zoom;
+            patch(
+                [
+                    map(x - r, z),
+                    map(x + r, z),
+                    map(x + r, z + 12.),
+                    map(x - r, z + 12.),
+                ],
+                0x98abc4,
+            );
+        }
+    }
+    for p in &sim.track.district.plots {
+        let [x, z] = p.centre;
+        if zoom < 0.18 || (x - cx).abs().max((z - cz).abs()) > radius + p.radius() {
+            continue;
+        }
+        let [dx, dz] = p.facing.map(|a| a * p.depth() * 0.5);
+        let [wx, wz] = p.facing.map(|a| a * p.width * 0.5);
+        patch(
+            [
+                map(x + dx - wz, z + dz + wx),
+                map(x + dx + wz, z + dz - wx),
+                map(x - dx + wz, z - dz - wx),
+                map(x - dx - wz, z - dz + wx),
             ],
             0x454459,
         );
+        if p.is_landmark() {
+            let [cx, cy] = map(x, z);
+            for (r, tint) in [(5., 0x10172b), (3.5, LANDMARK)] {
+                patch(
+                    [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]],
+                    tint,
+                );
+            }
+        }
     }
     let points = &sim.track.points;
     for i in (0..points.len()).step_by(4) {
         let a = points[i];
-        if (a.x - car.x).abs().max((a.z - car.z).abs()) * zoom > 185. {
+        if (a.x - cx).abs().max((a.z - cz).abs()) > radius + 55. {
             continue;
         }
         let b = points.get(i + 4).unwrap_or(&points[0]);
         let edge = |p: simulation::Point, d: f32| {
             map(
-                p.x + p.yaw.cos() * p.half_width * d,
-                p.z + p.yaw.sin() * p.half_width * d,
+                p.x + p.yaw.cos() * p.half_width.max(1.1 / zoom) * d,
+                p.z + p.yaw.sin() * p.half_width.max(1.1 / zoom) * d,
             )
         };
         patch(
@@ -532,25 +663,21 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
     for road in &sim.track.district.roads {
         let [x, z] = road.a;
         let [u, v] = road.b;
-        let radius = 142. / zoom + road.half_width;
-        if car.x < x.min(u) - radius
-            || car.x > x.max(u) + radius
-            || car.z < z.min(v) - radius
-            || car.z > z.max(v) + radius
+        let radius = radius + road.half_width;
+        if cx < x.min(u) - radius
+            || cx > x.max(u) + radius
+            || cz < z.min(v) - radius
+            || cz > z.max(v) + radius
         {
             continue;
         }
-        let r = road.half_width;
+        let r = road.half_width.max(1.1 / zoom);
         let k = r / (u - x).hypot(v - z);
         let (dx, dz) = ((v - z) * k, (x - u) * k);
-        let tint = match road.kind {
-            RoadKind::Mile => 0x63edc8,
-            RoadKind::Gravel => 0xe7ae77,
-            RoadKind::Proving if road.is_loose() => 0xb4895e,
-            RoadKind::Proving => 0x66b9b6,
-            RoadKind::Electric => 0xff90aa,
-            RoadKind::Hill => 0xe695ed,
-            _ => 0xabb8d1,
+        let tint = if road.is_pad() && road.is_loose() {
+            0xb4895e
+        } else {
+            area(road.kind).1
         };
         patch(
             [
@@ -561,19 +688,64 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
             ],
             tint,
         );
-        if r > 20. && !road.is_pad() {
-            for i in 0..8 {
-                let at = |j: i32| {
-                    let (sin, cos) = (j as f32 * std::f32::consts::PI / 8.).sin_cos();
-                    map(x + r * cos, z + r * sin)
-                };
-                patch([map(x, z), at(2 * i), at(2 * i + 1), at(2 * i + 2)], tint);
+        if road.is_flyover() {
+            // Only the center crosses another street. Keep both ramp joins open.
+            let north = District::CROSSING_Z - 90.;
+            let south = District::CROSSING_Z + 90.;
+            for (w, tint) in [(r + 2. / zoom, 0x111d31), (r, OVERPASS)] {
+                patch(
+                    [
+                        map(x - w, north),
+                        map(x + w, north),
+                        map(x + w, south),
+                        map(x - w, south),
+                    ],
+                    tint,
+                );
+            }
+        }
+        if road.half_width > 20. && !road.is_pad() {
+            for [x, z] in [road.a, road.b] {
+                for i in 0..8 {
+                    let at = |j: i32| {
+                        let (sin, cos) = (j as f32 * std::f32::consts::PI / 8.).sin_cos();
+                        map(x + r * cos, z + r * sin)
+                    };
+                    patch([map(x, z), at(2 * i), at(2 * i + 1), at(2 * i + 2)], tint);
+                }
             }
         }
     }
-    for (r, tint) in [(12., 0x10172b), (9., 0xff553e)] {
-        let at = |x: f32, y: f32| [(origin[0] + r * x) * s, (origin[1] + r * y) * s, 0.];
-        m.tri(at(0., -1.), at(0.77, 0.8), at(-0.77, 0.8), tint);
+    let Some([tx, tz]) = sim.atlas.target else {
+        return;
+    };
+    // Drop subpixel samples on long climbs. Extend each segment slightly
+    // at both ends to keep the line continuous through tight hairpins.
+    for (r, tint) in [(4., 0x0b1423), (2.3, ROUTE)] {
+        let mut a = map(sim.car.x, sim.car.z);
+        for (i, &[x, _, z]) in sim.atlas.route.iter().enumerate() {
+            let b = map(x, z);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx.hypot(dy);
+            if length < 0.01 || (length < 2.5 && i + 1 < sim.atlas.route.len()) {
+                continue;
+            }
+            if (x - cx).abs().max((z - cz).abs()) < radius + (length + 5.) / zoom {
+                let (u, v) = (dx / length, dy / length);
+                let end = |p: [f32; 2], back: f32, side: f32| {
+                    [p[0] + back * u - side * v, p[1] + back * v + side * u]
+                };
+                patch(
+                    [end(a, -r, r), end(a, -r, -r), end(b, r, -r), end(b, r, r)],
+                    tint,
+                );
+            }
+            a = b;
+        }
+    }
+    let [x, y] = map(tx, tz);
+    for (r, tint) in [(10., 0x0b1423), (7.5, ROUTE), (3.5, 0x0b1423)] {
+        patch([[x, y - r], [x + r, y], [x, y + r], [x - r, y]], tint);
     }
 }
 
@@ -718,7 +890,7 @@ mod tests {
         }
         stats.menu = Some(crate::PauseView {
             row: PauseView::WORLD_ROW,
-            world: Some("TEST GROUNDS"),
+            world: Some("TOKYO BAY"),
             ..menu
         });
         draw(&mut m, 1280., 720., &sim, Input::default(), &stats, false);
@@ -731,6 +903,85 @@ mod tests {
         assert_eq!(rows.count(), usize::from(PauseView::ROWS) + 1);
         agent_banner(&mut m, 1280., 720.);
         assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
+    }
+
+    #[test]
+    fn every_destination_has_a_readable_label_and_room_for_the_map() {
+        let mut sim = Simulation::default();
+        let mut street = crate::street::Street::default();
+        let mut mesh = Mesh::default();
+        for kind in RoadKind::ALL {
+            let (name, _) = area(kind);
+            assert!(name.len() <= 6 && name.chars().all(|c| glyph(c) != 0));
+            sim.travel(kind, 0.);
+            for speed in [0., 85.] {
+                sim.car.speed = speed;
+                draw(
+                    &mut mesh,
+                    1280.,
+                    720.,
+                    &sim,
+                    Input::default(),
+                    &Stats::default(),
+                    true,
+                );
+                agent_banner(&mut mesh, 1280., 720.);
+                street.draw(&mut mesh, &sim);
+                assert!(
+                    size_of_val(mesh.verts.as_slice()) as u64 + 128 * 1024 <= crate::HUD_BYTES,
+                    "{kind:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn navigator_clips_to_the_map_and_preserves_bridge_draw_order() {
+        let mut sim = Simulation::default();
+        let mut mesh = Mesh::default();
+        let rgb = |n: u32| [16, 8, 0].map(|shift| ((n >> shift) & 255u32) as f32 / 255.);
+        for x in District::BRIDGES {
+            sim.car.x = x;
+            sim.car.z = (District::BAY_NORTH + District::BAY_SOUTH) * 0.5;
+            sim.car.yaw = 0.7;
+            mesh.verts.clear();
+            navigator(&mut mesh, &sim, 148., 1.);
+            let colors = mesh.verts.iter().map(|v| v.color);
+            let water = colors.clone().rposition(|c| c == rgb(WATER)).unwrap();
+            let deck = colors
+                .clone()
+                .position(|c| c == rgb(area(RoadKind::Harbor).1))
+                .unwrap();
+            assert!(water < deck);
+            for v in &mesh.verts {
+                assert!((27.99..=264.01).contains(&v.p[0]));
+                assert!((3.99..=144.01).contains(&v.p[1]));
+            }
+        }
+        sim.car.x = District::FLYOVER_X;
+        sim.car.z = District::CROSSING_Z;
+        mesh.verts.clear();
+        navigator(&mut mesh, &sim, 148., 1.);
+        let colors = mesh.verts.iter().map(|v| v.color);
+        let street = colors
+            .clone()
+            .rposition(|c| c == rgb(area(RoadKind::Harbor).1))
+            .unwrap();
+        let flyover = colors.clone().position(|c| c == rgb(OVERPASS)).unwrap();
+        assert!(street < flyover);
+
+        sim.travel(RoadKind::Arcade, 0.);
+        mesh.verts.clear();
+        navigator(&mut mesh, &sim, 148., 1.);
+        assert!(mesh.verts.iter().any(|v| v.color == rgb(LANDMARK)));
+
+        sim.travel(RoadKind::Beach, 0.);
+        sim.car.z = District::BEACH_NORTH + 70.;
+        mesh.verts.clear();
+        navigator(&mut mesh, &sim, 148., 1.);
+        for tint in [WATER, SAND, area(RoadKind::Beach).1] {
+            assert!(mesh.verts.iter().any(|v| v.color == rgb(tint)));
+        }
     }
 
     #[test]

@@ -177,7 +177,7 @@ impl Client {
             self.menu
                 .district_path()
                 .filter(|path| path.is_file())
-                .map(|_| "TEST GROUNDS")
+                .map(|_| "TOKYO BAY")
         };
         if self.menu.row >= self.menu.rows() {
             self.menu.row = 0;
@@ -219,6 +219,9 @@ impl Client {
             }
         };
         self.sim.set_world(next);
+        if self.sim.track.map.is_none() {
+            self.sim.travel(simulation::RoadKind::Arcade, 0.);
+        }
         self.sync_track();
     }
 
@@ -237,13 +240,15 @@ impl Client {
     }
 
     pub(super) fn paused(&self) -> bool {
-        self.menu.open
+        self.menu.open || self.sim.atlas.open
     }
     pub(super) fn input_epoch(&self) -> u32 {
         self.menu.epoch
     }
 
-    fn set_pause(&mut self, paused: bool) {
+    pub(super) fn set_pause(&mut self, paused: bool) {
+        self.sim.atlas.open = false;
+        self.pan = Default::default();
         self.menu.open = paused;
         self.menu.row = 0;
         if paused {
@@ -262,7 +267,7 @@ impl Client {
         self.stats.input_ms = None;
     }
 
-    fn local_menu_allowed(&self) -> bool {
+    pub(super) fn local_menu_allowed(&self) -> bool {
         #[cfg(feature = "debug-api")]
         if self.debug.agent_active() {
             return false;
@@ -271,7 +276,7 @@ impl Client {
     }
 
     pub(super) fn menu_tap(&mut self, row: u8, delta: i8) {
-        if !self.local_menu_allowed() || !self.paused() || row >= self.menu.rows() {
+        if !self.local_menu_allowed() || !self.menu.open || row >= self.menu.rows() {
             return;
         }
         if row != self.menu.row {
@@ -304,7 +309,10 @@ impl Client {
             self.set_pause(!self.menu.open);
             return;
         }
-        if !self.paused() {
+        if !self.menu.open {
+            if self.sim.atlas.open && button == Back {
+                self.set_pause(false);
+            }
             return;
         }
         match button {
@@ -511,7 +519,7 @@ mod tests {
         game.menu_button(Start);
         game.menu_button(Up);
         assert_eq!(game.menu.row, PauseView::WORLD_ROW);
-        assert_eq!(game.menu.world, Some("TEST GROUNDS"));
+        assert_eq!(game.menu.world, Some("TOKYO BAY"));
         game.menu_button(Accept);
         assert_eq!(game.menu.world, Some("INVALID MAP"));
         fs::File::create(&path)
@@ -544,6 +552,8 @@ mod tests {
         let map = BakedMap::new(spawn, vec![], vec![], terrain);
         game.sim.set_world(Some(std::sync::Arc::new(map)));
         game.sync_track();
+        game.map_action(presentation::MapHit::Toggle);
+        assert!(!game.paused());
         game.menu_button(Start);
         assert_eq!(game.menu.view(true, true).unwrap().world, Some("LOCAL MAP"));
         let (row, delta) = presentation::pause_hit(0.735, 0.83).unwrap();
@@ -551,6 +561,7 @@ mod tests {
         game.menu_tap(row, delta);
         assert!(game.paused() && game.sim.track.map.is_none());
         assert!(game.menu.world.is_none());
+        assert_eq!(game.sim.road_kind(), Some(simulation::RoadKind::Arcade));
         assert_eq!(game.menu.row, 0);
         assert_eq!(game.sim.car.speed, 0.);
         assert_eq!(game.sim.setup().base, simulation::Base::B600);
@@ -568,7 +579,7 @@ mod tests {
         game.load_settings(path.parent().unwrap().parent().unwrap().to_path_buf());
         assert_eq!(game.menu.district_path().unwrap(), path);
         game.menu_button(Start);
-        assert_eq!(game.menu.world, Some("TEST GROUNDS"));
+        assert_eq!(game.menu.world, Some("TOKYO BAY"));
         game.menu_button(Up);
         game.menu_button(Accept);
         assert!(game.paused() && game.sim.track.map.is_some());
@@ -580,6 +591,9 @@ mod tests {
         game.menu_button(Accept);
         game.menu_button(Back);
         assert!(!game.paused() && game.sim.track.map.is_none());
+        assert_eq!(game.sim.road_kind(), Some(simulation::RoadKind::Arcade));
+        game.map_action(presentation::MapHit::Toggle);
+        assert!(game.sim.atlas.open);
         assert_eq!(game.sim.car.speed, 0.);
     }
 

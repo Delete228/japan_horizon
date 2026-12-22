@@ -6,7 +6,35 @@ use std::ops::Range;
 
 const BATCH_TRIANGLES: usize = 384;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Detail {
+    Full,
+    Trim,
+    Shell,
+    Roadside,
+}
+
+impl Detail {
+    fn visible(self, d2: f32) -> bool {
+        const NEAR: f32 = 215. * 215.;
+        const MID: f32 = 780. * 780.;
+        match self {
+            Self::Full => d2 < NEAR,
+            Self::Trim => (NEAR..MID).contains(&d2),
+            Self::Shell => d2 >= NEAR,
+            Self::Roadside => d2 < 1100. * 1100.,
+        }
+    }
+}
+
+pub(crate) struct Level {
+    pub vertices: Range<u32>,
+    pub centre: [f32; 2],
+    pub detail: Detail,
+}
+
 struct Batch {
+    level: Option<([f32; 2], Detail)>,
     vertices: Range<u32>,
     // Homogeneous AABB center and half-size. A zero half-size is a point.
     bounds: Option<(Vec4, Vec4)>,
@@ -42,6 +70,7 @@ impl Visibility {
                     )
                 });
                 batches.push(Batch {
+                    level: None,
                     vertices: start..end,
                     bounds,
                 });
@@ -51,7 +80,32 @@ impl Visibility {
         Self { batches }
     }
 
-    pub(super) fn visible(&self, vp: Mat4) -> impl Iterator<Item = Range<u32>> + '_ {
+    pub(super) fn compile(world: &[Vertex], levels: &[Level]) -> Self {
+        let mut cursor = levels
+            .first()
+            .map_or(world.len(), |l| l.vertices.start as usize);
+        let mut result = Self::new(&world[..cursor]);
+        for level in levels {
+            assert_eq!(cursor, level.vertices.start as usize);
+            let vertices = &world[cursor..level.vertices.end as usize];
+            let (mut lo, mut hi) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+            for v in vertices {
+                let p = Vec3::from(v.p);
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+            result.batches.push(Batch {
+                level: Some((level.centre, level.detail)),
+                vertices: level.vertices.clone(),
+                bounds: Some((((lo + hi) * 0.5).extend(1.), ((hi - lo) * 0.5).extend(0.))),
+            });
+            cursor = level.vertices.end as usize;
+        }
+        assert_eq!(cursor, world.len());
+        result
+    }
+
+    pub(super) fn visible(&self, vp: Mat4, eye: Vec3) -> impl Iterator<Item = Range<u32>> + '_ {
         // In wgpu clip space -w <= x,y <= w and 0 <= z <= w.
         let [x, y, z, w] = vp.transpose().to_cols_array_2d().map(Vec4::from);
         let planes = [w + x, w - x, w + y, w - y, z, w - z].map(|p| (p, p.abs()));
@@ -59,6 +113,19 @@ impl Visibility {
             .batches
             .iter()
             .filter_map(move |batch| {
+                if let Some(([x, z], detail)) = batch.level {
+                    let d2 = if detail == Detail::Roadside
+                        && let Some((_, radius)) = batch.bounds
+                    {
+                        ((x - eye.x).abs() - radius.x).max(0.).powi(2)
+                            + ((z - eye.z).abs() - radius.z).max(0.).powi(2)
+                    } else {
+                        (x - eye.x).powi(2) + (z - eye.z).powi(2)
+                    };
+                    if !detail.visible(d2) {
+                        return None;
+                    }
+                }
                 if let Some((center, extent)) = batch.bounds {
                     // Reject only when even the farthest corner along a plane
                     // normal is outside. Allow for float rounding at km scales.
@@ -100,7 +167,7 @@ mod tests {
     fn clip_volume_uses_zero_to_one_depth_and_keeps_straddling_triangles() {
         let shown = |tri: [Vertex; 3]| {
             Visibility::new(&tri)
-                .visible(Mat4::IDENTITY)
+                .visible(Mat4::IDENTITY, Vec3::ZERO)
                 .next()
                 .is_some()
         };
@@ -122,10 +189,34 @@ mod tests {
         assert!(shown(crossing));
         assert!(
             Visibility::new(&[])
-                .visible(Mat4::IDENTITY)
+                .visible(Mat4::IDENTITY, Vec3::ZERO)
                 .next()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn middle_and_far_views_share_one_shell_across_thresholds() {
+        let world = triangle([0., 0., 0.5], 1).repeat(3);
+        let levels: [Level; 3] = std::array::from_fn(|i| Level {
+            vertices: (3 * i) as u32..(3 * i + 3) as u32,
+            centre: [0.; 2],
+            detail: [Detail::Full, Detail::Trim, Detail::Shell][i],
+        });
+        let v = Visibility::compile(&world, &levels);
+        for (d, span) in [
+            (0., 0..3),
+            (214., 0..3),
+            (215., 3..9),
+            (779., 3..9),
+            (780., 6..9),
+            (7300., 6..9),
+        ] {
+            assert!(
+                v.visible(Mat4::IDENTITY, Vec3::X * d)
+                    .eq(std::iter::once(span))
+            );
+        }
     }
 
     #[test]
@@ -140,7 +231,7 @@ mod tests {
         scene.extend(triangle([90., 0., 0.], 1));
         scene.extend(triangle([0.; 3], 4));
         scene.extend(triangle([250., 0., 0.], 1));
-        let ranges: Vec<_> = Visibility::new(&scene).visible(vp).collect();
+        let ranges: Vec<_> = Visibility::new(&scene).visible(vp, Vec3::ZERO).collect();
         assert_eq!(ranges, [0..cut, cut + 3..cut + 6]);
     }
 
@@ -159,7 +250,7 @@ mod tests {
         ] {
             let vp = crate::camera::reversed_perspective(1., 16. / 9.)
                 * Mat4::look_to_rh(Vec3::new(x, 4., 0.), Vec3::X * dx, Vec3::Y);
-            let spans: Vec<_> = visibility.visible(vp).collect();
+            let spans: Vec<_> = visibility.visible(vp, Vec3::ZERO).collect();
             let count: usize = spans.iter().map(|s| s.len()).sum();
             println!(
                 "eye {x} dir {dx}: batches {}, draws {}, triangles {}/{}",

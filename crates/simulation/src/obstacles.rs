@@ -171,16 +171,27 @@ pub(super) fn resolve(
     let [rear, front, width] = collision::bounds(c);
     let radius = front.max(-rear).hypot(width);
     let center = [c.x, c.z];
-    let walls = district.plots.iter().filter_map(|plot| {
+    let nearby = district.index.near_plots(c.x, c.z);
+    let plots = (0..nearby.map_or(district.plots.len(), <[usize]>::len)).filter_map(|i| {
+        let plot = &district.plots[nearby.map_or(i, |indices| indices[i])];
         let delta = move_by(plot.centre, center, -1.);
-        let reach = radius + plot.width * std::f32::consts::FRAC_1_SQRT_2 + 0.08;
+        let reach = radius + plot.radius() + 0.08;
         (dot(delta, delta) <= reach * reach).then_some(Wall {
             center: plot.centre,
             facing: plot.facing,
-            half: [plot.width * 0.5; 2],
+            half: [plot.depth() * 0.5, plot.width * 0.5],
         })
     });
-    let impact = solids(c, walls, touching);
+    let fixtures = district.fixtures.iter().filter_map(|&[x, z, w, d]| {
+        ((center[0] - x).abs() <= w + radius && (center[1] - z).abs() <= d + radius).then_some(
+            Wall {
+                center: [x, z],
+                facing: [1., 0.],
+                half: [w, d],
+            },
+        )
+    });
+    let impact = solids(c, plots.chain(fixtures), touching);
     for (&position, post) in district.posts.iter().zip(posts) {
         post.update(c, position, radius);
     }
@@ -268,11 +279,14 @@ mod tests {
         c.z = 0.;
         c.yaw = 0.;
         let district = District {
+            index: Default::default(),
             roads: vec![],
             rails: vec![],
             fences: vec![],
             plots: vec![],
             posts: vec![],
+            props: vec![],
+            fixtures: vec![],
         };
         (c, district)
     }

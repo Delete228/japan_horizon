@@ -72,8 +72,13 @@ Editing a shared material changes every instance. Use seamless textures with gen
 | `PAINT` | [vehicles/paint.png](art/vehicles/paint.png) |
 | `MOUNTAINS` | [environment/mountains.png](art/environment/mountains.png) |
 | `SIDEWALK` | [materials/sidewalk.png](art/materials/sidewalk.png) |
+| `AD_H01`–`AD_H04`, `AD_H08`, `AD_V01`–`AD_V04` | [Building Studio signs](art/world/kit/v1/materials), horizontal 4∶1 and vertical 1∶4 |
+| `AD_P01`, `AD_P02`, `AD_P04` | [Building Studio posters](art/world/kit/v1/materials), 3∶4 |
+| `SHOP_01`, `SHOP_02`, `DOOR_01`, `WINDOW_03`, `LIT_03` | [Building Studio storefronts, door and glazing](art/world/kit/v1/materials) |
 
-The local district client also embeds the 67 [Studio kit materials](art/world/kit/v1/materials) as `KIT_` slots. A model names the kit texture by its lowercase directory name. For example, `window_01` maps to `KIT_WINDOW_01`. Shared uppercase names retain their existing slots. A new or revised texture requires matching art in the client and the offline compiler. [Building detail](docs/world/BAKING.md#building-detail) follows the three published Studio levels.
+For Building Studio slots, open the lowercase material folder and edit `albedo.png`. The game and the offline kit share those images. The Art Workshop shows them in the **Building Studio** section of its texture library.
+
+The client embeds all 67 [Studio kit materials](art/world/kit/v1/materials) as `KIT_` slots. The 17 short Rust names above are aliases for those same layers in Tokyo Bay. Look for the prefixed names in the Art Workshop. A model names the kit texture by its lowercase directory name. For example, `window_01` maps to `KIT_WINDOW_01`. Shared uppercase names retain their existing slots. A new or revised texture requires matching art in the client and the offline compiler. [Building detail](docs/world/BAKING.md#building-detail) follows the three published Studio levels.
 
 The current importer accepts single-frame PNGs with 8-bit RGB or fully opaque RGBA, up to 2048 × 2048 pixels and 20 MiB. Add a new slot to [SLOTS](crates/art/src/lib.rs) and to the relevant surface or style. To experiment separately, run `python3 tools/generate_starter_art.py` to recreate the starter set in `output/`. This leaves the artists’ PNGs in `art/` untouched.
 
@@ -99,3 +104,19 @@ Use these in-game hub positions when sizing wheel arches. Each template leaves 0
 | [Drift](art/vehicles/drift/template.glb) | ±0.75 | 0.324 | −1.3356 | 1.1844 |
 
 The [district generator](crates/presentation/src/mesh/district.rs) currently assembles individual buildings. You can change both the generator and the renderer to try new shapes, assembly rules or effects. Check any format changes against the game, the Art Workshop and the tests.
+
+## Practice map buildings
+
+The [practice map](crates/presentation/src/mesh/district/kit.rs) uses twelve reusable models from [Building Studio](tools/world-builder/README.md). The inputs are synthetic fixtures from kit revision 3 on grid `demo_grid`. The electronics street mixes four-, six- and nine-story shops on narrow, deep lots. The waterfront has glass offices, hotels and apartment towers. Tiled homes and timber shops frame the temple halls and five-story pagoda. Farmhouses and siding houses line the country roads. The [station square](crates/presentation/src/mesh/district/station.rs) has three custom landmarks. Edit their geometry in Rust.
+
+The [lot layout](crates/simulation/src/district/lots.rs) supplies the same oriented footprint for contact, map symbols and rendering. Use `Plot::width` along the facade and `Plot::depth()` toward the street. The street-facing lots use the Studio shells. Apartments and offices inside the blocks use simpler meshes. The baker joins adjacent shop wall panels that share a horizontal edge and continuous UVs.
+
+Edit the [model list and profiles](tools/world-builder/practice.py), then run these commands with Python 3.11 or later. The first replaces both generated files. The second only checks for differences.
+
+```sh
+python3 tools/world-builder/practice.py
+python3 tools/world-builder/practice.py --check
+cargo test -p presentation --locked studio_models_fit
+```
+
+The [model table](art/world/practice/models.rs) binds byte ranges in `geometry.bin` to materials and colors. Each vertex stores five little-endian 32-bit floats for local X, Y, Z and UV, centered on the lot with +Z toward the road. The game fits each shell to the lot and selects colors, glazing and signs by plot ID. The halls use the middle detail level to keep their steps and columns. The other models use the far silhouette with separate street details. Rebuild the game after changing geometry. Playing requires no Python or external map files.

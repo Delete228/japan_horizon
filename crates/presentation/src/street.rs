@@ -1,4 +1,5 @@
 //! Dynamic roadside geometry shares the overlay upload, but uses world depth.
+mod journey;
 use super::mesh::Mesh;
 use glam::Vec3;
 use simulation::{District, PostState, Simulation};
@@ -58,6 +59,11 @@ impl Street {
             if (x - c.x).powi(2) + (z - c.z).powi(2) < 95. * 95. {
                 bollard(mesh, [x, z], p);
             }
+        }
+        if sim.track.map.is_none() {
+            journey::guidance(mesh, sim);
+            journey::trains(mesh, sim);
+            journey::scenery(mesh, sim);
         }
         self.gravel(mesh, sim);
         mesh.layer = previous;

@@ -156,6 +156,14 @@ Captured in Building Studio on macOS ARM64 with WebGL 2. The 40 and 100 km/h app
 
 ## R-008
 
+**How dense should the shopping avenue be?** Compare the [Akihabara street map](https://akiba.or.jp/town/), [electronics district photographs](https://www.japan-guide.com/e/e3003.html), [temple district](https://www.japan-guide.com/e/e3004.html), [Daikoku PA](https://www.shutoko-sv.jp/pa/daikoku) and [Irohazaka](https://www.japan.travel/en/spot/301/). These are composition references. The playable region uses original geometry and lettering, synthetic fixtures and the existing [building kit](../../ART_GUIDE.md#practice-map-buildings). No photographs, street coordinates or imported map tiles are part of the scene.
+
+Compare the Arcade chase camera at rest and after 180 steps at 70% throttle. In the first pass the station stood behind a broad empty apron. Narrow, deep commercial parcels and tighter setbacks now frame the exit. A black-and-white crossing and the station clock mark the turn. At the summit the first panorama left daylight below the far ridgeline. The lower horizon and lighter haze now reveal the bay and tower between the slopes.
+
+On Apple M4, inspect the station, scramble, pagoda, double ramp and summit in the game. The full-screen route preview also has headless mesh checks. On AYN Thor the stationary Arcade start showed 119 FPS, 8.4 ms per frame and 120 Hz physics on the lower panel. This is a single sample. Sustained frame times, thermal behavior and physical controller feel still need a longer drive. The shoreline remains angular and distant buildings lose signage.
+
+## R-009
+
 **Studio buildings in the local district · 20 December 2026 · Codex · Pilot**
 
 Can we restore recognizable facade details while leaving driving conditions unchanged? Compare a fixed chase view, hood view and five stationary cameras in the same private Akihabara 5 × 5. The [new bake](../world/BAKING.md#studio-container) preserves the earlier driving core byte for byte. It streams the same published kit geometry used by the viewer. No new source art was added.

@@ -47,6 +47,22 @@ pub struct Pad {
     pub back: bool,
     pub accept: bool,
     pub stick_click: bool,
+    pub map: bool,
+    pub pan: [f32; 2],
+    pub zoom_in: bool,
+    pub zoom_out: bool,
+    pub jump: bool,
+    pub clear: bool,
+}
+
+impl Pad {
+    pub fn sticks(&mut self, left: [f32; 2], right: [f32; 2]) {
+        self.pan = if left[0].hypot(left[1]) >= right[0].hypot(right[1]) {
+            left
+        } else {
+            right
+        };
+    }
 }
 
 #[derive(Default)]
@@ -74,11 +90,17 @@ impl MenuEdges {
     }
 
     pub fn route(&mut self, game: &mut Client, pad: Pad, active: bool) {
-        let stick_click = pad.stick_click && !self.previous.stick_click;
+        let previous = self.previous;
+        let stick_click = pad.stick_click && !previous.stick_click;
         let action = self.sample(pad);
         let switch = matches!(action, Some(MenuButton::Left | MenuButton::Right));
         let local = active && !game.stats.agent_control;
         let paused = game.paused();
+        if local && (game.sim.atlas.open || (pad.map && !previous.map && !paused)) {
+            game.map_input(pad, previous, action);
+            game.selector.edge(pad.left, pad.right, pad.x);
+            return;
+        }
         if local
             && let Some(button) = action
             && (paused || matches!(button, MenuButton::Start))

@@ -34,9 +34,10 @@ For a square RGBA8 texture with a full mip chain, estimate the size in bytes as 
 | Scenario | Texture memory |
 |---|---:|
 | One layer at 256² / 512² / 1024² / 2048² | 0.33 / 1.33 / 5.33 / 21.33 MiB |
-| Starter set of 24 materials plus one white layer, all at 256² | 8,738,100 bytes ≈ 8.33 MiB |
-| Starter set with 67 Studio materials, 92 layers at 256² | 32,156,208 bytes ≈ 30.67 MiB |
-| Starter set of 25 layers increased to 512² | 33.33 MiB |
+| Starter set of 24 materials plus one white layer at 256² | 8,738,100 bytes ≈ 8.33 MiB |
+| Starter set with the 17 Studio materials used in Tokyo Bay, 42 layers at 256² | 14,680,008 bytes ≈ 14 MiB |
+| Current set with all 67 Studio materials including those 17, 92 layers at 256² | 32,156,208 bytes ≈ 30.67 MiB |
+| All 92 layers increased to 512² | ≈ 122.67 MiB |
 | 1,000 buildings, each with a unique 1024² facade, all loaded at once | 5.21 GiB |
 | The same buildings sharing 32 layers at 256² and one separate 1024² atlas | ≈ 16 MiB |
 

@@ -4,7 +4,7 @@
 
 **Authoring contract for the desktop world builder.** The builder takes stable, surveyed objects and approved edits. It selects a building recipe or a reusable model, assembles transport structures and fills in the neighborhood. It checks the whole site before baking. The game loads the result offline.
 
-This document defines the first kit and its input format. The [offline building tool and studio](../../tools/world-builder/README.md) implement the building kit, transport and landscape scenes, and [offline district review](authoring/README.md#review-a-district). The map producer supplies solved geometry, source evidence and transforms. Game integration remains separate. The current [starter importer](../../crates/art/src/lib.rs) still uses its three district palettes, fixed material slots, vending machine and cars. Existing game assets and formats stay unchanged.
+This document defines the first kit and its input format. The [offline building tool and studio](../../tools/world-builder/README.md) implement the building kit, transport and landscape scenes, and [offline district review](authoring/README.md#review-a-district). The map producer supplies solved geometry, source evidence and transforms. The [fictional practice map](../../ART_GUIDE.md#practice-map-buildings) uses twelve models generated from synthetic building fixtures. The [starter importer](../../crates/art/src/lib.rs) includes seventeen kit textures as named slots. Surveyed map integration remains separate.
 
 ## Start here
 
@@ -66,7 +66,7 @@ The private `build.json` fixes `schema = "jh.build.v1"`, `world_key` (variation 
 
 The desktop [map preview](../world/ENVIRONMENT.md) exports a subset of these site inputs. Its [appearance settings and approved reference profiles](../world/BUILDING_TRAITS.md) travel beside the site. Keep the preview manifest `draft.json` separate from the release manifest `build.json`. Only fields listed in section 5 can enter the kit's `appearance` object.
 
-The existing `jh-art check`, `view`, `bake` and hot reload do not discover these paths. The current [GLB loader](../../crates/art/src/author/glb.rs) has prop and car bounds. Use a dedicated building importer for full-size models. Do not shrink a temple to fit the car preview.
+The `jh-art check`, `view`, `bake` and hot reload paths only use kit textures explicitly listed in the starter importer. The current [GLB loader](../../crates/art/src/author/glb.rs) has prop and car bounds. Use a dedicated building importer for full-size models. Do not shrink a temple to fit the car preview.
 
 <a id="record"></a>
 ## 2. One building record

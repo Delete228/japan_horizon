@@ -238,11 +238,11 @@ impl City {
         }
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, vp: Mat4) -> (u32, u32) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, vp: Mat4, eye: Vec3) -> (u32, u32) {
         let mut draws = 0;
         let mut vertices = 0;
         for upload in self.chunks.iter().filter_map(|c| c.upload.as_ref()) {
-            let mut ranges = upload.visibility.visible(vp).peekable();
+            let mut ranges = upload.visibility.visible(vp, eye).peekable();
             if ranges.peek().is_some() {
                 pass.set_vertex_buffer(0, upload.buffer.slice(..));
                 for range in ranges {
@@ -996,7 +996,7 @@ mod tests {
             total += city.scratch.verts.len();
             resident += 1;
             visible += Visibility::new(&city.scratch.verts)
-                .visible(vp)
+                .visible(vp, eye)
                 .map(|r| r.len())
                 .sum::<usize>();
         }

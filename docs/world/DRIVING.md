@@ -25,7 +25,7 @@ For a device, use a local APK that accepts `JHMAP003`. Back up the previous map 
 python3 tools/world-store/install_map.py --serial SERIAL --map "$map"
 ```
 
-From practice use **Start → D-pad Up → A → Start**. Check for **TOKYO**. Switch back to practice first when replacing the district during a drive. Use [the regular installation procedure](BAKING.md#android) to restore a Studio bake. Automated live tests require the separate debug build, an active claim, a visible control badge and release in cleanup.
+From Tokyo Bay use **Start → D-pad Up → A → Start**. Check for **TOKYO**. Switch back to Tokyo Bay first when replacing the district during a drive. Use [the regular installation procedure](BAKING.md#android) to restore a Studio bake. Automated live tests require the separate debug build, an active claim, a visible control badge and release in cleanup.
 
 ## Build and runtime contract
 
@@ -69,6 +69,6 @@ The local 5 × 5 has 209,795 driving triangles, 833 solid boxes and zero buildin
 
 The remaining 135 probes involve 108 junctions. The driver left the pavement 89 times, recorded 25 contacts, failed to place the car 15 times, flagged three level discrepancies and timed out three times. Investigate the driving path alongside the geometry. Edobashi's fastest start hits a narrow ramp. The [upstream review](GAMEPLAY.md#pilot-results) still lists 11 openings and three missing turns in Akihabara. Those turns have no compiled route. Never add these different counts together or report all roads as verified.
 
-**Device baseline.** On AYN Thor, the 42,296,152-byte pilot completed 347.2 m in controlled eight-tick batches from rest with zero collisions or observed departures. A separate real-time acceleration test with MSAA 4× and a 120 FPS limit returned 118.5–120.0 FPS across three samples. Pause and resume worked. The normal four-ABI APK was then installed and the practice start verified. The physical controller was not exercised. An offscreen Metal sweep on Apple M4 over 6,561 positions peaked at 30.25 MiB of static geometry. These measurements apply to this pilot only.
+**Device baseline.** On AYN Thor, the 42,296,152-byte pilot completed 347.2 m in controlled eight-tick batches from rest with zero collisions or observed departures. A separate real-time acceleration test with MSAA 4× and a 120 FPS limit returned 118.5–120.0 FPS across three samples. Pause and resume worked. This check predates the integration of Tokyo Bay. The normal four-ABI APK was then installed and the practice start verified. The physical controller was not exercised. An offscreen Metal sweep on Apple M4 over 6,561 positions peaked at 30.25 MiB of static geometry. These measurements apply to this pilot only.
 
 **Follow-up bake.** The first build had one 33 mm height step in a side turn and one 76 mm step in Edobashi. Reusing nearly coincident samples before slope fitting removed both in the offline replay. The table includes this correction. It remains to repeat that version on Thor.

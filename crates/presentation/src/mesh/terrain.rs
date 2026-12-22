@@ -37,7 +37,13 @@ fn subdivide(m: &mut Mesh, tri: [Vertex; 3], h: [f32; 3], tol: f32, depth: u8) {
             let y = District::height(mid.p[0], mid.p[2]);
             let error = (y - (h[i] + h[j]) * 0.5).abs();
             if error > worst {
-                mid.uv = std::array::from_fn(|k| (tri[i].uv[k] + tri[j].uv[k]) * 0.5);
+                // Reproject road tiles after splitting to avoid cumulative
+                // rounding errors in the western mountain passes.
+                mid.uv = match mid.material {
+                    jh_art::ASPHALT => [mid.p[0] / 5., mid.p[2] / 5.],
+                    jh_art::GRAVEL => [mid.p[0] / 3., mid.p[2] / 3.],
+                    _ => std::array::from_fn(|k| (tri[i].uv[k] + tri[j].uv[k]) * 0.5),
+                };
                 worst = error;
                 split = Some((i, j, mid, y));
             }
