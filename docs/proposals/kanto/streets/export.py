@@ -16,11 +16,12 @@ def supports(data):
     for deck in data["rail"]:
         (west, south), _, (east, north), _ = deck["footprint"]
         if deck["id"] == "sobu":
-            for x in (-88.5, -45, -10, 10, 84.5, 184, 210, 236):
+            for x in (-88.5, -45, -10, 10, 84.5, 184, 210, 236, 261, 286):
                 piers.extend([(x, south + 3), (x, north - 3)])
         elif deck["id"] == "yamanote":
             for y in (-56, -7.7, 23, 53, 82, 126, 160, 182, 202, 232):
                 piers.extend([(west + 3, y), (east - 3, y)])
+    piers.extend((x, y) for y in (65, 117, 162, 205, 235) for x in (266, 284))
     return piers
 
 
@@ -38,20 +39,31 @@ def closures(data):
             (west, south), (west, -42), (-bridge, -42), (-bridge, bank), left]
     barriers = [(*a, *b) for a, b in zip(ring, ring[1:])]
 
-    # Join solid walls at the pedestrian limits. A right turn into the shared
-    # lane remains possible from the return street. No road crosses the plaza.
+    # Keep a continuous protected walk at JR and a second one along the
+    # shops. A vehicle can turn south beside namco, never across the tracks.
     lots = {b["id"]: b["footprint"] for b in data["buildings"]}
     x = data["bollards"][0][0]
     market, atre = lots["radio_center"], lots["atre"]
     # A protected strip connects the market stalls to the forecourt. Small
     # rails keep both ends of the card alley open to pedestrians only.
     barriers.extend([
-        (x, lots["radio_kaikan"][-1][1], x, atre[0][1]),
+        (x, lots["radio_kaikan"][-1][1], x, 99),
+        (x, 99, 151, 99),
+        (151, 99, *lots["namco"][2]),
+        (x, 112, x, atre[0][1]),
+        (x, 112, 160, 112),
         (12, atre[0][1], x, atre[0][1]),
         (12, atre[0][1], *market[0]),
         (78, 48, *lots["radio_kaikan"][0]),
         (151, 48, *lots["namco"][1]),
-        (*lots["namco"][2], *lots["under_rail_4"][0]),
+        (190, 152.5, 194.5, 152.5),
+        (194.5, 152.5, 194.5, 171.5),
+        (194.5, 171.5, 190, 171.5),
+        (190, 171.5, 190, 152.5),
+        (210, 149, 210, 156),
+        (263, 149, 263, 156),
+        (210, 149, 211, 149),
+        (260, 149, 263, 149),
         (*market[1], atre[0][0], market[1][1]),
     ])
     return barriers
@@ -97,13 +109,14 @@ def bake(data):
     field("junctions", [array((*j["center"][:2], j["radius"])) for j in data["junctions"]], 3)
     for key in ("buildings", "rail", "upper"):
         field(key, [building(b) for b in data[key]])
+    lines.append(f'        loading_bay: [{points(data["loadingBay"])}],')
     field("north_bank", [array(p) for p in data["northBank"]], 5)
     # Flush sidewalks along namco have short posts on both edges. Their
     # positions drive the same fixtures in the renderer and contact solver.
     streets = {s["id"]: s for s in data["roads"]}
     lane = streets["station_lane"]
     x, start, _ = lane["points"][0]
-    end = lane["points"][-1][1]
+    end = lane["points"][1][1]
     posts = [p[:2] for p in data["bollards"]]
     for side in (-1, 1):
         n = end

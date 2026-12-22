@@ -137,14 +137,7 @@ impl Network {
             // All junctions are explicit vertices. Inset the dead ends from
             // the construction barriers so a parked car clears them.
             for street in &crate::akiba::plan().roads {
-                let point = |[x, n]: [f32; 2]| {
-                    let end = if street.id == "station_lane" {
-                        91.
-                    } else {
-                        236.
-                    };
-                    [x.clamp(-116., 236.), -n.clamp(-68., end)]
-                };
+                let point = |[x, n]: [f32; 2]| [x.clamp(-116., 288.), -n.clamp(-68., 236.)];
                 for pair in street.points.windows(2) {
                     let (a, b) = (point(pair[0]), point(pair[1]));
                     if a != b {
@@ -225,7 +218,7 @@ impl Atlas {
     /// World-space extent and center, shared by pointer and gamepad.
     pub fn frame(&self) -> ([f32; 2], [f32; 2]) {
         match self.pilot {
-            Some(Pilot::Akihabara) => ([400., 350.], [60., -84.]),
+            Some(Pilot::Akihabara) => ([452., 350.], [86., -84.]),
             Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2) => {
                 ([4500., 2550.], [2000., -1050.])
             }
@@ -314,7 +307,7 @@ impl Simulation {
             if self.track.pilot == Some(Pilot::Akihabara) {
                 start.distance = self.track.project(x, z, 0.).0.distance;
                 // Park facing away from the barriers at blind ends.
-                if x >= 232. || z <= -232. || ((x - 155.5).abs() < 0.1 && z <= -83.) {
+                if x >= 284. || z <= -232. {
                     start.yaw = crate::wrap(yaw + std::f32::consts::PI);
                 }
             }

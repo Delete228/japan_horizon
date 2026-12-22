@@ -621,17 +621,18 @@ fn city_geography(map: impl Fn(f32, f32) -> [f32; 2], mut patch: impl FnMut([[f3
         patch([map(x, -n), map(u, -v), map(u, 42.), map(x, 42.)], WATER);
     }
     // The ground plan keeps occupied bays under the railway solid.
-    // Split each chamfered lot into a quad and a triangle for HUD clipping.
+    // Convex footprints can have more than one clipped corner.
     for b in &city.buildings {
         let at = |i: usize| {
             let [x, n] = b.footprint[i];
             map(x, -n)
         };
         patch([at(0), at(1), at(2), at(3)], SHOP);
-        if b.footprint.len() == 5 {
-            patch([at(0), at(3), at(4), at(4)], SHOP);
+        for i in 4..b.footprint.len() {
+            patch([at(0), at(i - 1), at(i), at(i)], SHOP);
         }
     }
+    patch(city.loading_bay.map(|[x, n]| map(x, -n)), CITY_STREET);
     for &[x, n, r] in &city.junctions {
         let at = |i: i32| {
             let (sin, cos) = (i as f32 * std::f32::consts::PI / 8.).sin_cos();
@@ -681,6 +682,7 @@ fn geography(
             // station. This closes wedges in hairpins without joining ends.
             let edge = |[x, z]: [f32; 2], index: usize, side: f32| {
                 let (sin, cos) = sim.track.points[index].yaw.sin_cos();
+                let r = sim.track.points[index].half_width.max(1.1 / zoom);
                 map(x + r * side * cos, z + r * side * sin)
             };
             patch(

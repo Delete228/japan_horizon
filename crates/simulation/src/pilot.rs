@@ -163,9 +163,9 @@ mod tests {
         assert!(sim.car.z < -24.);
         drive_straight(&mut sim, 900);
         assert!(sim.contacts > 0);
-        assert!((-93.1..-90.).contains(&sim.car.z));
+        assert!((-110.1..-108.).contains(&sim.car.z));
         sim.jump_to([155.5, -95.]);
-        assert!(sim.car.yaw.cos() < -0.99);
+        assert!(sim.car.yaw.cos() > 0.99);
         let here = (sim.car.x, sim.car.z, sim.car.yaw);
         sim.select_vehicle(Base::Drift);
         assert_eq!(here, (sim.car.x, sim.car.z, sim.car.yaw));
@@ -183,15 +183,30 @@ mod tests {
     }
 
     #[test]
-    fn city_guidance_goes_around_the_station_and_all_streets_are_reachable() {
+    fn city_guidance_uses_the_new_frontage_and_all_streets_are_reachable() {
         let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+        sim.jump_to([56., -108.]);
         sim.navigate(Some([155.5, -90.]));
-        assert!((300.0..320.).contains(&sim.atlas.distance));
+        assert!((110.0..126.).contains(&sim.atlas.distance));
         assert!(
             sim.atlas
                 .route
                 .iter()
-                .any(|&[x, _, z]| x > 150. && z.abs() < 4.)
+                .any(|&[x, _, z]| (95.0..110.).contains(&x) && (z + 108.).abs() < 0.1)
+        );
+        assert!(
+            sim.atlas
+                .route
+                .iter()
+                .all(|&[x, _, z]| x < 160. && z > -112.)
+        );
+        sim.jump_to([202., -124.]);
+        sim.navigate(Some([275., -160.]));
+        assert!(
+            sim.atlas
+                .route
+                .iter()
+                .any(|&[x, _, z]| x > 238. && (z + 192.).abs() < 0.1)
         );
         for road in &akiba::plan().roads {
             for &[x, n] in &road.points {

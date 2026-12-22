@@ -40,6 +40,8 @@ pub struct Plan {
     /// Overhead decks and upper volumes stay clear of street traffic.
     pub rail: Vec<Building>,
     pub upper: Vec<Building>,
+    /// Tapered stopping bay beside the Radio Kaikan frontage.
+    pub loading_bay: [[f32; 2]; 4],
     pub north_bank: Vec<[f32; 2]>,
     pub bollards: Vec<[f32; 2]>,
     pub piers: Vec<[f32; 2]>,
@@ -103,16 +105,25 @@ mod tests {
     }
 
     #[test]
-    fn access_lane_stops_at_the_square_and_the_shops_block_the_tracks() {
+    fn access_follows_the_frontage_but_stops_at_the_station_and_the_tracks() {
         let plan = plan();
         let lane = plan.roads.iter().find(|r| r.id == "station_lane").unwrap();
-        assert_eq!(lane.points, [[155.5, 0.], [155.5, 95.]]);
-        assert!(plan.barriers.contains(&[151., 95., 160., 95.]));
-        assert!(plan.barriers.contains(&[78., 93., 78., 118.]));
+        assert_eq!(lane.points, [[155.5, 0.], [155.5, 95.], [155.5, 108.]]);
+        assert!(plan.barriers.contains(&[78., 112., 160., 112.]));
+        assert!(plan.barriers.contains(&[78., 99., 151., 99.]));
+        for east in 68..=155 {
+            let p = [east as f32, 108.];
+            assert!(plan.barriers.iter().all(|&b| line_distance(p, b) > 2.5));
+            assert!(
+                plan.bollards
+                    .iter()
+                    .all(|&[x, y]| (p[0] - x).hypot(p[1] - y) > 2.5)
+            );
+        }
         assert!(plan.barriers.contains(&[12., 118., 78., 118.]));
         assert!(plan.barriers.contains(&[78., 48., 78., 54.]));
         assert!(plan.barriers.contains(&[151., 48., 151., 58.]));
-        for n in 0..92 {
+        for n in 0..=108 {
             let p = [155.5, n as f32];
             assert!(plan.barriers.iter().all(|&b| line_distance(p, b) > 2.5));
         }
@@ -128,5 +139,25 @@ mod tests {
             edge = b.footprint[2][1];
         }
         assert_eq!(edge, 118.);
+    }
+
+    #[test]
+    fn eastern_crossings_and_frontage_clear_every_pier_and_bollard() {
+        let plan = plan();
+        for r in &plan.roads {
+            let [x, n] = r.points[0];
+            let [u, v] = *r.points.last().unwrap();
+            for (props, half) in [(&plan.piers, PIER_HALF), (&plan.bollards, BOLLARD_HALF)] {
+                for &[a, b] in props {
+                    let dx = (a - a.clamp(x, u)).abs();
+                    let dy = (b - b.clamp(n, v)).abs();
+                    assert!(
+                        dx.hypot(dy) >= r.width * 0.5 + half,
+                        "{} cuts a post at {a}, {b}",
+                        r.id
+                    );
+                }
+            }
+        }
     }
 }

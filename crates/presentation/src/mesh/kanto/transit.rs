@@ -2,7 +2,9 @@
 //! Rail decks, the buildings they carry and the occupied bays below them.
 use super::{Mesh, cuboid, quad, shell, sign, world};
 use glam::Vec3;
-use jh_art::{SHOP_01, SHOP_02, WINDOW_03};
+use jh_art::{
+    AD_H01, AD_H02, AD_H03, AD_H08, AD_P01, AD_P02, AD_P04, DOOR_01, SHOP_01, SHOP_02, WINDOW_03,
+};
 use simulation::akiba::{Building, PIER_HALF, Plan, ground};
 
 const STEEL: u32 = 0x435966;
@@ -17,6 +19,7 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
             "station" | "atre" => station(m, site),
             "radio_center" => market(m, site),
             "yodobashi" => store(m, site),
+            id if id.starts_with("sobu_shops_") => sobu_shops(m, site),
             id if id.starts_with("under_rail_") => {
                 cafe(m, site, cafe_index);
                 cafe_index += 1;
@@ -30,6 +33,7 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
             roof_supports(m, plan, span);
         }
     }
+    let showa = plan.upper.iter().find(|b| b.id == "showa_upper");
     for &[x, y] in &plan.piers {
         // At a stacked crossing only the lower deck can carry a ground pier.
         let deck = plan
@@ -41,7 +45,14 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
                 x >= w && x <= e && y >= s && y <= n
             })
             .min_by(|a, b| a.base.total_cmp(&b.base))
-            .expect("rail pier outside the decks");
+            .or_else(|| {
+                showa.filter(|b| {
+                    let [west, south] = b.footprint[0];
+                    let [east, north] = b.footprint[2];
+                    (west - 2.5..=east + 2.5).contains(&x) && (south..=north).contains(&y)
+                })
+            })
+            .expect("pier outside the transit structures");
         let bottom = ground(y + PIER_HALF);
         cuboid(
             m,
@@ -49,22 +60,43 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
             [x + PIER_HALF, y + PIER_HALF, bottom + 0.7],
             0x697f86,
         );
+        // The road deck bears on a crosshead between the two sidewalks.
+        // Railway columns bear directly on the underside of their deck.
+        let cap = if deck.id == "showa_upper" {
+            deck.base - 2.1
+        } else {
+            deck.base
+        };
         cuboid(
             m,
             [x - 0.68, y - 0.68, bottom + 0.7],
-            [x + 0.68, y + 0.68, deck.base - 0.8],
+            [x + 0.68, y + 0.68, cap - 0.8],
             CONCRETE,
         );
         cuboid(
             m,
-            [x - 1., y - 1., deck.base - 0.8],
-            [x + 1., y + 1., deck.base],
+            [x - 1., y - 1., cap - 0.8],
+            [x + 1., y + 1., cap],
             0x85999b,
         );
+        if deck.id == "showa_upper" || (deck.id == "sobu" && x >= 184.) {
+            for delta in [-0.7, 0.7] {
+                for (h, color) in [(0.78, 0x34434b), (1.12, 0xffbe49), (1.46, 0x34434b)] {
+                    panel(
+                        m,
+                        [x - 0.67, y + delta],
+                        [x + 0.67, y + delta],
+                        [h, h + 0.34],
+                        color,
+                    );
+                }
+            }
+        }
     }
     for site in &plan.upper {
         match site.id {
             "atre_upper" => atrium(m, site),
+            "showa_upper" => expressway(m, site, plan),
             "hotel_upper" => {
                 let track = plan
                     .rail
@@ -94,6 +126,36 @@ fn deck(m: &mut Mesh, b: &Building) {
         (y, v, x, u)
     };
     let point = |s, t, z| if b.id == "sobu" { [s, t, z] } else { [t, s, z] };
+    if b.id == "sobu" {
+        // Through the underpass, ribs and lights continue across the
+        // pedestrian walk and above both open street crossings.
+        for t in [left + 0.67, left + 5.7, right - 5.7, right - 0.67] {
+            cuboid(
+                m,
+                point(182., t - 0.22, b.base - 0.59),
+                point(end, t + 0.22, b.base),
+                0x2b4046,
+            );
+        }
+        let mut x = 184.;
+        while x + 0.55 < end {
+            cuboid(
+                m,
+                point(x, left + 0.3, b.base - 0.76),
+                point(x + 0.42, right - 0.3, b.base - 0.59),
+                0x667e7c,
+            );
+            for t in [left + 3., right - 3.] {
+                cuboid(
+                    m,
+                    point(x - 0.03, t - 1.26, b.base - 0.84),
+                    point(x + 0.45, t + 1.26, b.base - 0.76),
+                    0xffedbd,
+                );
+            }
+            x += 8.;
+        }
+    }
     let mut strip = |t: f32, half: f32, low, high, color| {
         cuboid(
             m,
@@ -371,6 +433,26 @@ fn station(m: &mut Mesh, b: &Building) {
     }
     if !jr {
         atre_west(m, b);
+    } else {
+        // The opposite station face remains visible across the guideway.
+        // Keep the doors shut and put a dark lintel above the glazing.
+        for edge in [1, 2] {
+            let f = Face::new(b, edge);
+            let count = (f.width / 4.4).round() as usize;
+            let step = f.width / count as f32;
+            for i in 0..count {
+                let a = i as f32 * step;
+                f.decal(
+                    m,
+                    [a + 0.15, 0.19, a + step - 0.15, 3.33],
+                    0.065,
+                    if i % 4 == 1 { SHOP_01 } else { WINDOW_03 },
+                    0xb6c4bd,
+                );
+                f.panel(m, [a + 0.16, 5.6, a + step - 0.16, 8.85], 0.05, GLASS);
+            }
+            f.canopy(m, [0., f.width], 3.45, 0.64, 0x205a47);
+        }
     }
     panel(
         m,
@@ -622,6 +704,33 @@ fn cafe(m: &mut Mesh, b: &Building, index: usize) {
         t += 0.39;
     }
     cuboid(m, [x - 0.34, y, roof - 0.24], [x, v, roof], STEEL);
+    // The eastern service return faces the approach to the central gate.
+    // These are occupied units, with no opening into the namco lane.
+    let f = Face::new(b, 1);
+    let n = (f.width / 4.2).round() as usize;
+    let step = f.width / n as f32;
+    for i in 0..n {
+        let a = i as f32 * step + 0.16;
+        let end = a + step - 0.32;
+        if (i + index).is_multiple_of(4) {
+            f.shutter(m, a, end);
+        } else {
+            f.decal(
+                m,
+                [a, 0.16, end, 3.26],
+                0.09,
+                if index.is_multiple_of(2) {
+                    SHOP_01
+                } else {
+                    SHOP_02
+                },
+                0xdbc9a7,
+            );
+            f.panel(m, [a, 3.32, end, 3.47], 0.14, 0xffd788);
+        }
+        f.panel(m, [a, 4.18, end, roof - 0.5], 0.13, 0x334247);
+    }
+    f.canopy(m, [0., f.width], 3.51, 0.58, tone);
 }
 
 fn atrium(m: &mut Mesh, b: &Building) {
@@ -629,6 +738,24 @@ fn atrium(m: &mut Mesh, b: &Building) {
     let cap = b.base + b.height;
     let wine = 0x723c40;
     shell(m, b, 0xe3ded1);
+    for edge in [1, 2, 3] {
+        let f = Face::new(b, edge);
+        let count = (f.width / 3.55).round() as usize;
+        let step = f.width / count as f32;
+        for i in 0..count {
+            let a = i as f32 * step;
+            for z in [2., 5.5, 9., 12.5] {
+                f.decal(
+                    m,
+                    [a + 0.63, z, a + step - 0.63, z + 2.1],
+                    0.08,
+                    WINDOW_03,
+                    0xe1dacf,
+                );
+            }
+        }
+        f.panel(m, [0., 15.8, f.width, 16.35], 0.12, wine);
+    }
     panel(m, [u - 9.1, y - 0.06], [u, y - 0.06], [b.base, cap], wine);
     let mut z = b.base + 1.;
     while z + 2.1 < cap {
@@ -658,6 +785,31 @@ fn hotel(m: &mut Mesh, b: &Building, deck_top: f32) {
     let [x, y] = b.footprint[0];
     let [u, v] = b.footprint[2];
     shell(m, b, 0xb6afa3);
+    for edge in [0, 1, 2] {
+        let f = Face::new(b, edge);
+        let count = (f.width / 3.52).round() as usize;
+        let step = f.width / count as f32;
+        for i in 0..count {
+            let a = i as f32 * step;
+            let bay = i % 5 == 1;
+            f.panel(
+                m,
+                [a + 0.16, 0.3, a + step - 0.16, b.height - 0.6],
+                0.035,
+                if bay { 0x8f7b6e } else { 0x757b79 },
+            );
+            for j in 0..5 {
+                let z = 1.12 + j as f32 * 4.1;
+                f.decal(
+                    m,
+                    [a + 0.58, z, a + step - 0.58, z + 2.6],
+                    0.095,
+                    WINDOW_03,
+                    if bay { 0xe4d8c8 } else { 0xabc4c9 },
+                );
+            }
+        }
+    }
     // Carry the upper floors on the two strips outside the track beds.
     let mut bay = y + 2.;
     while bay + 0.86 < v {
@@ -684,66 +836,531 @@ fn hotel(m: &mut Mesh, b: &Building, deck_top: f32) {
     }
 }
 
-fn store(m: &mut Mesh, b: &Building) {
-    let [x, y] = b.footprint[0];
-    let u = b.footprint[1][0];
-    // The northwestern chamfer shortens the west frontage.
-    let v = b.footprint.last().unwrap()[1];
-    shell(m, b, 0xe1ddd3);
-    let mut z = 1.;
-    while z < b.height - 5. {
-        panel(
-            m,
-            [x - 0.1, v - 0.4],
-            [x - 0.1, y + 0.4],
-            [z, z + 2.8],
-            GLASS,
-        );
-        panel(
-            m,
-            [x + 0.4, y - 0.1],
-            [u - 0.4, y - 0.1],
-            [z, z + 2.8],
-            GLASS,
-        );
-        z += 5.;
-    }
-    let mut t = y + 1.;
-    while t + 0.28 < v {
+// The Showa-dori crossing reads as a stack of two spans. Only the lower
+// street belongs to the pilot road graph. Keep all feet on the plan.
+fn expressway(m: &mut Mesh, b: &Building, plan: &Plan) {
+    let [w, s] = b.footprint[0];
+    let [e, n] = b.footprint[2];
+    let z = b.base;
+    let top = z + b.height;
+    shell(m, b, 0x7c8988);
+    for x in [w + 0.26, e - 0.26] {
+        cuboid(m, [x - 0.26, s, top], [x + 0.26, n, top + 1.1], 0xabb5ae);
         cuboid(
             m,
-            [x - 0.24, t, 0.2],
-            [x, t + 0.28, b.height - 6.],
-            CONCRETE,
+            [x - 0.31, s, z + 0.18],
+            [x + 0.31, n, z + 0.68],
+            0x387366,
         );
-        t += 4.;
+        cuboid(
+            m,
+            [x - 0.35, s, top + 1.1],
+            [x + 0.35, n, top + 1.24],
+            STEEL,
+        );
     }
-    let band = [b.height - 5.9, b.height - 0.4];
-    sign(
+    for x in [w + 0.85, w + 4.3, e - 4.3, e - 0.85] {
+        cuboid(m, [x - 0.25, s, z - 0.77], [x + 0.25, n, z], 0x455d61);
+        cuboid(
+            m,
+            [x - 0.42, s, z - 0.83],
+            [x + 0.42, n, z - 0.77],
+            0x708583,
+        );
+    }
+    for &[x, y] in &plan.piers {
+        if (w - 2.5..w).contains(&x) && (s..=n).contains(&y) {
+            cuboid(
+                m,
+                [x - 0.92, y - 0.81, z - 2.1],
+                [e + (w - x) + 0.92, y + 0.81, z - 0.83],
+                0x778986,
+            );
+            for a in [w + 1., e - 1.] {
+                cuboid(
+                    m,
+                    [a - 0.8, y - 0.22, z - 2.19],
+                    [a + 0.8, y + 0.22, z - 2.1],
+                    0xffedc3,
+                );
+            }
+        }
+    }
+}
+
+// All six Yodobashi faces and the shop returns share a left-to-right
+// frame. The original counterclockwise ground ring remains solid.
+struct Face {
+    start: Vec3,
+    right: Vec3,
+    width: f32,
+}
+
+impl Face {
+    fn new(b: &Building, edge: usize) -> Self {
+        let [x, y] = b.footprint[edge];
+        let [u, v] = b.footprint[(edge + 1) % b.footprint.len()];
+        let delta = Vec3::new(u - x, 0., y - v);
+        Self {
+            start: Vec3::from_array(world([x, y, b.base])),
+            right: delta.normalize(),
+            width: delta.length(),
+        }
+    }
+
+    fn at(&self, x: f32, h: f32, d: f32) -> Vec3 {
+        self.start + self.right * x + Vec3::Y * h + self.right.cross(Vec3::Y) * d
+    }
+
+    fn panel(&self, m: &mut Mesh, [a, z, b, h]: [f32; 4], d: f32, tint: u32) {
+        m.quad(
+            [[a, z], [b, z], [b, h], [a, h]].map(|[x, y]| self.at(x, y, d).to_array()),
+            tint,
+        );
+    }
+
+    fn decal(&self, m: &mut Mesh, [a, z, b, h]: [f32; 4], d: f32, art: u32, tint: u32) {
+        m.decal(
+            self.at(0.5 * (a + b), 0.5 * (z + h), d),
+            self.right * (0.5 * (b - a)),
+            Vec3::Y * (0.5 * (h - z)),
+            art,
+            tint,
+        );
+    }
+
+    fn label(&self, m: &mut Mesh, [a, z, b, h]: [f32; 4], d: f32, text: &str, ink: u32, bg: u32) {
+        let end = |x| {
+            let p = self.at(x, 0., d);
+            [p.x, -p.z]
+        };
+        sign(
+            m,
+            end(a),
+            end(b),
+            [z + self.start.y, h + self.start.y],
+            text,
+            ink,
+            bg,
+        );
+    }
+
+    fn canopy(&self, m: &mut Mesh, [a, b]: [f32; 2], h: f32, d: f32, color: u32) {
+        let top = h + 0.43;
+        for x in [a, b] {
+            m.quad(
+                [[h, 0.], [h, d], [top, d], [top, 0.]].map(|[z, y]| self.at(x, z, y).to_array()),
+                color,
+            );
+        }
+        for (z, shade) in [(h, 0x283238), (top, 0x7b8788)] {
+            m.quad(
+                [[a, 0.], [b, 0.], [b, d], [a, d]].map(|[x, y]| self.at(x, z, y).to_array()),
+                shade,
+            );
+        }
+        self.panel(m, [a, h, b, h + 0.43], d, color);
+        self.panel(m, [a, h + 0.03, b, h + 0.12], d + 0.02, 0xffe4a3);
+    }
+
+    fn shutter(&self, m: &mut Mesh, a: f32, b: f32) {
+        self.panel(m, [a, 0.04, b, 3.46], 0.07, 0x253440);
+        self.panel(m, [a + 0.24, 0.09, b - 0.24, 3.16], 0.10, 0x647377);
+        for row in 1..9 {
+            let z = row as f32 * 0.34;
+            self.panel(m, [a + 0.24, z, b - 0.24, z + 0.054], 0.12, 0x46575e);
+        }
+        self.panel(m, [a + 0.24, 0.12, b - 0.24, 0.27], 0.14, 0xe0a745);
+        self.panel(m, [a + 0.45, 2.21, a + 0.91, 2.62], 0.15, CREAM);
+    }
+}
+
+fn sobu_shops(m: &mut Mesh, b: &Building) {
+    shell(m, b, 0x566062);
+    for edge in 0..b.footprint.len() {
+        let f = Face::new(b, edge);
+        let w = f.width;
+        let count = (w / 4.1).round() as usize;
+        let pitch = w / count as f32;
+        f.panel(m, [0., 0.05, w, 4.7], 0.035, 0x28363b);
+        f.canopy(
+            m,
+            [0., w],
+            3.8,
+            if edge == 2 { 0.96 } else { 0.38 },
+            0x485451,
+        );
+        for i in 0..count {
+            let a = pitch * i as f32 + 0.13;
+            let end = a + pitch - 0.26;
+            if (edge == 0 && i == 0) || (edge == 1 && i == 1) {
+                f.shutter(m, a, end);
+            } else {
+                let food = (edge + i).is_multiple_of(2);
+                let trim = if food { 0x985238 } else { 0x365764 };
+                f.decal(
+                    m,
+                    [a, 0.18, end, 2.95],
+                    0.09,
+                    if food { SHOP_02 } else { SHOP_01 },
+                    0xf8d5a9,
+                );
+                f.panel(m, [a, 2.96, end, 3.74], 0.15, trim);
+                f.decal(
+                    m,
+                    [a + 0.12, 3.02, end - 0.12, 3.67],
+                    0.18,
+                    if food { AD_H08 } else { AD_H03 },
+                    CREAM,
+                );
+            }
+            f.panel(m, [a, 4.81, end, 5.65], 0.07, 0x29373b);
+            for j in 1..4 {
+                let z = 4.81 + j as f32 * 0.21;
+                f.panel(m, [a, z, end, z + 0.09], 0.11, 0x748181);
+            }
+        }
+    }
+}
+
+const RED: u32 = 0xba2c29;
+const STONE: u32 = 0x958e86;
+
+// The arched advertising drum projects only above the doors. The contact
+// surface and ground-level doors follow the two angled cuts in the plan.
+fn drum(m: &mut Mesh, f: &Face, height: f32, station: bool) {
+    let w = f.width;
+    let bands = [
+        (5., 11.6, 0x34464c),
+        (11.6, 12., 0xa89e90),
+        (12., 31., 0x4c5556),
+        (31., 32., 0x88766e),
+        (32., height - 3., 0xbbc3c2),
+        (height - 3., height, 0x586867),
+    ];
+    let arc = |i| {
+        let t = i as f32 / 6.;
+        (t * w, 0.14 + 3.8 * t * (1. - t))
+    };
+    for i in 0..6 {
+        let (a, near) = arc(i);
+        let (b, far) = arc(i + 1);
+        let at = |x, y, z| f.at(x, z, y).to_array();
+        for (z, h, tint) in bands {
+            m.quad(
+                [at(a, near, z), at(b, far, z), at(b, far, h), at(a, near, h)],
+                tint,
+            );
+        }
+        for z in [5., height] {
+            m.quad(
+                [at(a, 0., z), at(b, 0., z), at(b, far, z), at(a, near, z)],
+                STEEL,
+            );
+        }
+        for z in [5.45, 7.65, 9.85, 33.1, 35.3, 37.5, 39.7] {
+            m.quad(
+                [
+                    at(a, near + 0.05, z),
+                    at(b, far + 0.05, z),
+                    at(b, far + 0.05, z + 0.09),
+                    at(a, near + 0.05, z + 0.09),
+                ],
+                CREAM,
+            );
+        }
+    }
+    // A camera campaign over the station corner and a blue one under
+    // the elevated road give the driver a cue even without lettering.
+    f.decal(
         m,
-        [x - 0.3, v - 0.16],
-        [x - 0.3, y + 0.16],
-        band,
-        "YODOBASHI",
-        0xe6352c,
-        0xfff8ed,
+        [0.36, 17.8, w - 0.36, 28.5],
+        1.15,
+        if station { AD_P01 } else { AD_P02 },
+        0xffffff,
     );
-    sign(
+    f.label(
         m,
-        [x + 0.2, y - 0.26],
-        [u - 0.2, y - 0.26],
-        band,
-        "YODOBASHI AKIBA",
-        0xe6352c,
-        0xfff8ed,
-    );
-    sign(
-        m,
-        [x - 0.4, v - 1.],
-        [x - 0.4, y + 1.],
-        [4., 5.85],
-        "CAMERA AUDIO",
+        [0.34, 13.5, w - 0.34, 16.9],
+        1.16,
+        if station { "PHOTO" } else { "AUDIO" },
         CREAM,
-        0xb73028,
+        if station { RED } else { 0x205286 },
     );
+}
+
+// Opaque stone upper walls carry a few large, grouped displays. The low
+// shop glazing and door pairs are confined to the first floor.
+fn stone(m: &mut Mesh, f: &Face, height: f32) {
+    let w = f.width;
+    let count = (w / 5.).round() as usize;
+    let pitch = w / count as f32;
+    let start = m.verts.len();
+    for i in 0..count {
+        let x = i as f32 * pitch;
+        let tile = if i.is_multiple_of(3) { 0xaaa297 } else { STONE };
+        f.panel(
+            m,
+            [x + 0.055, 5., x + pitch - 0.055, height - 1.3],
+            0.042,
+            tile,
+        );
+    }
+    m.tile(start, jh_art::CONCRETE, 4.4);
+    for y in [10.8, 15.7, 20.6, 25.5, 30.4, height - 7.4] {
+        f.panel(m, [0., y, w, y + 0.1], 0.07, 0x6b6963);
+    }
+    f.panel(m, [0., height - 2., w, height - 0.13], 0.1, 0x5c6461);
+    for j in 0..4 {
+        let z = height - 1.84 + j as f32 * 0.43;
+        f.panel(m, [0., z, w, z + 0.17], 0.13, 0x87908c);
+    }
+}
+
+fn showcase(m: &mut Mesh, f: &Face, side: usize) {
+    let w = f.width;
+    let bays = (w / 4.5).round() as usize;
+    let step = w / bays as f32;
+    f.panel(m, [0., 0.01, w, 4.95], 0.036, 0x262f33);
+    for i in 0..bays {
+        let a = i as f32 * step + 0.15;
+        let end = a + step - 0.3;
+        let entry = match side {
+            0 => i == 0 || i + 1 == bays,
+            1 => i == 0,
+            3 => i == 1,
+            _ => i + 2 == bays,
+        };
+        if side == 1 && (2..4).contains(&i) {
+            f.shutter(m, a, end);
+            continue;
+        }
+        if entry {
+            let mid = (a + end) * 0.5;
+            for x in [mid - 1.37, mid + 0.03] {
+                f.decal(m, [x, 0.02, x + 1.34, 2.98], 0.09, DOOR_01, 0xf6eddf);
+            }
+            f.panel(m, [mid - 1.37, 1.02, mid + 1.37, 1.15], 0.14, RED);
+            f.label(m, [a, 3.06, end, 3.78], 0.17, "AKIBA", CREAM, RED);
+        } else if side != 0 && i.is_multiple_of(2) {
+            // Freestanding illuminated screens behind glass interrupt the
+            // shelving along the main facade and flank the street doors.
+            let mid = (a + end) * 0.5;
+            f.panel(m, [a, 0.16, end, 3.35], 0.07, 0x2a424f);
+            f.panel(m, [a + 0.19, 0.34, end - 0.19, 0.66], 0.10, 0xa4b6b8);
+            f.panel(m, [mid - 0.16, 0.66, mid + 0.16, 1.14], 0.12, 0x657985);
+            f.panel(m, [a + 0.24, 1.12, end - 0.24, 2.78], 0.13, 0x161e27);
+            let art = match (i / 2 + side) % 3 {
+                0 => AD_H01,
+                1 => AD_H02,
+                _ => jh_art::ELECTRIC_SIGN,
+            };
+            f.decal(m, [a + 0.35, 1.48, end - 0.35, 2.42], 0.15, art, 0xffffff);
+            f.panel(m, [a + 0.11, 3.05, end - 0.11, 3.19], 0.15, CREAM);
+        } else {
+            let food = side == 0 && !i.is_multiple_of(3);
+            let tex = if food { SHOP_02 } else { SHOP_01 };
+            f.decal(m, [a, 0.22, end, 3.32], 0.085, tex, 0xffeed0);
+            if side == 0 {
+                f.decal(
+                    m,
+                    [a, 3.32, end, 4.01],
+                    0.17,
+                    if food { AD_H08 } else { AD_H02 },
+                    0xfff0e0,
+                );
+            } else if i % 3 == 1 {
+                f.decal(m, [a + 0.32, 0.36, a + 2., 2.96], 0.15, AD_P04, 0xfff9f2);
+            }
+        }
+        f.panel(m, [a - 0.12, 0.1, a, 4.05], 0.16, 0x9f8b7b);
+        f.panel(m, [a, 3.89, end, 3.98], 0.19, 0xffedbb);
+    }
+    f.canopy(
+        m,
+        [0., w],
+        4.08,
+        if side == 5 { 1.31 } else { 0.81 },
+        0x4d5655,
+    );
+}
+
+fn store(m: &mut Mesh, b: &Building) {
+    let h = b.height;
+    shell(m, b, 0x736e6a);
+    // The two north cuts put the station corner opposite the Showa
+    // crossing. Start at the southwest end of the covered food walk.
+    for side in 0..b.footprint.len() {
+        let f = Face::new(b, side);
+        let w = f.width;
+        if matches!(side, 2 | 4) {
+            let station = side == 4;
+            f.panel(m, [0., 0.02, w, 4.99], 0.06, 0x29393e);
+            f.decal(
+                m,
+                [0.22, 0.16, w - 0.22, 3.39],
+                0.12,
+                if station { SHOP_01 } else { SHOP_02 },
+                0xffe1b5,
+            );
+            f.canopy(m, [0., w], 3.65, 1.08, RED);
+            drum(m, &f, h, station);
+            continue;
+        }
+        stone(m, &f, h);
+        showcase(m, &f, side);
+        let ink = 0xd73128;
+        match side {
+            0 => {
+                f.label(
+                    m,
+                    [0.7, h - 7., w * 0.66, h - 2.6],
+                    0.2,
+                    "YODOBASHI",
+                    0x272f38,
+                    0xc1b8a9,
+                );
+                f.label(
+                    m,
+                    [w * 0.66, h - 7., w - 0.7, h - 2.6],
+                    0.2,
+                    "AKIBA",
+                    CREAM,
+                    ink,
+                );
+                for i in 0..5 {
+                    let a = 2.1 + i as f32 * 10.1;
+                    f.decal(
+                        m,
+                        [a, 22., a + 9.6, 24.4],
+                        0.23,
+                        [AD_H01, AD_H02, AD_H03][i % 3],
+                        0xf9ecdd,
+                    );
+                }
+                f.label(
+                    m,
+                    [w - 12., 5.14, w - 0.71, 6.35],
+                    0.23,
+                    "SHOWA DORI",
+                    CREAM,
+                    0x324863,
+                );
+            }
+            1 => {
+                f.label(m, [0.72, 5.25, 8.5, 6.75], 0.22, "AKIBA", CREAM, RED);
+                f.label(m, [9.55, 3.5, 18., 3.98], 0.19, "SERVICE", CREAM, STEEL);
+                f.panel(m, [9., 8.7, w - 1.2, 10.2], 0.14, 0x384245);
+                for j in 0..5 {
+                    let z = 8.79 + j as f32 * 0.27;
+                    f.panel(m, [9., z, w - 1.2, z + 0.12], 0.19, 0x676f6c);
+                }
+                f.decal(m, [w - 8., 13.8, w - 2., 23.], 0.22, AD_P02, 0xf8ecd9);
+                f.label(
+                    m,
+                    [0.62, h - 7., w - 0.62, h - 2.6],
+                    0.2,
+                    "YODOBASHI",
+                    ink,
+                    CREAM,
+                );
+            }
+            3 => {
+                f.label(
+                    m,
+                    [0.7, h - 7., w * 0.66, h - 2.6],
+                    0.2,
+                    "YODOBASHI",
+                    0x272f38,
+                    0xc1b8a9,
+                );
+                f.label(
+                    m,
+                    [w * 0.66, h - 7., w - 0.7, h - 2.6],
+                    0.2,
+                    "AKIBA",
+                    CREAM,
+                    ink,
+                );
+                f.label(
+                    m,
+                    [0.6, 5., w - 0.6, 7.36],
+                    0.25,
+                    "CAMERA   AUDIO   PC",
+                    CREAM,
+                    0x28383b,
+                );
+                f.panel(m, [w - 13.6, 10.1, w - 0.52, 23.8], 0.12, 0x25313b);
+                f.decal(m, [w - 13.2, 10.45, w - 0.9, 23.44], 0.22, AD_P02, 0xefefdb);
+                let step = (w - 2.) / 3.;
+                for (i, art) in [AD_H02, AD_H03, AD_H01].into_iter().enumerate() {
+                    let x = 1. + i as f32 * step;
+                    f.decal(m, [x, 26.4, x + step - 0.26, 29.9], 0.21, art, 0xfffdf4);
+                }
+            }
+            _ => {
+                // The low, broad LED panel above the central-gate entrance.
+                let x = w - 7.5;
+                f.panel(m, [x - 5.26, 5.3, x + 5.26, 9.04], 0.18, 0x152127);
+                f.decal(
+                    m,
+                    [x - 4.93, 5.61, x + 4.93, 8.73],
+                    0.23,
+                    jh_art::ELECTRIC_SIGN,
+                    0xffffff,
+                );
+                f.label(
+                    m,
+                    [0.5, 10.95, w - 0.5, 13.72],
+                    0.19,
+                    "YODOBASHI",
+                    ink,
+                    CREAM,
+                );
+                f.decal(m, [1., 17., 8.6, 27.6], 0.21, AD_P04, 0xf0e5d2);
+                f.decal(m, [9., 17., w - 1., 20.2], 0.24, AD_H03, 0xfff9ea);
+                f.label(
+                    m,
+                    [0.65, h - 7., w - 0.65, h - 2.6],
+                    0.2,
+                    "AKIBA",
+                    ink,
+                    CREAM,
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn eastern_underpasses_leave_both_carriageways_open() {
+    let plan = simulation::akiba::plan();
+    let mut m = Mesh {
+        layer: 1,
+        ..Mesh::default()
+    };
+    build(&mut m, plan);
+    let sobu = plan.rail.iter().find(|b| b.id == "sobu").unwrap();
+    let showa = plan.upper.iter().find(|b| b.id == "showa_upper").unwrap();
+    let highest_rail_edge = sobu.base + sobu.height + 1.12;
+    assert!(showa.base - 0.83 > highest_rail_edge);
+
+    // The footprint test in simulation covers the pier feet. Here include
+    // the actual trim, awnings and beams when checking both road corridors.
+    for id in ["east", "showa"] {
+        let road = plan.roads.iter().find(|r| r.id == id).unwrap();
+        let x = road.points[0][0];
+        let half = road.width * 0.5;
+        for triangle in m.verts.as_chunks::<3>().0 {
+            let [a, b, c] = triangle.each_ref().map(|v| Vec3::from(v.p));
+            let lo = a.min(b).min(c);
+            let hi = a.max(b).max(c);
+            if lo.y < 4. && -hi.z <= 192. && -lo.z >= 135. {
+                assert!(
+                    hi.x < x - half || lo.x > x + half,
+                    "obstructed {id}: {lo:?}..{hi:?}"
+                );
+            }
+        }
+    }
 }

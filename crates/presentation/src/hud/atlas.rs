@@ -240,7 +240,10 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
             _ => return None,
         };
         let [x, n] = b.footprint[0];
-        let [u, v] = b.footprint[2];
+        let [u, v] = b
+            .footprint
+            .iter()
+            .fold([x, n], |[a, b], &[e, h]| [a.max(e), b.max(h)]);
         Some(([(x + u) * 0.5, -(n + v) * 0.5], zoom, name, side, LANDMARK))
     });
     let points = &sim.track.points;
@@ -542,20 +545,22 @@ mod tests {
 
     #[test]
     fn pass_roads_share_edges_without_a_finish_to_start_shortcut() {
-        let sim = Simulation::with_pilot(Pilot::HarunaA);
-        let mut edges = Vec::new();
-        geography(
-            &sim,
-            [2000., -1050.],
-            1.,
-            5000.,
-            |x, z| [x, z],
-            |quad, _| edges.push(quad),
-        );
-        assert_eq!(edges.len() + 1, sim.track.points.len());
-        for pair in edges.windows(2) {
-            assert_eq!(pair[0][2], pair[1][1]);
-            assert_eq!(pair[0][3], pair[1][0]);
+        for kind in [Pilot::HarunaA, Pilot::HarunaB, Pilot::HarunaB2] {
+            let sim = Simulation::with_pilot(kind);
+            let mut edges = Vec::new();
+            geography(
+                &sim,
+                [2000., -1050.],
+                1.,
+                5000.,
+                |x, z| [x, z],
+                |quad, _| edges.push(quad),
+            );
+            assert_eq!(edges.len() + 1, sim.track.points.len());
+            for pair in edges.windows(2) {
+                assert_eq!(pair[0][2], pair[1][1]);
+                assert_eq!(pair[0][3], pair[1][0]);
+            }
         }
     }
 

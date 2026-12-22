@@ -102,6 +102,11 @@ fn paving(m: &mut Mesh, plan: &Plan) {
         [78., 95., 160., 118.],
         [78., 48., 151., 54.],
         [12., 118., 87., 124.],
+        [181., 117., 198., 185.],
+        [206., 109., 268., 188.],
+        [206., 196., 268., 203.],
+        [-13., 8., 13., 240.],
+        [13., 104., 77., 118.],
     ] {
         surface(m, area, -0.017, PAVING);
     }
@@ -120,6 +125,10 @@ fn paving(m: &mut Mesh, plan: &Plan) {
         let margin = match r.id {
             "chuo" => 1.56,
             "station_lane" => 2.,
+            "showa" | "east" => 4.,
+            "loading" => 3.5,
+            "arcade" => 5.,
+            "west" => 4.,
             _ => 1.8,
         };
         let half = r.width * 0.5 + margin;
@@ -128,11 +137,16 @@ fn paving(m: &mut Mesh, plan: &Plan) {
     }
     m.tile(start, jh_art::SIDEWALK, 3.2);
     for area in [
-        [134.8, 106., 135.2, 118.],
-        [84.8, 105.8, 135.2, 106.2],
-        [84.8, 106., 85.2, 121.2],
+        [134.8, 113.8, 135.2, 118.],
+        [84.8, 113.8, 135.2, 114.2],
+        [84.8, 114., 85.2, 121.2],
         [16., 120.8, 85., 121.2],
-        [101.8, 95., 102.2, 106.],
+        [134.8, 97., 135.2, 105.45],
+        [101.8, 95., 102.2, 97.4],
+        [102., 97., 135.2, 97.4],
+        [208., 151.7, 267.5, 152.1],
+        [207.8, 152., 208.2, 186.],
+        [208., 185.6, 263., 186.],
     ] {
         surface(m, area, -0.004, 0xf0af3a);
     }
@@ -187,7 +201,8 @@ fn roads(m: &mut Mesh, plan: &Plan) {
     m.tile(start, jh_art::ASPHALT, 5.);
     for r in &plan.roads {
         match r.kind {
-            "access" => lane(m, r, plan),
+            "access" if r.id == "station_lane" => lane(m, r, plan),
+            "access" => frontage(m, r, plan),
             "service" => (),
             _ => markings(m, r, plan),
         }
@@ -270,11 +285,12 @@ fn bollard(m: &mut Mesh, x: f32, y: f32) {
     );
 }
 
-// Station lane is paved flush to both walks. The north end terminates at
-// the pedestrian rail, while the south end opens onto a marked crossing.
+// The open south crossing and the frontage share a single paved lane.
+// Stop curb lines at the turn to keep the path clear in both directions.
 fn lane(m: &mut Mesh, r: &Street, plan: &Plan) {
     let [x, y] = r.points[0];
-    let end = r.points.last().unwrap()[1];
+    let end = r.points[1][1];
+    let turn = r.points.last().unwrap()[1];
     let curb = r.width * 0.5;
     let half = plan
         .roads
@@ -285,11 +301,12 @@ fn lane(m: &mut Mesh, r: &Street, plan: &Plan) {
         * 0.5;
     let start = y + half;
     let tile = m.verts.len();
-    surface(m, [x - curb, start, x + curb, end], 0., 0x92928d);
+    surface(m, [x - curb, start, x + curb, turn], 0.006, 0x92928d);
     m.tile(tile, jh_art::SIDEWALK, 1.25);
     for side in [-1., 1.] {
         let edge = x + curb * side;
-        surface(m, [edge - 0.1, start, edge + 0.1, end], 0.012, STEEL);
+        let to = if side < 0. { turn - 5. } else { turn + curb };
+        surface(m, [edge - 0.1, start, edge + 0.1, to], 0.015, STEEL);
     }
     for i in 0..5 {
         let n = y - half + 1.6 * i as f32;
@@ -368,11 +385,127 @@ fn lane(m: &mut Mesh, r: &Street, plan: &Plan) {
     }
 }
 
-fn fence(m: &mut Mesh, [x, y, u, v]: [f32; 4]) {
+fn frontage(m: &mut Mesh, r: &Street, plan: &Plan) {
+    let [west, n] = r.points[0];
+    let east = r.points.last().unwrap()[0];
+    let half = r.width * 0.5;
+    let south = n - half;
+    let start = m.verts.len();
+    surface(
+        m,
+        [west + 4., south, east + half, n + half],
+        0.006,
+        0x92928d,
+    );
+    m.tri(
+        super::world([east - 5., south, 0.006]),
+        super::world([east - half, n - 5., 0.006]),
+        super::world([east - half, south, 0.006]),
+        0x92928d,
+    );
+    m.tile(start, jh_art::SIDEWALK, 1.25);
+    let start = m.verts.len();
+    let [a, b, c, d] = plan.loading_bay;
+    quad(m, plan.loading_bay.map(|[x, y]| [x, y, 0.008]), 0x777c7b);
+    m.tile(start, jh_art::SIDEWALK, 1.25);
+    for (x, u) in [(west + 4., a[0]), (d[0], east - 5.)] {
+        surface(m, [x, south - 0.10, u, south + 0.10], 0.016, STEEL);
+    }
+    surface(
+        m,
+        [west + 4., n + half - 0.1, east + half, n + half + 0.1],
+        0.016,
+        STEEL,
+    );
+    // A parallel loading space. The tactile paving leads to a marked
+    // crossing rather than ending in the middle of the vehicle path.
+    for x in [b[0], c[0] - 0.12] {
+        surface(m, [x, b[1] + 0.18, x + 0.12, south - 0.18], 0.017, PAINT);
+    }
+    for i in 0..8 {
+        let x = b[0] + 0.25 + i as f32 * 1.9;
+        surface(m, [x, south - 0.15, x + 1., south], 0.017, PAINT);
+    }
+    for i in 0..6 {
+        let y = south + 0.22 + i as f32 * 0.81;
+        surface(m, [133., y, 137., y + 0.41], 0.019, PAINT);
+    }
+}
+
+// The first intersection is a crossroad with a station-side taxi rank.
+// The second ends against Showa-dori under the elevated road.
+fn east_side(m: &mut Mesh) {
+    for x in [195., 209., 265.] {
+        for i in 0..8 {
+            let n = 188.25 + i as f32;
+            surface(m, [x - 1.5, n, x + 1.5, n + 0.46], 0.024, PAINT);
+        }
+    }
+    for y in [185., 199., 152.] {
+        for i in 0..8 {
+            let x = 198.25 + i as f32;
+            surface(m, [x, y - 1.5, x + 0.46, y + 1.5], 0.022, PAINT);
+        }
+    }
+    for (x, n, side) in [
+        (196.5, 185., 1.),
+        (207.5, 198.8, -1.),
+        (266., 185., 1.),
+        (284., 198., -1.),
+    ] {
+        let mid = x + side * 3.35;
+        cuboid(
+            m,
+            [x - 0.10, n - 0.10, -0.05],
+            [x + 0.1, n + 0.1, 5.3],
+            STEEL,
+        );
+        cuboid(m, [x, n - 0.065, 5.17], [mid, n + 0.065, 5.31], STEEL);
+        cuboid(
+            m,
+            [mid - 0.79, n - 0.16, 4.52],
+            [mid + 0.79, n + 0.16, 5.17],
+            0x24353a,
+        );
+        for i in -1..=1 {
+            let u = mid + i as f32 * 0.48;
+            cuboid(
+                m,
+                [u - 0.16, n - 0.19, 4.68],
+                [u + 0.16, n + 0.19, 5.],
+                if i == -1 { 0x74e8bc } else { 0x475357 },
+            );
+        }
+    }
+    // A low shelter uses the same perimeter as its solid curb. Its side
+    // rails keep the waiting space distinct from the underpass.
+    for n in [153., 159., 165., 171.] {
+        cuboid(m, [192.9, n - 0.12, -0.04], [193.14, n + 0.12, 3.25], STEEL);
+        cuboid(m, [190.12, n - 0.12, 3.03], [194.5, n + 0.12, 3.22], STEEL);
+    }
+    cuboid(m, [190., 152.5, 3.24], [194.7, 171.5, 3.51], 0x51828b);
+    super::sign(
+        m,
+        [190.1, 152.4],
+        [194.7, 152.4],
+        [2.45, 3.2],
+        "TAXI",
+        PAINT,
+        0x1c505e,
+    );
+    for n in [154., 160., 166.] {
+        cuboid(m, [191.45, n, 0.28], [192.45, n + 3.6, 0.61], 0xa78463);
+        cuboid(m, [191.45, n, 0.55], [191.62, n + 3.6, 1.21], STEEL);
+        surface(m, [194.6, n - 0.4, 197.95, n - 0.24], 0.01, PAINT);
+    }
+    surface(m, [194.65, 153.6, 194.8, 171.6], 0.01, PAINT);
+}
+
+fn fence(m: &mut Mesh, [x, y, u, v]: [f32; 4], east: f32) {
     let run = (u - x).hypot(v - y);
-    let inner = y.min(v) > 0. && y.max(v) < 240. && x.min(u) > -120. && x.max(u) < 240.;
+    let inner = y.min(v) > 0. && y.max(v) < 240. && x.min(u) > -120. && x.max(u) < east;
     let bridge = x == u && x.abs() == 8.56;
-    let outside = (x == u && (x == -120. || x == 240.)) || (y == v && (y == -72. || y == 240.));
+    let outside = (x == u && (x == -120. || x == east)) || (y == v && (y == -72. || y == 240.));
     let pieces = (run / if inner || bridge { 2. } else { 3.5 }).ceil() as usize;
     let point = |i| {
         let t = i as f32 / pieces as f32;
@@ -390,7 +523,8 @@ fn fence(m: &mut Mesh, [x, y, u, v]: [f32; 4]) {
     let h = if inner { 0.86 } else { 1.1 };
     for i in 0..=pieces {
         let [a, b, c] = point(i);
-        if !(x == 78. && u == 78. && (98.0..=118.0).contains(&b)) {
+        let use_posts = y == v && x == 78. && (y == 99. || y == 112.);
+        if !use_posts && !(x == 78. && u == 78. && (98.0..=118.0).contains(&b)) {
             cuboid(m, [a - w, b - w, c - 0.06], [a + w, b + w, c + h], rail);
         }
         if i == pieces {
@@ -428,8 +562,9 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
     banks(m, plan);
     paving(m, plan);
     roads(m, plan);
+    east_side(m);
     for &ends in &plan.barriers {
-        fence(m, ends);
+        fence(m, ends, plan.north_bank.last().unwrap()[0]);
     }
     for &[x, y] in &plan.bollards {
         bollard(m, x, y);
