@@ -2,10 +2,14 @@ mod district;
 mod kanto;
 mod material;
 mod terrain;
+#[cfg(all(test, feature = "debug-api"))]
+mod vehicle_frames;
+mod vehicles;
 use super::Vertex;
 use glam::Vec3;
-use simulation::{Base, Car, Track};
+use simulation::{Base, Track};
 use std::ops::Range;
+use vehicles::vehicle;
 type Point = [f32; 3];
 const DARK: u32 = 0x182139;
 const CREAM: u32 = 0xfff2d8;
@@ -96,7 +100,8 @@ impl Vehicles {
 // Art pack slots follow jh_art::VEHICLES independently of the selection order.
 fn body_slot(base: Base) -> usize {
     match base {
-        Base::Stock | Base::B600 | Base::Rally => 0,
+        Base::Stock | Base::B600 => 0,
+        Base::Rally => 4,
         Base::Supercar => 1,
         Base::Suv => 2,
         Base::Drift => 3,
@@ -171,285 +176,10 @@ pub(super) fn build_with_art(track: &Track, art: &jh_art::Pack) -> (Mesh, u32, V
     let vehicles = Vehicles(std::array::from_fn(|index| {
         let start = m.verts.len() as u32;
         let base = Base::PLAYABLE[index];
-        vehicle(&mut m, base, &art.bodies[body_slot(base)]);
+        vehicle(&mut m, base, art.body(body_slot(base)));
         start..m.verts.len() as u32
     }));
     (m, split, vehicles)
-}
-
-fn vehicle(m: &mut Mesh, base: Base, body: &[jh_art::Point]) {
-    let setup = base.setup();
-    let black = 0x10182a;
-    let (paint, plate) = match base {
-        Base::Supercar => (0xff3338, "06-10"),
-        Base::Suv => (0x23b199, "20-50"),
-        Base::Rally => (0x3272e5, "04-19"),
-        Base::Drift => (0xb259f4, "03-45"),
-        Base::Stock | Base::B600 => (0xf3e6d0, "13-86"),
-    };
-    m.layer = 6;
-    m.slab(-1.01, 0.045, 2.08, 2.28, 4.16, 0x27283c);
-    // Separate hub-local pieces share the scene draw. The vertex layer indexes
-    // the wheel poses in FL, FR, RL, RR order.
-    // wheel_pose scales the tread and rim together to the active tire radius.
-    let r = Car::WHEEL_RADIUS;
-    for wheel in 0..4 {
-        m.layer = 7 + wheel;
-        let side = if wheel % 2 == 0 { -1. } else { 1. };
-        let rim = |i: i32, x: f32, radius: f32| {
-            let t = i as f32 * std::f32::consts::TAU / 12.;
-            [side * x, radius * t.cos(), radius * t.sin()]
-        };
-        for i in 0..12 {
-            // A whole number of repeats closes the tread without a seam.
-            let a = i as f32 * 8. / 12.;
-            let b = (i + 1) as f32 * 8. / 12.;
-            m.uv_quad(
-                [
-                    rim(i, -0.115, r),
-                    rim(i, 0.115, r),
-                    rim(i + 1, 0.115, r),
-                    rim(i + 1, -0.115, r),
-                ],
-                [[0., a], [1., a], [1., b], [0., b]],
-                jh_art::RUBBER,
-                0x22283b,
-            );
-            for x in [-0.115, 0.115] {
-                m.tri(rim(i, x, r), rim(i + 1, x, r), rim(0, x, 0.), black);
-            }
-            m.tri(
-                rim(i, 0.12, 0.21),
-                rim(i + 1, 0.12, 0.21),
-                rim(0, 0.12, 0.),
-                if i % 2 == 0 { 0xb5b1a9 } else { 0x586277 },
-            );
-        }
-    }
-    m.layer = 2;
-    if !body.is_empty() {
-        for p in body {
-            let (layer, material) = match p.material {
-                jh_art::BRAKE_LIGHT => (3, 0),
-                id => (2, id),
-            };
-            m.verts.push(Vertex {
-                p: p.position,
-                color: p.color,
-                uv: p.uv,
-                layer,
-                material,
-            });
-        }
-        return;
-    }
-    let body_start = m.verts.len();
-    for s in [-1., 1.] {
-        m.block([s * 1.04, 0.99, -0.31], [0.25, 0.11, 0.14], black);
-        m.block([s * 1.08, 1.035, -0.31], [0.2, 0.11, 0.15], paint);
-    }
-    // Leave clearance for the steering arc, including the inside front tire
-    // at full lock. Keep the original roof, bumpers and outer panel dimensions.
-    let front = -Car::setup_hub_offset(&setup, 0)[1];
-    let rear = -Car::setup_hub_offset(&setup, 2)[1];
-    let gap = setup.wheel_radius_m + 0.06;
-    for z in [front, rear] {
-        m.block([0., 0.47, z], [0.80, 0.45, gap * 2.], black);
-    }
-    for (start, end) in [
-        (-2.01, front - gap),
-        (front + gap, rear - gap),
-        (rear + gap, 2.01),
-    ] {
-        let mid = (start + end) * 0.5;
-        m.block([0., 0.34, mid], [1.97, 0.17, end - start], DARK);
-        let a = start.max(-1.975);
-        let b = end.min(1.975);
-        m.tiled_block(
-            [0., 0.47, (a + b) * 0.5],
-            [1.94, 0.44, b - a],
-            paint,
-            jh_art::PAINT,
-            2.,
-        );
-    }
-    m.tiled_block([0., 0.78, 0.], [1.94, 0.18, 3.95], paint, jh_art::PAINT, 2.);
-    m.tiled_block([0., 0.81, 0.], [1.85, 0.25, 3.82], paint, jh_art::PAINT, 2.);
-    // Recessed grille, running lights and turn indicators visible in rearward orbit.
-    m.tiled_block(
-        [0., 0.67, -1.982],
-        [1.91, 0.21, 0.045],
-        black,
-        jh_art::METAL,
-        0.36,
-    );
-    for side in [-1., 1.] {
-        m.block([0.66 * side, 0.67, -2.01], [0.44, 0.14, 0.02], CREAM);
-        m.block([0.79 * side, 0.38, -2.016], [0.23, 0.066, 0.02], 0xffa243);
-    }
-    m.block([0., 0.60, 1.97], [1.91, 0.31, 0.1], black);
-    m.tiled_block(
-        [0., 0.45, 2.02],
-        [1.96, 0.07, 0.08],
-        paint,
-        jh_art::PAINT,
-        2.,
-    );
-    if base == Base::Suv {
-        // Flat tailgate, wraparound glass, vertical running lights and roof rails.
-        m.tiled_block(
-            [0., 0.94, 0.40],
-            [1.94, 0.42, 3.20],
-            paint,
-            jh_art::PAINT,
-            2.,
-        );
-        m.tiled_block(
-            [0., 1.40, 0.52],
-            [1.82, 0.52, 2.88],
-            0x22354a,
-            jh_art::GLASS,
-            1.8,
-        );
-        m.tiled_block(
-            [0., 1.70, 0.52],
-            [1.90, 0.10, 3.03],
-            CREAM,
-            jh_art::PAINT,
-            2.,
-        );
-        m.panel(-0.78, 1.50, 1.97, 1.56, 0.12, 0x37576a);
-        for s in [-1., 1.] {
-            for z in [-0.86, 0.36, 1.89] {
-                m.block([s * 0.86, 1.4, z], [0.14, 0.52, 0.16], paint);
-            }
-            m.block([s * 0.74, 1.79, 0.52], [0.07, 0.09, 2.68], black);
-            m.block([s * 0.80, 0.90, 2.015], [0.24, 0.64, 0.05], black);
-            m.layer = 3;
-            m.panel(s * 0.80 - 0.08, 0.64, 2.05, 0.16, 0.51, HOT);
-            m.layer = 2;
-        }
-    } else {
-        cabin(m, base, paint, black);
-    }
-    m.block([0., 0.542, 2.068], [0.44, 0.213, 0.01], CREAM);
-    super::hud::label(m, plate, [-0.164, 0.588, 2.078], 0.017, -1., DARK);
-    m.block([0.60, 0.24, 2.011], [0.19, 0.102, 0.12], 0x89889a);
-    m.panel(0.52, 0.205, 2.08, 0.16, 0.07, black);
-    if base == Base::Supercar {
-        // Lower the beltline and roof while keeping the wheel openings intact.
-        for vertex in &mut m.verts[body_start..] {
-            vertex.p[1] -= (vertex.p[1] - 0.69).max(0.) * 0.40;
-        }
-        m.block([0., 0.24, 2.028], [1.94, 0.13, 0.12], black);
-        for x in [-0.45, -0.15, 0.15, 0.45] {
-            m.block([x, 0.23, 2.09], [0.045, 0.18, 0.08], 0x495065);
-        }
-    }
-}
-
-fn cabin(m: &mut Mesh, base: Base, paint: u32, black: u32) {
-    m.tiled_quad(
-        [
-            [-0.9, 0.91, 1.38],
-            [0.9, 0.91, 1.38],
-            [0.7, 1.39, 0.49],
-            [-0.7, 1.39, 0.49],
-        ],
-        paint,
-        jh_art::PAINT,
-        2.,
-    );
-    m.tiled_quad(
-        [
-            [-0.834, 0.95, 1.34],
-            [0.834, 0.95, 1.34],
-            [0.656, 1.36, 0.57],
-            [-0.656, 1.36, 0.57],
-        ],
-        0x394760,
-        jh_art::GLASS,
-        1.65,
-    );
-    m.quad(
-        [
-            [-0.76, 1.12, 0.99],
-            [0.666, 1.335, 0.64],
-            [0.65, 1.36, 0.59],
-            [-0.65, 1.36, 0.59],
-        ],
-        0x435065,
-    );
-    m.tiled_quad(
-        [
-            [-0.9, 0.9, -1.34],
-            [0.9, 0.9, -1.34],
-            [0.7, 1.39, -0.73],
-            [-0.7, 1.39, -0.73],
-        ],
-        0x39556b,
-        jh_art::GLASS,
-        1.65,
-    );
-    m.tiled_block(
-        [0., 1.39, -0.12],
-        [1.4, 0.05, 1.24],
-        paint,
-        jh_art::PAINT,
-        2.,
-    );
-    for s in [-1., 1.] {
-        m.tiled_quad(
-            [
-                [s * 0.9, 0.91, 1.38],
-                [s * 0.70, 1.39, 0.49],
-                [s * 0.70, 1.39, -0.73],
-                [s * 0.9, 0.91, -1.34],
-            ],
-            DARK,
-            jh_art::GLASS,
-            1.65,
-        );
-        if base == Base::Supercar {
-            m.layer = 3;
-            m.panel(s * 0.53 - 0.41, 0.64, 2.04, 0.82, 0.06, 0xff7961);
-            m.layer = 2;
-            continue;
-        }
-        let height = if base == Base::Drift { 0.38 } else { 0.10 };
-        m.block(
-            [s * 0.69, 0.903 + height / 2., 1.7],
-            [0.07, height, 0.12],
-            black,
-        );
-        m.block([s * 0.593, 0.63, 2.035], [0.61, 0.19, 0.04], 0x7f293b);
-        m.layer = 3;
-        for j in 0..3 {
-            m.panel(
-                s * (0.388 + j as f32 * 0.2) - 0.082,
-                0.58,
-                2.06,
-                0.17,
-                0.11,
-                HOT,
-            );
-        }
-        m.layer = 2;
-    }
-    match base {
-        Base::Drift => {
-            m.block([0., 1.31, 1.71], [2.16, 0.075, 0.34], DARK);
-            for s in [-1., 1.] {
-                m.block([s * 1.08, 1.31, 1.71], [0.045, 0.20, 0.42], 0xffba44);
-            }
-        }
-        Base::Supercar => {
-            for z in [1.43, 1.58, 1.73] {
-                m.block([0., 0.95, z], [1.22, 0.045, 0.09], black);
-            }
-        }
-        _ => m.block([0., 1.017, 1.71], [1.9, 0.054, 0.23], DARK),
-    }
 }
 
 // Preserve the sampled driving surface, including the second deck at the crossover.
@@ -990,14 +720,9 @@ fn glb_body_replaces_only_the_shell_and_keeps_brakes_and_wheels_dynamic() {
 }
 
 #[test]
-fn rally_shares_the_coupe_shell_without_displacing_other_body_slots() {
+fn playable_bodies_have_independent_slots() {
     for base in Base::PLAYABLE {
-        let expected = if base == Base::Rally {
-            Base::B600
-        } else {
-            base
-        };
-        assert_eq!(jh_art::VEHICLES[body_slot(base)], expected.id());
+        assert_eq!(jh_art::VEHICLES[body_slot(base)], base.id());
     }
     let paint = |base| {
         let mut mesh = Mesh::default();
@@ -1016,7 +741,7 @@ fn rally_shares_the_coupe_shell_without_displacing_other_body_slots() {
 fn editable_templates_import_with_paint_and_brake_lights_for_every_car() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../art/vehicles");
     for base in Base::PLAYABLE {
-        let name = jh_art::VEHICLES[body_slot(base)];
+        let name = jh_art::template_name(body_slot(base));
         let path = root.join(name).join("template.glb");
         let body = jh_art::load_glb(&path, false).unwrap();
         let mut mesh = Mesh::default();
