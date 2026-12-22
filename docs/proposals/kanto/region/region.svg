@@ -53,6 +53,8 @@
     <path id="kr-local" d="M337 426C315 498 240 489 218 540C196 591 215 651 192 683C169 715 138 726 125 765L119 808Q119 826 133 850"/>
     <g id="kr-street">
       <use xlink:href="#kr-inland"/><use xlink:href="#kr-south"/><use xlink:href="#kr-east"/>
+      <!-- Separate station approaches. The forecourt remains free of through traffic. -->
+      <path d="M355 282Q345 298 344 307L342 321Q340 334 323 345L297 353M410 285Q392 285 388 296L382 322Q379 344 358 359L333 376Q314 389 288 375"/>
       <path d="M380 245L400 195Q404 180 420 173L454 156 529 164Q552 169 555 183L560 218.72"/>
       <path d="M145 255L162 226Q176 207 211 208L310 205Q329 208 345 224L380 245"/>
       <path d="M145 255L125 281 115 327Q114 345 137 362L185 374Q213 380 227 374L264 363Q278 359 288 375"/>
@@ -158,7 +160,7 @@
         <g class="kr-minor">
           <text x="547" y="149">Skytree</text>
           <text x="277" y="404" text-anchor="end">Tokyo Tower</text>
-          <text x="384" y="329">Tokyo</text>
+          <text x="388" y="343">Tokyo Station</text>
           <text x="449" y="528" text-anchor="middle">Odaiba</text>
           <text x="471" y="607">Haneda</text>
           <text x="241" y="716">Kawasaki</text>
@@ -171,6 +173,7 @@
           <path d="M277 379L284 362 288 339 292 362 299 379 288 372ZM283 360H293M281 367H295"/>
         </g>
         <use xlink:href="#kr-hub" x="145" y="255"/><use xlink:href="#kr-hub" x="137" y="362"/>
+        <use id="kr-tokyo-station" xlink:href="#kr-hub" x="366" y="309"/>
         <use xlink:href="#kr-hub" x="454" y="156"/><use xlink:href="#kr-hub" x="901" y="433"/>
         <use xlink:href="#kr-hub" x="874" y="578"/><use xlink:href="#kr-hub" x="133" y="850"/>
         <circle cx="380" cy="245" r="15" fill="#bf3e27" stroke="#fffbed" stroke-width="3"/>
@@ -212,11 +215,11 @@
         <path d="M181 134H282M201 142H245M258 142H274M213 152H256M33 145H100M89 155H134M302 144H345" stroke="#edb18c" stroke-width="2"/>
       </g>
       <g transform="translate(32 433)">
-        <text class="kr-cap" fill="#a4d9cd">PROPOSED ROUTES</text>
+        <text class="kr-cap" fill="#a4d9cd">MAIN CONNECTIONS</text>
         <g class="kr-body">
           <rect x="-3" y="20" width="58" height="189" fill="#eee8d6" rx="3"/>
           <path d="M0 38H52" stroke="#c65332" stroke-width="6"/>
-          <text x="70" y="44">City streets</text>
+          <text x="70" y="44">Main city routes</text>
           <path d="M0 76H52" stroke="#fffbed" stroke-width="12"/>
           <path d="M0 76H52" stroke="#173e57" stroke-width="8.5"/>
           <path d="M0 76H52" stroke="#b4e1de" stroke-width="1.6"/>
@@ -237,7 +240,8 @@
           <rect x="6" y="293" width="40" height="19" fill="url(#kr-quay)"/>
           <text x="70" y="310">Reclaimed land</text>
         </g>
-        <path d="M0 339H296" stroke="#62818a"/>
+        <text y="336" font-size="15" fill="#fff9eb">See side streets on the district plan.</text>
+        <path d="M0 348H296" stroke="#62818a"/>
         <text y="375" class="kr-cap" fill="#a4d9cd">TWO DRIVES TO TRY</text>
         <text y="412" font-size="20" fill="#fff9eb" font-weight="700">East to Hamano</text>
         <g class="kr-sub">

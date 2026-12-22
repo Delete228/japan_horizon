@@ -6,8 +6,11 @@
 
 **Proposal.** Try 15 × 15 km including water. Keep the bay open to the south and leave most of the hills unassigned. The drawing shows possible corridors. Widths, ramps, levels, train services and legal turns remain open. The existing playable world stays intact.
 
+**Red lines.** These are selected routes between districts. One may become an avenue, a bridge and a sequence of ordinary streets. The dark blue line marks the expressway. Open the [street plan](../streets/README.md) to see one possible arrangement of side streets, service lanes and pedestrian space around Chuo-dori. It tests one approach. Other districts still need their own plans.
+
 ## What earns the space
 
+- **[Tokyo Station](../tokyo_station/README.md).** South of Akihabara, separate the two approaches. On the west, give the low brick station and its domes a clear silhouette between trees and tall offices. Leave the central square open to pedestrians. On the east, draw the eye along the bright roof at Yaesu and keep the traffic moving along the station. Reserve a separate street crossing under the railway south of the station study to rejoin the Tokyo Tower route. Check its clearance and piers before committing to the junction. Keep through traffic away from the concourse.
 - **Two Sumida bridges.** Head northeast through small shops to Asakusa. Let Skytree appear across the water, cross toward it and return by the rail viaduct on the station side. Give Shinjuku one rail approach and Shibuya one busy turn. Use Tokyo Tower to find the south road.
 - **East.** Cross the Arakawa and Edo behind the shore. Leave a stretch of low houses before the Chiba turn and a visible setback at the Hamano shop entrance. The faster return gets one low waterfront bend in place of a resort district.
 - **South.** Keep Odaiba for the fork, Haneda for the runway silhouette before the Tama and Daikoku for the turn onto the Bay Bridge toward Honmoku. Combine repeated cargo islands. Return from Yokohama inland, where the rail line comes back into view.

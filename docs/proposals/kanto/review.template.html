@@ -18,7 +18,9 @@ button {cursor:pointer;line-height:1.2;font-family:inherit;font-weight:600;font-
 button:focus-visible {outline:3px solid #e17942}
 button:hover {background:#8ba7aa36}
 nav button[aria-pressed=true] {background:#f9f6eb;color:#142f3c}
-nav {gap:4px}
+nav {gap:4px;flex-wrap:wrap}
+.tray button:disabled {cursor:default;opacity:.45}
+.tray button.link {color:#a54127;border-color:transparent}
 .controls {background:#faf8ef;min-height:55px;border-bottom:1px solid #bbc4be;padding:8px 3vw;justify-content:space-between}
 .controls button {border-color:#b4c4be}
 .controls button[aria-pressed=true] {background:#226356;color:white;border-color:#226356}
@@ -34,7 +36,7 @@ input {accent-color:#c54a25;flex:1;min-width:130px;max-width:480px}
 output {font-variant-numeric:tabular-nums;font-size:14px}
 @media(max-width:780px){
  header,.controls,footer {padding:8px 10px;gap:7px}
- .brand {margin:auto}nav {width:100%;justify-content:space-around}
+ .brand {margin:auto}nav {width:100%;justify-content:center}
  nav button,.controls button {padding:6px;font-size:12px}
  .controls {flex-wrap:wrap} .tray {gap:4px}
  footer {flex-wrap:wrap;font-size:13px}footer span {margin:0}
@@ -45,8 +47,9 @@ output {font-variant-numeric:tabular-nums;font-size:14px}
 <header>
   <div class="brand"><i class="sun"></i><strong>JAPAN HORIZON</strong><span>KANTO / 01</span></div>
   <nav aria-label="Studies">
-    <button>01　Region</button><button>02　Station</button>
+    <button>01　Region</button><button>02　Akihabara</button>
     <button>03　Exit view</button><button>04　Haruna</button>
+    <button>05　Streets</button><button>06　Tokyo Station</button>
   </nav>
 </header>
 <div class="controls">
@@ -59,12 +62,14 @@ output {font-variant-numeric:tabular-nums;font-size:14px}
 <script>
 const [sheets, samples] = /*SHEETS*/;
 const questions = [
-  "Which should feel quieter on the way back from Hamano, the shoreline or the inland streets?",
+  "Red shows selected city routes. Open Akihabara streets to see what fits around one avenue.",
   "Follow the blue approach from the bridge. Where would you expect to see the yellow entrance?",
   "Look slightly right from the station. Can you place the entrance before revealing the names?",
-  "Move through the three hairpins. Which bend would make you change your braking point on a second run?"
+  "Move through the three hairpins. Which bend would make you change your braking point on a second run?",
+  "Switch off Side streets to isolate the avenue. Hide Rail to see the shops beside namco.",
+  "Which side would you recognize first from a moving car, Marunouchi or Yaesu?"
 ];
-const keys = ["region","station","exit","haruna"];
+const keys = ["region","station","exit","haruna","streets","tokyo"];
 const tabs = [...document.querySelectorAll("nav button")];
 const $ = id => document.getElementById(id);
 const stage = $("canvas");
@@ -97,17 +102,24 @@ function button(label, action) {
   const b = document.createElement("button");
   b.textContent = label; b.onclick = action; $("tools").append(b); return b;
 }
-function toggle(label, selector, initial=true) {
+function toggle(label, selector, initial=true, changed=()=>{}) {
   const nodes = svg.querySelectorAll(selector);
   const b = button(label, () => set(b.getAttribute("aria-pressed") !== "true"));
   function set(on) {
     b.setAttribute("aria-pressed",on);
     nodes.forEach(n => n.style.display = on ? "" : "none");
+    changed(on);
   }
   set(initial);
+  return b;
+}
+function streetLink() {
+  button("Akihabara streets →",()=>{location.hash="streets"}).className="link";
 }
 function region() {
   toggle("Roads","#roads");toggle("Rail & metro","#rail");toggle("Labels","#labels");
+  streetLink();
+  button("Tokyo Station →",()=>{location.hash="tokyo"}).className="link";
   const routes = [ ["Inland",["kr-inland"]], ["Shore",["kr-east","kr-shore"]] ];
   const output = document.createElement("output");
   const overlay = document.createElementNS(svg.namespaceURI, "g");
@@ -169,7 +181,7 @@ function show(i) {
   frame.replaceChildren(svg); reset();
   $("tools").replaceChildren();$("question").textContent = questions[i];
   if (i===0) region();
-  if (i===1) {toggle("Building plots",".lots");toggle("Rail shadow & tracks",".shade, use[*|href='#rail']")}
+  if (i===1) {toggle("Building plots",".lots");toggle("Rail shadow & tracks",".tracks");streetLink()}
   if (i===2) {
     toggle("Shop lettering","text",false);
     const color = button("Color", () => {
@@ -180,6 +192,23 @@ function show(i) {
     color.setAttribute("aria-pressed", true);
   }
   if (i===3) route();
+  if (i===4) {
+    const drive = toggle("Test drive","#drive,.drive-pin");
+    const side = toggle("Side streets","#side-streets",true,on=>{
+      drive.disabled = !on;
+      svg.querySelectorAll("#drive,.drive-pin").forEach(n=>n.style.visibility=on?"":"hidden");
+    });
+    drive.before(side);
+    toggle("Walk","#walk,.walk-pin");
+    toggle("Buildings","#buildings,.fronts");
+    toggle("Rail","#rail");
+  }
+  if (i===5) {
+    toggle("Approaches","#drive");
+    toggle("On foot","#walk");
+    toggle("Rail","#rail");
+    button("← Region",()=>{location.hash="region"}).className="link";
+  }
 }
 function select(){show(Math.max(0,keys.indexOf(location.hash.slice(1))))}
 tabs.forEach((tab,i)=>tab.onclick=()=>location.hash=keys[i]);

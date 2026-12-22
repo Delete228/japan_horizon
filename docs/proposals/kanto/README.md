@@ -1,22 +1,34 @@
 # Kanto pilot · The first two drives
 
-**Design work in progress.** This is a 2D review of an authored world. The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
+**Design work in progress.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
 
-## Review the four sheets
+## Review the six sheets
 
 From the checkout root, run the following with Python 3.9 or later. Open `output/kanto-review.html` locally. The result is self-contained. Use the tabs, zoom buttons and drag gestures. The source drawings also open separately.
 
 ```sh
 python3 docs/proposals/kanto/pass/study.py
+python3 docs/proposals/kanto/streets/plan.py
 python3 docs/proposals/kanto/review.py
+python3 docs/proposals/kanto/blockout/build.py
 ```
 
 | Sheet | What to look for | What is still a guess |
 |---|---|---|
 | [01 · Kanto](region/notes.md) | Toggle the roads, rail and labels. Compare Inland with Shore from Akihabara to Hamano. | The 15 × 15 km window includes water. Its grid is a trial. A district marker stands for a place, not a finished district. |
-| [02 · Station](station/README.md) | Follow the blue road from Manseibashi, the red return and the separate walking route. | Footprints and turns are schematic. A loop around the block could delay the reveal too long. |
+| [02 · Akihabara](station/README.md) | Follow the blue road from Manseibashi, the red return and the separate walking route. | Footprints and turns are schematic. A loop around the block could delay the reveal too long. |
 | [03 · Exit view](exit.svg) | Start without lettering. Try grayscale. Point to the entrance, then restore color and lettering. | A composition sketch with invented signs and artwork. It makes no claim to measured dimensions, signage rights or game rendering quality. |
 | [04 · Haruna](pass/README.md) | Move the slider. The markers compare A and B at equal distance, including the matched elevation profile. | Contours are illustrative. The straight sections of the hairpins may still feel too regular. |
+| [05 · Streets](streets/README.md) | Follow **Akihabara streets** from the regional plan. Hide side streets, then restore them to see how to return to the bridge. | The 719 m drive tests the geometry of one approach. The car, traffic and curbs still need a driving test. |
+| [06 · Tokyo Station](tokyo_station/README.md) | Compare the open forecourt and brick facade at Marunouchi with the roof and curbside activity at Yaesu. | The regional diagram reserves a place for both approaches. The approaches still need scale and sightline tests in 3D. |
+
+The red lines on the regional plan show selected connections between neighborhoods. In Akihabara we expand one line into an avenue, cross streets and shared service access. The station sheet explains the places. Use the street study for dimensions. Keep the ordinary narrow plots and a continuous shop front as the big signs fall away from the station. Vary the widths, setbacks and roof levels in the next pass. Repeating this grid across Tokyo would erase the differences between districts.
+
+## Check the same street in 3D
+
+Compare **Beside namco** with **Toward JR**. A paved lane leads south between the arcade and the shops below the railway. Hide the rail layer in sheets 02 and 05 to see the occupied strip beside the open lane. Check the [ground uses and crossings](streets/README.md#read-the-ground-beneath-the-tracks) before adding a shortcut.
+
+Open `output/akiba-blockout.html`. The [3D study](blockout/) uses the same street coordinates as sheet 05. Switch off **Shop lettering**. Compare **JR South** with **Approach**, **Turning** and **After**. The yellow fascia is already visible on approach at 465 m. It gets wider during the turn at 486 m and leaves the frame by 499 m. The windows along the side then look much like the street opposite. Test a corner display or a shallow return of the fascia as a cue for the driver. Keep the square pedestrian and the route fixed for that comparison. This camera follows a sampled line and cannot test braking or steering.
 
 ## Protect the memory before compressing the map
 

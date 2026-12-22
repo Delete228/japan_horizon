@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Pack the four Kanto studies into a standalone local review page."""
+"""Pack the Kanto studies into a standalone local review page."""
 
 import csv
 import json
@@ -8,7 +8,14 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
-SHEETS = ("region/region.svg", "station/station.svg", "exit.svg", "pass/pass.svg")
+SHEETS = ("region/region.svg", "station/station.svg", "exit.svg", "pass/pass.svg",
+          "streets/streets.svg", "tokyo_station/station.svg")
+LAYERS = {
+    "region/region.svg": {"roads", "rail", "labels", "kr-tokyo-station"},
+    "station/station.svg": {"under-rail", "rail"},
+    "streets/streets.svg": {"side-streets", "buildings", "walk", "drive", "rail"},
+    "tokyo_station/station.svg": {"walk", "drive", "rail"},
+}
 
 
 def drawings():
@@ -18,8 +25,9 @@ def drawings():
         ids = [e.attrib["id"] for e in svg.iter() if "id" in e.attrib]
         if len(ids) != len(set(ids)) or "viewBox" not in svg.attrib:
             raise ValueError(f"Check IDs and viewBox in {sheet}")
-        if sheet.startswith("region/") and not {"roads", "rail", "labels"} <= set(ids):
-            raise ValueError("The regional plan needs three named layers")
+        missing = LAYERS.get(sheet, set()).difference(ids)
+        if missing:
+            raise ValueError(f"Missing layers in {sheet} {sorted(missing)}")
         for element in svg.iter():
             for key, value in element.attrib.items():
                 if key.endswith("href") and not value.startswith("#"):
