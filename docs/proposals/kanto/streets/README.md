@@ -43,4 +43,4 @@ The plan checks this list, the separation between the two facades and the contin
 
 ## Export the playable block
 
-Run `python3 -B export.py` here to check the simulation data or add `--write` to regenerate it. The shared data includes the occupied shops, rail supports, street posts, river edge and end barriers. The driving surface uses the same east and north coordinates as the drawing. World Z is negative north. Visual props can change independently of vehicle contact only when they have no physical footprint. See the [desktop comparison](../README.md#drive-the-three-scenes) for controls and measured drives.
+Run `python3 -B export.py` here to check the simulation data or add `--write` to regenerate it. The shared data includes the occupied shops, rail supports, street posts, river edge and end barriers. The driving surface uses the same east and north coordinates as the drawing. World Z is negative north. Visual props can change independently of vehicle contact only when they have no physical footprint. See the [desktop comparison](../README.md#drive-the-four-scenes) for controls and measured drives.

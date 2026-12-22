@@ -252,9 +252,7 @@ fn selected_pilot(app: &AndroidApp) -> jni::errors::Result<Option<simulation::Pi
         }
         let id = JString::from(id);
         let name: String = env.get_string(&id)?.into();
-        Ok([Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB]
-            .into_iter()
-            .find(|p| p.id() == name))
+        Ok(Pilot::ALL.into_iter().find(|p| p.id() == name))
     })
 }
 

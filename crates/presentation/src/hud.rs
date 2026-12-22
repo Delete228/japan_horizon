@@ -192,6 +192,7 @@ pub fn draw(
             Pilot::Akihabara => "AKIBA",
             Pilot::HarunaA => "PASS A",
             Pilot::HarunaB => "PASS B",
+            Pilot::HarunaB2 => "PASS B2",
         };
         text(45., 73., name, unit, mint);
     } else if let Some(kind) = sim.road_kind() {
@@ -653,7 +654,10 @@ fn geography(
     mut patch: impl FnMut([[f32; 2]; 4], u32),
 ) {
     let city = sim.track.pilot == Some(Pilot::Akihabara);
-    let pass = matches!(sim.track.pilot, Some(Pilot::HarunaA | Pilot::HarunaB));
+    let pass = matches!(
+        sim.track.pilot,
+        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2)
+    );
     if city {
         city_geography(&map, &mut patch);
     } else if !pass {

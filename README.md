@@ -184,7 +184,7 @@ sudo apt-get install build-essential pkg-config libasound2-dev libudev-dev libxk
 
 ## Optional Kanto drives
 
-The [desktop pilot](docs/proposals/kanto/README.md#drive-the-three-scenes) opens the Akihabara station approach or either Haruna descent with the regular driving controls. Tokyo Bay remains the default.
+The [desktop pilot](docs/proposals/kanto/README.md#drive-the-four-scenes) opens the Akihabara station approach or one of three Haruna descents with the regular driving controls. Tokyo Bay remains the default.
 
 ## Checking changes
 

@@ -688,7 +688,10 @@ impl Simulation {
         if let Some(kind) = self.track.pilot {
             let stops: &[f32] = match kind {
                 crate::Pilot::Akihabara => &[170., 385., 465., 500., 610.],
-                _ => &[1000., 2090., 2550., 3070., 4500., 5950.],
+                crate::Pilot::HarunaB2 => &[780., 1690., 2150., 2590., 3970., 5420.],
+                crate::Pilot::HarunaA | crate::Pilot::HarunaB => {
+                    &[1000., 2090., 2550., 3070., 4500., 5950.]
+                }
             };
             let next = stops.iter().copied().find(|d| *d > self.car.distance + 2.);
             self.teleport(next.unwrap_or(0.), 0.);

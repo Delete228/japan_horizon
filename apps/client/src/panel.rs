@@ -100,6 +100,7 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
             Some(Pilot::Akihabara) => 17.,
             Some(Pilot::HarunaA) => 18.,
             Some(Pilot::HarunaB) => 19.,
+            Some(Pilot::HarunaB2) => 20.,
             None => sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
         },
         // Dashboard menu snapshot. Row is one-based (zero shows the map).
@@ -196,22 +197,24 @@ pub extern "system" fn Java_org_japanhorizon_engine_DriveActivity_route(
     result.into_raw()
 }
 
-// The first count describes the closed test circuit only. Pilot streets
-// use the ordinary open road records, even high above the valley.
+// Positive counts wrap the circuit. Negative counts trace both edges of
+// an open descent, including shoulder tapers. City streets use segments.
 fn map_path(track: &Track) -> Vec<f32> {
     let map = &track.district;
     let features = map.roads.len() + map.plots.len() + map.fences.len() + 5;
     let mut path = Vec::with_capacity(1 + track.points.len() * 5 + features * 6);
-    if track.pilot.is_some() {
+    if track.pilot == Some(Pilot::Akihabara) {
         path.push(0.);
-        if track.pilot == Some(Pilot::Akihabara) {
-            city_features(&mut path);
-        }
+        city_features(&mut path);
     } else {
-        path.push(track.points.len() as f32);
+        let count = track.points.len() as f32;
+        path.push(if track.pilot.is_some() { -count } else { count });
         for p in &track.points {
             let (s, c) = p.yaw.sin_cos();
             path.extend([p.x, p.z, p.half_width * c, p.half_width * s, p.y]);
+        }
+        if track.pilot.is_some() {
+            return path;
         }
         path.extend([
             -3.,

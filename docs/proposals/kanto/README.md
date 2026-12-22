@@ -2,7 +2,7 @@
 
 **Playable desktop and Thor study.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
 
-## Drive the three scenes
+## Drive the four scenes
 
 Run one command from the checkout root. Without a pilot argument the game starts in Tokyo Bay as usual. Each pilot opens in its own scene with the B600, the standard driving model and the same controls as the base game.
 
@@ -10,11 +10,12 @@ Run one command from the checkout root. Without a pilot argument the game starts
 cargo run --locked -p client --bin japan-horizon -- --pilot akihabara
 cargo run --locked -p client --bin japan-horizon -- --pilot haruna-a
 cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b
+cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b2
 ```
 
-- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 465 m. On the pass the third stop is at 2,550 m before the second hairpin.
+- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 465 m. For the approach to the second hairpin, press it three times from rest. This puts the car at 2,550 m on A and B, or 2,150 m on B2.
 - **M or Select** opens the map. Move with the arrows or the stick and zoom with − and + or LB and RB. **Enter or A** sets a route. **X** moves the car to a nearby drivable point. **Backspace or Y** clears the route. Close the map with **Esc or B**. The current route replaces the suggested line.
-- **C** cycles through camera views. Keep the same camera and car on both mountain variants. To drive uphill, use the map to jump to the very end. The car faces back along the road.
+- **C** cycles through camera views. Keep the same camera and car across the mountain variants. To drive uphill, use the map to jump to the very end. The car faces back along the road.
 
 ### Play on AYN Thor
 
@@ -34,13 +35,14 @@ For wireless ADB select the paired connection listed for **AYN Thor**. The norma
 
 **Akihabara.** Start at Manseibashi, follow the mint guide north, turn left twice, then turn left toward the station. Look for the yellow fascia just before the right turn. At 486 m the view opens toward the shops. By 499 m the sign has moved out of the forward view. For a second drive set a pin on the narrow dead end immediately east of namco. Its single vehicle entrance is at the south. Look back across that crossing for the New Akihabara Center storefront. The maintainer recognized the alley provisionally. Only the outside matters here. The shopping passage and JR forecourt stay closed to cars. The railway has occupied bays and open street crossings. Trains and a walkable interior are outside this trial.
 
-**Haruna.** At the top, descend toward the wooded section. The three main turns in A have similar radii. In B a wider first turn feeds a much tighter second one. Look for the first braking cue before the bend. Can a driver decide how much to slow down with the map hidden from view? The two roads share the same grade and a 406.6 m drop. There is no through connection to Tokyo or to a separate valley road yet.
+**Haruna.** At the top, descend toward the wooded section. The three main turns in A have similar radii. In B a wider first turn feeds a much tighter second one. Look for the first braking cue before the bend. Can a driver decide how much to slow down with the map hidden from view? A and B share the same grade and a 406.6 m drop. [B2](pass/B2.md) shortens the approach, shifts the second bend about 61 m east and varies the paved shoulders from 0.4 to 1.5 m per side. It descends 410.4 m. Compare B and B2 in the same car, then repeat with a steady push against the outside rail. There is no through connection to Tokyo or to a separate valley road yet.
 
 ### Reproduce the driving checks
 
 ```sh
 python3 -B docs/proposals/kanto/streets/export.py
 python3 -B docs/proposals/kanto/pass/study.py
+python3 -B docs/proposals/kanto/pass/b2.py
 cargo test --locked -p simulation --test kanto -- --nocapture
 ```
 
@@ -51,10 +53,11 @@ The [test driver](../../../crates/simulation/tests/kanto.rs) follows ordinary st
 | Akihabara | 718.85 m | 75.9 s | 0.33 m | — |
 | Haruna A | 6,732 m | 312.1 s | 0.47 m | 51.2, 51.3, 51.2 km/h |
 | Haruna B | 6,732 m | 312.0 s | 0.82 m | 60.2, 41.9, 49.7 km/h |
+| Haruna B2 | 6,204 m | 288.3 s | 1.01 m | 60.2, 42.1, 50.6 km/h |
 
-All three runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. The speed contrast makes B worth a manual comparison. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
+All four runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. The speed contrast makes B worth a manual comparison. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
 
-The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. Both mountain drives read the checked [station table](pass/centerline.csv) embedded at compile time. The normal mobile package still opens Tokyo Bay.
+The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. The three mountain drives read the checked [A and B table](pass/centerline.csv) and [B2 table](pass/b2.csv) embedded at compile time. The normal mobile package still opens Tokyo Bay.
 
 ## Review the six sheets
 
@@ -62,6 +65,7 @@ From the checkout root, run the following with Python 3.9 or later. Open `output
 
 ```sh
 python3 docs/proposals/kanto/pass/study.py
+python3 -B docs/proposals/kanto/pass/b2.py
 python3 docs/proposals/kanto/streets/plan.py
 python3 docs/proposals/kanto/review.py
 python3 docs/proposals/kanto/blockout/build.py
@@ -103,7 +107,7 @@ The first draft makes the coastal route both shorter and potentially faster. Thi
 ## Next playable checks
 
 1. Review the station corner from the exit and the driver's seat. Compare the same view with the shop names hidden. Keep the lane and shop row distinct. Both Tokyo Station approaches have design approval. Test the open Marunouchi square and covered Yaesu curb in a separate study.
-2. Drive both descents manually before choosing one. Check braking visibility on the second hairpin in both directions. Both decks currently have longitudinal grade with no banking. Evaluate crossfall separately with matching wheel contact.
+2. Compare B with B2 manually before choosing one. Check braking visibility on the second hairpin in both directions. All three decks currently have longitudinal grade with no banking. Evaluate crossfall separately with matching wheel contact.
 3. Use the same fixed-step vehicle simulation, tune, grip, contact geometry and route rules on Thor and PC. Replay a shared input sequence and review differences in trajectory, contact and braking. Reduce decorative detail before sacrificing a route cue or changing gameplay. Keep the physics tune and building generator unchanged for this phase.
 4. Run the separate streaming trial before joining districts. Mark unsupported rewind or travel scenarios pending. Report actual device timings and thermal behavior when available. A drawing, an estimated journey time or a headless test cannot settle this.
 

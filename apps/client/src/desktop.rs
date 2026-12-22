@@ -332,11 +332,11 @@ fn pilot_from_args(
         return Ok(None);
     }
     let id = args.next();
-    [Pilot::Akihabara, Pilot::HarunaA, Pilot::HarunaB]
+    Pilot::ALL
         .into_iter()
         .find(|p| Some(std::ffi::OsStr::new(p.id())) == id.as_deref())
         .map(Some)
-        .ok_or("Expected --pilot akihabara, --pilot haruna-a or --pilot haruna-b")
+        .ok_or("Expected --pilot with akihabara, haruna-a, haruna-b or haruna-b2")
 }
 
 pub fn run() {
@@ -366,10 +366,9 @@ mod tests {
     fn only_explicit_known_pilots_replace_the_default() {
         let parse = |values: &[&str]| pilot_from_args(values.iter().map(std::ffi::OsString::from));
         assert_eq!(parse(&[]), Ok(None));
-        assert_eq!(
-            parse(&["--pilot", "haruna-b"]),
-            Ok(Some(simulation::Pilot::HarunaB))
-        );
+        for pilot in simulation::Pilot::ALL {
+            assert_eq!(parse(&["--pilot", pilot.id()]), Ok(Some(pilot)));
+        }
         assert!(parse(&["--pilot"]).is_err());
         assert!(parse(&["--pilot", "akihabara2"]).is_err());
     }

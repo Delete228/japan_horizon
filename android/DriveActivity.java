@@ -193,12 +193,12 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int[] ROAD = {
             0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5,
             0xff66b9b6, 0xffb4895e, 0xffff719d, 0xffffd46b, 0xff69dbff, 0xffb9dd77, 0xffe69259,
-            0xffc2a2ff, 0xffcedfff, 0xffffcc83, MINT, 0xffc2a2ff, 0xffc2a2ff
+            0xffc2a2ff, 0xffcedfff, 0xffffcc83, MINT, 0xffc2a2ff, 0xffc2a2ff, 0xffffb26b
         };
         private static final String[] AREA = {
             "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "HILL", "PROVING GROUND",
             "GRAVEL PAD", "ARCADE", "TEMPLE", "HARBOR", "FIELDS", "TRAIL", "PASS", "SUMMIT", "BEACH",
-            "AKIHABARA", "HARUNA A", "HARUNA B"
+            "AKIHABARA", "HARUNA A", "HARUNA B", "HARUNA B2"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {
@@ -226,17 +226,19 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     fences, water, flyover, landmarks, sand}) {
                 path.rewind();
             }
-            // Follow both edges around the variable-width skidpad.
-            int n = (int) points[0];
+            // An open pass returns along the other edge, never across the valley.
+            boolean open = points[0] < 0;
+            int n = Math.abs((int) points[0]);
+            int last = open ? n - 1 : n;
             boolean onBridge = false;
             for (int side = 1; n > 0 && side >= -1; side -= 2) {
-                for (int j = 0; j <= n; j++) {
-                    int i = 1 + 5 * ((side > 0 ? j : n - j) % n);
+                for (int j = 0; j <= last; j++) {
+                    int i = 1 + 5 * ((side > 0 ? j : last - j) % n);
                     float x = points[i], z = points[i+1];
                     float sx = x + side * points[i+2], sz = z + side * points[i+3];
                     if (side == 1 && j == 0) circuit.moveTo(sx, sz);
                     else circuit.lineTo(sx, sz);
-                    if (side < 0 || j == n) continue;
+                    if (open || side < 0 || j == n) continue;
                     if (points[i+4] > 4) {
                         if (!onBridge) bridge.moveTo(x, z);
                         else bridge.lineTo(x, z);
@@ -309,13 +311,10 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     street = new Street(kind, width);
                     streets.add(street);
                 }
-                // Both descents consist of a single ordered chain of segments.
-                if (scene <= AKIBA || street.path.isEmpty()) {
-                    street.path.moveTo(points[i+2], points[i+3]);
-                }
+                street.path.moveTo(points[i+2], points[i+3]);
                 street.path.lineTo(points[i+4], points[i+5]);
             }
-            for (float x = START; n > 0 && x > FINISH; x -= 16) {
+            for (float x = START; !open && n > 0 && x > FINISH; x -= 16) {
                 markings.moveTo(x, 0);
                 markings.lineTo(x - 7, 0);
             }
@@ -433,7 +432,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             stroke(c, fences, 0xffbc8668, 2 / zoom);
             stroke(c, circuit, BG, 5 / zoom);
             ink.setStyle(Paint.Style.FILL);
-            ink.setColor(ROAD[0]);
+            ink.setColor(ROAD[scene > AKIBA ? scene : 0]);
             c.drawPath(circuit, ink);
             // Draw all borders before the surfaces so intersections stay open.
             ink.setStrokeCap(Paint.Cap.ROUND);

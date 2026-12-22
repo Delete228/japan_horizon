@@ -11,6 +11,13 @@ pub enum Pilot {
 }
 
 impl Pilot {
+    pub const ALL: [Self; 4] = [
+        Self::Akihabara,
+        Self::HarunaA,
+        Self::HarunaB,
+        Self::HarunaB2,
+    ];
+
     pub fn id(self) -> &'static str {
         match self {
             Self::Akihabara => "akihabara",
