@@ -47,6 +47,23 @@ layers! {
     PAINT => "vehicles/paint.png",
     MOUNTAINS => "environment/mountains.png",
     SIDEWALK => "materials/sidewalk.png",
+    AD_H01 => "world/kit/v1/materials/ad_h01/albedo.png",
+    AD_H02 => "world/kit/v1/materials/ad_h02/albedo.png",
+    AD_H03 => "world/kit/v1/materials/ad_h03/albedo.png",
+    AD_H04 => "world/kit/v1/materials/ad_h04/albedo.png",
+    AD_H08 => "world/kit/v1/materials/ad_h08/albedo.png",
+    AD_V01 => "world/kit/v1/materials/ad_v01/albedo.png",
+    AD_V02 => "world/kit/v1/materials/ad_v02/albedo.png",
+    AD_V03 => "world/kit/v1/materials/ad_v03/albedo.png",
+    AD_V04 => "world/kit/v1/materials/ad_v04/albedo.png",
+    AD_P01 => "world/kit/v1/materials/ad_p01/albedo.png",
+    AD_P02 => "world/kit/v1/materials/ad_p02/albedo.png",
+    AD_P04 => "world/kit/v1/materials/ad_p04/albedo.png",
+    SHOP_01 => "world/kit/v1/materials/shop_01/albedo.png",
+    SHOP_02 => "world/kit/v1/materials/shop_02/albedo.png",
+    DOOR_01 => "world/kit/v1/materials/door_01/albedo.png",
+    LIT_03 => "world/kit/v1/materials/lit_03/albedo.png",
+    WINDOW_03 => "world/kit/v1/materials/window_03/albedo.png",
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Zeroable, Pod)]

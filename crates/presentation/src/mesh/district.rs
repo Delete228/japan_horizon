@@ -4,7 +4,16 @@ use glam::Vec3;
 use jh_art::Pack;
 use simulation::{District, RoadKind, Track};
 use std::f32::consts::TAU;
+mod coast;
+mod downtown;
+mod harbor;
+mod kit;
+mod lod;
 mod proving;
+mod ridge;
+mod skyline;
+mod station;
+mod streetlife;
 
 fn point([x, z]: [f32; 2]) -> Vec3 {
     Vec3::new(x, 0., z)
@@ -761,6 +770,9 @@ fn roads(m: &mut Mesh, d: &District) {
         seed as f32 / u32::MAX as f32
     };
     for (index, road) in d.roads.iter().enumerate() {
+        if road.is_flyover() {
+            continue;
+        }
         // Keep asphalt above dirt at junctions, without raising the tire contact plane.
         let surface = m.verts.len();
         let gravel = road.is_loose();
@@ -821,7 +833,7 @@ fn roads(m: &mut Mesh, d: &District) {
             }
             m.tile(section, material, scale);
             if gravel {
-                for _ in 0..(half.length() * 10.) as usize {
+                for _ in 0..(half.length() * if road.kind == Beach { 0.35 } else { 3. }) as usize {
                     let w = rand() * 0.10 + 0.032;
                     let depth = rand() * 0.16 + 0.045;
                     let lateral = (2. * rand() - 1.) * (r - 0.30);
@@ -847,18 +859,21 @@ fn roads(m: &mut Mesh, d: &District) {
                 }
             }
         }
-        if gravel || r > 20. {
+        if gravel || r > 20. || r < 4.1 {
             continue;
         }
         if road.kind == Proving {
             proving::link(m, a, b);
             continue;
         }
-        if road.kind == Hill {
+        if matches!(road.kind, Hill | Pass | Summit) {
             // A solid orange centerline, with bands of colored anti-skid
             // surfacing before the sharpest bends. Leave both junctions open.
-            let first = index == 0 || d.roads[index - 1].kind != Hill;
-            let last = d.roads.get(index + 1).is_none_or(|next| next.kind != Hill);
+            let first = index == 0 || d.roads[index - 1].kind != road.kind;
+            let last = d
+                .roads
+                .get(index + 1)
+                .is_none_or(|next| next.kind != road.kind);
             if !first && !last {
                 quad(m, (a + b) * 0.5 + up * 0.025, u * 0.116, v * 0.5, 0xffad40);
                 let next = d.roads[index + 1];
@@ -884,6 +899,9 @@ fn roads(m: &mut Mesh, d: &District) {
             let p = a + f * (4.5 + i as f32 * 9.) + up * 0.021;
             // Skip painted lane dividers wherever a side road joins.
             let junction = d.roads.iter().any(|other| {
+                if other.is_flyover() && (p.z - District::CROSSING_Z).abs() < 24. {
+                    return false;
+                }
                 let w = point(other.b) - point(other.a);
                 other.gap(p.x, p.z)
                     < if matches!(other.kind, Mile | Electric | OldTown) {
@@ -897,9 +915,18 @@ fn roads(m: &mut Mesh, d: &District) {
                 continue;
             }
             quad(m, p, u * 0.13, f * 2.6, 0xffbf5f);
-            if road.kind == Mile {
+            if road.kind == Mile
+                || road.kind == Arcade && r >= 7.5
+                || road.kind == Harbor && r >= 9.
+            {
                 for s in [-1_f32, 1.] {
-                    quad(m, p + u * (s * 6.), u * 0.09, f * 1.85, CREAM);
+                    quad(
+                        m,
+                        p + u * (s * if road.kind == Arcade { 3.72 } else { 6. }),
+                        u * 0.09,
+                        f * 1.85,
+                        CREAM,
+                    );
                 }
             }
         }
@@ -908,19 +935,34 @@ fn roads(m: &mut Mesh, d: &District) {
 
 fn curbs(m: &mut Mesh, d: &District) {
     for rail in &d.rails {
+        if rail.flyover {
+            continue;
+        }
         let a = point(rail.a);
         let b = point(rail.b);
         let half = (b - a) * 0.5;
         let mid = (a + b) * 0.5;
+        if District::open_ground(mid.x, mid.z) {
+            continue;
+        }
         let up = Vec3::Y;
         let mut out = half.normalize().cross(up);
         let test = mid + out * 0.15;
         if d.clearance(test.x, test.z) < 0. {
             out = -out;
         }
-        let city = District::in_town(mid.x, mid.z);
-        let width = if city { 3.8 } else { 0.48 };
-        let h = if city {
+        let shops = matches!(rail.kind, RoadKind::Arcade | RoadKind::Temple);
+        let city = District::in_town(mid.x, mid.z) || shops;
+        let width = if shops {
+            1.3
+        } else if city {
+            3.8
+        } else {
+            0.48
+        };
+        let h = if shops {
+            0.105
+        } else if city {
             0.038
         } else if rail.kind == RoadKind::Rural {
             0.31
@@ -984,18 +1026,31 @@ fn curbs(m: &mut Mesh, d: &District) {
             mid - out * 0.45 + up * 0.032,
             half,
             out * 0.1,
-            if rail.kind == RoadKind::Gravel {
+            if matches!(rail.kind, RoadKind::Gravel | RoadKind::Trail) {
                 0x9c6540
             } else {
                 CREAM
             },
         );
-        if !city && half.length() > 2. {
+        if !city
+            && half.length() > 2.
+            && !matches!(
+                rail.kind,
+                RoadKind::Temple
+                    | RoadKind::Arcade
+                    | RoadKind::Harbor
+                    | RoadKind::Fields
+                    | RoadKind::Trail
+            )
+        {
             let pole = mid + out * 0.25;
             if District::in_town(pole.x, pole.z) || d.clearance(pole.x, pole.z) < 0.1 {
                 continue;
             }
-            if rail.kind == RoadKind::Hill {
+            if matches!(
+                rail.kind,
+                RoadKind::Hill | RoadKind::Pass | RoadKind::Summit
+            ) {
                 // White guardrail with paired amber reflectors near the mountain bends.
                 quad(m, mid + up * 0.70 + out * 0.12, half, up * 0.11, 0xf5ede0);
                 for side in [-1., 1.] {
@@ -1007,6 +1062,9 @@ fn curbs(m: &mut Mesh, d: &District) {
                         0xf58d38,
                     );
                 }
+            }
+            if matches!(rail.kind, RoadKind::Pass | RoadKind::Summit) {
+                continue;
             }
             m.block((pole + up * 0.49).to_array(), [0.15, 1.05, 0.15], DARK);
             m.block((pole + up * 0.94).to_array(), [0.17, 0.20, 0.17], 0xffb347);
@@ -1125,7 +1183,7 @@ fn building(m: &mut Mesh, plot: &simulation::Plot, art: &Pack) {
     let mut high = f32::NEG_INFINITY;
     for a in [-1., 1.] {
         for b in [-1., 1.] {
-            let p = centre + (facing * a + right * b) * (w * 0.5);
+            let p = centre + (facing * (a * plot.depth()) + right * (b * w)) * 0.5;
             let y = District::height(p.x, p.z);
             low = low.min(y);
             high = high.max(y);
@@ -1137,13 +1195,19 @@ fn building(m: &mut Mesh, plot: &simulation::Plot, art: &Pack) {
     if high - low > 0.02 {
         m.tiled_block(
             [0., (low - high) * 0.5 - 0.12, 0.],
-            [w + 0.06, high - low + 0.26, w + 0.06],
+            [w + 0.06, high - low + 0.26, plot.depth() + 0.06],
             0x736955,
             jh_art::CONCRETE,
             2.,
         );
     }
     match plot.kind {
+        RoadKind::Arcade if matches!(plot.id, 41000..=41002) => station::building(m, plot, art),
+        RoadKind::Arcade if plot.id == 42000 => skyline::building(m, plot),
+        RoadKind::Arcade if matches!(plot.id, 43000 | 43001) => downtown::screen(m, plot),
+        RoadKind::Arcade | RoadKind::Temple | RoadKind::Harbor | RoadKind::Fields => {
+            kit::building(m, plot, art)
+        }
         RoadKind::Rural | RoadKind::Gravel | RoadKind::Hill => farmhouse(m, w, plot.id, art),
         _ => {
             let high =
@@ -1320,6 +1384,13 @@ fn fences(m: &mut Mesh, d: &District) {
         let at = (a + b) * 0.5;
         let arm = (a - b) * 0.5;
         let up = Vec3::Y;
+        if f.kind == RoadKind::Fields {
+            for h in [0.35, 0.8] {
+                quad(m, at + up * h, arm, up * 0.09, 0x857965);
+            }
+            quad(m, at + up * 0.45, arm.normalize() * 0.14, up * 0.55, DARK);
+            continue;
+        }
         for (y, h, color) in [
             (0.45, 0.61, 0xa39d94),
             (1.17, 0.11, 0x56626d),
@@ -1762,19 +1833,22 @@ fn greenery(m: &mut Mesh, d: &District) {
 pub(super) fn build(m: &mut Mesh, track: &Track, art: &Pack) {
     let d = &track.district;
     let start = m.verts.len();
+    let district_start = start;
     roads(m, d);
     terrain::drape(m, start, 0.006);
     let start = m.verts.len();
-    curbs(m, d);
-    crossings(m, d);
-    fences(m, d);
     courtyards(m, d);
     terrain::drape(m, start, 0.014);
+    coast::build(m, d);
+    harbor::build(m, d);
+    downtown::build(m, d);
+    streetlife::build(m, d);
     mile(m);
-    for plot in &d.plots {
+    for plot in d.plots.iter().filter(|p| p.is_landmark()) {
         building(m, plot, art);
     }
     landmarks(m);
+    ridge::build(m, d);
     let start = m.verts.len();
     paddies(m, d);
     terrain::drape(m, start, 0.032);
@@ -1783,7 +1857,14 @@ pub(super) fn build(m: &mut Mesh, track: &Track, art: &Pack) {
     greenery(m, d);
     mountain_forest(m, d);
     terrain::raise(m, start);
-    super::group_vegetation(m, start);
+    super::group_static(m, district_start);
+    let start = m.verts.len();
+    curbs(m, d);
+    crossings(m, d);
+    fences(m, d);
+    terrain::drape(m, start, 0.014);
+    lod::roadside(m, start);
+    lod::blocks(m, d, art);
 }
 
 #[test]
@@ -1791,13 +1872,15 @@ fn district_leaves_a_clear_exit_and_stays_within_scene_budget() {
     let track = Track::default();
     let (scene, split, _) = super::build(&track);
     println!("World triangles {}", split / 3);
-    assert!(split / 3 <= 440_000);
+    // Keep the immutable scene below 192 MiB in the single world buffer.
+    assert!(split as usize * std::mem::size_of::<crate::Vertex>() <= 192 * 1024 * 1024);
     for v in &scene.verts[..split as usize] {
         let [x, y, z] = v.p;
-        let y = y - District::height(x, z);
+        let deck = District::surface_height(x, y, z);
+        let y = y - deck;
         if v.layer == 1 && x < -254. && y > 0.05 && y < 3. {
             assert!(
-                track.district.clearance(x, z) > -0.20,
+                track.district.deck_clearance(x, v.p[1], z) > -0.20,
                 "overlapping road at {:?}",
                 v.p
             );
@@ -1826,13 +1909,13 @@ fn every_building_has_four_grounded_collision_corners() {
             let half = plot.width * 0.5;
             if relative.y < District::height(v.p[0], v.p[2]) + 0.02
                 && (x.abs() - half).abs() < 0.04
-                && (z.abs() - half).abs() < 0.04
+                && (z.abs() - plot.depth() * 0.5).abs() < 0.04
             {
                 corners[usize::from(x > 0.) * 2 + usize::from(z > 0.)] = true;
             }
             if (0.05..2.).contains(&(relative.y - District::height(v.p[0], v.p[2]))) {
                 assert!(
-                    x.abs().max(z.abs()) < half + 0.26,
+                    x.abs() < half + 0.26 && z.abs() < plot.depth() * 0.5 + 0.26,
                     "obstruction outside {:?} at {:?}",
                     plot,
                     v.p

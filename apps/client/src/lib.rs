@@ -1,4 +1,5 @@
 use model::{Input, MenuButton, STEP, StickResponse};
+mod atlas;
 mod audio;
 mod controls;
 mod menu;
@@ -44,6 +45,7 @@ impl PhysicsWindow {
 
 struct Client {
     menu: menu::Menu,
+    pan: atlas::Pan,
     stick_response: StickResponse,
     renderer: Option<Renderer>,
     sim: Simulation,
@@ -63,10 +65,13 @@ struct Client {
 }
 impl Default for Client {
     fn default() -> Self {
+        let mut sim = Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design");
+        sim.travel(simulation::RoadKind::Arcade, 0.);
         Self {
             menu: menu::Menu::default(),
+            pan: atlas::Pan::default(),
             stick_response: StickResponse::default(),
-            sim: Simulation::with_setup(simulation::Setup::b600()).expect("valid B600 design"),
+            sim,
             renderer: None,
             camera: Default::default(),
             audio: Default::default(),
@@ -101,6 +106,7 @@ impl Client {
     }
     fn suspend(&mut self) {
         self.audio.suspend();
+        self.pan = Default::default();
         self.camera.center();
         self.input = Input::default();
         self.selector = Default::default();
@@ -182,6 +188,7 @@ impl Client {
             self.stats.agent_control = self.debug.agent_active();
             self.agent_menu();
         }
+        let paused = self.paused();
         let renderer = self.renderer.as_mut().expect("active surface");
         self.stats.stick_response = self.stick_response;
         renderer.view.fov_percent = self.menu.prefs.fov_percent;
@@ -195,7 +202,10 @@ impl Client {
             .previous
             .replace(now)
             .map_or(0., |t| now.duration_since(t).as_secs_f64());
-        if !self.menu.open {
+        if self.sim.atlas.open && foreground && !self.stats.agent_control {
+            self.pan.advance(&mut self.sim, dt.min(0.1) as f32);
+        }
+        if !paused {
             self.camera.update(&mut renderer.view, dt.min(0.1) as f32);
         }
         #[cfg(feature = "debug-api")]
@@ -218,10 +228,10 @@ impl Client {
         #[cfg(feature = "debug-api")]
         let physics_start = Instant::now();
         let running = foreground || self.stats.agent_control;
-        if running && !self.menu.open {
+        if running && !paused {
             self.accumulator += dt.min(0.1) * rate;
         }
-        while !self.menu.open && self.accumulator >= STEP {
+        while !paused && self.accumulator >= STEP {
             #[cfg(feature = "debug-api")]
             let input = self.debug.input(self.input);
             let tick_start = Instant::now();
@@ -242,7 +252,7 @@ impl Client {
         self.audio.update(
             &self.sim,
             input,
-            foreground && rate > 0. && !self.menu.open && self.menu.prefs.sound,
+            foreground && rate > 0. && !paused && self.menu.prefs.sound,
         );
         #[cfg(feature = "debug-api")]
         {

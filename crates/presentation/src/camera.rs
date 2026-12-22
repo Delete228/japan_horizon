@@ -11,7 +11,7 @@ fn wrap(angle: f32) -> f32 {
 // already have rounded distant window panes to the depth of their walls.
 pub(super) fn reversed_perspective(fov: f32, aspect: f32) -> Mat4 {
     const NEAR: f32 = 0.16;
-    const FAR: f32 = 1600.;
+    const FAR: f32 = 9600.;
     Mat4::perspective_rh(fov, aspect, FAR, NEAR)
 }
 
@@ -255,14 +255,15 @@ fn boom_clearance(plots: &[simulation::Plot], origin: Vec3, offset: Vec3) -> f32
     for plot in plots {
         let [x, z] = plot.centre;
         let delta = Vec3::new(origin.x - x, 0., origin.z - z);
-        if delta.length_squared() > 30. * 30. {
+        if delta.length_squared() > (plot.radius() + offset.length() + 1.).powi(2) {
             continue;
         }
         let n = Vec3::new(plot.facing[0], 0., plot.facing[1]);
-        let extent = plot.width * 0.5 + 0.55;
+
         let mut near = 0_f32;
         let mut far = reach;
-        for axis in [n, n.cross(Vec3::Y)] {
+        for (axis, size) in [(n, plot.depth()), (n.cross(Vec3::Y), plot.width)] {
+            let extent = size * 0.5 + 0.55;
             let start = delta.dot(axis);
             let move_by = offset.dot(axis);
             if move_by.abs() < 1e-6 {
@@ -415,7 +416,7 @@ mod tests {
                 .z
         };
         assert!(depth(0.15) > 1. && depth(0.17) < 1.);
-        assert!(depth(1599.) > 0. && depth(1601.) < 0.);
+        assert!(depth(9599.) > 0. && depth(9601.) < 0.);
         // Stress the 13 mm glass-to-frame gap from the original shop.
         for distance in [35., 100., 230., 335.] {
             assert!(depth(distance - 0.013) > depth(distance));

@@ -10,6 +10,9 @@ use std::{
 };
 use wire::{Reply, Server};
 
+/// Includes the western pass and room to orbit its summit.
+pub const CAMERA_LIMIT_M: f32 = 8_000.;
+
 type Result<T> = std::result::Result<T, &'static str>;
 
 #[derive(Default)]
@@ -218,7 +221,7 @@ impl Debug {
         }
         let realtime = self.server.is_some();
         if realtime
-            && self.menu.row.is_some()
+            && (self.menu.row.is_some() || sim.atlas.open)
             && !matches!(
                 name,
                 "vehicle_state" | "agent_claim" | "agent_release" | "agent_status" | "menu_button"
@@ -228,7 +231,7 @@ impl Debug {
         }
         match name {
             "menu_button" if realtime => {
-                if !self.agent_active() || self.menu.local {
+                if !self.agent_active() || self.menu.local || sim.atlas.open {
                     return Err("Claim the game and leave the player's menu untouched");
                 }
                 self.menu_button = Some(match args["button"].as_str() {
@@ -402,9 +405,10 @@ impl Debug {
         v["road"] = json!(sim.road_kind().map_or("circuit", simulation::RoadKind::id));
         v["posts_down"] = json!(sim.posts.iter().filter(|p| p.is_broken()).count());
         v["loose"] = json!(sim.track.district.wheel_surfaces(c));
-        v["off_road"] =
-            json!(sim.road_kind().is_some() && sim.track.district.clearance(c.x, c.z) > 0.);
-        v["paused"] = json!(self.paused || self.menu.row.is_some());
+        v["off_road"] = json!(
+            sim.road_kind().is_some() && sim.track.district.deck_clearance(c.x, c.y, c.z) > 0.
+        );
+        v["paused"] = json!(self.paused || self.menu.row.is_some() || sim.atlas.open);
         if self.server.is_some() {
             v["menu"] = json!({"row":self.menu.row, "confirm":self.menu.confirming,
                 "lower_panel":self.menu.lower_panel, "msaa":self.menu.msaa,
@@ -448,7 +452,7 @@ fn point(v: &Value) -> Result<[f32; 3]> {
     for i in 0..3 {
         p[i] = v[i]
             .as_f64()
-            .filter(|x| x.abs() <= 5000.)
+            .filter(|x| x.abs() <= f64::from(CAMERA_LIMIT_M))
             .ok_or("Invalid camera coordinate")? as f32;
     }
     Ok(p)
@@ -500,6 +504,14 @@ mod tests {
         debug.execute(&mut sim, "menu_button", &press).unwrap();
         assert_eq!(debug.take_menu_button(), Some(MenuButton::Start));
         assert!(debug.take_menu_button().is_none());
+        sim.atlas.open = true;
+        assert!(debug.execute(&mut sim, "menu_button", &press).is_err());
+        assert!(
+            debug
+                .execute(&mut sim, "simulation_step", &json!({"ticks":1}))
+                .is_err()
+        );
+        sim.atlas.open = false;
         debug.menu.row = Some(0);
         assert!(
             debug
@@ -618,6 +630,12 @@ mod tests {
         call("vehicle_tune", json!({"abs":true}));
         call("simulation_restore", json!({}));
         assert_eq!(first, call("simulation_sequence", inputs));
+    }
+
+    #[test]
+    fn review_camera_reaches_the_summit_but_rejects_out_of_range_points() {
+        assert!(point(&json!([-6040., 130., -895.])).is_ok());
+        assert!(point(&json!([-8001., 0., 0.])).is_err());
     }
 
     #[test]

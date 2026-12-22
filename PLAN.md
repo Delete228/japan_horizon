@@ -67,6 +67,8 @@ This shows the order of operations. [Architecture § 1](ARCHITECTURE.md#modules)
 
 **0.1.13.** Pause support, the menu on the lower screen and a choice of filtering settings during play. To test on Thor, open the menu while driving in Electric, compare façade edges and road texture, then resume at the same speed. Separately compare heat and frame time on a long drive with and without 4× MSAA.
 
+**Tokyo Bay preview.** Compare an authored fictional region with the separate map production work. Drive from the station to the temple, cross the bay, leave the pavement and return via the summit. Check whether the driver can recognize the junctions and follow a route after a wrong turn. Review the angular shoreline, distant facades and performance over a sustained drive on Thor before expanding the region.
+
 ## How we’ll tune the car
 
 1. Drive several laps with one setup. Record entry speed, braking point and stick position. Note where the car behaves differently from what you expect.

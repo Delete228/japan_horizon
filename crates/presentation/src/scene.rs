@@ -26,7 +26,7 @@ impl Prepared {
     pub fn new(track: &Track, art: &Pack) -> Self {
         let (mesh, split, vehicles) = mesh::build_with_art(track, art);
         Self {
-            visibility: Visibility::new(&mesh.verts[..split as usize]),
+            visibility: Visibility::compile(&mesh.verts[..split as usize], &mesh.lods),
             vehicles,
             vertices: mesh.verts,
         }

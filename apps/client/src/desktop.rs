@@ -35,6 +35,11 @@ fn buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> controls::Pad {
         down: keys.contains(&K::ArrowDown),
         accept: keys.contains(&K::Enter) || keys.contains(&K::NumpadEnter),
         stick_click: keys.contains(&K::KeyG),
+        map: keys.contains(&K::KeyM),
+        jump: keys.contains(&K::KeyX),
+        clear: keys.contains(&K::KeyY) || keys.contains(&K::Backspace),
+        zoom_in: keys.contains(&K::Equal) || keys.contains(&K::NumpadAdd),
+        zoom_out: keys.contains(&K::Minus) || keys.contains(&K::NumpadSubtract),
         ..Default::default()
     };
     if let Some((_, p)) = pads.and_then(|p| p.gamepads().next()) {
@@ -47,6 +52,15 @@ fn buttons(keys: &HashSet<K>, pads: Option<&Gilrs>) -> controls::Pad {
         pad.accept |= p.is_pressed(Button::South);
         pad.back = p.is_pressed(Button::East);
         pad.start = p.is_pressed(Button::Start);
+        pad.map |= p.is_pressed(Button::Select);
+        pad.jump |= p.is_pressed(Button::West);
+        pad.clear |= p.is_pressed(Button::North);
+        pad.zoom_in |= p.is_pressed(Button::RightTrigger);
+        pad.zoom_out |= p.is_pressed(Button::LeftTrigger);
+        pad.sticks(
+            [p.value(Axis::LeftStickX), -p.value(Axis::LeftStickY)],
+            [p.value(Axis::RightStickX), -p.value(Axis::RightStickY)],
+        );
         pad.stick_click |= p.is_pressed(Button::LeftThumb);
     }
     pad
@@ -64,6 +78,7 @@ impl Desktop {
     }
 
     fn controls(&mut self) {
+        let epoch = self.game.input_epoch();
         let mut input = Input::default();
         let mut camera = false;
         let mut look = (0., 0.);
@@ -96,7 +111,10 @@ impl Desktop {
             camera = pad.is_pressed(Button::RightTrigger);
             look = (pad.value(Axis::RightStickX), pad.value(Axis::RightStickY));
         }
-        if !self.game.stats.agent_control && !self.game.paused() {
+        // Select and X can arrive in a single event batch. A map teleport
+        // must not also fire the driving shortcut for the skidpad.
+        if epoch == self.game.input_epoch() && !self.game.stats.agent_control && !self.game.paused()
+        {
             if skidpad && !self.skidpad_held {
                 controls::skidpad(&mut self.game.sim);
             }
@@ -258,17 +276,24 @@ impl ApplicationHandler for Desktop {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
-            } if self.active && self.game.paused() && !self.game.stats.agent_control => {
+            } if self.active && !self.game.stats.agent_control => {
                 let size = win.inner_size();
+                let (w, h) = (size.width as f32, size.height as f32);
                 if let Some((x, y)) = self.cursor
-                    && size.width > 0
-                    && size.height > 0
-                    && let Some((row, delta)) = presentation::pause_hit(
-                        x as f32 / size.width as f32,
-                        y as f32 / size.height as f32,
-                    )
+                    && w > 0.
+                    && h > 0.
                 {
-                    self.game.menu_tap(row, delta);
+                    if self.game.menu.open {
+                        if let Some((row, delta)) =
+                            presentation::pause_hit(x as f32 / w, y as f32 / h)
+                        {
+                            self.game.menu_tap(row, delta);
+                        }
+                    } else if let Some(hit) =
+                        presentation::map_hit(&self.game.sim.atlas, [w, h], [x as f32, y as f32])
+                    {
+                        self.game.map_action(hit);
+                    }
                     self.controls();
                 }
             }
@@ -371,6 +396,31 @@ mod tests {
         app.key(K::KeyW, false);
         app.key(K::KeyW, true);
         assert_eq!(app.game.input.gas, 1.);
+    }
+
+    #[test]
+    fn keyboard_map_controls_do_not_drive_or_change_the_selected_car() {
+        let mut app = Desktop::default();
+        let base = app.game.sim.setup().base;
+        app.key(K::KeyM, true);
+        app.key(K::KeyM, false);
+        let centre = app.game.sim.atlas.centre;
+        app.key(K::ArrowRight, true);
+        app.game.pan.advance(&mut app.game.sim, 0.1);
+        app.key(K::ArrowRight, false);
+        let selected = app.game.sim.atlas.centre;
+        assert!(selected[0] > centre[0]);
+        app.key(K::Equal, true);
+        assert_eq!(app.game.sim.atlas.zoom, 2.);
+        assert_eq!(app.game.sim.atlas.centre, selected);
+        app.key(K::Enter, true);
+        assert!(app.game.sim.atlas.target.is_some());
+        app.key(K::Backspace, true);
+        assert!(app.game.sim.atlas.target.is_none());
+        app.key(K::Escape, true);
+        assert!(!app.game.paused());
+        assert_eq!(app.game.sim.setup().base, base);
+        assert_eq!([app.game.sim.car.x, app.game.sim.car.z], centre);
     }
 
     #[test]

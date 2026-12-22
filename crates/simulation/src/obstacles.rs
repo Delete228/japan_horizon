@@ -125,9 +125,11 @@ pub(super) fn resolve(
     let mut contacts = [Contact::default(); 8];
     let mut count = 0;
     let mut gap = f32::INFINITY;
-    for plot in &district.plots {
+    let nearby = district.index.near_plots(c.x, c.z);
+    for i in 0..nearby.map_or(district.plots.len(), <[usize]>::len) {
+        let plot = &district.plots[nearby.map_or(i, |indices| indices[i])];
         let delta = move_by(plot.centre, [c.x, c.z], -1.);
-        let reach = radius + plot.width * std::f32::consts::FRAC_1_SQRT_2 + 0.08;
+        let reach = radius + plot.radius() + 0.08;
         if dot(delta, delta) > reach * reach {
             continue;
         }
@@ -135,9 +137,20 @@ pub(super) fn resolve(
         let wall = Hull {
             centre: to_local(delta),
             axes: [[f, r], [-r, f]],
-            half: [plot.width * 0.5; 2],
+            half: [plot.depth() * 0.5, plot.width * 0.5],
         };
         gap = gap.min(car.against(wall, c, &mut contacts, &mut count));
+    }
+    for &[x, z, w, d] in &district.fixtures {
+        if (c.x - x).abs() > w + radius || (c.z - z).abs() > d + radius {
+            continue;
+        }
+        let fixture = Hull {
+            centre: to_local([x - c.x, z - c.z]),
+            axes: [[sin, cos], [-cos, sin]],
+            half: [w, d],
+        };
+        gap = gap.min(car.against(fixture, c, &mut contacts, &mut count));
     }
     let impact = collision::apply(c, &mut contacts[..count], gap, touching);
     for (&position, post) in district.posts.iter().zip(posts) {
@@ -227,11 +240,14 @@ mod tests {
         c.z = 0.;
         c.yaw = 0.;
         let district = District {
+            index: Default::default(),
             roads: vec![],
             rails: vec![],
             fences: vec![],
             plots: vec![],
             posts: vec![],
+            props: vec![],
+            fixtures: vec![],
         };
         (c, district)
     }
