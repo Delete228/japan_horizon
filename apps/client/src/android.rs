@@ -50,6 +50,10 @@ fn input(
             // Android maps the right stick to Z/RZ, positive down.
             state.look = (p.axis_value(Axis::Z), -p.axis_value(Axis::Rz));
             state.x = p.axis_value(Axis::X);
+            state.pad.sticks(
+                [state.x, p.axis_value(Axis::Y)],
+                [state.look.0, -state.look.1],
+            );
             state
                 .gas
                 .motion(p.axis_value(Axis::Rtrigger).max(p.axis_value(Axis::Gas)));
@@ -63,13 +67,20 @@ fn input(
             // or steering on its next MOVE (also covers multi-touch).
             if m.action() == MotionAction::Down {
                 state.menu_touch = game.paused() || !local;
-                if game.paused()
-                    && local
-                    && !game.stats.lower_panel
-                    && let Some(p) = m.pointers().next()
-                    && let Some((row, delta)) = presentation::pause_hit(p.x() / w, p.y() / h)
-                {
-                    game.menu_tap(row, delta);
+                if local && let Some(p) = m.pointers().next() {
+                    if game.menu.open {
+                        if !game.stats.lower_panel
+                            && let Some((row, delta)) =
+                                presentation::pause_hit(p.x() / w, p.y() / h)
+                        {
+                            game.menu_tap(row, delta);
+                        }
+                    } else if let Some(hit) =
+                        presentation::map_hit(&game.sim.atlas, [w, h], [p.x(), p.y()])
+                    {
+                        state.menu_touch = true;
+                        game.map_action(hit);
+                    }
                 }
             }
             state.menu_touch |= game.paused() || !local;
@@ -124,6 +135,11 @@ fn input(
                     state.pad.accept = pressed
                 }
                 Keycode::ButtonStart => state.pad.start = pressed,
+                Keycode::ButtonSelect | Keycode::M => state.pad.map = pressed,
+                Keycode::Equals | Keycode::Plus | Keycode::NumpadAdd => state.pad.zoom_in = pressed,
+                Keycode::Minus | Keycode::NumpadSubtract => state.pad.zoom_out = pressed,
+                Keycode::X => state.pad.jump = pressed,
+                Keycode::Y | Keycode::Del => state.pad.clear = pressed,
                 Keycode::ButtonThumbl => state.pad.stick_click = pressed,
                 Keycode::Escape if tap => {
                     game.menu_button(if game.paused() {
@@ -139,21 +155,25 @@ fn input(
                 Keycode::Back if from_controller(k.source()) => state.pad.back = pressed,
                 Keycode::Back if game.paused() || state.pad.back => state.pad.back = pressed,
                 Keycode::ButtonR1 => {
+                    state.pad.zoom_in = pressed;
                     if driving {
                         game.camera.cycle();
                     }
                 }
                 Keycode::ButtonL1 => {
+                    state.pad.zoom_out = pressed;
                     if driving {
                         controls::compare_steering(&mut game.sim);
                     }
                 }
                 Keycode::ButtonX => {
+                    state.pad.jump = pressed;
                     if driving {
                         controls::skidpad(&mut game.sim);
                     }
                 }
                 Keycode::ButtonY => {
+                    state.pad.clear = pressed;
                     if driving {
                         game.sim.next_destination();
                     }

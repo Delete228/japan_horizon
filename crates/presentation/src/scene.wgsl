@@ -62,10 +62,18 @@ fn vs(@location(0) point: vec3<f32>, @location(1) rgb: vec3<f32>,
             default: {}
         }
         if layer == 1u {
-            o.fog=smoothstep(18.,335.,distance(frame.eye.xyz,p))*frame.eye.w;
+            let d = distance(frame.eye.xyz,p);
+            o.fog=(0.21*smoothstep(90.,870.,d)+0.46*smoothstep(780.,9000.,d))*frame.eye.w;
         }
-        if layer == 4u { p += frame.eye.xyz; }
+        if layer == 4u {
+            // Let the distant horizon dip with the climb.
+            p.y -= max(0.,frame.eye.y)*length(p.xz)/9800.;
+            p += frame.eye.xyz;
+        }
         o.pos=frame.vp*vec4(p,1.0);
+        // The panorama moves with the eye. Keep its internal depth order
+        // behind the distant streets, even on the longest avenue.
+        if layer == 4u { o.pos.z *= 0.00001; }
     }
     o.color = linear_color(color);
     return o;
@@ -85,7 +93,7 @@ fn vs(@location(0) point: vec3<f32>, @location(1) rgb: vec3<f32>,
         }
     }
     // The array sampler decodes sRGB. Apply tint and atmospheric haze in linear light.
-    c = mix(c,linear_color(vec3(1.,0.78,0.67)),o.fog);
+    c = mix(c,linear_color(vec3(0.82,0.84,0.9)),o.fog);
     if frame.screen.z < 0.5 {
         c = display_color(c);
     }

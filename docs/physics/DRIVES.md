@@ -6,7 +6,7 @@ Allow about four to six minutes per car. One pass of the strip per exercise is e
 
 ## Repeat a maneuver in Japan Horizon
 
-Press Y until TEST appears after MOUNTAINS. Use the [asphalt pad](screens/proving-ground.png) for a rolling pull or a handbrake turn, then repeat the maneuver on gravel. Record entry speed, gear and stick response. Keep the [camera and frame settings](screens/driving-settings.png) the same for both runs. These screenshots show an automated test on AYN Thor. The yellow badge appears while the test client has control.
+Press Y until TEST appears after HILL. Use the [asphalt pad](screens/proving-ground.png) for a rolling pull or a handbrake turn, then repeat the maneuver on gravel. Record entry speed, gear and stick response. Keep the [camera and frame settings](screens/driving-settings.png) the same for both runs. These screenshots show an automated test on AYN Thor. The yellow badge appears while the test client has control.
 
 ## Common passes
 

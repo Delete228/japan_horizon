@@ -2,7 +2,7 @@
 
 **[Download the game](https://github.com/Delete228/japan_horizon/releases/latest)** · [All releases](https://github.com/Delete228/japan_horizon/releases) · [Builds and checks](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
 
-Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five cars and head from the figure-eight practice track into a Japanese neighborhood. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
+Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five cars and start on the shopping avenue outside Akihabara Station. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
 
 | Platform | Release file | How to play |
 | --- | --- | --- |
@@ -42,13 +42,25 @@ The game saves these settings on the device. You can compare graphics from the s
 
 On Android, choosing 120 FPS also requests 120 Hz on a compatible main screen. The system may keep a lower refresh rate, and the actual frame rate depends on the device and scene. All settings keep the same 120 Hz physics step.
 
-**Exploring the district.** Press X to reach the skidpad, then follow the green arrows to the right. Another 11.13 km of roads lie west of the figure eight. This fictional district connects shopping streets, Old Town, rice fields, a gravel loop and a mountain pass. The straight with the marked mile and braking zone stays level.
+**Tokyo Bay preview.** The fictional world has about 97 km of district roads plus the 1.22 km practice circuit. Start in Arcade, drive past the station clock and take the diagonal left at the scramble crossing to reach the temple gate. Continue straight for the suspension bridge. The other bridge leads back to the elevated loops around the parking area. Follow the rice terraces west for a winding pass, a forest climb and a 520 m lookout.
 
-In town you can take shortcuts through courtyards and gaps between buildings. Bollards bend on light contact and fall over if you hit them hard. You can collide with walls. Barriers line the edges of the district and the country roads.
+**World map.** Press Select / View or M, or tap **VIEW/M MAP**. The car pauses. Move the cursor with a stick, the D-pad or the arrow keys, or select a point on the map. LB and RB zoom out and in, as do − and +. The map also has touch buttons.
 
-**Seven starting points.** Press Y to cycle through the mile, Electric, Old Town, the gravel loop, the rice fields, the mountain switchbacks and the proving ground. On Thor the pass is labeled MOUNTAINS. The 2.15 km mountain road joins the country road at both ends. To return to the figure eight, drive through the starting arch at the mile, press X or choose **RETURN TO START** in the pause menu.
+| While the map is open | Gamepad | Keyboard |
+| --- | --- | --- |
+| Set a route to the nearest road | A | Enter |
+| Jump to the selected road for testing | X | X |
+| Clear the route | Y | Backspace |
+| Resume driving | B or Select | Esc or M |
+| Switch to the pause menu | Start | — |
 
-**Proving ground.** Press Y once after the mountain pass. The main HUD shows **TEST** and Thor shows **PROVING GROUND**. You start facing down a marked 400 m stretch on a 500 × 500 m asphalt pad. Drive straight through the connecting lane to try the same circles and figure eight on gravel. Take the S-bend back or follow the northern exit to the mile.
+The guidance line follows roads and changes when you miss a turn. On the pavement, teal arrows turn amber for bends and red for approaching tight turns at speed. A jump, reset or vehicle change starts a fresh run and clears the destination.
+
+**Shortcuts.** Cut through the courtyards or leave the road on the rice plain and the beach. Sand and dirt change grip at each wheel. Trees and light guardrail panels in these open areas can fall on impact. They disappear after two seconds and return after you leave the area. Buildings, bridge rails and perimeter fences remain solid.
+
+**Fifteen starting points.** Y cycles through Mile, Electric, Old Town, Gravel, Rural, Hill, Test, Arcade, Temple, Harbor, Fields, Trail, Pass, Summit and Beach. While driving, X takes you to the skidpad. Use **RETURN TO START** in the pause menu or R to return to the circuit. The starting arch at the measured mile also connects to the circuit.
+
+**Proving ground.** Press Y once after Hill. The main HUD shows **TEST** and Thor shows **PROVING GROUND**. You start facing down a marked 400 m stretch on a 500 × 500 m asphalt pad. Drive straight through the connecting lane to try the same circles and figure eight on gravel. Take the S-bend back or follow the northern exit to the mile.
 
 **Compare steering modes.** Click the left stick (L3) or press G while driving. The top left of the screen shows **CURVE** or **LINEAR**. The game starts in CURVE, which gives you finer control near the center. Half stick travel sends a 20% steering command in CURVE and 50% in LINEAR. Both reach full steering input at 90% travel.
 
@@ -84,6 +96,7 @@ On the figure eight, follow the right-hand bend after the bridge. Pass underneat
 | Switch cameras | C | RB / R1 | Top center |
 | Look around | I / J / K / L | Right stick | — |
 | Pause | Esc | Start | Top left corner |
+| World map | M | Select / View | VIEW/M MAP |
 | Return to start | R while driving | Confirm twice in the menu | Confirm twice in the menu |
 | Go to skidpad | T | X | Top right corner |
 | Next road | Y | Y | Top, 62–82% of screen width |

@@ -1,7 +1,14 @@
 //! A rolling practice district attached to the west side of the skidpad.
 //! Roads are unions of swept discs and rectangular pads. Junctions have no internal walls.
 use std::f32::consts::PI;
+mod alleys;
+mod bay;
+mod coast;
+mod index;
 mod lots;
+mod ridge;
+mod scenery;
+pub use scenery::{Impact, Prop};
 mod terrain;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,11 +20,20 @@ pub enum RoadKind {
     Gravel,
     Hill,
     Proving,
+    Arcade,
+    Temple,
+    Harbor,
+    Fields,
+    Trail,
+    Pass,
+    Summit,
+    Beach,
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Shape {
     Lane,
+    Flyover,
     Pad { loose: bool },
 }
 
@@ -32,6 +48,7 @@ pub struct Road {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Rail {
+    pub flyover: bool,
     pub a: [f32; 2],
     pub b: [f32; 2],
     pub kind: RoadKind,
@@ -39,14 +56,17 @@ pub struct Rail {
 
 #[derive(Clone, Debug)]
 pub struct District {
+    pub(crate) index: index::Index,
     pub roads: Vec<Road>,
     pub rails: Vec<Rail>,
     pub fences: Vec<Rail>,
     pub plots: Vec<Plot>,
     pub posts: Vec<[f32; 2]>,
+    pub props: Vec<Prop>,
+    pub(crate) fixtures: Vec<[f32; 4]>,
 }
 
-/// Square footprint in meters. The facade normal points toward the street.
+/// Oriented footprint in meters. The facade normal points toward the street.
 #[derive(Clone, Copy, Debug)]
 pub struct Plot {
     pub centre: [f32; 2],
@@ -74,13 +94,27 @@ const PAVING: f32 = -254.;
 pub(super) const WIDTH: f32 = 12.5;
 
 impl Road {
+    pub fn is_flyover(self) -> bool {
+        matches!(self.shape, Shape::Flyover)
+    }
+    // Ignore the transverse street at the other level, but keep all four
+    // ramp joins and the intersections at the two ends of the viaduct.
+    fn separated(self, other: Self) -> bool {
+        self.is_flyover() != other.is_flyover()
+            && self.a[1] == District::CROSSING_Z
+            && self.b[1] == District::CROSSING_Z
+    }
+
     /// A rectangular surface with flat ends at a and b, ordered north to south.
     pub fn is_pad(self) -> bool {
         matches!(self.shape, Shape::Pad { .. })
     }
 
     pub fn is_loose(self) -> bool {
-        self.kind == RoadKind::Gravel || matches!(self.shape, Shape::Pad { loose: true })
+        matches!(
+            self.kind,
+            RoadKind::Gravel | RoadKind::Trail | RoadKind::Beach
+        ) || matches!(self.shape, Shape::Pad { loose: true })
     }
 
     fn pad_boundary(self, x: f32, z: f32) -> (f32, [f32; 2]) {
@@ -148,9 +182,27 @@ impl District {
         (WEST..=EAST).contains(&x) && (NORTH..=SOUTH).contains(&z)
     }
 
+    fn loose_bounds(x: f32, z: f32) -> (f32, [f32; 2]) {
+        let fields = rectangle(x, z, -3490., -2700., -1840., -120.);
+        let sand = Self::beach_bounds(x, z);
+        if fields.0 < sand.0 { fields } else { sand }
+    }
+
+    pub fn open_ground(x: f32, z: f32) -> bool {
+        Self::loose_bounds(x, z).0 <= 0.
+    }
+
+    fn free_boundary(x: f32, z: f32) -> (f32, [f32; 2]) {
+        let lane = rectangle(x, z, WEST, EAST, -1490., SOUTH);
+        let temple = rectangle(x, z, -1660., -950., -1490., -690.);
+        let urban = if lane.0 < temple.0 { lane } else { temple };
+        let rural = Self::loose_bounds(x, z);
+        if urban.0 < rural.0 { urban } else { rural }
+    }
+
     pub fn wheel_surfaces(&self, c: &Car) -> [f32; 4] {
-        let near_loose_pad = c.x <= GRAVEL_X + HALF_PAD + 4. && c.z >= PAD_Z - HALF_PAD - 4.;
-        if !near_loose_pad && (c.z < -4. || c.x > -510. || c.x < -1510.) {
+        let local = self.index.near(c.x, c.z);
+        if Self::loose_bounds(c.x, c.z).0 > 4. && !local.iter().any(|&i| self.roads[i].is_loose()) {
             return [0.; 4];
         }
         let (s, t) = c.yaw.sin_cos();
@@ -158,8 +210,9 @@ impl District {
             let [right, along] = c.hub_offset(i);
             let x = c.x + along * s + right * t;
             let z = c.z - along * t + right * s;
-            let (mut dirt, mut paved) = (f32::INFINITY, f32::INFINITY);
-            for &road in &self.roads {
+            let (mut dirt, mut paved) = (Self::loose_bounds(x, z).0, f32::INFINITY);
+            for &i in local {
+                let road = self.roads[i];
                 if road.near(x, z, 1.) {
                     let gap = road.gap(x, z);
                     if road.is_loose() {
@@ -372,6 +425,10 @@ impl District {
             16.,
             Proving,
         );
+        bay::roads(&mut add);
+        ridge::roads(&mut add);
+        coast::roads(&mut add);
+        alleys::roads(&mut add);
         for (x, loose) in [(ASPHALT_X, false), (GRAVEL_X, true)] {
             roads.push(Road {
                 a: [x, PAD_Z - HALF_PAD],
@@ -381,24 +438,37 @@ impl District {
                 shape: Shape::Pad { loose },
             });
         }
+        roads.push(Road {
+            a: [Self::FLYOVER_X, -1000.],
+            b: [Self::FLYOVER_X, -1510.],
+            half_width: Self::FLYOVER_HALF_WIDTH,
+            kind: Harbor,
+            shape: Shape::Flyover,
+        });
         let mut world = Self {
+            index: index::Index::build(&roads),
             roads,
             rails: Vec::new(),
             plots: Vec::new(),
             posts: Vec::new(),
+            props: Vec::new(),
+            fixtures: Vec::new(),
             fences: Vec::new(),
         };
         world.build_rails();
         world.populate();
+        world.scenery();
         world
     }
 
     /// Distance to the nearest district road. Negative on the driving surface.
     pub fn clearance(&self, x: f32, z: f32) -> f32 {
-        self.roads
-            .iter()
-            .map(|r| r.gap(x, z))
-            .fold(f32::INFINITY, f32::min)
+        self.nearest(x, z).1
+    }
+
+    /// Clearance at the given deck, including the two independent rail runs.
+    pub fn deck_clearance(&self, x: f32, y: f32, z: f32) -> f32 {
+        self.closest(x, z, Some(Self::on_flyover(x, y, z))).1
     }
 
     // Generate visual rails once from the same signed distance used by contact.
@@ -412,6 +482,8 @@ impl District {
                 .filter(|&(i, r)| {
                     let radius = road.half_width + r.half_width;
                     i != index
+                        && !road.separated(*r)
+                        && !r.separated(road)
                         && (0..2).all(|k| {
                             road.a[k].min(road.b[k]) <= r.a[k].max(r.b[k]) + radius
                                 && r.a[k].min(r.b[k]) <= road.a[k].max(road.b[k]) + radius
@@ -435,9 +507,16 @@ impl District {
                                 && r.gap(x, z) < if j < index { 0.001 } else { -0.001 }
                         });
                     if let Some(first) = start
-                        && (!exposed || i - first >= 70)
+                        && (!exposed
+                            || i - first
+                                >= if road.kind == RoadKind::Summit {
+                                    130
+                                } else {
+                                    70
+                                })
                     {
                         self.rails.push(Rail {
+                            flyover: road.is_flyover(),
                             a: at(first as f32),
                             b: at(i as f32),
                             kind: road.kind,
@@ -481,7 +560,7 @@ impl District {
 use super::{Car, Point, Simulation, collision};
 
 impl RoadKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 15] = [
         Self::Mile,
         Self::Electric,
         Self::OldTown,
@@ -489,6 +568,14 @@ impl RoadKind {
         Self::Rural,
         Self::Hill,
         Self::Proving,
+        Self::Arcade,
+        Self::Temple,
+        Self::Harbor,
+        Self::Fields,
+        Self::Trail,
+        Self::Pass,
+        Self::Summit,
+        Self::Beach,
     ];
 
     pub fn id(self) -> &'static str {
@@ -500,6 +587,14 @@ impl RoadKind {
             Self::Hill => "hill",
             Self::Gravel => "gravel",
             Self::Proving => "proving",
+            Self::Arcade => "arcade",
+            Self::Temple => "temple",
+            Self::Harbor => "harbor",
+            Self::Fields => "fields",
+            Self::Trail => "trail",
+            Self::Pass => "pass",
+            Self::Summit => "summit",
+            Self::Beach => "beach",
         }
     }
 
@@ -509,7 +604,12 @@ impl RoadKind {
             Self::Electric => [-398., -120., -PI / 2.],
             Self::OldTown => [-890., -240., PI / 2.],
             Self::Proving => [ASPHALT_X + HALF_PAD - 30., PAD_Z, -PI / 2.],
-            Self::Rural | Self::Gravel | Self::Hill => {
+            Self::Summit => [-7473., -2300., PI / 2.],
+            Self::Beach => [-1120., -3380., 0.],
+            Self::Arcade => [-610., -515., 0.],
+            Self::Temple => [-995., -1090., -PI / 2.],
+            Self::Harbor => [-610., -1680., 0.],
+            Self::Rural | Self::Gravel | Self::Hill | Self::Pass | Self::Fields | Self::Trail => {
                 let road = map.roads.iter().filter(|r| r.kind == self).nth(3).unwrap();
                 [
                     road.a[0],
@@ -526,7 +626,7 @@ impl Simulation {
     pub fn ground(&self) -> Point {
         let p = self.track.sample(self.car.distance);
         if self.car.x < JOIN {
-            District::slope(p, self.car.x, self.car.z)
+            District::contact(p, &self.car)
         } else {
             p
         }
@@ -573,22 +673,31 @@ impl District {
     // Cheap bounding boxes reject remote streets. Keep junctions on the
     // surface with most clearance. Ties follow the authored road order.
     fn nearest(&self, x: f32, z: f32) -> (Road, f32) {
-        let mut best = (self.roads[0], self.roads[0].gap(x, z));
-        for &r in &self.roads {
-            if r.near(x, z, 6.) {
-                let d = r.gap(x, z);
-                if d < best.1 {
-                    best = (r, d);
+        self.closest(x, z, None)
+    }
+
+    fn closest(&self, x: f32, z: f32, deck: Option<bool>) -> (Road, f32) {
+        let mut best = (self.roads[0], f32::INFINITY);
+        let crossing = (x - Self::FLYOVER_X).abs() < 22. && (z - Self::CROSSING_Z).abs() < 22.;
+        let eligible = |r: Road| !crossing || deck.is_none_or(|above| above == r.is_flyover());
+        for &i in self.index.near(x, z) {
+            let r = self.roads[i];
+            if eligible(r) {
+                let gap = r.gap(x, z);
+                if gap < best.1 {
+                    best = (r, gap);
                 }
             }
         }
+        // Beyond the grid margin the nearest road could be in a different cell.
         if best.1 > 6. {
-            // Even for a displaced car beyond the broad phase, always
-            // return a finite distance and the actual nearest segment.
+            best.1 = f32::INFINITY;
             for &road in &self.roads {
-                let d = road.gap(x, z);
-                if d < best.1 {
-                    best = (road, d);
+                if eligible(road) && road.near(x, z, best.1.max(0.)) {
+                    let d = road.gap(x, z);
+                    if d < best.1 {
+                        best = (road, d);
+                    }
                 }
             }
         }
@@ -597,8 +706,8 @@ impl District {
 
     pub(super) fn resolve(&self, c: &mut Car, touching: &mut bool) -> bool {
         use collision::{CONTACT_MARGIN, Contact};
-        let (_, gap) = self.nearest(c.x, c.z);
-        if gap.min(Self::town_boundary(c.x, c.z).0) < -5. {
+        let deck = Some(Self::on_flyover(c.x, c.y, c.z));
+        if Self::free_boundary(c.x, c.z).0 < -5. || self.closest(c.x, c.z, deck).1 < -5. {
             *touching = false;
             return false;
         }
@@ -611,8 +720,8 @@ impl District {
             for across in [-half_width, half_width] {
                 let x = c.x + along * sin + across * cos;
                 let z = c.z - along * cos + across * sin;
-                let (road, depth) = self.nearest(x, z);
-                let (border, normal) = Self::town_boundary(x, z);
+                let (road, depth) = self.closest(x, z, deck);
+                let (border, normal) = Self::free_boundary(x, z);
                 let (depth, [nx, nz]) = if border < depth {
                     (border, normal)
                 } else if road.is_pad() {
@@ -667,7 +776,7 @@ mod tests {
             d.posts.len(),
             d.fences.len()
         );
-        assert!((11000.0..11400.).contains(&length));
+        assert!((97_000. ..97_100.).contains(&length));
         let mut connected = vec![false; d.roads.len()];
         connected[0] = true;
         loop {
@@ -676,6 +785,8 @@ mod tests {
                 if !connected[i]
                     && d.roads.iter().enumerate().any(|(j, s)| {
                         connected[j]
+                            && !r.separated(*s)
+                            && !s.separated(*r)
                             && ([r.a, r.b].into_iter().any(|[x, z]| s.gap(x, z) < -3.)
                                 || [s.a, s.b].into_iter().any(|[x, z]| r.gap(x, z) < -3.))
                     })
@@ -691,7 +802,10 @@ mod tests {
         assert!(connected.into_iter().all(|v| v));
         for rail in &d.rails {
             let [x, z] = [(rail.a[0] + rail.b[0]) * 0.5, (rail.a[1] + rail.b[1]) * 0.5];
-            assert!(d.clearance(x, z).abs() < 0.15, "{rail:?}");
+            assert!(
+                d.closest(x, z, Some(rail.flyover)).1.abs() < 0.15,
+                "{rail:?}"
+            );
         }
     }
 

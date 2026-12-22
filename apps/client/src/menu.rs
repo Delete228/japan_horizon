@@ -170,13 +170,15 @@ impl Client {
     }
 
     pub(super) fn paused(&self) -> bool {
-        self.menu.open
+        self.menu.open || self.sim.atlas.open
     }
     pub(super) fn input_epoch(&self) -> u32 {
         self.menu.epoch
     }
 
-    fn set_pause(&mut self, paused: bool) {
+    pub(super) fn set_pause(&mut self, paused: bool) {
+        self.sim.atlas.open = false;
+        self.pan = Default::default();
         self.menu.open = paused;
         self.menu.row = 0;
         self.menu.confirm_reset = false;
@@ -192,7 +194,7 @@ impl Client {
         self.stats.input_ms = None;
     }
 
-    fn local_menu_allowed(&self) -> bool {
+    pub(super) fn local_menu_allowed(&self) -> bool {
         #[cfg(feature = "debug-api")]
         if self.debug.agent_active() {
             return false;
@@ -201,7 +203,7 @@ impl Client {
     }
 
     pub(super) fn menu_tap(&mut self, row: u8, delta: i8) {
-        if !self.local_menu_allowed() || !self.paused() || row >= PauseView::ROWS {
+        if !self.local_menu_allowed() || !self.menu.open || row >= PauseView::ROWS {
             return;
         }
         if row != self.menu.row {
@@ -234,7 +236,10 @@ impl Client {
             self.set_pause(!self.menu.open);
             return;
         }
-        if !self.paused() {
+        if !self.menu.open {
+            if self.sim.atlas.open && button == Back {
+                self.set_pause(false);
+            }
             return;
         }
         match button {
