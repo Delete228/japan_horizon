@@ -14,6 +14,8 @@ Free roam supports drifting, traffic and fast travel. For a race, the organizer 
 
 ## 1. Geography at 1:1 scale and regional installation
 
+**Kanto pilot exception.** The [authored Kanto experiment](docs/proposals/kanto/README.md) preserves local dimensions in meters while shortening selected journeys. The following distance commitments describe the original production concept. We will evaluate the pilot before deciding which approach to extend.
+
 We’re designing for the whole of Honshu. Completed neighboring areas connect without loading screens. At first, there may be separate playable districts with fast travel between them. Later, open roads will connect them at real-world distances. You can always choose to drive the full distance.
 
 The unit of installation is a district or a connecting route between districts. Players can download the entire available world, keep just their favorite places, remove a region and reinstall it later without losing results. Districts share common windows, trees, streetlights and materials. Chunks store their positions, variants and any unique shapes. We process geodata and detailed models ahead of time on a computer.

@@ -1,0 +1,255 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1400 1040" width="1400" height="1040" role="img" aria-labelledby="kr-title kr-desc">
+  <title id="kr-title">Kanto pilot • Around Tokyo Bay</title>
+  <desc id="kr-desc">Proposed driving corridors on a compressed, north-up 15 km square. Akihabara starts a river loop west of the Arakawa. Two routes lead east to Chiba and south to Yokohama. The arrow northwest points beyond the map toward the separate Haruna study.</desc>
+  <defs>
+    <style>
+      .kr-sheet {font-family:"Helvetica Neue",Arial,sans-serif;fill:#163744}
+      .kr-cap {font-size:13px;letter-spacing:2.3px;font-weight:700}
+      .kr-place {font-size:21px;letter-spacing:-.4px;font-weight:700;paint-order:stroke;stroke:#faf6e9;stroke-width:5px;stroke-linejoin:round}
+      .kr-minor {font-size:16px;font-weight:600;paint-order:stroke;stroke:#faf6e9;stroke-width:4px;stroke-linejoin:round}
+      .kr-water {fill:#1d6072;font-size:14px;font-weight:600;letter-spacing:1.2px;paint-order:stroke;stroke:#d2e8e3;stroke-width:3px}
+      .kr-green {fill:#3e6852;font-size:14px;letter-spacing:1.5px;font-weight:700}
+      .kr-body {font-size:17px;fill:#f9f5e8}
+      .kr-sub {font-size:16px;fill:#d0e2e2}
+    </style>
+    <clipPath id="kr-frame"><rect width="990" height="990"/></clipPath>
+    <pattern id="kr-city" width="37" height="25" patternUnits="userSpaceOnUse" patternTransform="rotate(-13)">
+      <path fill="#d6cbb4" d="M0 0h23v9H0zM26 0h8v9h-8zM0 12h11v10H0zM14 12h20v10H14z"/>
+    </pattern>
+    <pattern id="kr-quay" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <rect width="10" height="10" fill="#dedbc9"/><path d="M0 0V10" stroke="#c3c4b8" stroke-width="3"/>
+    </pattern>
+    <pattern id="kr-grid" width="198" height="198" patternUnits="userSpaceOnUse">
+      <path d="M0 198V0H198" stroke="#335b60" opacity=".21" stroke-width="1.6" fill="none" stroke-dasharray="2 5"/>
+    </pattern>
+    <linearGradient id="kr-bay" x1=".18" y1="0" x2=".78" y2="1">
+      <stop stop-color="#b4dcd7"/><stop offset="1" stop-color="#7cbdc8"/>
+    </linearGradient>
+    <path id="kr-waterline" d="M196 1010L205 981 250 963 252 936 233 926 218 936 193 920 202 902 178 885 168 856 181 837 214 826 234 806 251 815 261 789 281 784 275 760 321 744 307 722 334 706 321 675 343 641 339 600 354 575 347 551 368 533 355 491 372 481 367 449 385 435 387 416 411 409 419 389 453 374 479 382 493 367 525 369 540 385 561 373 564 355 599 357 625 350 639 371 661 361 664 340 691 333 710 305 738 304 750 320 764 317 775 333 793 330 803 350 826 356 820 380 839 394 826 421 841 431 838 462 855 468 845 498 817 521 799 514 781 548 807 563 786 600 763 592 747 619 761 635 739 671 724 666 712 698 719 721 701 743 690 768 678 781 680 803 653 837 635 856 636 891 623 910 622 933 589 974 583 1010Z"/>
+    <g id="kr-port">
+      <path d="M395 459l29 -26 45 15 9 32 -29 28 -43 -14zM478 420l30 -29 31 5 18 34 -50 23z"/>
+      <path d="M356 589l30 -49 63 9 22 43 -37 55 -42 15 -35 -33zM416 664l65 -36 6 12 -65 38z"/>
+      <path d="M337 712l42 -23 23 42 -58 31 -17 -23zM253 824l23 -28 46 18 -12 45 -40 -1 -19 -17z"/>
+    </g>
+    <g id="kr-rivers">
+      <path d="M336 -15C342 42 451 47 485 114S461 213 467 254 489 280 476 312 445 334 445 401" stroke-width="11"/>
+      <path d="M419 -12C431 61 549 53 575 128S627 212 616 268 595 318 604 381" stroke-width="16"/>
+      <path d="M772 -14C758 57 681 116 697 174S661 251 669 281 676 323 678 369" stroke-width="9"/>
+      <path d="M-12 479C73 559 105 526 162 590S272 619 321 666Q340 684 393 682" stroke-width="15"/>
+      <path d="M220 260Q250 230 305 263T469 267" stroke-width="5"/>
+    </g>
+    <g id="kr-track">
+      <path d="M145 255C146 153 192 92 270 90S378 153 380 245L366 309C358 357 347 418 314 447S228 473 188 436 136 391 137 362 159 316 145 255Z"/>
+      <path d="M-20 228L145 255 202 286Q226 295 247 268T304 240L380 245 509 242Q543 239 587 247L730 242C793 244 854 329 896 428L901 488 868 557 818 645 792 764 718 923 696 1010"/>
+      <path d="M314 447C299 538 276 556 251 599S221 714 182 764L133 850 100 930"/>
+    </g>
+    <!-- Compare the same road endpoints via the river flats or the coast. -->
+    <path id="kr-inland" d="M380 245L421 244Q435 243 447 231L479 215Q495 208 519 212L580 222Q608 226 641 208C668 194 707 195 735 203C763 211 815 222 832 255L857 330Q860 351 880 362L894 381Q907 403 901 433L891 479Q888 493 902 511L920 538Q932 559 905 572L874 578"/>
+    <path id="kr-south" d="M380 245L355 282Q337 309 303 337L288 375Q287 399 316 413L337 426"/>
+    <path id="kr-east" d="M380 245L395 266Q399 278 410 285L428 294Q448 306 460 333L477 356Q499 385 544 391"/>
+    <path id="kr-shore" d="M544 391C588 395 602 311 645 308L731 280Q756 275 774 299L851 391Q872 414 866 444L860 478Q859 497 877 514L887 533Q893 549 874 578"/>
+    <path id="kr-harbor" d="M544 391L467 455Q447 472 429 479C375 505 382 546 374 576L356 654Q354 671 359 690C368 727 299 758 282 813Q273 845 294 842C319 838 303 814 284 830Q274 840 267 864L227 945Q215 967 180 943L137 896Q122 877 133 850"/>
+    <path id="kr-local" d="M337 426C315 498 240 489 218 540C196 591 215 651 192 683C169 715 138 726 125 765L119 808Q119 826 133 850"/>
+    <g id="kr-street">
+      <use xlink:href="#kr-inland"/><use xlink:href="#kr-south"/><use xlink:href="#kr-east"/>
+      <path d="M380 245L400 195Q404 180 420 173L454 156 529 164Q552 169 555 183L560 218.72"/>
+      <path d="M145 255L162 226Q176 207 211 208L310 205Q329 208 345 224L380 245"/>
+      <path d="M145 255L125 281 115 327Q114 345 137 362L185 374Q213 380 227 374L264 363Q278 359 288 375"/>
+      <path d="M337 426Q367 426 385 446L404 466Q414 476 429 479"/>
+      <path d="M133 850Q154 828 161 797L178 771Q195 755 217 782L258 811 282 813"/>
+    </g>
+    <g id="kr-quiet">
+      <use xlink:href="#kr-local"/>
+      <path d="M145 255Q120 227 122 200C126 147 91 150 71 126S68 79 52 58L25 26"/>
+      <path d="M137 362C98 389 65 380 52 422S49 479 92 501 167 516 218 540"/>
+      <path d="M454 156Q432 131 395 129C312 126 301 169 243 172L194 164Q150 156 122 200"/>
+      <path d="M641 208Q673 193 677 148C686 86 762 74 797 114S833 197 867 216 917 261 898 310L880 362"/>
+      <path d="M735 203Q738 262 731 280M874 578C864 611 803 651 795 693S738 771 715 808Q686 857 726 866C779 878 773 813 827 785S886 750 879 703 930 660 935 606Q936 578 905 572"/>
+    </g>
+    <g id="kr-fast"><use xlink:href="#kr-shore"/><use xlink:href="#kr-harbor"/></g>
+    <g id="kr-hub"><circle r="8" fill="#fff9ec" stroke="#173846" stroke-width="3"/><circle r="3" fill="#173846"/></g>
+    <g id="kr-fork"><circle r="5" fill="#fffcf2" stroke="#254751" stroke-width="2.5"/></g>
+  </defs>
+  <g class="kr-sheet">
+    <rect width="1400" height="1040" fill="#faf6ea"/>
+    <g transform="translate(25 25)" clip-path="url(#kr-frame)">
+      <rect width="990" height="990" fill="#eee8d6"/>
+      <g fill="#d9e3c6">
+        <path d="M0 0H326C299 32 221 26 179 92S97 114 89 175 25 203 0 214Z"/>
+        <path d="M708 0H990V405C931 381 958 291 904 258S845 171 828 151 754 126 768 66Z"/>
+        <path d="M0 649Q77 624 129 671T76 786Q29 813 74 901L65 990H0Z"/>
+        <path d="M990 541Q935 571 963 622C877 648 938 741 855 751S801 824 745 831 686 902 633 942L621 990H990Z"/>
+      </g>
+      <g fill="#bcd2ab">
+        <path d="M0 0H201C158 51 145 36 107 78S47 104 0 155Z"/>
+        <path d="M837 0H990V233C964 188 917 213 916 146S832 112 837 0Z"/>
+        <path d="M990 706C956 748 904 748 893 805S779 869 757 908L711 990H990Z"/>
+        <path d="M0 721Q62 680 78 702T40 778L0 791ZM0 887Q53 905 39 990H0Z"/>
+      </g>
+      <g fill="none" stroke="#7a9b75" opacity=".45" stroke-width="1.3">
+        <path d="M-8 45Q34 23 59 0M0 98Q45 83 80 43T137 -4M-5 182C93 97 100 147 147 80S229 59 274 -4"/>
+        <path d="M771 0C797 109 888 79 892 162S966 198 999 267M882 -4C885 69 976 42 957 104Q945 161 997 169"/>
+        <path d="M658 990C728 937 695 887 799 850S836 770 923 751L996 695M770 990Q773 918 859 879T960 803L995 790M834 994C828 934 917 948 942 892L997 855"/>
+      </g>
+      <path fill="url(#kr-city)" opacity=".62" d="M24 236L117 160 214 177 309 128 366 94 494 125 569 180 586 244 527 345 416 411 298 482 185 446 61 393ZM120 817L214 711 277 746 245 791 151 893 123 933 80 913ZM750 275L796 245 919 353 941 464 912 557 847 590 838 427Z"/>
+      <path fill="#cad9b5" d="M159 289l27 3 5 36 -29 12 -12 -20zM247 290l37 -18 29 15 -2 34 -41 5 -21 -12zM324 130l25 -6 3 39 -17 9 -16 -19zM503 275l25 -2 13 31 -24 10z"/>
+      <use xlink:href="#kr-rivers" fill="none" stroke="#8fc8cd"/>
+      <use xlink:href="#kr-waterline" fill="url(#kr-bay)" stroke="#5696a0" stroke-width="1.6"/>
+      <g fill="none" stroke="#e1f5ec" stroke-width="1.5" opacity=".63">
+        <path d="M282 1001Q310 953 340 913C388 849 372 806 442 779S534 720 568 621 698 544 721 461Q731 421 756 400"/>
+        <path d="M308 1001C427 856 379 853 486 798S580 694 629 643 730 588 750 510"/>
+        <path d="M554 999C619 925 582 876 658 802S635 722 712 625M497 1003C574 913 528 876 608 806S630 704 678 657"/>
+      </g>
+      <use xlink:href="#kr-port" fill="url(#kr-quay)" stroke="#639399" stroke-width="1.5"/>
+      <g fill="none" stroke="#75888a" stroke-width="5">
+        <path d="M369 592l26 -40M392 643l58 -82M377 591l61 42M424 667l57 -32"/>
+      </g>
+      <rect width="990" height="990" fill="url(#kr-grid)"/>
+      <g id="rail" fill="none">
+        <path d="M137 362L199 334 257 338 303 365 365 350 382 287 356 233 350 181 374 151 454 156M235 394L313 354 392 297 389 245 366 166 402 89" stroke="#8a5690" stroke-width="3.5" stroke-dasharray="8 6"/>
+        <use xlink:href="#kr-track" stroke="#525668" stroke-width="5"/>
+        <use xlink:href="#kr-track" stroke="#fffaf0" stroke-width="2.5" stroke-dasharray="7 5"/>
+      </g>
+      <g id="roads" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <use xlink:href="#kr-quiet" stroke="#fffbed" stroke-width="8"/>
+        <use xlink:href="#kr-quiet" stroke="#347664" stroke-width="4.5"/>
+        <use xlink:href="#kr-street" stroke="#fffbed" stroke-width="10"/>
+        <use xlink:href="#kr-street" stroke="#c65332" stroke-width="6"/>
+        <use xlink:href="#kr-fast" stroke="#fffbed" stroke-width="12"/>
+        <use xlink:href="#kr-fast" stroke="#173e57" stroke-width="8.5"/>
+        <use xlink:href="#kr-fast" stroke="#b4e1de" stroke-width="1.6"/>
+        <path d="M34 17L9 8 18 34 22 22Z" fill="#347664" stroke="#347664" stroke-width="3"/>
+        <use xlink:href="#kr-fork" x="337" y="426"/><use xlink:href="#kr-fork" x="429" y="479"/>
+        <use xlink:href="#kr-fork" x="544" y="391"/><use xlink:href="#kr-fork" x="731" y="280"/>
+        <use xlink:href="#kr-fork" x="735" y="203"/><use xlink:href="#kr-fork" x="218" y="540"/>
+      </g>
+      <g id="labels">
+        <g class="kr-cap">
+          <text x="60" y="28">TO GUNMA</text>
+          <text class="kr-minor" x="79" y="54" letter-spacing="0">Haruna / Ikaho</text>
+          <text x="82" y="75" font-size="12" letter-spacing="1">SEPARATE STUDY</text>
+        </g>
+        <g transform="translate(944 60)" text-anchor="middle">
+          <text y="-20" font-size="18" font-weight="700">N</text>
+          <path d="M0 -9L-11 26 0 19 11 26Z" stroke="#163744" stroke-width="2"/>
+          <path d="M0 -5V18L9 23Z" fill="#faf6ea"/>
+        </g>
+        <g class="kr-green">
+          <text x="765" y="55">RIVER FLATS</text>
+          <text x="39" y="601">LOW HOUSES</text>
+          <text x="888" y="898" text-anchor="middle">BOSO HILLS</text>
+        </g>
+        <g class="kr-water">
+          <text transform="translate(444 103) rotate(48)">Sumida</text>
+          <text transform="translate(500 50) rotate(25)">Arakawa</text>
+          <text transform="translate(700 99) rotate(-56)">Edo</text>
+          <text transform="translate(242 659) rotate(15)">Tama</text>
+        </g>
+        <g class="kr-place">
+          <text x="120" y="220" text-anchor="end">Shinjuku</text>
+          <text x="125" y="356" text-anchor="end">Shibuya</text>
+          <text x="443" y="143" text-anchor="end">Asakusa</text>
+          <text x="324" y="231" text-anchor="end" fill="#ac3723">Akihabara</text>
+          <text x="914" y="435">Chiba</text>
+          <text x="846" y="575" text-anchor="end">Hamano</text>
+          <text x="21" y="881">Yokohama</text>
+        </g>
+        <g class="kr-minor">
+          <text x="547" y="149">Skytree</text>
+          <text x="277" y="404" text-anchor="end">Tokyo Tower</text>
+          <text x="384" y="329">Tokyo</text>
+          <text x="449" y="528" text-anchor="middle">Odaiba</text>
+          <text x="471" y="607">Haneda</text>
+          <text x="241" y="716">Kawasaki</text>
+          <text x="332" y="840">Daikoku</text>
+          <text x="272" y="906">Bay Bridge</text>
+          <text x="235" y="974">Honmoku</text>
+        </g>
+        <g stroke="#163744" stroke-width="2.5" stroke-linejoin="round" fill="#fff8dd">
+          <path d="M522 166L527 144 525 139H533L531 144 536 166ZM529 139V123"/>
+          <path d="M277 379L284 362 288 339 292 362 299 379 288 372ZM283 360H293M281 367H295"/>
+        </g>
+        <use xlink:href="#kr-hub" x="145" y="255"/><use xlink:href="#kr-hub" x="137" y="362"/>
+        <use xlink:href="#kr-hub" x="454" y="156"/><use xlink:href="#kr-hub" x="901" y="433"/>
+        <use xlink:href="#kr-hub" x="874" y="578"/><use xlink:href="#kr-hub" x="133" y="850"/>
+        <circle cx="380" cy="245" r="15" fill="#bf3e27" stroke="#fffbed" stroke-width="3"/>
+        <circle cx="380" cy="245" r="6" fill="#fffbed"/>
+        <g transform="translate(569 720) rotate(-32)" text-anchor="middle" fill="#246577">
+          <text font-family="Georgia,serif" font-style="italic" font-size="43" letter-spacing="6">Tokyo Bay</text>
+          <path d="M-68 20H-10M10 20H68M-4 20L0 16 4 20 0 24Z" stroke="#246577" fill="none"/>
+        </g>
+        <g transform="translate(363 938)">
+          <path d="M0 0H198V8H0Z" fill="#fffbed" stroke="#163744" stroke-width="1.5"/>
+          <path d="M0 0H66V8H0ZM132 0H198V8H132Z"/>
+          <g font-size="16" font-weight="700" text-anchor="middle">
+            <text y="-9">0</text><text x="66" y="-9">1</text><text x="132" y="-9">2</text><text x="198" y="-9">3 km</text>
+          </g>
+          <text x="99" y="33" class="kr-cap" text-anchor="middle">PILOT DISTANCES</text>
+        </g>
+      </g>
+    </g>
+    <rect x="25" y="25" width="990" height="990" stroke="#436364" stroke-width="1.5" fill="none"/>
+    <g transform="translate(1040 0)">
+      <rect width="360" height="1040" fill="#143443"/>
+      <g transform="translate(32 53)">
+        <text class="kr-cap" fill="#a4d9cd">JAPAN HORIZON   /   01</text>
+        <text y="74" fill="#fff9e9" font-size="70" font-weight="700" letter-spacing="-3">Kanto</text>
+        <text y="110" fill="#ffab7d" font-size="27" font-family="Georgia,serif" font-style="italic">Around Tokyo Bay</text>
+        <text y="145" class="kr-sub">15 × 15 km including water</text>
+      </g>
+      <!-- A bridge on the return drive. -->
+      <g transform="translate(0 219)">
+        <circle cx="240" cy="62" r="56" fill="#fa926b"/>
+        <path d="M0 85L36 65 56 68 103 49 159 73 200 64 266 85 310 61 360 64V133H0Z" fill="#437583"/>
+        <path d="M0 96H16V79H36V67H50V84H67V59H74V39H80V57H87V83H116V98H163V78H174V94H195V85H217V101H256V82H275V97H308V67H334V78H360V139H0Z" fill="#234c5c"/>
+        <path d="M0 126H360V170H0Z" fill="#296071"/>
+        <g fill="none" stroke="#fff2d5">
+          <path d="M0 123Q150 101 360 100" stroke-width="4"/>
+          <path d="M122 129L126 50 130 129M264 129L268 42 272 129" stroke-width="4"/>
+          <path d="M61 115L126 51 191 105M79 114L126 68 172 106M98 111L126 84 155 108M204 104L268 43 333 100M223 103L268 60 314 100M241 102L268 75 295 100" stroke-width="1.5"/>
+        </g>
+        <path d="M181 134H282M201 142H245M258 142H274M213 152H256M33 145H100M89 155H134M302 144H345" stroke="#edb18c" stroke-width="2"/>
+      </g>
+      <g transform="translate(32 433)">
+        <text class="kr-cap" fill="#a4d9cd">PROPOSED ROUTES</text>
+        <g class="kr-body">
+          <rect x="-3" y="20" width="58" height="189" fill="#eee8d6" rx="3"/>
+          <path d="M0 38H52" stroke="#c65332" stroke-width="6"/>
+          <text x="70" y="44">City streets</text>
+          <path d="M0 76H52" stroke="#fffbed" stroke-width="12"/>
+          <path d="M0 76H52" stroke="#173e57" stroke-width="8.5"/>
+          <path d="M0 76H52" stroke="#b4e1de" stroke-width="1.6"/>
+          <text x="70" y="82">Bayside expressway</text>
+          <path d="M0 114H52" stroke="#347664" stroke-width="5"/>
+          <text x="70" y="120">Quiet roads</text>
+          <path d="M0 152H52" stroke="#525668" stroke-width="6"/>
+          <path d="M0 152H52" stroke="#fffaf0" stroke-width="3" stroke-dasharray="7 5"/>
+          <text x="70" y="158">Above-ground rail</text>
+          <path d="M0 190H52" stroke="#8a5690" stroke-width="3.5" stroke-dasharray="8 6"/>
+          <text x="70" y="196">Indicative subway</text>
+          <circle cx="26" cy="228" r="11" fill="#bf3e27" stroke="#fffbed" stroke-width="2"/>
+          <circle cx="26" cy="228" r="4.5" fill="#fffbed"/>
+          <text x="70" y="234">First station study</text>
+          <circle cx="13" cy="266" r="8" fill="#fff9ec"/><circle cx="13" cy="266" r="3" fill="#173846"/>
+          <circle cx="39" cy="266" r="4.5" fill="#fffcf2"/>
+          <text x="70" y="272">District / route choice</text>
+          <rect x="6" y="293" width="40" height="19" fill="url(#kr-quay)"/>
+          <text x="70" y="310">Reclaimed land</text>
+        </g>
+        <path d="M0 339H296" stroke="#62818a"/>
+        <text y="375" class="kr-cap" fill="#a4d9cd">TWO DRIVES TO TRY</text>
+        <text y="412" font-size="20" fill="#fff9eb" font-weight="700">East to Hamano</text>
+        <g class="kr-sub">
+          <text y="440">Take the river bridges out.</text>
+          <text y="463">Come back along the shore.</text>
+        </g>
+        <text y="506" font-size="20" fill="#fff9eb" font-weight="700">South to Yokohama</text>
+        <g class="kr-sub">
+          <text y="534">Pass the runways and cross the</text>
+          <text y="557">harbor. Return past low houses.</text>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

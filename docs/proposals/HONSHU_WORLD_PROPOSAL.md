@@ -6,9 +6,9 @@ Imagine leaving Akihabara Station. You recognize Radio Kaikan before you can rea
 
 **The decision for review is where to spend distance.** Give a familiar corner enough space for a visitor to find their way from memory. Cut repetitive stretches between places. Keep a whole island to explore, with short local loops, alternative routes and a continuous cross-island drive.
 
-The [approved concept](https://github.com/Delete228/japan_horizon/blob/main/CONCEPT.md) currently calls for real roads and real distances at 1:1 scale. This proposal would keep physical dimensions in meters and allow authors to shorten journeys, move districts and design connecting roads. It also proposes testing a more detailed PC presentation alongside the [current art direction](https://github.com/Delete228/japan_horizon/blob/main/ART_DIRECTION.md). The existing [development plan](https://github.com/Delete228/japan_horizon/blob/main/PLAN.md) and [architecture](https://github.com/Delete228/japan_horizon/blob/main/ARCHITECTURE.md) remain in force while these choices are under review.
+The [Kanto pilot](kanto/README.md) is authorized to shorten journeys and design connecting roads while preserving physical dimensions in meters. The [original 1:1 concept](../../CONCEPT.md) remains the reference outside this experiment. Island size, production steps after the pilot and changes to [art direction](../../ART_DIRECTION.md) remain open. Follow the [development plan](../../PLAN.md) and [architecture](../../ARCHITECTURE.md).
 
-**Start with two playable experiments in parallel.** Drive a rough version of the whole island to judge its pace. Finish one 500 m street in Akihabara to judge recognition, visual quality and production cost. Keep Tokyo Bay available for handling and rendering comparisons.
+**Start with the [Kanto prototype](#step-1-kanto-prototype).** Build one recognizable street and one mountain road in parallel. Test streaming on AYN Thor, then connect the routes into a small region. Use those drives to decide how much space to give the rest of Honshu.
 
 ## 1. Decide what makes a place worth keeping
 
@@ -29,9 +29,9 @@ The failure to catch in our own builds is **interchangeability**. Imagine drivin
 
 Attach matching images, a short drive description and observed problems to a district review. Repeat the test after revisions. A collection of attractive stills alone cannot establish how a street feels to drive.
 
-## 2. Lay out the island before filling it
+## 2. Compare possible island layouts
 
-Start with a **100 × 40 km envelope** including sea. Preserve Honshu's long shape, relative regional order, major coasts, mountain barriers and views across bays. A 40 × 40 km square is a useful comparison window. The full rectangle covers 4,000 km². The rough coastline suggests about 1,300 km² of land. All distances, counts and budgets below are design estimates for the first experiments.
+Use a **100 × 40 km envelope** including sea as one option. Keep the island dimensions and settlement counts open until we have measured travel times in Kanto and tried a rough cross-island drive. Preserve Honshu's long shape, relative regional order, major coasts, mountain barriers and views across bays. A 40 × 40 km square is a useful comparison window. The full rectangle covers 4,000 km². The rough coastline suggests about 1,300 km² of land. All distances, counts and budgets below are design estimates for the first experiments.
 
 | Envelope | Approximate land | Example long route | At an average 100 km/h |
 |---|---:|---:|---:|
@@ -63,7 +63,7 @@ Start with a **100 × 40 km envelope** including sea. Preserve Honshu's long sha
 
 Keep a list of places to **retain, condense, combine or omit**. Record the view, driving maneuver or memory each retained place contributes. A small town can contain the most carefully authored shop in the game. If a new location competes for space in Tokyo, identify what would move or disappear before committing to it.
 
-### First routes to draw
+### Candidate routes for the island drive
 
 | Drive | Sketch length | What to learn |
 |---|---:|---|
@@ -140,7 +140,7 @@ In the [Tokyo Bay preview](https://github.com/Delete228/japan_horizon/commit/2ca
 
 Work from large features down to small ones. Vary the footprint, adjoining volumes, setbacks, exposed party walls, roofline and ground-floor use. Then choose floor heights, solid walls, window spacing, entrances and balconies. Finish with materials, age and objects that belong to the occupants. A workshop, apartment and late-night shop can share a block while keeping different doors, lighting and service access.
 
-Start with **300–500 reusable parts** across the pilot streets. A longer-term inventory of roughly **2,800 parts and materials** could look like this.
+Build the parts the pilot streets need first. Use **300–500 reusable parts** as an estimate for the expanded kit. A longer-term inventory of roughly **2,800 parts and materials** could look like this.
 
 | Family | Example allocation | Variations to support |
 |---|---:|---|
@@ -169,6 +169,8 @@ Bake static geometry, mesh simplification, grouped distant buildings, texture co
 At 300 km/h the car travels 250 m in three seconds. A 500 m lead gives about six seconds of preparation time. Prioritize drivable surfaces, obstacles and navigation. Prefetch plausible branches, keep a margin behind the car for reversals and rewind, and bound uploads per frame. When under pressure, drop optional visual detail first. Keep file access and decoding outside the fixed physics step. Test abrupt turns, fast travel, slow storage and a cold cache.
 
 ### Graphics profiles
+
+Use the same fixed-step simulation, vehicle tune, tire model, surface properties and collision geometry on PC and AYN Thor. Compare the same inputs by simulation step and check motion, wheel contacts and accessible routes across profiles. Report numeric differences and their driving impact separately.
 
 Preserve the same wheel surfaces, barriers, routes, obstacle locations, entrances, major silhouettes and driving scale on every profile. Author the richest useful source once. Bake small features into simpler meshes and material maps for handhelds. Test whether high-end rendering can approach the lighting and material quality of the PC reference while keeping the same readable streets.
 
@@ -212,28 +214,51 @@ Plan around an upper working target of **100 GB per installation**. The followin
 | Other | 3 | 5 |
 | **Total GB** | **44** | **94** |
 
-Replace these allocations with measurements from dense retail, low-rise suburb, mountainous terrain and a long connector. Count shared assets once. Record installed size, update space, peak RAM and GPU residency separately. Inspect a 30-minute Thor run for heat, frame-time spikes, input latency, streaming stalls and memory growth. Compare the same drive on a PC with 8 GB of video memory and a high-end machine. Report the hardware, build and graphics settings with every result.
+Replace these allocations with measurements from dense retail, low-rise suburb, mountainous terrain and a long connector. Count shared assets once. Record installed size, update space, peak RAM and GPU residency separately. Inspect a 30–60-minute Thor run for heat, frame-time spikes, input latency, streaming stalls and memory growth. Compare the same drive on a PC with 8 GB of video memory and a high-end machine. Report the hardware, build and graphics settings with every result.
 
 ## 8. Development sequence and acceptance
 
-The two initial experiments can use temporary data and existing tools. The numbered steps describe dependencies for production. They are independent of release numbers in the main roadmap.
+### Step 1. Kanto prototype
+
+**Start in Akihabara and in the mountains in parallel.** Use the existing tools and temporary data for the first drives. Keep Tokyo Bay playable for comparisons with the same car, camera and controls. Once both routes are drivable, test streaming on a separate map. Join the routes only after all three checks pass.
+
+**1A · Find Radio Kaikan from memory.** Extend the Manseibashi approach into 500–800 m of finished street. Keep the relationship between the tracks, the Electric Town exit and Radio Kaikan. Give the driver a side street and a different way back. Build the curbs, storefronts, underpass shadows and working collision together. Try a passing train and its sound to see whether the crossing feels alive.
+
+Ask someone who knows the area to find Radio Kaikan with guidance off and return by the side street. Repeat with shop signs hidden. Record missed turns, the cues that worked and which ordinary street the driver wanted to explore. Rebuild the block and check that the custom entrance and road edges survive.
+
+**1B · Give the driver a reason to turn around.** Design 5–10 km of bends inspired by the Haruna descent toward Ikaho. Alternate fast sweepers, tighter corners, short straights and changes of grade. Cut the road into the slope, support exposed edges and test a faster alternative through a tunnel or valley after the main descent works.
+
+Drive both ways in different cars. Mark braking points, corners that feel identical and any place where the road floats, clips the hillside or jolts the car. Revise those sections before adding scenery. Ask which stretch the driver would repeat and why. The aim is a pass worth driving ten times.
+
+**1C · Stress streaming on AYN Thor.** Use a separate synthetic route whose complete data exceeds the memory budget. Drive for 30–60 minutes at 720p. Cross chunk boundaries at speed, make sudden U-turns, rewind, fast-travel to a busy junction and look back at the city from a ridge. Then repeat the busiest part of Akihabara on the warm device.
+
+Log the build, settings, peak and steady memory, temperature, frame-time spikes and loading stalls. Verify that old chunks leave memory and the road, barriers and junctions stay usable as scenery loads. Treat sustained 60 fps as a target to measure. If memory keeps growing, wheel contact fails or frame times deteriorate with heat, fix the cause and repeat the same drive before expanding.
+
+**1D · Connect a small region.** Try a 10 × 10 km or 15 × 15 km layout. Drive from Akihabara through Asakusa, cross the Sumida, find the store parking lot in Hamano and return through the hills. Include a faster way home and quiet stretches between landmarks. Compare the two trips offline in both directions. Record journey times, missed turns, visible seams and places where drivers choose a detour or want to skip ahead.
+
+**Decision after Kanto.** Keep the prototype small until both return routes work without gaps, drivers can explain why they would choose each one and the combined drive passes the Thor checks. Record the cost of a finished street and a kilometer of connecting road. Use those results to choose what to reuse, what to revise and how much distance to try in the first rough island drive.
+
+### From the prototype to production
+
+Use temporary scenery for the rough island drive in step 2. Steps 3–14 turn the pilot work into repeatable tools and finished routes. Reuse the pilot streets and recorded drives for each comparison. These steps are independent of release numbers in the main roadmap.
 
 | Step | Deliverable | Evidence before expanding |
 |---|---|---|
-| 1 | Island layout and rough drive | Drive the spine, coastal alternative and mountain loop. Mark boring stretches and missing choices. |
-| 2 | Editable sources and package reader | Load an external test district and change a building without recompiling the game. |
-| 3 | Road editor | Author the variable median, turn pocket and junction as one connected project. |
-| 4 | Physical road compiler | Drive every branch and both levels of the crossing. Verify navigation and wheel contact independently. |
-| 5 | Streaming | Cross boundaries at speed, stop, reverse, rewind and teleport without losing the road. |
-| 6 | Building Studio integration | Compare the same street with current, richer generated and hand-edited buildings. |
-| 7 | First 300–500 parts | Assemble distinct retail, residential and roadside scenes that pass the signs-hidden review. |
-| 8 | Geometry and material baking | Rebuild twice with identical inputs, compare results and verify that local edits survive. |
-| 9 | Mobile through Ultra | Replay the same route across profiles and record visual differences, frame times, memory and installed bytes. |
-| 10 | Finished Akihabara street | Recognize the station approaches, find Radio Kaikan and drive back via a different street. |
-| 11 | Asakusa and Hamano | Complete the Akihabara–Asakusa loop via the Sumida approaches. Test the Hamano store arrival and return journey. |
-| 12 | Mountain route | Drive the climb, descent and bypass. Review braking, sightlines and transitions to the plain. |
-| 13 | Contributor and agent tools | Give a new author one bounded assignment. Review its drive, rebuild it and confirm that neighboring work survives. |
-| 14 | Regional production | Expand from approved sample routes. Check each join from both sides and repeat the island drive after major changes. |
+| 1 | Kanto prototype | Review the two sample drives, the streaming results and the connected return routes together. |
+| 2 | Island layout and rough drive | Drive the spine, coastal alternative and mountain loop. Compare their pace with Kanto and revise the island dimensions and settlement counts. |
+| 3 | Editable sources and package reader | Load an external test district and change a building without recompiling the game. |
+| 4 | Road editor | Author the variable median, turn pocket and junction as one connected project. |
+| 5 | Physical road compiler | Drive every branch and both levels of the crossing. Verify navigation and wheel contact independently. |
+| 6 | Streaming | Cross boundaries at speed, stop, reverse, rewind and teleport without losing the road. |
+| 7 | Building Studio integration | Compare the same street with current, richer generated and hand-edited buildings. |
+| 8 | First 300–500 parts | Assemble distinct retail, residential and roadside scenes that pass the signs-hidden review. |
+| 9 | Geometry and material baking | Rebuild twice with identical inputs, compare results and verify that local edits survive. |
+| 10 | Mobile through Ultra | Replay the same route across profiles and record visual differences, frame times, memory and installed bytes. |
+| 11 | Finished Akihabara street | Recognize the station approaches, find Radio Kaikan and drive back via a different street. |
+| 12 | Asakusa and Hamano | Complete the Akihabara–Asakusa loop via the Sumida approaches. Test the Hamano store arrival and return journey. |
+| 13 | Mountain route | Drive the climb, descent and bypass. Review braking, sightlines and transitions to the plain. |
+| 14 | Contributor and agent tools | Give a new author one bounded assignment. Review its drive, rebuild it and confirm that neighboring work survives. |
+| 15 | Regional production | Expand from approved sample routes. Check each join from both sides and repeat the island drive after major changes. |
 
 Before committing to the settlement counts, measure author hours, correction time, unique assets, build time and installed data per finished street and per kilometer of connector. If the estimates exceed capacity, reduce repeated districts first. Protect the places and driving sequences that gave the island its character.
 

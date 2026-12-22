@@ -69,7 +69,7 @@ This shows the order of operations. [Architecture § 1](ARCHITECTURE.md#modules)
 
 **Tokyo Bay preview.** Compare an authored fictional region with the separate map production work. Drive from the station to the temple, cross the bay, leave the pavement and return via the summit. Check whether the driver can recognize the junctions and follow a route after a wrong turn. Review the angular shoreline, distant facades and performance over a sustained drive on Thor before expanding the region.
 
-**World design proposal under review.** [A drive across Honshu](docs/proposals/HONSHU_WORLD_PROPOSAL.md) asks where we could shorten journeys while preserving familiar streets. It proposes testing a rough drive across the island alongside a detailed 500 m stretch of Akihabara. The [approved concept](CONCEPT.md) still calls for real distances at 1:1 scale.
+**Authored Kanto pilot.** The [pilot brief](docs/proposals/kanto/README.md) pairs a 500–800 m approach to Akihabara Station with a separate 5–10 km descent inspired by Mount Haruna. Begin with a 2D plan. Test recognition and driving independently, then check streaming on AYN Thor before joining routes. Keep Tokyo Bay as the default. The rest of [A drive across Honshu](docs/proposals/HONSHU_WORLD_PROPOSAL.md) remains a proposal.
 
 ## How we’ll tune the car
 

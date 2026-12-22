@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 810" width="1440" height="810" role="img" aria-labelledby="title desc">
+<title id="title">Looking slightly right from Electric Town South</title>
+<desc id="desc">A composition sketch. From the shade, the tall arcade screen leads to the diagonal escalator, a narrow entrance below a yellow fascia and the small signs receding to the right.</desc>
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#69a7cf"/><stop offset="1" stop-color="#f6e7cf"/></linearGradient>
+  <linearGradient id="glass" x2="1" y2=".62"><stop stop-color="#153955"/><stop offset=".5" stop-color="#709bb0"/><stop offset=".51" stop-color="#56798c"/><stop offset="1" stop-color="#284864"/></linearGradient>
+  <linearGradient id="floor" x2=".05" y2="1"><stop stop-color="#eae0c7"/><stop offset="1" stop-color="#a4a1a1"/></linearGradient>
+  <pattern id="wall" width="28" height="32" patternUnits="userSpaceOnUse"><rect width="28" height="32" fill="#e6e4d8"/><path d="M28 0H0V32" stroke="#a9b5ba" fill="none"/></pattern>
+  <pattern id="win" width="26" height="38" patternUnits="userSpaceOnUse"><rect width="26" height="38" fill="#173247"/><path d="M1 3h22v28H1z" fill="url(#glass)"/><path d="M1 32h24" stroke="#abc2c4" stroke-width="2"/></pattern>
+  <pattern id="shops" width="64" height="84" patternUnits="userSpaceOnUse">
+    <rect width="64" height="84" fill="#24314a"/><path d="M3 9h54M11 16h24m4 0h10" stroke="#fff8c2" stroke-width="3"/>
+    <path d="M2 62h55m-55 4h55M4 23h15v19H4zm29 5h15v17H33z" fill="#e69855" stroke="#959da7"/>
+    <path d="M3 49h50v11H3z" fill="#9eb2ba"/><path d="M25 12v63M4 74h54" stroke="#111e2a" stroke-width="4"/>
+    <path d="M58 0v84" stroke="#546674" stroke-width="6"/><path d="M61 0v84" stroke="#aac0cb" stroke-width="2"/>
+  </pattern>
+  <pattern id="stripes" width="10" height="8" patternUnits="userSpaceOnUse"><path d="M0 2H10" stroke="#eae3cd" opacity=".4"/></pattern>
+  <g id="person">
+    <ellipse cy="0" rx="15" ry="2.4" fill="#27394c" opacity=".26"/><path d="M-3 -25L-6 0m9-25L7-1" fill="none" stroke="#2a3144" stroke-width="5"/>
+    <path d="M-8-42Q-3-48 7-43L10-20H-8Z" fill="currentColor"/><circle cy="-50" r="6" fill="#edbe96"/><path d="M-6-48Q-8-58 0-57T6-49L0-52Z" fill="#242937"/>
+    <path d="M-7-39l-4 16M7-39l5 14" stroke="currentColor" stroke-width="4"/>
+  </g>
+  <g id="pair"><use xlink:href="#person" color="#362f42"/><use xlink:href="#person" transform="translate(20 2) scale(.9)" color="#ece1ce"/></g>
+  <g id="post"><ellipse rx="12" ry="3" fill="#5e6372" opacity=".6"/><rect x="-5" y="-49" width="10" height="49" rx="3" fill="#4c5560"/><path d="M-2-47V-2" stroke="#c2ced0" stroke-width="3"/><path d="M-5-40H5" stroke="#ffcc41" stroke-width="5"/></g>
+  <g id="small">
+    <rect width="125" height="324" fill="#ece6d9"/><rect x="6" y="8" width="117" height="310" fill="url(#win)"/>
+    <path d="M0 76H125M0 160H125M0 236H125" stroke="#c0c5c4" stroke-width="10"/><rect x="15" y="145" width="96" height="76" fill="#f4ce4a"/>
+    <circle cx="51" cy="182" r="26" fill="#ed644b"/><path d="M40 191l24-24m-7 36l42-42" stroke="#fdf4df" stroke-width="8"/>
+    <rect x="0" y="223" width="125" height="37" fill="#d3423b"/><rect y="260" width="125" height="64" fill="url(#shops)"/>
+    <rect x="-14" y="18" width="32" height="166" fill="#eeeeea" stroke="#263c55" stroke-width="3"/>
+    <path d="M2 25V173" stroke="#20577b" stroke-width="21" stroke-dasharray="21 5"/>
+  </g>
+  <style>text{font-family:"Hiragino Kaku Gothic ProN","Arial",sans-serif;font-weight:800} #quiet:target ~ g text{visibility:hidden}</style>
+</defs>
+<g id="quiet"/>
+<g>
+<rect width="1440" height="810" fill="url(#sky)"/>
+<path d="M0 566H1440V810H0Z" fill="url(#floor)"/>
+<path d="M1025 192h76v-33h32v45h21v370h-129zM1220 276h62v-41h70v333h-132zM1356 325h84v250h-84z" fill="#7193a7"/>
+<path d="M1120 225h123v336h-123zM1290 204h51v334h-51z" fill="url(#win)"/>
+<path d="M1041 228h124v12h-124zM1281 221h68v23h-68z" fill="#dee0d8"/>
+<!-- Westward compression of the small shops beside Chuo-dori. -->
+<use xlink:href="#small" transform="translate(1399 390) scale(.5 .61)"/>
+<use xlink:href="#small" transform="translate(1334 320) scale(.54 .84)"/>
+<use xlink:href="#small" transform="translate(1264 244) scale(.61 1.09)"/>
+<use xlink:href="#small" transform="translate(1193 316) scale(.67 .87)"/>
+<use xlink:href="#small" transform="translate(1071 216) scale(1.05 1.2)"/>
+<path d="M1134 252h64v258h-64z" fill="#17559a"/>
+<g font-size="31" fill="#fff"><text x="1150" y="299">カ</text><text x="1150" y="343">ー</text><text x="1150" y="387">ド</text><text x="1150" y="431">館</text></g>
+<path d="M1224 257h52v148h-52z" fill="#f4f3dc"/><path d="M1229 261h42v106h-42z" fill="#ac3258"/><text x="1236" y="391" font-size="18" fill="#382342">中古</text>
+<!-- Radio Kaikan. Keep the parapet, upper display, fascia and distinct doorway visible with text hidden. -->
+<path d="M655 35L1093 171V604L655 630Z" fill="#535264"/>
+<path d="M718 73V30l304 93v46M806 90V3m70 107V62m-19 11l46 14" stroke="#475366" stroke-width="5" fill="none"/>
+<path d="M648 45L1069 167V610L648 632Z" fill="url(#wall)"/>
+<path d="M661 68L1059 181v50L661 128ZM656 132L1059 238v31L656 171Z" fill="url(#win)"/>
+<path d="M652 151L1066 254V483L652 463Z" fill="#253751"/>
+<path d="M677 181L1044 266V453L677 435Z" fill="#f4e9d7"/>
+<path d="M686 191L1036 272V443L686 427Z" fill="#205484"/>
+<path d="M686 191L859 231L713 428L686 427ZM1036 272L1036 360L947 439L814 435Z" fill="#17abae"/>
+<ellipse cx="906" cy="334" rx="84" ry="83" fill="#ff825d"/><ellipse cx="910" cy="334" rx="65" ry="66" fill="#ffcd72"/>
+<path d="M686 427l98-105 28 39 57-69 116 139 51-42v54z" fill="#f4e9d7"/><path d="M686 427l105-63 21 14 47-41-8 34 39-25 85 94z" fill="#183e68"/>
+<path d="M686 191L1036 272V443L686 427Z" fill="url(#stripes)"/>
+<text x="700" y="245" font-size="20" transform="rotate(11 700 245)" fill="#fff9ec">青空の向こうへ</text>
+<path d="M660 464L1063 483v127L660 635Z" fill="#142d3b"/>
+<path d="M666 515h394v99L666 634Z" fill="url(#shops)"/>
+<path d="M774 515H920V626L774 629Z" fill="#172230"/><path d="M779 538H917M798 547H900M815 557H884" stroke="#fff5c1" stroke-width="4"/>
+<path d="M785 554V629M909 554V625" stroke="#aa8563" stroke-width="12"/>
+<path d="M650 448L1080 474V535L650 530Z" fill="#921e29"/><path d="M650 448L1075 474V526L650 516Z" fill="#ffd83f"/>
+<text transform="matrix(1 .045 0 1 665 493)" fill="#c62933" font-size="41" textLength="390" lengthAdjust="spacingAndGlyphs">世界のラジオ会館 秋葉原</text>
+<path d="M668 449V422M752 456v-22M959 468v-19M1052 475v-22" stroke="#283948" stroke-width="4"/>
+<!-- The central shop's escalator forms a diagonal even at a distance. -->
+<path d="M303 102L656 166V635L303 658Z" fill="#53647b"/><path d="M270 81L623 164V637L270 659Z" fill="#f9f6e7"/>
+<path d="M287 149L613 211V525L287 508Z" fill="url(#win)"/>
+<path d="M279 163L617 234M279 256L617 308M279 341L617 382M279 424L617 453" stroke="#1d519b" stroke-width="35"/>
+<path d="M299 169L608 232M299 261L608 306M299 346L608 380M299 429L608 451" stroke="#e7ebdf" stroke-width="14" stroke-dasharray="10 5 34 12"/>
+<path d="M293 502L577 317L625 323V407L345 576H293Z" fill="#1e394e"/>
+<path d="M304 473L574 298L623 303V366L351 541H304Z" fill="url(#glass)" stroke="#e7e1cf" stroke-width="9"/>
+<path d="M331 524L607 344" stroke="#a4bbc6" stroke-width="15"/><path d="M331 493L597 320" stroke="#d4eced" stroke-width="4"/>
+<path d="M361 439V530M411 403V498M461 377V462M511 338V435M561 306V399" stroke="#213e56" stroke-width="5"/>
+<path d="M283 571H618V639L283 659Z" fill="url(#shops)"/>
+<path d="M274 504L626 510V576H274Z" fill="#174395"/>
+<text x="340" y="556" fill="#fff" font-size="53" textLength="264" lengthAdjust="spacingAndGlyphs">Sofmap</text>
+<text transform="translate(360 143) rotate(12)" font-size="32" fill="#1e51a0">ソフマップ</text>
+<!-- Tall arcade display at left. -->
+<path d="M0 0H259L324 48V648L0 679Z" fill="#839093"/><path d="M0 0H283V652L0 675Z" fill="url(#wall)"/>
+<path d="M16 52L261 104V504L16 487Z" fill="#163049"/>
+<path d="M24 68L252 114V491L24 474Z" fill="#d34848"/>
+<path d="M24 68L252 114V491L24 474Z" fill="url(#stripes)"/>
+<path d="M25 241L251 138V215L25 373ZM25 411L251 259V359L90 477H25Z" fill="#833458"/>
+<circle cx="137" cy="286" r="90" fill="#fcad48"/><path d="M82 318L153 189L142 262L211 247L105 391L122 305Z" fill="#fff5d9"/>
+<text x="112" y="443" font-size="30" fill="white">ゲーム</text>
+<path d="M0 554L285 556V658L0 681Z" fill="url(#shops)"/>
+<path d="M0 485L287 506V577H0Z" fill="#f7f5ee"/><text transform="translate(87 550) rotate(2)" font-size="52" fill="#d1332f" textLength="184" lengthAdjust="spacingAndGlyphs">namco</text>
+<!-- Street plane and forecourt. -->
+<path d="M0 674L1440 579V810H0Z" fill="url(#floor)"/>
+<path d="M0 686L1440 589M0 721L1440 614M0 778L1440 649M431 810L1440 703M0 783L428 647M170 810L613 634M529 810L791 622M843 810L948 611M1120 810L1097 600M1406 810L1251 590" stroke="#9c9d9b" stroke-width="2" opacity=".65"/>
+<path d="M0 682L1440 580V599L0 757Z" fill="#1b3457" opacity=".28"/>
+<path d="M0 787L1440 641" stroke="#e3b336" stroke-width="20"/><path d="M414 819L586 724" stroke="#e3b336" stroke-width="34"/>
+<path d="M0 787L1440 641" stroke="#ffe092" stroke-width="8" stroke-dasharray="3 4"/>
+<use xlink:href="#pair" transform="translate(1187 605) scale(.87)"/><use xlink:href="#pair" transform="translate(1109 617)"/>
+<use xlink:href="#person" transform="translate(868 626) scale(1.2)" color="#38838a"/><use xlink:href="#pair" transform="translate(817 628) scale(1.2)"/>
+<use xlink:href="#person" transform="translate(737 642) scale(1.34)" color="#415568"/><use xlink:href="#person" transform="translate(491 665) scale(1.5)" color="#ba5949"/>
+<use xlink:href="#pair" transform="translate(407 662) scale(1.47)"/><use xlink:href="#pair" transform="translate(152 687) scale(1.8)"/>
+<use xlink:href="#person" transform="translate(295 720) scale(2.1)" color="#d9d5ba"/>
+<use xlink:href="#person" transform="translate(965 680) scale(1.68)" color="#c75338"/><use xlink:href="#pair" transform="translate(1273 637) scale(1.32)"/>
+<use xlink:href="#post" transform="translate(245 738) scale(1.35)"/><use xlink:href="#post" transform="translate(560 707) scale(1.15)"/><use xlink:href="#post" transform="translate(831 673)"/><use xlink:href="#post" transform="translate(1065 648) scale(.85)"/><use xlink:href="#post" transform="translate(1255 628) scale(.75)"/>
+<!-- Station canopy and shadow. -->
+<path d="M0 730L1440 692V810H0Z" fill="#183452" opacity=".5"/>
+<path d="M0 0H1440V147L1134 79L539 34L0 91Z" fill="#203649"/>
+<path d="M0 58L529 19L1110 56L1440 112" fill="none" stroke="#3f5562" stroke-width="13"/>
+<path d="M61 40L345 19M1000 32L1210 56" stroke="#f6edcf" stroke-width="9"/>
+<path d="M0 0H63V756L0 772ZM1360 115L1440 131V743L1360 728Z" fill="#213343"/>
+<path d="M63 82L79 89V742L63 756ZM1360 125L1360 728L1344 712V129Z" fill="#52616d"/>
+<rect x="1360" y="438" width="80" height="30" fill="#6a9e6a"/>
+<rect x="0" y="487" width="63" height="37" fill="#6a9e6a"/>
+</g></svg>
