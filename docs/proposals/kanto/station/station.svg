@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1080" viewBox="0 0 1600 1080" role="img" aria-labelledby="title desc">
 <title id="title">Akihabara • Two ways to find Radio Kaikan</title>
-<desc id="desc">North is up. At A, face south. To your right, west, look past Sofmap for Radio Kaikan. To your left a narrow paved lane runs south between namco and the occupied railway frontage. The crossing at the T leads to shops. The central side is a separate view. The driving loop crosses Manseibashi at B and turns at C before the pedestrian forecourt.</desc>
+<desc id="desc">North is up. At A, face south. To your right, west, look past Sofmap for Radio Kaikan. To your left a narrow paved lane runs south between namco and the occupied railway frontage. The crossing at the T leads to shops. The central side is a separate view. The driving loop crosses Manseibashi at B and turns at C. A second lane runs along Radio Kaikan and south beside namco.</desc>
 <defs>
   <style>
     text {font-family:Arial,Helvetica,sans-serif;fill:#172e40}
@@ -199,11 +199,12 @@
   <path d="M647 385v20" stroke="#fffefa" stroke-width="3"/>
   <path d="M641 400l6 8 6-8" stroke="#fffefa" stroke-width="3" fill="none"/>
   <text x="547" y="374" class="label">atré 1</text>
-  <path d="M863 116H1055V285H886L863 262Z" fill="#e4d6c3" stroke="#8a745e" stroke-width="2"/>
-  <path d="M872 130V257L892 276H1046" fill="none" stroke="#c48442" stroke-width="8"/>
-  <text x="959" y="172" class="label">Yodobashi</text>
-  <text x="959" y="195" class="label">Akiba</text>
-  <text x="959" y="220" class="small">East of the tracks</text>
+  <path d="M806 139H1081" class="road" stroke-width="25"/>
+  <path d="M875 159H1043L1055 171V285H863V171Z" fill="#e4d6c3" stroke="#8a745e" stroke-width="2"/>
+  <path d="M872 178L882 168H1038L1046 176" fill="none" stroke="#c48442" stroke-width="8"/>
+  <text x="959" y="192" class="label">Yodobashi</text>
+  <text x="959" y="213" class="label">Akiba</text>
+  <text x="959" y="234" class="small">East of the tracks</text>
   <g fill="#233f50">
     <rect x="313" y="340" width="180" height="34" rx="4"/>
     <rect x="858" y="339" width="203" height="36" rx="4"/>
@@ -217,7 +218,7 @@
   <!-- Pedestrian paving and the three anchor buildings -->
   <path d="M464 434H682V494H464ZM464 494H475V642H679V659H464ZM575 620H637V642H575Z" fill="url(#tiles)"/>
   <path d="M316 437H472V445H316Z" fill="#86bdae"/>
-  <path d="M470 456V441H326M407 441V418" class="link"/>
+  <path d="M647 441H326M407 441V418" class="link"/>
   <circle cx="407" cy="418" r="5" fill="#007665" stroke="white" stroke-width="2"/>
   <path d="M476 495H574V604H558V641H476Z" fill="#ffcf44" stroke="#735320" stroke-width="2"/>
   <path d="M579 495H622V618H579Z" fill="#b6d9f7" stroke="#4d729f" stroke-width="2"/>
@@ -230,10 +231,10 @@
   <text x="525" y="543" class="label">Radio</text><text x="525" y="566" class="label">Kaikan</text>
   <text transform="translate(606 559) rotate(-90)" class="map">Sofmap</text>
   <text transform="translate(660 568) rotate(-90)" class="map">Bandai Namco</text>
-  <path d="M527 456H470V650H670" class="link"/>
+  <path d="M527 486H470V650H670" class="link"/>
   <path d="M481 665h9m5 0h15m7 1h7m30-1h11m5 0h9m39 0h9" stroke="#aa2d66" stroke-width="5"/>
   <path d="M530 665h13m48 0h16m32 0h14m6 0h8" stroke="#367cab" stroke-width="5"/>
-  <path d="M463 441V488" stroke="#1a4050" stroke-width="6" stroke-dasharray="1 10" stroke-linecap="round"/>
+  <path d="M463 441V448M463 478V488" stroke="#1a4050" stroke-width="6" stroke-dasharray="1 10" stroke-linecap="round"/>
   <rect x="508" y="624" width="126" height="26" fill="#ebf5eb"/>
   <text x="571" y="643" class="map">Card lane</text>
   <!-- The south lane follows the shops. The JR passage is a separate
@@ -245,10 +246,13 @@
   <text class="small white" x="753" y="477">below</text>
   <path d="M682 431H710V495H682Z" fill="url(#tiles)"/>
   <path d="M682 495H710V723H682Z" fill="#e2d4bd"/>
-  <path d="M696 495V723" stroke="#b8a888" stroke-width="15"/>
+  <path d="M445 462H680Q696 462 696 478V723" stroke="#b8a888" stroke-width="15" fill="none"/>
+  <path d="M500 469L510 478H555L565 469Z" fill="#b8a888"/>
+  <path d="M469 450H704M478 481H677" stroke="#1a4050" stroke-width="3" stroke-dasharray="3 9"/>
+  <path d="M646 455V469" stroke="#fffefa" stroke-width="12" stroke-dasharray="2 2"/>
   <path d="M686 500V720M706 500V720" stroke="#213f52" stroke-width="3" stroke-dasharray="3 9"/>
-  <path d="M647 456H696V786" class="link"/>
-  <path d="M690 540l6 7 6-7m-12 126 6 7 6-7" stroke="#007665" stroke-width="3" fill="none"/>
+  <path d="M647 486H686V720L696 734V786" class="link"/>
+  <path d="M680 540l6 7 6-7m-12 126 6 7 6-7" stroke="#007665" stroke-width="3" fill="none"/>
   <path d="M696 726V774" stroke="#96a8aa" stroke-width="21" stroke-dasharray="3 4"/>
   <rect x="628" y="797" width="145" height="28" rx="2" fill="#fffefa"/>
   <text class="small" x="700" y="817">Station South</text>
@@ -259,11 +263,11 @@
   <g fill="#384d76">
     <rect x="854" y="418" width="72" height="26" rx="4"/>
     <rect x="789" y="167" width="69" height="26" rx="4"/>
-    <rect x="885" y="237" width="72" height="26" rx="4"/>
+    <rect x="885" y="246" width="72" height="26" rx="4"/>
   </g>
   <text x="890" y="437" class="map" style="fill:#fffefa">TX A1</text>
   <text x="823" y="186" class="map" style="fill:#fffefa">TX A2</text>
-  <text x="921" y="256" class="map" style="fill:#fffefa">TX A3</text>
+  <text x="921" y="265" class="map" style="fill:#fffefa">TX A3</text>
   <text class="small" x="920" y="467">Tsukuba Express</text>
   <rect x="856" y="293" width="210" height="27" rx="3" fill="#fffefa" stroke="#667383"/>
   <text x="961" y="312" class="map">Hibiya Line · Exit 3</text>
@@ -287,7 +291,7 @@
   </g>
   <path d="M647 431L492 489H678Z" fill="#43b59a" opacity=".28"/>
   <path d="M647 431L492 489M647 431L678 489" stroke="#007665" stroke-width="1.6"/>
-  <path d="M646 426V456H527V491" class="walk"/>
+  <path d="M646 426V486H527V491" class="walk"/>
   <path d="M520 480l7 9 7-9" fill="none" stroke="#007665" stroke-width="3"/>
   <path d="M391 457L506 480L482 507Z" fill="#f6c13f" opacity=".52"/>
   <path d="M391 457L506 480" fill="none" stroke="#96631b" stroke-width="2" stroke-dasharray="5 4"/>
@@ -354,10 +358,10 @@
   <text x="0" y="598" class="body">clear view down the side street.</text>
   <circle cx="19" cy="687" r="19" fill="#c84223"/>
   <text x="19" y="694" class="label" style="fill:#fffefa">C</text>
-  <text x="53" y="695" class="heading">At the bollards</text>
-  <text x="0" y="740" class="body">Look ahead for the yellow corner. Turn</text>
-  <text x="0" y="768" class="body">right before the paving, take the next</text>
-  <text x="0" y="796" class="body">right and head back to the bridge.</text>
+  <text x="53" y="695" class="heading">At the yellow corner</text>
+  <text x="0" y="740" class="body">Turn right before the paving to follow</text>
+  <text x="0" y="768" class="body">the red route. For a closer look, drive</text>
+  <text x="0" y="796" class="body">past Radio Kaikan and turn by namco.</text>
   <text x="0" y="848" class="caps" style="fill:#007665">TRY IT WITH THE SIGNS HIDDEN</text>
 </g>
 <path d="M42 1038H90" class="in"/><text x="105" y="1045" font-size="18">Approach</text>
