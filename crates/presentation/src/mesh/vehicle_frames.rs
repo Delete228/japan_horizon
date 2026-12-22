@@ -70,13 +70,13 @@ fn studio(sim: &Simulation, name: &str) -> (Mat4, Vec3, Mesh) {
         ..Default::default()
     };
     let (eye, up, target) = if name == "top" {
-        // Reference overlay for the pilot baseline. Mirror the private
-        // simulation::collision::bounds for unmodified factory profiles.
-        let half = (sim.car.hub_offset(1)[0] + 0.14).max(0.89);
+        let [rear, front, half] = sim.car.body_bounds();
         for s in [-1., 1.] {
             marks.slab(1.75 * s - 0.06, 0., 5., 0.12, 10., 0xf6ecd6);
-            marks.slab(half * s - 0.011, 2.5, 2.1, 0.022, 4.2, 0xff4734);
-            marks.slab(-half, 2.5, 2.1 * s + 0.011, 2. * half, 0.022, 0xff4734);
+            marks.slab(half * s - 0.011, 2.5, -rear, 0.022, front - rear, 0xff4734);
+        }
+        for end in [rear, front] {
+            marks.slab(-half, 2.5, -end + 0.011, 2. * half, 0.022, 0xff4734);
         }
         for i in 0..4 {
             let [x, f] = sim.car.hub_offset(i);

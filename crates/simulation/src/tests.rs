@@ -395,8 +395,9 @@ fn wheel_phase_tracks_handbrake_lock() {
 fn assert_contained(sim: &Simulation) {
     let c = sim.car;
     let (s, k) = c.yaw.sin_cos();
-    for along in [-2.1, 0., 2.1] {
-        for across in [-0.89, 0.89] {
+    let [rear, front, half] = c.body_bounds();
+    for along in [rear, 0., front] {
+        for across in [-half, half] {
             let x = c.x + along * s + across * k;
             let z = c.z - along * k + across * s;
             let (p, offset) = sim.track.project(x, z, c.distance);
@@ -406,6 +407,80 @@ fn assert_contained(sim: &Simulation) {
                 offset.abs() - p.half_width,
                 c.distance
             );
+        }
+    }
+}
+
+#[test]
+fn car_dimensions_set_the_four_contacts_and_the_unloaded_stance() {
+    for base in Base::PLAYABLE {
+        let setup = base.setup();
+        let mut car = FlatRun::new(setup, Tune::default(), 0., [0.; 4]).unwrap();
+        for _ in 0..120 {
+            car.tick(Input::default());
+            let c = car.car();
+            assert!(c.heave_m.abs() < 0.00001 && c.pitch.abs() < 0.00001 && c.roll.abs() < 0.00001);
+            let load: f32 = c.wheels.iter().map(|w| w.load).sum();
+            assert!((load - setup.mass_kg * 9.81).abs() < 0.1, "{base:?}");
+        }
+        let mut run = FlatRun::new(setup, Tune::default(), 20., [0.; 4]).unwrap();
+        let c = run.car();
+        let [tail, nose, half] = c.body_bounds();
+        for (i, w) in c.wheels.iter().enumerate() {
+            let [right, forward] = c.hub_offset(i);
+            let radius = setup.tire_radius(i);
+            assert!((w.omega * radius - 20.).abs() < 0.0001);
+            assert!((2. * right.abs() - setup.axle_track(i)).abs() < 0.0001);
+            assert!(half >= right.abs() + setup.tire_width(i) * 0.5);
+            assert!(tail <= forward - radius && nose >= forward + radius);
+        }
+        assert!((c.hub_offset(0)[1] - c.hub_offset(2)[1] - setup.wheelbase_m).abs() < 0.0001);
+        for _ in 0..35 {
+            run.tick(BRAKE);
+        }
+        assert!(run.car().pitch < -0.001, "{base:?} should dive on braking");
+    }
+}
+
+#[test]
+fn third_stop_compares_the_same_approach_and_fifth_b2_stop_shows_the_view() {
+    for (pilot, apex) in [(Pilot::HarunaB, 2848.), (Pilot::HarunaB2, 2380.)] {
+        let mut sim = Simulation::with_pilot(pilot);
+        for _ in 0..3 {
+            sim.next_destination();
+        }
+        assert_eq!(apex - sim.car.distance, 298.);
+        if pilot == Pilot::HarunaB2 {
+            sim.next_destination();
+            sim.next_destination();
+            assert_eq!(sim.car.distance, 3452.);
+        }
+    }
+}
+
+#[test]
+fn both_sides_of_the_second_hairpin_and_its_exit_contain_each_body() {
+    let mut sim = Simulation::with_pilot(Pilot::HarunaB2);
+    for base in Base::PLAYABLE {
+        sim.select_vehicle(base);
+        for distance in [2380., 2440.] {
+            for side in [-1., 1.] {
+                sim.teleport(distance, 16.);
+                let p = sim.track.sample(distance);
+                let offset = side * (p.half_width - sim.car.body_bounds()[2] - 0.22);
+                sim.car.x += offset * p.yaw.cos();
+                sim.car.z += offset * p.yaw.sin();
+                sim.car.side_speed = side * 5.;
+                for _ in 0..72 {
+                    sim.tick(Input {
+                        steer: side * 0.3,
+                        ..GAS
+                    });
+                    assert_contained(&sim);
+                }
+                assert!(sim.contacts > 0, "{base:?} at {distance} on side {side}");
+                assert!(sim.car.distance > distance + 3.);
+            }
         }
     }
 }
@@ -503,7 +578,7 @@ fn tangent_and_separating_motion_remain_free() {
     for side in [-1., 1.] {
         for (speed, lateral, yaw_rate) in [(0., 0., 0.), (16., 0., 0.), (-10., -6., 2.)] {
             let mut c = Car::new(p, speed);
-            let offset = side * (p.half_width - 0.89);
+            let offset = side * (p.half_width - c.body_bounds()[2]);
             c.x += offset * p.yaw.cos();
             c.z += offset * p.yaw.sin();
             c.yaw_rate = yaw_rate;

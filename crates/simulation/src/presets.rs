@@ -24,6 +24,9 @@ impl VehicleSpec {
         mass_kg: 1130.,
         wheelbase_m: 2.52,
         track_m: 1.5,
+        rear_track_m: None,
+        rear_tire_width_m: None,
+        front_radius_m: None,
         nose_m: 2.10,
         tail_m: 2.10,
         tire_width_m: 0.20,
@@ -109,6 +112,7 @@ impl Setup {
     }
 
     pub const fn b600() -> Self {
+        let gearing = 0.2946 / 0.31;
         Self {
             base: Base::B600,
             version: 1,
@@ -116,11 +120,15 @@ impl Setup {
                 gravel_retention: 0.84,
                 gravel_bite: 0.67,
                 mass_kg: 1073.,
-                nose_m: 2.06,
-                tail_m: 2.145,
-                tire_width_m: 0.20,
-                body_width_m: 1.75,
-                yaw_inertia_kg_m2: 1377.,
+                wheelbase_m: 2.40,
+                track_m: 1.355,
+                rear_track_m: Some(1.345),
+                wheel_radius_m: 0.2946,
+                tire_width_m: 0.185,
+                nose_m: 1.963,
+                tail_m: 2.242,
+                body_width_m: 1.625,
+                yaw_inertia_kg_m2: 1249.,
                 redline_rpm: 9000.,
                 idle_rpm: 700.,
                 engine_inertia_kg_m2: 0.13,
@@ -145,8 +153,8 @@ impl Setup {
                 shift_up_rpm: 8260.,
                 shift_down_rpm: 4050.,
                 shift_time_s: 0.12,
-                final_drive: 3.9,
-                // Preserve measured RPM per road speed at a 0.31 m tire radius.
+                final_drive: 3.9 * gearing,
+                // Preserve the original measured RPM per road speed.
                 gears: GearRatios::new([
                     1.99681, 1.44012, 1.17993, 1.04681, 0.96815, 0.91369, 0.876, 0.840,
                 ]),
@@ -163,7 +171,7 @@ impl Setup {
                 front_grip: 0.84,
                 rear_grip: 0.84,
                 brake_bias: 0.655,
-                brake_torque_nm: 5500.,
+                brake_torque_nm: 5500. * gearing,
                 braking_grip: 1.15,
                 abs_slip_margin: 0.2,
                 rear_diff: 0.17,
@@ -194,6 +202,7 @@ impl Setup {
 
     /// Low AWD chassis with a rearward static weight bias.
     pub const fn supercar() -> Self {
+        let gearing = 0.3625 / 0.34;
         Self {
             base: Base::Supercar,
             version: 1,
@@ -201,13 +210,19 @@ impl Setup {
                 gravel_retention: 0.34,
                 gravel_bite: 0.05,
                 mass_kg: 1050.0,
-                nose_m: 2.60,
-                tail_m: 2.20,
-                tire_width_m: 0.248,
-                body_width_m: 2.04,
+                nose_m: 2.65,
+                tail_m: 2.246,
+                wheelbase_m: 2.665,
+                track_m: 1.665,
+                rear_track_m: Some(1.632),
+                wheel_radius_m: 0.3625,
+                front_radius_m: Some(0.325),
+                tire_width_m: 0.285,
+                rear_tire_width_m: Some(0.345),
+                body_width_m: 2.051,
                 front_weight: 0.44,
                 cg_height_m: 0.3,
-                yaw_inertia_kg_m2: 1900.0,
+                yaw_inertia_kg_m2: 1797.,
                 redline_rpm: 10000.0,
                 idle_rpm: 1200.0,
                 launch_rpm: 5600.0,
@@ -223,7 +238,7 @@ impl Setup {
                 shift_up_rpm: 9520.0,
                 shift_down_rpm: 3900.0,
                 shift_time_s: 0.08,
-                final_drive: 4.0,
+                final_drive: 4.0 * gearing,
                 gears: GearRatios::new([2.12, 1.31, 0.921, 0.704]),
                 steering: 1.14,
                 steering_response: 1.65,
@@ -248,13 +263,11 @@ impl Setup {
                 anti_roll: 16500.,
                 drag: 0.9,
                 rolling_n: 205.,
-                wheel_radius_m: 0.34,
                 center_coupling: 36.0,
                 launch_roll: 0.0,
                 spin_loss: 0.135,
                 engine_brake: 1.8,
                 abs_slip_margin: 0.18,
-                wheelbase_m: 2.74,
                 front_falloff: 0.13,
                 rear_falloff: 0.13,
                 handbrake_nm: 4600.0,
@@ -269,6 +282,7 @@ impl Setup {
 
     /// Heavy AWD wagon with soft suspension and high load transfer.
     pub const fn suv() -> Self {
+        let gearing = 0.3876 / 0.31;
         Self {
             base: Base::Suv,
             version: 1,
@@ -276,13 +290,16 @@ impl Setup {
                 gravel_retention: 0.92,
                 gravel_bite: 0.95,
                 mass_kg: 2050.,
-                nose_m: 2.33,
-                tail_m: 2.50,
-                tire_width_m: 0.248,
-                body_width_m: 1.88,
+                nose_m: 2.155,
+                tail_m: 2.745,
+                wheelbase_m: 2.78,
+                track_m: 1.57,
+                wheel_radius_m: 0.3876,
+                tire_width_m: 0.265,
+                body_width_m: 1.875,
                 front_weight: 0.5,
                 cg_height_m: 0.53,
-                yaw_inertia_kg_m2: 4200.0,
+                yaw_inertia_kg_m2: 3996.,
                 redline_rpm: 6000.0,
                 idle_rpm: 800.0,
                 launch_rpm: 1100.0,
@@ -295,7 +312,7 @@ impl Setup {
                 shift_up_rpm: 4975.0,
                 shift_down_rpm: 2100.0,
                 shift_time_s: 0.08,
-                final_drive: 3.37,
+                final_drive: 3.37 * gearing,
                 gears: GearRatios::new([3., 1.92, 1.35, 1.0, 0.738]),
                 steering: 1.056,
                 steering_response: 0.95,
@@ -314,8 +331,6 @@ impl Setup {
                 anti_roll: 4200.,
                 drag: 0.6,
                 rolling_n: 335.,
-                wheelbase_m: 2.85,
-                track_m: 1.58,
                 torque_curve: TorqueCurve::Plateau,
                 abs_slip_margin: 0.25,
                 front_diff: 0.19,
@@ -336,22 +351,28 @@ impl Setup {
 
     /// Short-geared AWD coupe with tread that keeps lateral bite on loose roads.
     pub const fn rally() -> Self {
+        let gearing = 0.325 / 0.31;
         Self {
             base: Base::Rally,
             version: 1,
             spec: VehicleSpec {
                 gravel_retention: 0.91,
-                nose_m: 2.07,
-                tail_m: 2.08,
-                tire_width_m: 0.222,
-                body_width_m: 1.78,
+                nose_m: 2.092,
+                tail_m: 2.06,
+                wheelbase_m: 2.615,
+                track_m: 1.55,
+                wheel_radius_m: 0.325,
+                tire_width_m: 0.205,
+                body_width_m: 1.77,
                 gravel_bite: 0.98,
                 gravel_braking: 1.28,
                 gravel_cornering: 1.10,
                 gravel_rear_stiffness: 1.12,
                 gravel_steering: 0.2,
                 mass_kg: 1270.,
-                yaw_inertia_kg_m2: 1750.0,
+                // The rally body retained its length. Scaling yaw inertia
+                // by the longer wheelbase alone lost handbrake rotation.
+                yaw_inertia_kg_m2: 1750.,
                 cg_height_m: 0.47,
                 redline_rpm: 8000.0,
                 idle_rpm: 950.,
@@ -366,7 +387,7 @@ impl Setup {
                 shift_up_rpm: 6600.0,
                 shift_down_rpm: 2950.0,
                 shift_time_s: 0.14,
-                final_drive: 4.25,
+                final_drive: 4.25 * gearing,
                 gears: GearRatios::new([3.45, 2.46, 1.826, 1.405, 1.098, 0.878]),
                 steering: 1.14,
                 steering_response: 1.55,
@@ -404,6 +425,7 @@ impl Setup {
 
     /// High-stall rear-drive coupe with extra steering travel in a slide.
     pub const fn drift() -> Self {
+        let gearing = 0.3346 / 0.324;
         Self {
             base: Base::Drift,
             version: 1,
@@ -411,11 +433,17 @@ impl Setup {
                 gravel_retention: 0.53,
                 gravel_bite: 0.25,
                 mass_kg: 1080.,
-                nose_m: 2.27,
-                tail_m: 2.20,
-                tire_width_m: 0.246,
-                body_width_m: 1.90,
-                yaw_inertia_kg_m2: 1440.,
+                nose_m: 2.265,
+                tail_m: 2.205,
+                wheelbase_m: 2.70,
+                track_m: 1.50,
+                rear_track_m: Some(1.505),
+                wheel_radius_m: 0.3346,
+                front_radius_m: Some(0.3226),
+                tire_width_m: 0.235,
+                rear_tire_width_m: Some(0.265),
+                body_width_m: 1.936,
+                yaw_inertia_kg_m2: 1653.,
                 front_weight: 0.47,
                 cg_height_m: 0.43,
                 engine_inertia_kg_m2: 0.085,
@@ -427,9 +455,10 @@ impl Setup {
                 peak_power_kw: 520.0,
                 engine_brake: 0.65,
                 shift_time_s: 0.12,
-                final_drive: 4.0,
+                final_drive: 4.0 * gearing,
                 gears: GearRatios::new([2.69, 1.985, 1.565, 1.30, 1.10]),
-                steering: 1.17,
+                // Match the old small-angle steering curvature on the longer chassis.
+                steering: 1.17 * (2.70 / 2.52),
                 steering_response: 1.45,
                 steering_curve: 0.95,
                 high_speed_steering: 2.2,
@@ -449,7 +478,6 @@ impl Setup {
                 front_damping: 3600.,
                 rear_damping: 3500.,
                 anti_roll: 7000.,
-                wheel_radius_m: 0.324,
                 redline_rpm: 10700.0,
                 idle_rpm: 1400.0,
                 shift_up_rpm: 9900.0,

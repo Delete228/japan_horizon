@@ -17,7 +17,9 @@ impl Front {
             0x756959
         };
         self.panel(m, [-w, h - 0.26, w, h], 0.035, seam);
-        if w < 1.6 {
+        // Only the roof edge and wall finish show above a neighboring
+        // roof in the narrow gaps. Keep the fittings on accessible sides.
+        if w < 1.6 || reveal > 0. {
             return;
         }
         let x = if s.id.is_multiple_of(2) {
@@ -34,9 +36,6 @@ impl Front {
         }
         if h - start > 2.5 {
             self.vent(m, -x, h - 1.41, 0.06);
-        }
-        if reveal > 0. {
-            return;
         }
         self.panel(m, [-w, 0., w, 0.42], 0.035, 0x606366);
         if w > 2.6 {
@@ -98,6 +97,19 @@ impl Front {
     }
 
     pub(super) fn vent(&self, m: &mut Mesh, x: f32, y: f32, d: f32) {
+        // High louvers use the same brushed metal as the shutters. Separate
+        // slats are only legible in the first two stories from the street.
+        if y > 6. {
+            self.tile(
+                m,
+                [x - 0.34, y, x + 0.34, y + 0.4],
+                d,
+                jh_art::METAL,
+                0x545e64,
+                0.24,
+            );
+            return;
+        }
         self.panel(m, [x - 0.34, y, x + 0.34, y + 0.4], d, 0x323e45);
         for offset in [0.1, 0.24] {
             self.panel(

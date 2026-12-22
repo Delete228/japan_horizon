@@ -104,7 +104,7 @@ impl Front {
             let lit = (s.id + floor * 3).is_multiple_of(7);
             // A single repeated row keeps the texture at bay scale even on
             // a broad wall. Individual lit panes are reserved for the drive.
-            let rows = if detailed && s.style != Ribbon {
+            let rows = if detailed && s.style != Ribbon && (floor < 4 || lit) {
                 count
             } else {
                 1

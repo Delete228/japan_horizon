@@ -288,6 +288,22 @@ fn map_path(track: &Track) -> Vec<f32> {
     path
 }
 
+// Each edge keeps the same six-float stride as a street. Positive and
+// negative flags open and close a contour in the Android canvas.
+fn polygon(path: &mut Vec<f32>, tag: f32, ring: &[[f32; 2]]) {
+    for (i, edge) in ring.windows(2).enumerate() {
+        let [[x, n], [u, v]] = [edge[0], edge[1]];
+        let flag = if i == 0 {
+            1.
+        } else if i + 2 == ring.len() {
+            -1.
+        } else {
+            0.
+        };
+        path.extend([tag, flag, x, -n, u, -v]);
+    }
+}
+
 fn city_features(path: &mut Vec<f32>) {
     let city = akiba::plan();
     // The Kanda's north bank slopes. Code -7 adds the opposite bank Z
@@ -296,22 +312,23 @@ fn city_features(path: &mut Vec<f32>) {
         let [[x, n], [u, v]] = [pair[0], pair[1]];
         path.extend([-7., 42., x, -n, u, -v]);
     }
+    polygon(path, -11., &city.loading_bay);
     for building in &city.buildings {
-        // The first and third corners still bound each chamfered shop.
-        let [x, n] = building.footprint[0];
-        let [u, v] = building.footprint[2];
+        let ring = &building.footprint;
+        polygon(path, -9., ring);
         let landmark = matches!(
             building.id,
             "station" | "radio_kaikan" | "yodobashi" | "namco"
         );
-        path.extend([
-            if landmark { -5. } else { -1. },
-            u - x,
-            (x + u) * 0.5,
-            -(n + v) * 0.5,
-            0.,
-            v - n,
-        ]);
+        if landmark {
+            let center = |axis: usize| {
+                let coordinates = ring.iter().map(|p| p[axis]);
+                (coordinates.clone().fold(f32::INFINITY, f32::min)
+                    + coordinates.fold(f32::NEG_INFINITY, f32::max))
+                    * 0.5
+            };
+            path.extend([-10., 0., center(0), -center(1), 0., 0.]);
+        }
     }
     for &[x, n, u, v] in &city.barriers {
         path.extend([-2., 0., x, -n, u, -v]);

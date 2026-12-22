@@ -179,8 +179,8 @@ pub(super) fn rail_rub(c: &mut Car, contacts: &[Contact], gap: f32) {
         .map(|p| p.impulse * ((p.r.abs() - 0.8) * 5.).clamp(0., 1.))
         .sum::<f32>();
     c.rail_load_mps2 += (impulse - c.rail_load_mps2 * DT) / RESPONSE_S;
-    let sliding = ((speed - 10.) / 6.).min(1.);
-    let loss = (c.rail_load_mps2 * 2.2).min(14.) * sliding * DT;
+    let sliding = ((speed - 10.) / 3.).min(1.);
+    let loss = (c.rail_load_mps2 * 3.5).min(21.) * sliding * DT;
     c.speed -= c.speed.signum() * loss;
 }
 
@@ -269,10 +269,17 @@ mod tests {
         };
         for dir in [-1., 1.] {
             let speed = dir * 25.;
-            let tap = press(speed, 3., 1);
+            let mut tap = press(speed, 3., 1);
             let skim = press(speed, 0.5, 60);
             let mut rub = press(speed, 3., 60);
             assert!((tap.speed - speed).abs() < 0.01);
+            // Even if the driver stays close, a brush must not turn into
+            // sustained drag in the absence of further contact impulses.
+            for _ in 0..120 {
+                rail_rub(&mut tap, &[], 0.03);
+            }
+            assert!((tap.speed - speed).abs() < 0.1);
+            assert!(tap.rail_load_mps2 < 0.00001);
             assert!(skim.speed.abs() < speed.abs());
             assert!(rub.speed.abs() + 1. < skim.speed.abs());
             assert!(rub.speed * speed > 0.);
@@ -297,7 +304,7 @@ mod tests {
             let (mut a, mut b) = (run(setup), run(larger));
             let [rear, front, half] = a.car().body_bounds();
             assert!(half >= (setup.track_m + setup.tire_width_m) * 0.5);
-            assert!(front >= a.car().hub_offset(0)[1] + setup.wheel_radius_m);
+            assert!(front >= a.car().hub_offset(0)[1] + setup.tire_radius(0));
             assert!(rear <= a.car().hub_offset(2)[1] - setup.wheel_radius_m);
             assert_ne!(a.car().body_bounds(), b.car().body_bounds());
             for _ in 0..360 {

@@ -7,7 +7,6 @@ const GOLD: u32 = 0xffb73e;
 const SILVER: u32 = 0xbccde5;
 pub(super) const BODY: shell::Shell = shell::Shell {
     paint: INDIGO,
-    flare: 968,
     lip: 0x4558b3,
     rocker: TRIM,
     sections: &[

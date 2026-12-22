@@ -688,7 +688,7 @@ impl Simulation {
         if let Some(kind) = self.track.pilot {
             let stops: &[f32] = match kind {
                 crate::Pilot::Akihabara => &[170., 385., 465., 500., 610.],
-                crate::Pilot::HarunaB2 => &[780., 1690., 2150., 2590., 3970., 5420.],
+                crate::Pilot::HarunaB2 => &[592., 1682., 2082., 2542., 3452., 5422.],
                 crate::Pilot::HarunaA | crate::Pilot::HarunaB => {
                     &[1000., 2090., 2550., 3070., 4500., 5950.]
                 }

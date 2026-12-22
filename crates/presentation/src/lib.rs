@@ -65,7 +65,7 @@ fn contact_plane(sim: &Simulation) -> Mat4 {
 fn wheel_pose(car: &Car, deck: Mat4, i: usize) -> Mat4 {
     let [right, forward] = car.hub_offset(i);
     // Scale the circular section of the hub-local mesh, preserving tire width.
-    let radius = car.radius_m();
+    let radius = car.tire_radius(i);
     let scale = radius / Car::WHEEL_RADIUS;
     // Positive rotation drives the contact patch toward +Z as the car goes -Z.
     deck * Mat4::from_translation(Vec3::new(right, radius, -forward))
@@ -583,6 +583,9 @@ mod tests {
     #[test]
     fn steering_and_spin_keep_each_tire_on_its_own_hub_and_contact_plane() {
         check_tire_pose(Simulation::default());
+        for base in simulation::Base::PLAYABLE {
+            check_tire_pose(Simulation::with_setup(base.setup()).unwrap());
+        }
         let mut setup = Setup::b600();
         setup.track_m -= 0.02;
         setup.wheelbase_m += 0.02;
@@ -601,7 +604,7 @@ mod tests {
                 sim.car.steering = steer;
                 for i in 0..4 {
                     let [right, forward] = sim.car.hub_offset(i);
-                    let hub = Vec3::new(right, sim.car.radius_m(), -forward);
+                    let hub = Vec3::new(right, sim.car.tire_radius(i), -forward);
                     let pose = local * wheel_pose(&sim.car, deck, i);
                     let bottom = -Vec3::Y * Car::WHEEL_RADIUS;
                     let heading = pose.transform_vector3(-Vec3::Z).normalize();
@@ -613,7 +616,7 @@ mod tests {
                         let spun = local * wheel_pose(&sim.car, deck, i);
                         assert!(spun.transform_point3(Vec3::ZERO).distance(hub) < 0.0001);
                         // Forward roll moves the contact patch backward about its hub.
-                        let expected = hub - sign * heading * sim.car.radius_m();
+                        let expected = hub - sign * heading * sim.car.tire_radius(i);
                         assert!(spun.transform_point3(bottom).distance(expected) < 0.0001);
                     }
                     sim.car.wheels[i].angle_rad = 0.;
@@ -646,7 +649,14 @@ mod tests {
                     for v in &scene.verts[range.start as usize..range.end as usize] {
                         if v.layer == 7 + i as u32 {
                             let p = wheel.transform_point3(v.p.into());
-                            assert!(p.y < 0.69 && p.x.abs() > 0.40 && (p.z - z).abs() < 0.37);
+                            let r = sim.car.tire_radius(i);
+                            let w = sim.setup().tire_width(i) * 0.5 + 0.01;
+                            let reach = r.hypot(w);
+                            assert!(
+                                p.y <= 2. * r + 0.01
+                                    && p.x.abs() >= sim.car.hub_offset(i)[0].abs() - reach
+                                    && (p.z - z).abs() < reach
+                            );
                             found = true;
                         }
                     }

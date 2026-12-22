@@ -31,6 +31,7 @@ pub(super) fn vehicle(m: &mut Mesh, base: Base, body: &[jh_art::Point]) {
         Base::Rally => &stage::BODY,
         Base::Drift => &rotary::BODY,
     };
+    let begin = m.verts.len();
     m.layer = 6;
     if body.is_empty() {
         shell.shadow(m);
@@ -56,13 +57,27 @@ pub(super) fn vehicle(m: &mut Mesh, base: Base, body: &[jh_art::Point]) {
         }
         return;
     }
-    shell.build(m, base);
+    // The two road cars have measured overhangs. Move the complete shell
+    // and its shadow relative to the mass centre, leaving the hubs in place.
+    let offset_mm = match base {
+        Base::B600 => 2060 - (1000. * base.setup().nose_m).round() as i32,
+        Base::Suv => 2330 - (1000. * base.setup().nose_m).round() as i32,
+        _ => 0,
+    };
+    shell.build(m, base, offset_mm);
     match base {
         Base::B600 | Base::Stock => trueno::finish(m),
         Base::Supercar => exotic::finish(m),
         Base::Suv => trail::finish(m),
         Base::Rally => stage::finish(m),
         Base::Drift => rotary::finish(m),
+    }
+    if offset_mm != 0 {
+        for v in &mut m.verts[begin..] {
+            if matches!(v.layer, 2 | 3 | 6) {
+                v.p[2] += 0.001 * offset_mm as f32;
+            }
+        }
     }
 }
 

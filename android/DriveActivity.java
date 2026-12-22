@@ -212,18 +212,27 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private final Path markings = new Path(), grid = new Path(), guide = new Path();
         private int scene = -1;
         private final Path buildings = new Path(), fences = new Path(), water = new Path();
+        private final Path bay = new Path();
         private final Path flyover = new Path(), landmarks = new Path(), sand = new Path();
         private float flyoverWidth;
         private final ArrayList<Street> streets = new ArrayList<>();
         private float zoom;
         private long previousFrame;
 
+        private void landmark(float x, float z) {
+            landmarks.moveTo(x, z - 7);
+            landmarks.lineTo(x + 7, z);
+            landmarks.lineTo(x, z + 7);
+            landmarks.lineTo(x - 7, z);
+            landmarks.close();
+        }
+
         private void buildMap(float[] points, int nextScene) {
             scene = nextScene;
             previousFrame = 0;
             streets.clear();
             for (Path path : new Path[] {circuit, bridge, markings, grid, guide, buildings,
-                    fences, water, flyover, landmarks, sand}) {
+                    fences, water, flyover, landmarks, sand, bay}) {
                 path.rewind();
             }
             // An open pass returns along the other edge, never across the valley.
@@ -264,13 +273,18 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     buildings.lineTo(x - dx + wz, z - dz - wx);
                     buildings.lineTo(x - dx - wz, z - dz + wx);
                     buildings.close();
-                    if (kind == -5) {
-                        landmarks.moveTo(x, z - 7);
-                        landmarks.lineTo(x + 7, z);
-                        landmarks.lineTo(x, z + 7);
-                        landmarks.lineTo(x - 7, z);
-                        landmarks.close();
-                    }
+                    if (kind == -5) landmark(x, z);
+                    continue;
+                }
+                if (kind == -9 || kind == -11) {
+                    Path polygon = kind == -9 ? buildings : bay;
+                    if (width > 0) polygon.moveTo(points[i+2], points[i+3]);
+                    polygon.lineTo(points[i+4], points[i+5]);
+                    if (width < 0) polygon.close();
+                    continue;
+                }
+                if (kind == -10) {
+                    landmark(points[i+2], points[i+3]);
                     continue;
                 }
                 if (kind == -2) {
@@ -447,6 +461,9 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 }
             }
             ink.setStrokeCap(Paint.Cap.BUTT);
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(0xff8396b0);
+            c.drawPath(bay, ink);
             stroke(c, flyover, BG, flyoverWidth + 6 / zoom);
             stroke(c, flyover, 0xfff2f9ff, flyoverWidth);
             stroke(c, bridge, BG, 16 + 6 / zoom);

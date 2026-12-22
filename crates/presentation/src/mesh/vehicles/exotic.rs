@@ -6,7 +6,6 @@ const CARBON: u32 = 0x222937;
 
 pub(super) const BODY: shell::Shell = shell::Shell {
     paint: ALLOY,
-    flare: 1025,
     lip: ALLOY,
     rocker: INK,
     sections: &[
@@ -122,7 +121,7 @@ pub(super) fn finish(m: &mut Mesh) {
             m,
             [
                 [891, 223, -816],
-                [985, 254, 666],
+                [985, 254, 624],
                 [998, 813, 826],
                 [873, 583, -22],
             ],
@@ -133,7 +132,7 @@ pub(super) fn finish(m: &mut Mesh) {
             [
                 [865, 276, -835],
                 [979, 270, 628],
-                [977, 425, 727],
+                [977, 425, 667],
                 [879, 387, -371],
             ],
             0x484e60,
@@ -151,14 +150,14 @@ pub(super) fn finish(m: &mut Mesh) {
         shape(
             m,
             [
-                [870, 146, -1080],
-                [991, 142, 840],
-                [1009, 260, 781],
+                [870, 146, -971],
+                [991, 142, 666],
+                [1009, 260, 659],
                 [875, 191, -983],
             ],
             SCARLET,
         );
-        bar(m, [s * 938, 108, -1106], [s * 960, 104, 824], 42, 127, INK);
+        bar(m, [s * 938, 108, -991], [s * 960, 104, 629], 42, 127, INK);
         bar(m, [s * 880, 687, -545], [s * 872, 715, 107], 13, 21, TRIM);
 
         // A hollow tail panel above the diffuser, circular lights and pipes.

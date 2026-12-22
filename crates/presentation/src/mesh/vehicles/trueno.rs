@@ -4,7 +4,6 @@ const PEARL: u32 = 0xfff8e8;
 const RUBBER: u32 = 0x252938;
 pub(super) const BODY: shell::Shell = shell::Shell {
     paint: PEARL,
-    flare: 875,
     lip: PEARL,
     rocker: RUBBER,
     sections: &[
@@ -40,7 +39,7 @@ pub(super) fn finish(m: &mut Mesh) {
 
     for s in SIDES {
         // Black skirt, pale inset stripe and two fine belt mouldings.
-        for (z, t) in [(-1935, -1588), (-779, 930), (1741, 2049)] {
+        for (z, t) in [(-1935, -1631), (-819, 769), (1581, 2049)] {
             let x = 813 * s;
             side(m, x, [z, 196, t, 385], RUBBER);
             side(m, x + s, [z, 362, t, 381], 0x525864);

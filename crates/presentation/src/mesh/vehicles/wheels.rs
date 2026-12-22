@@ -1,18 +1,22 @@
 use super::*;
 
 pub(super) fn build(m: &mut Mesh, base: Base, imported: bool) {
-    // Half tread width in metres, rim fraction of tire radius, spokes, alloy.
-    let (width, rim, spokes, alloy) = match base {
-        Base::Stock | Base::B600 => (0.100, 0.63, 8, 0x7f8897),
-        Base::Supercar => (0.124, 0.78, 5, 0x9ba4b1),
-        Base::Suv => (0.124, 0.61, 6, 0xc5cdd5),
-        Base::Rally => (0.111, 0.66, 12, 0xf3f5fa),
-        Base::Drift => (0.123, 0.73, 7, 0xe7b361),
+    // Rim diameter in inches, spoke count and alloy color.
+    let setup = base.setup();
+    let (inches, spokes, alloy) = match base {
+        Base::Stock | Base::B600 => ([13., 13.], 8, 0x7f8897),
+        Base::Supercar => ([19., 20.], 5, 0x9ba4b1),
+        Base::Suv => ([18., 18.], 6, 0xc5cdd5),
+        Base::Rally => ([15., 15.], 12, 0xf3f5fa),
+        Base::Drift => ([18., 18.], 7, 0xe7b361),
     };
-    // Leave the full sidewall and rim inside the old 115/120 mm limits.
-    let width = if imported { 0.115 } else { width };
-    for wheel in 0..4 {
-        m.layer = 7 + wheel;
+    for wheel in 0..4usize {
+        let radius = setup.tire_radius(wheel);
+        let rim = inches[wheel / 2] * 0.0127 / radius;
+        let width = setup.tire_width(wheel) * 0.5;
+        // Legacy artists' GLBs reserve 115 mm per side plus the hub cap.
+        let width = if imported { width.min(0.115) } else { width };
+        m.layer = 7 + wheel as u32;
         let s = if wheel % 2 == 0 { -1. } else { 1. };
         // Only the circular section is scaled by wheel_pose. The outside
         // edge of the bead stays fixed even on the larger diameter profiles.
@@ -44,12 +48,13 @@ pub(super) fn build(m: &mut Mesh, base: Base, imported: bool) {
                 0x222534,
             );
             m.tri(
-                point(a, -width + 0.014, 1.),
-                point(b, -width + 0.014, 1.),
-                point(0., -width + 0.014, 0.),
+                point(a, -width, 0.94),
+                point(b, -width, 0.94),
+                point(0., -width, 0.),
                 0x11141c,
             );
             for (p, c) in [
+                (hoop(-width, 0.94, -width + 0.014, 1.), 0x20202a),
                 (hoop(width - 0.014, 1., width, 0.94), 0x303343),
                 (hoop(width, 0.94, width, rim), 0x191b25),
                 (hoop(width, rim, face, rim - 0.033), CHROME),

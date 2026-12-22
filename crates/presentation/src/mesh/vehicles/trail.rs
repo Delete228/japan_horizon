@@ -4,7 +4,6 @@ const JADE: u32 = 0x44878a;
 const CLADDING: u32 = 0x405662;
 pub(super) const BODY: shell::Shell = shell::Shell {
     paint: JADE,
-    flare: 938,
     lip: JADE,
     rocker: CLADDING,
     sections: &[
@@ -140,24 +139,24 @@ pub(super) fn finish(m: &mut Mesh) {
         brick(m, p(802, 552, -2183), [101, 236, 160], JADE);
         BODY.stripe(m, s, [-2104, 510, 564], [-1082, 625, 702], 6, 0x55989b);
         // Two doors per side. The long luggage pane wraps round the D pillar.
-        for z in [-920, 115, 889] {
+        for z in [-920, 54, 636] {
             side(m, x, [z, 346, z + 10, 1074], 0x183446);
         }
-        for z in [-121, 669] {
+        for z in [-148, 422] {
             side(m, x + s, [z, 937, z + 171, 992], TRIM);
             brick(m, [x + 10 * s, 971, z + 85], [21, 32, 162], CHROME);
         }
-        side(m, x, [-945, 308, 951, 415], CLADDING);
-        side(m, x + s, [-944, 399, 951, 416], 0x92a2ad);
-        brick(m, [s * 853, 249, 0], [165, 52, 1904], TRIM);
+        side(m, x, [-977, 308, 659, 415], CLADDING);
+        side(m, x + s, [-976, 399, 659, 416], 0x92a2ad);
+        brick(m, [s * 853, 249, -159], [165, 52, 1636], TRIM);
         bar(m, p(838, 1090, -1011), p(852, 1128, 2160), 23, 20, TRIM);
         for z in [-267, 912, 1908] {
             brick(m, p(655, 1842, z), [72, 81, 144], TRIM);
         }
         bar(m, p(655, 1878, -293), p(655, 1878, 1933), 44, 63, 0xa6b5c0);
         side(m, x + s, [-898, 765, -764, 810], CHROME);
-        bar(m, p(902, 803, -896), p(902, 807, 951), 13, 9, 0x61969e);
-        bar(m, p(904, 326, -948), p(904, 326, 941), 21, 19, 0x718997);
+        bar(m, p(902, 803, -896), p(902, 807, 687), 13, 9, 0x61969e);
+        bar(m, p(904, 326, -966), p(904, 326, 648), 21, 19, 0x718997);
         for i in 0..3 {
             bar(
                 m,
@@ -168,8 +167,8 @@ pub(super) fn finish(m: &mut Mesh) {
                 INK,
             );
         }
-        side(m, x, [1154, 862, 1373, 1032], CLADDING);
-        side(m, x + s, [1163, 872, 1364, 1024], JADE);
+        side(m, x, [1154, 957, 1373, 1062], CLADDING);
+        side(m, x + s, [1163, 967, 1364, 1054], JADE);
         // Lamps flank the hinged tailgate. The low bumper carries reflectors.
         brick(m, p(742, 963, 2220), [203, 589, 109], 0x1e3142);
         face(m, 2277, [s * 660, 697, s * 823, 1237], 0x8e1d34);
@@ -208,16 +207,16 @@ fn spare(m: &mut Mesh) {
         let a = i as f32 * TAU / 24.;
         [
             (a.cos() * r as f32).round() as i32,
-            916 + (a.sin() * r as f32).round() as i32,
+            977 + (a.sin() * r as f32).round() as i32,
             z,
         ]
     };
     for i in 0..24 {
         let f = 0.84 + 0.16 * (i as f32 * TAU / 24.).sin();
         for (r, z, t, w, c) in [
-            (355, 2210, 355, 2478, TRIM),
-            (355, 2478, 330, 2534, CLADDING),
-            (330, 2534, 294, 2551, JADE),
+            (388, 2210, 388, 2478, TRIM),
+            (388, 2478, 353, 2534, CLADDING),
+            (353, 2534, 294, 2551, JADE),
         ] {
             quad(
                 m,
@@ -233,7 +232,7 @@ fn spare(m: &mut Mesh) {
         m.tri(
             metres(point(i, 294, 2551)),
             metres(point(i + 1, 294, 2551)),
-            metres([0, 916, 2558]),
+            metres([0, 977, 2558]),
             JADE,
         );
     }

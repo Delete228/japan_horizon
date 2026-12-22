@@ -6,7 +6,6 @@ use super::*;
 pub(super) struct Shell {
     pub sections: &'static [[i32; 5]],
     pub paint: u32,
-    pub flare: i32,
     pub lip: u32,
     pub rocker: u32,
 }
@@ -63,16 +62,28 @@ impl Shell {
         }
     }
 
-    pub(super) fn build(&self, m: &mut Mesh, base: Base) {
+    pub(super) fn build(&self, m: &mut Mesh, base: Base, offset_mm: i32) {
         let setup = base.setup();
-        let hubs = [0, 2].map(|i| (-1000. * Car::setup_hub_offset(&setup, i)[1]).round() as i32);
-        let radius = (1000. * setup.wheel_radius_m).round() as i32;
-        let gap = radius + if base == Base::Suv { 95 } else { 56 };
-        let outer = gap + if base == Base::Suv { 62 } else { 39 };
+        let flare = (500. * setup.body_width_m).round() as i32;
+        // Opposite wheels on one axle share a well profile. Staggered tires
+        // need different hub heights, arch cuts and suspension clearance.
+        let wells = [0, 2].map(|i| {
+            let z = (-1000. * Car::setup_hub_offset(&setup, i)[1]).round() as i32 - offset_mm;
+            let radius = (1000. * setup.tire_radius(i)).round() as i32;
+            let gap = radius
+                + match base {
+                    Base::Suv => 136,
+                    Base::Rally => 84,
+                    Base::Supercar => 58,
+                    _ => 72,
+                };
+            let outer = gap + if base == Base::Suv { 62 } else { 39 };
+            (z, radius, gap, outer)
+        });
         let first = self.sections[0][0];
         let last = self.sections.last().unwrap()[0];
         let mut cuts: Vec<_> = self.sections.iter().map(|s| s[0]).collect();
-        for hub in hubs {
+        for (hub, _, _, outer) in wells {
             for i in 0..=16 {
                 let angle = i as f32 * TAU / 32.;
                 cuts.push(hub + (angle.cos() * outer as f32).round() as i32);
@@ -100,23 +111,26 @@ impl Shell {
                     quad(m, [p[i], q[i], q[i + 1], p[i + 1]], shade(self.paint, f));
                 }
                 m.tile(start, jh_art::PAINT, 1.8);
-                let hub = hubs
-                    .into_iter()
-                    .find(|h| (pair[0] - h).abs() <= outer && (pair[1] - h).abs() <= outer);
-                if let Some(hub) = hub {
+                let well = wells.into_iter().find(|&(z, _, _, outer)| {
+                    (pair[0] - z).abs() <= outer && (pair[1] - z).abs() <= outer
+                });
+                if let Some((hub, radius, gap, outer)) = well {
                     let arch = |[z, w, _, _, _]: [i32; 5]| {
                         let delta = z - hub;
                         let rise = ((outer * outer - delta * delta) as f32).sqrt().round() as i32;
-                        let y = radius + rise * gap / outer;
+                        // Extra bump clearance at the crown keeps the combined
+                        // braking and cornering stroke clear of the rally liner.
+                        let height = gap + if base == Base::Rally { 18 } else { 0 };
+                        let y = radius + rise * height / outer;
                         let u = hub + delta * gap / outer;
                         [
                             [s * w, radius + rise, z],
                             [
-                                s * (self.flare - 6),
+                                s * (flare - 6),
                                 y + rise * 11 / outer,
                                 u + delta * 11 / outer,
                             ],
-                            [s * self.flare, y, u],
+                            [s * flare, y, u],
                             [s * 390, y, u],
                         ]
                     };

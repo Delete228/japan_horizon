@@ -351,7 +351,8 @@ impl View {
         let c = &sim.car;
         let origin = Vec3::new(c.x, c.y, c.z);
         let chassis = Mat4::from_rotation_y(-c.yaw) * Mat4::from_rotation_x(c.pitch);
-        let car = Mat4::from_translation(origin) * chassis * Mat4::from_rotation_z(-c.roll);
+        let ride = super::contact_plane(sim).transform_vector3(Vec3::Y) * c.heave_m;
+        let car = Mat4::from_translation(origin + ride) * chassis * Mat4::from_rotation_z(-c.roll);
         let fixed = self.overlay || matches!(self.camera, 2 | 4);
         // Keep the chase boom independent of the driver's lens preference.
         let strength = if fixed {
@@ -406,12 +407,21 @@ impl View {
         let (eye, dir) = if matches!(self.camera, 1 | 5) {
             // Hood and bumper sightlines stay attached to the front of the car.
             let (offset, dip) = if self.camera == 1 {
-                (Vec3::new(0., 1.25, -1.17), 0.095)
+                let height = match sim.setup().base {
+                    Base::Suv => 1.60,
+                    Base::Supercar => 1.05,
+                    Base::Rally => 1.32,
+                    _ => 1.25,
+                };
+                (Vec3::new(0., height, -c.hub_offset(0)[1]), 0.095)
             } else {
-                (Vec3::new(0., 0.60, -2.07), 0.045)
+                (
+                    Vec3::new(0., 2. * c.tire_radius(0), 0.03 - c.body_bounds()[1]),
+                    0.045,
+                )
             };
             let aim = orbit * Mat4::from_rotation_x(-dip - down);
-            let mut eye_offset = chassis.transform_vector3(offset);
+            let mut eye_offset = ride + chassis.transform_vector3(offset);
             if self.camera == 5 && sim.track.pilot == Some(Pilot::Akihabara) {
                 let reach = station_clearance(origin, eye_offset);
                 eye_offset.x *= reach;
