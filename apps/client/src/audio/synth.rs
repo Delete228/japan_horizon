@@ -174,8 +174,9 @@ impl Synth {
             p.speed_mps += (target.speed_mps - p.speed_mps) * 25. * dt;
             p.skid += (target.skid - p.skid) * dt * if target.skid > p.skid { 18. } else { 12. };
             p.gravel += (target.gravel - p.gravel) * dt * 15.;
+            let spin = if target.skid > 0. { target.spin } else { 0. };
+            p.spin += (spin - p.spin) * dt * 29.;
             if target.skid > 0. {
-                p.spin += (target.spin - p.spin) * dt * 29.;
                 p.loose += (target.loose - p.loose) * dt * 20.;
             }
         }

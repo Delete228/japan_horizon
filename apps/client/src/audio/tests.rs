@@ -459,7 +459,7 @@ fn sustained_slide_has_no_five_second_loop_or_fixed_whistle() {
     let mut repeated = 0.;
     // The old upper tread mode rang around 1.5 kHz. Look for persistent
     // narrow lines over the steady part, excluding the initial attack.
-    let mut tones = [(0., 0.); 8];
+    let mut window = [0.; 2400];
     for i in 0..7 * 48000 {
         let x = synth
             .layers(Targets {
@@ -474,18 +474,53 @@ fn sustained_slide_has_no_five_second_loop_or_fixed_whistle() {
         } else if i >= 6 * 48000 {
             power += x * x;
             repeated += (start[i - 6 * 48000] - x).powi(2);
-            for (j, (re, im)) in tones.iter_mut().enumerate() {
-                let (s, c) =
-                    (std::f32::consts::TAU * (700. + 150. * j as f32) * (i % 48000) as f32
-                        / 48000.)
-                        .sin_cos();
-                *re += x * c;
-                *im += x * s;
+            if i < 6 * 48000 + window.len() {
+                window[i - 6 * 48000] = x;
             }
         }
     }
     assert!(power > 0.5 && repeated > power);
-    for (re, im) in tones {
-        assert!(2. * (re * re + im * im) / (48000. * power) < 0.015);
+    // Contiguous 20 Hz bins. Check that no single one dominates a 50 ms window.
+    let power: f32 = window.iter().map(|x| x * x).sum();
+    for hz in (500..=2000).step_by(20) {
+        let (mut re, mut im) = (0., 0.);
+        for (i, x) in window.iter().enumerate() {
+            let (s, c) = (std::f32::consts::TAU * hz as f32 * i as f32 / 48000.).sin_cos();
+            re += x * c;
+            im += x * s;
+        }
+        assert!(2. * (re * re + im * im) / (window.len() as f32 * power) < 0.18);
+    }
+}
+
+#[test]
+fn rolling_gravel_recovers_after_lock_or_spin() {
+    let mut a = Synth::new(48000);
+    let mut b = Synth::new(48000);
+    let rolling = Targets {
+        rpm: 2800.,
+        speed_mps: 18.,
+        gravel: 1.,
+        loose: 1.,
+        ..Default::default()
+    };
+    for _ in 0..12000 {
+        a.next(Targets {
+            skid: 1.,
+            spin: -1.,
+            ..rolling
+        });
+        b.next(Targets {
+            skid: 1.,
+            spin: 1.,
+            ..rolling
+        });
+    }
+    for _ in 0..48000 {
+        a.next(rolling);
+        b.next(rolling);
+    }
+    for _ in 0..2400 {
+        assert_eq!(a.next(rolling), b.next(rolling));
     }
 }
