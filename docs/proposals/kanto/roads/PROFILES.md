@@ -41,6 +41,10 @@ Take a section perpendicular to the road axis, away from a junction, taper or st
 
 For the [1.625 m Trueno and 1.875 m SUV](../../../physics/CHASSIS.md), centering the car between the **inside edges** leaves 0.865 and 0.740 per side on B2, then 1.315 and 1.190 on Wide. Starting midway between **stripe centers** shifts 2.5 mm of that room from the center stripe to the shoulder side. These are straight, aligned body clearances. Check overhang in a turn. The resulting gaps span 2.06 and 2.62 Trueno widths. The player's perspective comparison suggested more correction room. A curved stripe and an oblique camera make screen ratios unsuitable for setting meters.
 
+**Use length as a second scale check.** The B600 Trueno measures 4.205 m from nose to tail and 1.625 m across. One B2 Wide lane exceeds that length by 0.195 m between stripe centers and 0.050 m between paint edges. Compare a length marker across one lane on a straight in plan, away from the shoulder. Keep the car facing forward for the driving test.
+
+The player's visual estimates from another game suggest about one car length plus 0.5 m on a pass and plus 1 m on some open country roads. These are approximate impressions. If testing the idea, compare about 4.7 m on a pass or 5.2 m on an open stretch with the accepted 4.40 m, using stripe centers for all three. Keep shoulders, centerline, grade, car, speed and camera fixed. Check the space to correct a slide and whether the bend still rewards judging entry speed. Retain the baseline pending playtest.
+
 ## Fit the street to the site
 
 1. **Keep a common ground plan.** Match east, north, elevation, heading and grade at each join. Use the exported strips, junction aprons, loading polygon, piers and closures. Follow `ground(north)` across the whole Manseibashi approach, including transverse paint and sidewalks. The 1.25 m rise over 38 m has a peak grade of 4.93% with cubic easing. Preserve the water cut. Check the deck and ground separately with rail visible and hidden. A crossing on the drawing grants no turn through a station or an occupied bay.
@@ -49,6 +53,12 @@ For the [1.625 m Trueno and 1.875 m SUV](../../../physics/CHASSIS.md), centering
 4. **Allocate each side independently.** Start at 2 m along namco, 1.5–2 m on service streets, 3.5 along `loading` and 2–3.5 on local streets. Keep the constrained bridge margin of 1.56. Try 3.5 at busy storefronts and up to 5 where a tree row needs another 1.5 or people wait at crossings. Widen into available space, easing back toward doors, supports and corners. Measure the narrowest clear walk after furniture. A facade setback may include private space. Skip a tree or hedge where the crown, trunk or foliage would intrude. Draw solid fences and bollards only on actual collision geometry. An opening requires the corresponding change in that geometry.
 
 **Sightline check for new blocks.** Try looking along the lane from 1.20 m above the road to a 0.10 m target 30 m ahead, then inspect both ends of the zebra from that approach. Check signs, branches and piers separately from parked vehicles. The first check borrows the [MLIT definition of sight distance](https://www.mlit.go.jp/road/road_e/q4_standard.html) and the [Article 19 example at 30 km/h](https://www.mlit.go.jp/road/road_e/q4_standard_2.html). It is a proposed visibility probe. Keep the game camera unchanged for the driving comparison.
+
+## Shape the drive in both directions
+
+On rolling ground, draw the longitudinal profile alongside the plan. A straight can rise toward a crest, turn and reveal a descent, or keep climbing at a different grade. Vary the length and strength of climbs with the land. Ease changes of grade through crests and dips while keeping a clear sense of ascent. Avoid periodic waves, short bumps at joins and artificial undulations across flat districts.
+
+Drive the same stretch uphill and downhill with the same car and camera. Check the horizon before the crest, when the next bend becomes readable, how much road the player can see on the far slope and whether the tires stay settled through the transition. Preserve the view back up the switchbacks as carefully as the view down. Keep long views available from the moving car. Add a turnout sparingly where stopping reveals a distinct view and safe space exists to enter, park clear and rejoin.
 
 ## Fit the road to the slope
 
@@ -59,6 +69,10 @@ At Takane widen only the downhill right edge of Wide from 3,388 to 3,516 m. Retu
 **Find it on B.** Add 528 m on this lower section only. Compare the 33 samples at four-meter intervals with the B rows in [centerline.csv](../pass/centerline.csv) from 3,916 to 4,044 m. All headings agree to the stored precision. The midpoints at 3,452 and 3,980 m both face 62.70149° counterclockwise from east. Elevations are 932.1603 and 920.8800 m respectively. B provides an open view. Its existing rail remains closed. The [first hairpin](../pass/B2.md) has a different offset of 408 m.
 
 ## Check against Japanese roads
+
+**Straight sections.** [MLIT, Road Structure Ordinance, Articles 5 and 8](https://www.mlit.go.jp/road/road_e/r1_standard.html) lists ordinary Type 3 lane widths of 3.50, 3.25, 3.00 and 2.75 m for classes 1 through 4 respectively. The 3.50 m outer lane plus a 1.25 m shoulder in class 1 totals 4.75 m. This combines two distinct spaces on a divided road. Keep the shoulder separate in the mountain comparison. There is no 4.70 m standard through lane in this table.
+
+**Tight bends.** [Articles 17 and 18](https://www.mlit.go.jp/road/road_e/q4_standard_2.html) describe widening through a transition. [Kumagaya's design report, figure 2.28](https://www.city.kumagaya.lg.jp/about/soshiki/sangyo/mitinoekiseibi/oshirase/boshuyoukou.files/kihonsekkeizumen.pdf#page=50) gives 1.25 m of additional width per lane for the listed ordinary roads in the 26 to under 32 m radius band. The [second B2 bend](../pass/B2.md) reaches 27.1 m. Its game lanes are already generous. For a first comparison ease from 4.40 to 4.70 m per lane and back there, with the same shoulders. The 0.30 m increase is a playtest proposal. Keep both ends and the rest of the route unchanged. Check speed choice, steering corrections, contacts and visibility in both directions.
 
 | Public example | What carries over |
 |---|---|

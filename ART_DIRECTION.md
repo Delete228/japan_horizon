@@ -10,9 +10,22 @@ Imagine a mid-2000s driving game set in Japan, running on a modern display. Pull
 
 **Keep the image clear on modern displays.** Aim for smooth motion, clean edges and a readable view into the distance. Avoid full-screen pixellation, vertex jitter, CRT effects, heavy blur and dense fog added for a retro look. Smoothness describes how driving should feel. The [game concept](CONCEPT.md) and [architecture](ARCHITECTURE.md#budgets) define frame rate, resolution, memory budgets and measurement conditions.
 
-**Make places recognisable from the road.** Preserve scale, the sequence of turns and sightlines to landmarks. A shared library supplies windows, roofs, shopfronts and materials. For future real-world districts, the world compiler will select combinations that suit each lot and street. Artists can model distinctive landmarks individually. See [AD-002](docs/art/DECISIONS.md#ad-002).
+**Make places recognisable from the road.** Preserve scale, the sequence of turns and sightlines to landmarks. A shared library supplies windows, roofs, shopfronts and materials. Agents choose the building types, placement and character of each frontage. The compiler can propose combinations that fit those choices. Artists can model distinctive landmarks individually. See [AD-002](docs/art/DECISIONS.md#ad-002).
 
 **Protect the shape of places the player knows.** For a requested close reconstruction, compare the footprints, open spaces, levels and approaches with the real place before dressing the street. Preserve the core at local scale and shorten journeys in the surrounding transition. Follow the [place review](docs/art/authoring/PLACE_REVIEW.md) and [AD-003](docs/art/DECISIONS.md#ad-003).
+
+## Author a district
+
+Use the same division of work for invented roads and recognisable places. Roughly 30% automation is a planning estimate. It sets no quota for lots, assets or time. Tools can propose a first layout, build repeatable parts, check clearances and flag repetitions. World Builder chooses the sequence of streets, lots and views. Architecture assigns uses and facade families to individual buildings. Roads shapes the joins and the [rise and fall of the drive](docs/proposals/kanto/roads/PROFILES.md#shape-the-drive-in-both-directions). Keep reviewed placements and exceptions stable on rebuild. See [AD-004](docs/art/DECISIONS.md#ad-004).
+
+**Choose windows by building.** Start with the structural grid, frame material and proportions. Vary grouped bays or floors within that family. Preserve the pattern across rebuilds and changes of viewing distance.
+
+- **Office tower.** Repeat a regular grid. Two or three closely related treatments can be enough, with an occasional blind, light or occupied room. Large calm stretches are intentional.
+- **Shopping street.** Try a library of five to ten compatible variants. Give each tenant a coherent group of bays. Change mullions, display depth, blinds and signs where the use changes. A single facade can use a small subset.
+
+Check one block with lettering hidden, first close up and then at driving speed. If adjacent shops look stamped from the same wall, change the grouping or frontage proportions. If isolated windows compete with the next turn, reduce the number and contrast of exceptions.
+
+**Carry detail around the corner.** Use the most convincing street as a reference for nearby views. Maintain the depth of doors and windows, legible ground floors, corner returns and a considered curb edge on every street a driver can enter. A quieter street can trade bright advertising for recessed lobbies, shutters, utility fittings and planting. Let the mix change with local use. Avoid a visible boundary where the care given to the street drops. Check the [whole approach and departure](docs/art/authoring/PLACE_REVIEW.md#drive-across-the-boundary).
 
 ## Composing the scene
 

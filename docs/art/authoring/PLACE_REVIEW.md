@@ -9,9 +9,9 @@ Use this process when the maintainer names a place for close reconstruction, inc
 The lead passes the relevant instructions below with the named place, shared revision and area of responsibility. Include local exceptions and the approach to test.
 
 - **World Builder.** Start with a scoped OpenStreetMap (OSM) extract for building outlines and approximate street axes. Use World Store to compare the selected geometry. Keep a single plan for the core, transition and outside connections. Separate stacked levels and verify openings from both sides. Generate from the reviewed footprints and road sections.
-- **Roads & Infrastructure.** Maintain the project road profiles. Before generation, check the actual function, number of lanes and available space per segment. Choose and justify a profile, check it against local constraints and hand the dimensions to World Builder. Verify the generated street, both approaches and the narrowest turn.
-- **Architecture.** Check each defining outline, entrance and gap. Retain simple shapes. Flag excessive detail and compare a lighter version with the original before accepting it. Coordinate changes to the ground plan with its owner. Show the street with lettering hidden.
-- **Lead.** Check the overlay and both directions of travel. Record departures, unverified items and a repeatable regression for each corrected mistake. Add newly accepted lessons here so future teams can repeat the process without chat history.
+- **Roads & Infrastructure.** Maintain the project road profiles. Before generation, check the actual function, number of lanes and available space per segment. Choose and justify a profile, check it against local constraints and hand the dimensions to World Builder. Verify the generated street, both approaches and the narrowest turn. Check [vertical transitions in both directions](../../proposals/kanto/roads/PROFILES.md#shape-the-drive-in-both-directions).
+- **Architecture.** Check each defining outline, entrance and gap. Retain simple shapes. Flag excessive detail and compare a lighter version with the original before accepting it. Coordinate changes to the ground plan with its owner. Choose [window families by building use](../../../ART_DIRECTION.md#author-a-district). Show the street with lettering hidden.
+- **Lead.** Check the overlay and [drive across the boundary](#drive-across-the-boundary) in both directions. Record departures, unverified items and a repeatable regression for each corrected mistake. Add newly accepted lessons here so future teams can repeat the process without chat history.
 
 ## Agree on one plan
 
@@ -25,6 +25,14 @@ The lead passes the relevant instructions below with the named place, shared rev
 | Purple transition | Connections in both directions, arrival and departure views, continuous grade, usable vehicle scale and a plausible change in street character. | Shorten repeated stretches, move secondary blocks or extend a route beyond the drawing. Blend into the authored world here. |
 
 “About 95%” is the maintainer's visual target for the **shape of the core**. Report discrepancies in metres, degrees and route choices where supported. Never claim a measured match from a percentage of objects, an area ratio or a favourable camera.
+
+## Drive across the boundary
+
+Use the core as the reference for the level of detail seen from the car. The transition permits changes in geography and street character. It should be impossible to point to the seam by the sudden loss of entrances, shop depth, window articulation or roadside detail.
+
+1. World Builder picks a busy exit and a quieter return. Cover the last frontage inside the core, the turn, the next block and the following approach. Include exposed sides and the opposite curb.
+2. Architecture and Roads review one continuous drive each way with the same car, speed and camera. Save matched views before, at and after the first visible drop. Check shop and window repetition, bare walls, empty sidewalk stretches and sudden changes of rendering detail separately.
+3. Fix the first weak stretch while keeping the strongest frontage intact. Compare at rest and in motion, with and without sign text. Check frame times and distant shimmer on the target device before repeating the treatment.
 
 ## Check an OpenStreetMap export
 
