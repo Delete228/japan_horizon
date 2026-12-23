@@ -1,5 +1,9 @@
 //! Fixed-step driving simulation. All public telemetry uses SI units except rpm and gear.
+pub mod akiba;
 mod collision;
+mod pilot;
+mod pilot_path;
+pub use pilot::Pilot;
 mod district;
 mod flat;
 mod navigation;
@@ -78,8 +82,12 @@ impl Simulation {
         setup.validate()?;
         static PRACTICE: std::sync::OnceLock<Arc<Track>> = std::sync::OnceLock::new();
         let track = Arc::clone(PRACTICE.get_or_init(|| Arc::new(Track::default())));
-        Ok(Self {
-            atlas: Atlas::default(),
+        Ok(Self::on_track(setup, track))
+    }
+
+    fn on_track(setup: Setup, track: Arc<Track>) -> Self {
+        Self {
+            atlas: Atlas::for_track(&track),
             posts: vec![PostState::default(); track.district.posts.len()],
             impacts: vec![Impact::default(); track.district.props.len()],
             touching_building: false,
@@ -93,7 +101,7 @@ impl Simulation {
             contacts: 0,
             touching: false,
             progress: 0.,
-        })
+        }
     }
 
     pub fn setup(&self) -> &Setup {
@@ -105,10 +113,11 @@ impl Simulation {
         self.original = base.setup();
         self.setup = self.original;
         self.tune = Tune::default();
-        if self.car.x < district::JOIN {
+        if self.track.pilot.is_some() || self.car.x < district::JOIN {
             let c = &self.car;
             let mut point = self.track.district_point(c.x, c.z, c.yaw);
             point.y = c.y;
+            point.distance = c.distance;
             self.restart_at(point, 0.);
         } else {
             self.teleport(self.car.distance, 0.);
@@ -139,7 +148,7 @@ impl Simulation {
 
     fn restart_at(&mut self, point: Point, speed: f32) {
         self.car = Car::with_setup(point, speed.clamp(0., 70.), &self.setup);
-        if point.x < district::JOIN {
+        if self.track.pilot.is_some() || point.x < district::JOIN {
             let ground = self.ground();
             self.car.y = ground.y;
             let (s, c) = (point.yaw - ground.yaw).sin_cos();
@@ -167,6 +176,11 @@ impl Simulation {
         let c = &mut self.car;
         let loose = self.track.district.wheel_surfaces(c);
         c.integrate_surface(input.normalized(), self.tune, last, &self.setup, loose);
+        if let Some(kind) = self.track.pilot {
+            let point = self.pilot_contact(kind, last.distance);
+            self.align_to(point);
+            return;
+        }
         if c.x < district::JOIN {
             let impact = self.track.district.resolve(c, &mut self.touching);
             let hit = obstacles::resolve(
@@ -201,6 +215,11 @@ impl Simulation {
             self.laps += 1;
             self.progress -= length;
         }
+        self.align_to(point);
+    }
+
+    fn align_to(&mut self, point: Point) {
+        let c = &mut self.car;
         c.distance = point.distance;
         c.y = point.y;
         let angle = wrap(c.yaw - point.yaw);

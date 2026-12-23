@@ -1,0 +1,373 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1080" viewBox="0 0 1600 1080" role="img" aria-labelledby="title desc">
+<title id="title">Akihabara • Two ways to find Radio Kaikan</title>
+<desc id="desc">North is up. At A, face south. To your right, west, look past Sofmap for Radio Kaikan. To your left a narrow paved lane runs south between namco and the occupied railway frontage. The crossing at the T leads to shops. The central side is a separate view. The driving loop crosses Manseibashi at B and turns at C. A second lane runs along Radio Kaikan and south beside namco.</desc>
+<defs>
+  <style>
+    text {font-family:Arial,Helvetica,sans-serif;fill:#172e40}
+    .caps {font-size:16px;font-weight:700;letter-spacing:2px}
+    .label {font-size:19px;font-weight:700;text-anchor:middle}
+    .map {font-size:17px;font-weight:700;text-anchor:middle}
+    .small {font-size:16px;text-anchor:middle}
+    text.white {fill:#fffefa}
+    .body {font-size:20px;fill:#394c5c}
+    .heading {font-size:25px;font-weight:700}
+    .lots {fill:#d9d9cf;stroke:#9da8a7;stroke-width:1.2;stroke-linejoin:round}
+    .shade {fill:#22394a;opacity:.21}
+    .road {fill:none;stroke:#fffefa;stroke-linejoin:round}
+    .center {fill:none;stroke:#c2c9c4;stroke-width:2;stroke-dasharray:13 10}
+    .track {fill:none;stroke:#496674;stroke-width:3}
+    .walk {fill:none;stroke:#007665;stroke-width:6;stroke-dasharray:1 12;stroke-linecap:round}
+    .link {fill:none;stroke:#007665;stroke-width:3.6;stroke-dasharray:1 7;stroke-linecap:round}
+    .in,.out {fill:none;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+    .in {stroke:#294ec8}
+    .out {stroke:#c84223}
+    .badge {stroke:#fffefa;stroke-width:3}
+  </style>
+  <clipPath id="crop"><path d="M40 124H1090V996H40Z"/></clipPath>
+  <clipPath id="plots-west-of-showa"><path d="M40 124H1060V996H40Z"/></clipPath>
+  <pattern id="ties" patternUnits="userSpaceOnUse" width="10" height="20">
+    <path d="M5 1v18" stroke="#7e9095" stroke-width="3"/>
+  </pattern>
+  <pattern id="tiles" patternUnits="userSpaceOnUse" width="13" height="13">
+    <rect width="13" height="13" fill="#daefe6"/>
+    <path d="M0 13V0H13" stroke="#85c5b5" fill="none"/>
+  </pattern>
+  <g id="rail">
+    <rect width="1200" height="20" fill="url(#ties)"/>
+    <path d="M0 4H1200M0 16H1200" class="track"/>
+  </g>
+  <path id="crossing" d="M0 0h70" stroke="#b6c4c1" stroke-width="14" stroke-dasharray="4 5"/>
+  <path id="tip" d="M-12-12 15 0-12 12-6 0Z" stroke="#fffefa" stroke-width="1.4"/>
+</defs>
+<rect width="1600" height="1080" fill="#faf9f4"/>
+<text x="40" y="36" class="caps" style="fill:#40626d">JAPAN HORIZON    /    KANTO    1A</text>
+<text x="38" y="91" font-size="48" font-weight="700">Akihabara</text>
+<text x="319" y="89" font-size="31">Two ways to find Radio Kaikan</text>
+<text x="1555" y="87" text-anchor="end" class="caps">PROPOSED GAME STREETS</text>
+
+<g clip-path="url(#crop)">
+  <path fill="#f0eee5" d="M40 124H1090V996H40Z"/>
+  <!-- Ground and river -->
+  <path d="M26 826Q337 898 612 854T1112 834V942Q790 938 605 958T26 929Z" fill="#b5dee8" stroke="#729ca9" stroke-width="4"/>
+  <path d="M42 849Q337 916 617 872T1090 854M40 903Q336 977 639 933T1090 921" fill="none" stroke="#e6f6fa" stroke-width="2"/>
+  <path d="M217 830V1005H313V830" fill="#e9e5d5" stroke="#627b85" stroke-width="4"/>
+  <g class="road">
+    <path d="M265 120V1000" stroke-width="78"/>
+    <path d="M0 750H1100" stroke-width="54"/>
+    <path d="M0 466H445V750" stroke-width="36"/>
+    <path d="M140 120V466M40 234H500" stroke-width="34"/>
+    <path d="M500 120V286M806 120V750M788 642H1090" stroke-width="33"/>
+    <path d="M1081 124V995" stroke-width="28"/>
+    <path d="M40 614H223M557 750V846M1000 755V829M958 460V640" stroke-width="22"/>
+    <path d="M265 466H445" stroke-width="36"/>
+  </g>
+  <path d="M265 124V220M265 258V436M265 495V712M265 787V996M40 750H215M315 750H418M472 750H1090" class="center"/>
+  <use xlink:href="#crossing" x="231" y="433"/><use xlink:href="#crossing" x="231" y="500"/>
+  <use xlink:href="#crossing" x="231" y="710"/><use xlink:href="#crossing" x="231" y="789"/>
+  <use xlink:href="#crossing" x="231" y="205"/><use xlink:href="#crossing" x="231" y="265"/>
+  <!-- Streets are compressed. The lots are invented, without surveyed outlines. -->
+  <g class="lots" clip-path="url(#plots-west-of-showa)">
+    <g transform="translate(36 120)">
+      <path d="M0 0H29V83H0Z"/>
+      <path fill="#cbd2ce" d="M32 0H55V88H47V81H32ZM58 0H75V83H58Z"/>
+    </g>
+    <g transform="translate(165 120) matrix(0 1 1 0 0 0) translate(0 53) scale(1 -1)">
+      <path fill="#e3ddd1" d="M23 0H49V50H23ZM52 0H86V48H52Z"/>
+      <path fill="#cbd2ce" d="M0 0H20V46H0Z"/>
+    </g>
+    <g transform="translate(314 120)">
+      <path d="M100 0H129V76H100Z"/>
+      <path fill="#e3ddd1" d="M0 0H34V78H21V71H0Z"/>
+      <path fill="#cbd2ce" d="M37 0H60V72H37ZM63 0H97V74H63ZM132 0H158V84H132Z"/>
+    </g>
+    <g transform="translate(532 116)">
+      <path fill="#e3ddd1" d="M78 0H147V93H78Z"/>
+      <path fill="#cbd2ce" d="M0 0H75V117H0Z"/>
+    </g>
+    <g transform="translate(29 262)">
+      <path d="M0 0H12V151H0ZM15 0H24V154H15ZM68 0H83V162H68Z"/>
+      <path fill="#e3ddd1" d="M27 0H38V163H27Z"/>
+      <path fill="#cbd2ce" d="M41 0H50V154H41ZM53 0H65V154H53Z"/>
+    </g>
+    <g transform="translate(166 260) matrix(0 1 1 0 0 0) translate(0 50) scale(1 -1)">
+      <path d="M37 0H67V44H37Z"/>
+      <path fill="#e3ddd1" d="M0 0H34V44H21V37H0ZM70 0H91V41H70ZM94 0H123V46H94Z"/>
+      <path fill="#cbd2ce" d="M126 0H149V49H141V42H126ZM152 0H175V43H167V36H152Z"/>
+    </g>
+    <g transform="translate(314 260)">
+      <path d="M50 0H70V60H63V53H50ZM96 0H124V55H96ZM127 0H158V52H127Z"/>
+      <path fill="#e3ddd1" d="M0 0H27V49H17V42H0ZM73 0H93V57H73Z"/>
+      <path fill="#cbd2ce" d="M30 0H47V56H30Z"/>
+    </g>
+    <g transform="translate(27 494)">
+      <path d="M37 0H56V89H37ZM96 0H119V83H96Z"/>
+      <path fill="#cbd2ce" d="M0 0H34V91H0ZM59 0H93V91H80V84H59Z"/>
+    </g>
+    <g transform="translate(152 494) matrix(0 1 1 0 0 0) translate(0 66) scale(1 -1)">
+      <path d="M22 0H48V59H22Z"/>
+      <path fill="#e3ddd1" d="M0 0H19V57H0Z"/>
+      <path fill="#cbd2ce" d="M51 0H76V53H51ZM79 0H98V66H91V59H79Z"/>
+    </g>
+    <g transform="translate(17 634)">
+      <path fill="#e3ddd1" d="M0 0H37V81H22V74H0ZM40 0H74V81H40Z"/>
+      <path fill="#cbd2ce" d="M77 0H101V69H92V62H77Z"/>
+    </g>
+    <g transform="translate(124 634) matrix(0 1 1 0 0 0) translate(0 95) scale(1 -1)">
+      <path d="M0 0H17V82H0ZM58 0H78V75H58Z"/>
+      <path fill="#e3ddd1" d="M39 0H55V91H39Z"/>
+      <path fill="#cbd2ce" d="M20 0H36V92H20Z"/>
+    </g>
+    <g transform="translate(314 496) matrix(0 1 1 0 0 0)">
+      <path d="M22 0H43V51H22Z"/>
+      <path fill="#e3ddd1" d="M80 0H112V50H80ZM115 0H146V56H115ZM149 0H174V48H149ZM177 0H202V55H177Z"/>
+      <path fill="#cbd2ce" d="M0 0H19V50H12V43H0ZM46 0H77V49H46ZM205 0H218V52H205Z"/>
+    </g>
+    <g transform="translate(376 496) matrix(0 1 1 0 0 0) translate(0 43) scale(1 -1)">
+      <path d="M0 0H31V35H0ZM78 0H103V36H94V29H78ZM142 0H160V42H154V35H142ZM191 0H218V43H191Z"/>
+      <path fill="#e3ddd1" d="M34 0H54V37H47V30H34ZM106 0H139V43H106ZM163 0H188V40H179V33H163Z"/>
+      <path fill="#cbd2ce" d="M57 0H75V42H57Z"/>
+    </g>
+    <g transform="translate(475 661) translate(0 56) scale(1 -1)">
+      <path d="M59 0H78V54H71V47H59ZM81 0H107V48H81Z"/>
+      <path fill="#e3ddd1" d="M0 0H27V53H0ZM110 0H129V55H110ZM132 0H149V53H132ZM181 0H208V51H181Z"/>
+      <path fill="#cbd2ce" d="M30 0H56V49H46V42H30ZM152 0H178V45H168V38H152Z"/>
+    </g>
+    <g transform="translate(15 786)">
+      <path d="M0 0H32V44H0ZM35 0H63V40H52V33H35ZM135 0H169V43H135ZM172 0H195V40H172Z"/>
+      <path fill="#e3ddd1" d="M66 0H96V36H66ZM99 0H132V38H119V31H99Z"/>
+    </g>
+    <g transform="translate(320 786)">
+      <path d="M80 0H120V55H104V48H80ZM154 0H183V51H172V44H154Z"/>
+      <path fill="#e3ddd1" d="M31 0H77V50H58V43H31ZM123 0H151V54H123Z"/>
+      <path fill="#cbd2ce" d="M0 0H28V59H0ZM186 0H218V51H186Z"/>
+    </g>
+    <g transform="translate(576 786)">
+      <path d="M0 0H42V46H0Z"/>
+      <path fill="#e3ddd1" d="M45 0H100V49H45Z"/>
+    </g>
+    <g transform="translate(789 786)">
+      <path d="M37 0H66V30H37ZM105 0H145V30H105Z"/>
+      <path fill="#e3ddd1" d="M0 0H34V29H21V22H0ZM148 0H186V31H171V24H148Z"/>
+      <path fill="#cbd2ce" d="M69 0H102V30H69Z"/>
+    </g>
+    <g transform="translate(1018 786)">
+      <path d="M65 0H96V30H84V23H65Z"/>
+      <path fill="#e3ddd1" d="M0 0H28V33H0Z"/>
+      <path fill="#cbd2ce" d="M31 0H62V31H31Z"/>
+    </g>
+    <path fill="#d2d9d6" d="M829 505H942V620H829V536L842 522H829Z"/>
+    <g transform="translate(976 476) translate(0 149) scale(1 -1)">
+      <path d="M0 0H27V132H0ZM30 0H59V130H30ZM62 0H101V137H62Z"/>
+      <path fill="#cbd2ce" d="M104 0H125V129H117V122H104Z"/>
+    </g>
+    <g transform="translate(832 668)">
+      <path d="M0 0H39V41H24V34H0ZM142 0H173V48H142ZM206 0H229V45H206Z"/>
+      <path fill="#e3ddd1" d="M69 0H105V45H69ZM108 0H139V39H127V32H108ZM176 0H203V40H193V33H176ZM232 0H267V44H253V37H232Z"/>
+      <path fill="#cbd2ce" d="M42 0H66V48H57V41H42Z"/>
+    </g>
+  </g>
+  <!-- Signs face the avenue. A shaded market sits below the crosswise viaduct. -->
+  <path d="M218 268v32m0 87v21m95 117v25m0 43v34m-94 46v18" stroke="#ca3742" stroke-width="8"/>
+  <path d="M218 408v22m95-126v13m0 235v20m0 77v48m-94-178v48" stroke="#e8ad1f" stroke-width="8"/>
+  <path d="M218 305v23m95-64v28m0 207v20m0 54v16m-94-14v16m0 47v29" stroke="#3877ba" stroke-width="8"/>
+  <path d="M317 324H489V434H317Z" fill="#c3d4ca" stroke="#416563" stroke-width="2"/>
+  <path d="M322 392H483M322 417H483" stroke="#456464" stroke-width="17" stroke-dasharray="10 3"/>
+  <g id="under-rail">
+    <rect x="710" y="431" width="81" height="288" fill="#977761"/>
+    <path d="M710 461H791M710 495H791M710 550H791M710 605H791M710 664H791" stroke="#e6d1bb" stroke-width="2"/>
+    <path d="M620 786H710V835H620Z" fill="#d0bc9f" stroke="#988d79"/>
+    <path d="M710 786H791V835H710Z" fill="#977761"/>
+  </g>
+  <g class="tracks">
+  <path d="M40 324H1100V409H40Z" class="shade"/>
+  <path d="M710 124H796V1010H710Z" class="shade"/>
+  <path d="M715 124V1000H782V124" fill="#c4cdcc"/>
+  <g transform="translate(716 0) scale(.77 1) rotate(90)">
+    <use xlink:href="#rail" y="-19"/><use xlink:href="#rail" y="-41"/>
+    <use xlink:href="#rail" y="-63"/><use xlink:href="#rail" y="-85"/>
+  </g>
+  <path d="M40 329H1092V384H40Z" fill="#ced6d2" stroke="#436473" stroke-width="2"/>
+  <use xlink:href="#rail" y="335"/><use xlink:href="#rail" y="357"/>
+  </g>
+  <path d="M492 281H684V427H492Z" fill="#e4e3d9" stroke="#617580" stroke-width="2"/>
+  <path d="M602 278H785V431H602Z" fill="#213f52"/>
+  <path d="M687 284H772M687 292H772M687 416H772M687 424H772" stroke="#84a7b7" stroke-width="3"/>
+  <path d="M494 420H591" stroke="#769689" stroke-width="9"/>
+  <text class="map" style="fill:#fffefa" x="693" y="326">JR Akihabara</text>
+  <text class="small" style="fill:#fffefa" x="693" y="350">Electric Town</text>
+  <text class="map" style="fill:#fffefa" x="693" y="375">South exit</text>
+  <path d="M647 385v20" stroke="#fffefa" stroke-width="3"/>
+  <path d="M641 400l6 8 6-8" stroke="#fffefa" stroke-width="3" fill="none"/>
+  <text x="547" y="374" class="label">atré 1</text>
+  <path d="M806 139H1081" class="road" stroke-width="25"/>
+  <path d="M875 159H1043L1055 171V285H863V171Z" fill="#e4d6c3" stroke="#8a745e" stroke-width="2"/>
+  <path d="M872 178L882 168H1038L1046 176" fill="none" stroke="#c48442" stroke-width="8"/>
+  <text x="959" y="192" class="label">Yodobashi</text>
+  <text x="959" y="213" class="label">Akiba</text>
+  <text x="959" y="234" class="small">East of the tracks</text>
+  <g fill="#233f50">
+    <rect x="313" y="340" width="180" height="34" rx="4"/>
+    <rect x="858" y="339" width="203" height="36" rx="4"/>
+    <rect class="tracks" x="733" y="492" width="34" height="285" rx="4"/>
+  </g>
+  <text x="403" y="363" class="map" style="fill:#fffefa">Radio Center</text>
+  <rect x="336" y="379" width="134" height="26" rx="3" fill="#fffefa"/>
+  <text x="403" y="398" class="small">Parts market</text>
+  <text x="959" y="363" class="map" style="fill:#fffefa">Sobu Line · elevated</text>
+  <text transform="translate(744 635) rotate(90)" class="small tracks" style="fill:#fffefa">Yamanote &amp; Keihin-Tohoku lines</text>
+  <!-- Pedestrian paving and the three anchor buildings -->
+  <path d="M464 434H682V494H464ZM464 494H475V642H679V659H464ZM575 620H637V642H575Z" fill="url(#tiles)"/>
+  <path d="M316 437H472V445H316Z" fill="#86bdae"/>
+  <path d="M647 441H326M407 441V418" class="link"/>
+  <circle cx="407" cy="418" r="5" fill="#007665" stroke="white" stroke-width="2"/>
+  <path d="M476 495H574V604H558V641H476Z" fill="#ffcf44" stroke="#735320" stroke-width="2"/>
+  <path d="M579 495H622V618H579Z" fill="#b6d9f7" stroke="#4d729f" stroke-width="2"/>
+  <path d="M627 495H682V638H640V607H627Z" fill="#f0927e" stroke="#9b443f" stroke-width="2"/>
+  <path d="M480 499H570" stroke="#f4a114" stroke-width="6"/>
+  <path d="M582 499H619" stroke="#1f63b7" stroke-width="6"/>
+  <path d="M630 499H679" stroke="#bf3833" stroke-width="6"/>
+  <path d="M512 495H541" stroke="#203b4a" stroke-width="8"/>
+  <path d="M521 490l6 7 6-7Z" fill="#fff"/>
+  <text x="525" y="543" class="label">Radio</text><text x="525" y="566" class="label">Kaikan</text>
+  <text transform="translate(606 559) rotate(-90)" class="map">Sofmap</text>
+  <text transform="translate(660 568) rotate(-90)" class="map">Bandai Namco</text>
+  <path d="M527 486H470V650H670" class="link"/>
+  <path d="M481 665h9m5 0h15m7 1h7m30-1h11m5 0h9m39 0h9" stroke="#aa2d66" stroke-width="5"/>
+  <path d="M530 665h13m48 0h16m32 0h14m6 0h8" stroke="#367cab" stroke-width="5"/>
+  <path d="M463 441V448M463 478V488" stroke="#1a4050" stroke-width="6" stroke-dasharray="1 10" stroke-linecap="round"/>
+  <rect x="508" y="624" width="126" height="26" fill="#ebf5eb"/>
+  <text x="571" y="643" class="map">Card lane</text>
+  <!-- The south lane follows the shops. The JR passage is a separate
+       pedestrian connection at the station end, inside the building. -->
+  <rect x="710" y="431" width="81" height="60" fill="#805742"/>
+  <path d="M713 431V560M713 600V666" stroke="#226754" stroke-width="6"/>
+  <path d="M713 560V600M713 666V719" stroke="#a94425" stroke-width="6"/>
+  <text class="map white" x="753" y="454">Shops</text>
+  <text class="small white" x="753" y="477">below</text>
+  <path d="M682 431H710V495H682Z" fill="url(#tiles)"/>
+  <path d="M682 495H710V723H682Z" fill="#e2d4bd"/>
+  <path d="M445 462H680Q696 462 696 478V723" stroke="#b8a888" stroke-width="15" fill="none"/>
+  <path d="M500 469L510 478H555L565 469Z" fill="#b8a888"/>
+  <path d="M469 450H704M478 481H677" stroke="#1a4050" stroke-width="3" stroke-dasharray="3 9"/>
+  <path d="M646 455V469" stroke="#fffefa" stroke-width="12" stroke-dasharray="2 2"/>
+  <path d="M686 500V720M706 500V720" stroke="#213f52" stroke-width="3" stroke-dasharray="3 9"/>
+  <path d="M647 486H686V720L696 734V786" class="link"/>
+  <path d="M680 540l6 7 6-7m-12 126 6 7 6-7" stroke="#007665" stroke-width="3" fill="none"/>
+  <path d="M696 726V774" stroke="#96a8aa" stroke-width="21" stroke-dasharray="3 4"/>
+  <rect x="628" y="797" width="145" height="28" rx="2" fill="#fffefa"/>
+  <text class="small" x="700" y="817">Station South</text>
+  <path d="M840 404V232H861" fill="none" stroke="url(#tiles)" stroke-width="20"/>
+  <path d="M840 404V232H861" class="link"/>
+  <path d="M834 321l6-7 6 7" stroke="#007665" stroke-width="3" fill="none"/>
+  <text class="map" x="855" y="405" style="text-anchor:start">JR Central side</text>
+  <g fill="#384d76">
+    <rect x="854" y="418" width="72" height="26" rx="4"/>
+    <rect x="789" y="167" width="69" height="26" rx="4"/>
+    <rect x="885" y="246" width="72" height="26" rx="4"/>
+  </g>
+  <text x="890" y="437" class="map" style="fill:#fffefa">TX A1</text>
+  <text x="823" y="186" class="map" style="fill:#fffefa">TX A2</text>
+  <text x="921" y="265" class="map" style="fill:#fffefa">TX A3</text>
+  <text class="small" x="920" y="467">Tsukuba Express</text>
+  <rect x="856" y="293" width="210" height="27" rx="3" fill="#fffefa" stroke="#667383"/>
+  <text x="961" y="312" class="map">Hibiya Line · Exit 3</text>
+  <text transform="translate(1077 557) rotate(-90)" class="map">Showa-dori</text>
+  <text x="885" y="566" class="map">Akiba Trim</text>
+  <!-- Left-hand driving loop. Rail lines and the road pass at different heights. -->
+  <path d="M246 994V259Q246 243 227 243H166Q148 243 148 262V437Q148 458 170 458H412" class="in"/>
+  <path d="M412 458Q452 458 452 498V738Q452 763 427 763H312Q284 763 284 791V994" class="out"/>
+  <g fill="#294ec8">
+    <use xlink:href="#tip" transform="translate(246 900) rotate(-90)"/>
+    <use xlink:href="#tip" transform="translate(246 591) rotate(-90)"/>
+    <use xlink:href="#tip" transform="translate(246 354) rotate(-90)"/>
+    <use xlink:href="#tip" transform="translate(194 243) rotate(180)"/>
+    <use xlink:href="#tip" transform="translate(148 360) rotate(90)"/>
+    <use xlink:href="#tip" transform="translate(316 458)"/>
+  </g>
+  <g fill="#c84223">
+    <use xlink:href="#tip" transform="translate(452 593) rotate(90)"/>
+    <use xlink:href="#tip" transform="translate(370 763) rotate(180)"/>
+    <use xlink:href="#tip" transform="translate(284 896) rotate(90)"/>
+  </g>
+  <path d="M647 431L492 489H678Z" fill="#43b59a" opacity=".28"/>
+  <path d="M647 431L492 489M647 431L678 489" stroke="#007665" stroke-width="1.6"/>
+  <path d="M646 426V486H527V491" class="walk"/>
+  <path d="M520 480l7 9 7-9" fill="none" stroke="#007665" stroke-width="3"/>
+  <path d="M391 457L506 480L482 507Z" fill="#f6c13f" opacity=".52"/>
+  <path d="M391 457L506 480" fill="none" stroke="#96631b" stroke-width="2" stroke-dasharray="5 4"/>
+  <g class="badge">
+    <circle cx="647" cy="431" r="19" fill="#007665"/>
+    <circle cx="246" cy="818" r="19" fill="#294ec8"/>
+    <circle cx="391" cy="457" r="19" fill="#c84223"/>
+  </g>
+  <g class="label"><text x="647" y="438" style="fill:#fffefa">A</text><text x="246" y="825" style="fill:#fffefa">B</text><text x="391" y="464" style="fill:#fffefa">C</text></g>
+  <text x="456" y="916" font-size="24" font-weight="700" text-anchor="middle">Manseibashi</text>
+  <path d="M366 909h-61" stroke="#213f52" stroke-width="2"/>
+  <text x="929" y="897" class="caps" text-anchor="middle" style="fill:#327489">KANDA RIVER</text>
+  <text class="label" transform="translate(290 604) rotate(-90)">Chuo-dori</text>
+  <text class="map" x="558" y="755">Return street</text>
+  <text class="map" x="602" y="264">North plaza</text>
+  <circle cx="84" cy="174" r="35" fill="#fffefa" stroke="#3e5362" stroke-width="2"/>
+  <text class="map" x="84" y="165">N</text>
+  <path d="M84 168l10 26-10-6-10 6Z" fill="#172e40"/>
+</g>
+<rect x="40" y="124" width="1050" height="872" fill="none" stroke="#909f9d" stroke-width="1.5"/>
+<!-- The inset reverses east and west because the viewer faces south. -->
+<g transform="translate(1126 124)">
+  <circle cx="19" cy="22" r="19" fill="#007665"/>
+  <text x="19" y="29" class="label" style="fill:#fffefa">A</text>
+  <text x="53" y="30" class="heading">From the south exit</text>
+  <text x="0" y="75" class="body">Face south. Your right is west, to the left</text>
+  <text x="0" y="103" class="body">on the map. Look past the arcade screen</text>
+  <text x="0" y="131" class="body">and glass escalator for the yellow sign.</text>
+  <g transform="translate(0 150)">
+    <path d="M0 139H431" stroke="#172e40" stroke-width="3"/>
+    <path d="M2 138V43H84V138Z" fill="#f0927e" stroke="#9b443f" stroke-width="2"/>
+    <path d="M16 101V49H68V101Z" fill="#243e50"/>
+    <path d="M16 91l25-42h13L24 101h-8ZM38 101l30-50v25l-15 25Z" fill="#f1846b"/>
+    <path d="M6 110H80M16 138v-20h53v20" stroke="#8e362d" stroke-width="6" fill="none"/>
+    <path d="M89 138V67H170V138Z" fill="#c1ddf7" stroke="#355a85" stroke-width="2"/>
+    <path d="M93 76H166M93 93H166M93 110H166M93 128H166" stroke="#2076b3" stroke-width="8"/>
+    <path d="M92 127l74-42v11l-74 42Z" stroke="#294962" fill="#e2efec" stroke-width="2"/>
+    <path d="M176 138V17H296V138Z" fill="#d2d1c7" stroke="#77582e" stroke-width="2"/>
+    <path d="M183 29H289M183 39H289" stroke="#3c5464" stroke-width="7" stroke-dasharray="14 2"/>
+    <path d="M183 46H289V91H183Z" fill="#286780"/>
+    <circle cx="259" cy="67" r="17" fill="#ffc166"/>
+    <path d="M183 91l32-29 13 14 16-21 25 36Z" fill="#eceddb"/>
+    <path d="M177 97H295" stroke="#fbcf45" stroke-width="10"/>
+    <path d="M214 138v-28h46v28" fill="#243e50"/>
+    <path d="M177 103H295" stroke="#c44429" stroke-width="3"/>
+    <path d="M301 138V82H326V138M331 138V65H355V138M361 138V89H382V138" fill="#d6d9ce" stroke="#82949a" stroke-width="2"/>
+    <path d="M309 83v28m31-47v40m29-17v28" stroke="#c74137" stroke-width="8"/>
+    <path d="M393 118h34l-8-8m8 8-8 8" stroke="#172e40" stroke-width="3" fill="none"/>
+    <text class="small" x="43" y="163">Arcade</text>
+    <text class="small" x="129" y="163">Sofmap</text>
+    <text class="small" x="236" y="163">Radio Kaikan</text>
+    <text class="small" x="375" y="163">Chuo-dori</text>
+  </g>
+  <text x="0" y="347" class="body">Walk south between the arcade and the</text>
+  <text x="0" y="374" class="body">shops under the tracks. The narrow lane</text>
+  <text x="0" y="401" class="body">ends at the Station South crossing.</text>
+  <path d="M0 412H431M0 635H431" stroke="#a7b4b8"/>
+  <circle cx="19" cy="461" r="19" fill="#294ec8"/>
+  <text x="19" y="468" class="label" style="fill:#fffefa">B</text>
+  <text x="53" y="469" class="heading">Over the bridge</text>
+  <text x="0" y="514" class="body">Drive north. The shops hide the entrance.</text>
+  <text x="0" y="542" class="body">Follow the bright signs to the rail shadow,</text>
+  <text x="0" y="570" class="body">then take two lefts. Turn left again for a</text>
+  <text x="0" y="598" class="body">clear view down the side street.</text>
+  <circle cx="19" cy="687" r="19" fill="#c84223"/>
+  <text x="19" y="694" class="label" style="fill:#fffefa">C</text>
+  <text x="53" y="695" class="heading">At the yellow corner</text>
+  <text x="0" y="740" class="body">Turn right before the paving to follow</text>
+  <text x="0" y="768" class="body">the red route. For a closer look, drive</text>
+  <text x="0" y="796" class="body">past Radio Kaikan and turn by namco.</text>
+  <text x="0" y="848" class="caps" style="fill:#007665">TRY IT WITH THE SIGNS HIDDEN</text>
+</g>
+<path d="M42 1038H90" class="in"/><text x="105" y="1045" font-size="18">Approach</text>
+<path d="M222 1038H270" class="out"/><text x="285" y="1045" font-size="18">Return</text>
+<path d="M380 1038H433" class="walk"/><text x="444" y="1045" font-size="18">On foot</text>
+<rect x="548" y="1027" width="38" height="22" fill="url(#tiles)" stroke="#85c5b5"/>
+<text x="600" y="1045" font-size="18">Pedestrian area</text>
+<text x="1557" y="1045" text-anchor="end" font-size="18" fill="#364b59">Game proposal  /  Invented turns and footprints  /  Not to scale</text>
+</svg>

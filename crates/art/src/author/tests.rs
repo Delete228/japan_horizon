@@ -14,8 +14,9 @@ fn starter_pack_roundtrips_every_layer_and_template() {
         assert!(mip[..(4 * side * side) as usize].iter().all(|v| *v == 255));
         assert!(mip.iter().skip(3).step_by(4).all(|a| *a == 255));
     }
-    for (name, body) in VEHICLES.iter().zip(&mut source.bodies) {
-        let path = root.join(format!("vehicles/{name}/template.glb"));
+    for (slot, body) in source.bodies.iter_mut().enumerate() {
+        let name = VEHICLES[slot];
+        let path = root.join(format!("vehicles/{}/template.glb", template_name(slot)));
         let template =
             load_glb(&path, false).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
         if body.is_empty() {
@@ -27,6 +28,7 @@ fn starter_pack_roundtrips_every_layer_and_template() {
         );
     }
     let bytes = pack(&source);
+    assert!(bytes.starts_with(JHA2));
     let restored = unpack(&bytes).unwrap();
     assert_eq!(source.styles, restored.styles);
     assert_eq!(source.prop, restored.prop);
@@ -34,6 +36,31 @@ fn starter_pack_roundtrips_every_layer_and_template() {
     assert_eq!(source.mips, restored.mips);
     assert!(unpack(&bytes[..bytes.len() - 20]).is_err());
     assert!(unpack(b"JHA0").is_err());
+}
+
+#[test]
+fn rally_override_is_independent_and_legacy_packs_still_share_b600() {
+    let mut source = load(&root()).unwrap();
+    source.bodies[B600].clear();
+    source.bodies[RALLY].clear();
+    assert!(source.body(B600).is_empty());
+    assert!(source.body(RALLY).is_empty());
+
+    let coupe = load_glb(&root().join("vehicles/b600/template.glb"), false).unwrap();
+    source.bodies[B600] = coupe.clone();
+    let legacy = pack(&source);
+    assert!(legacy.starts_with(b"JHA1"));
+    let mut restored = unpack(&legacy).unwrap();
+    assert!(restored.bodies[RALLY].is_empty());
+    assert_eq!(restored.body(RALLY), coupe);
+    assert_eq!(restored.mips, source.mips);
+
+    restored.bodies[RALLY] = coupe.clone();
+    restored.bodies[RALLY][0].color = [0., 0., 1.];
+    assert_ne!(restored.body(RALLY), coupe);
+    assert_eq!(restored.body(B600), coupe);
+    restored.bodies[B600].clear();
+    assert!(!restored.body(RALLY).is_empty());
 }
 
 #[test]

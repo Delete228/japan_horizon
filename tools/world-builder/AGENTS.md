@@ -10,6 +10,8 @@ Follow the [repository guidelines](../../AGENTS.md), [art direction](../../ART_D
 
 ## Assignment prompts
 
+For close reconstructions, include the relevant [place review prompts](../../docs/art/authoring/PLACE_REVIEW.md#assignment-prompts). Compare the OSM outlines and approximate street axes with the site using World Store. Check complex outlines for avoidable faces while preserving entrances, courtyards and clearance. Use the section supplied by Roads after its independent lane and width checks. Apply these decisions to the authorised working copy only.
+
 **Generator engineer.** Implement the next unfinished milestone in the [building](../../docs/art/authoring/BUILDINGS.md) or [structure](../../docs/art/authoring/STRUCTURES.md) brief. Check existing code and fixtures first. Use a synthetic success case and a failure case. Preserve old inputs, deterministic selection and physical openings at every detail level. Update the catalog, validator, Studio, command line, references and tests together when changing a shared contract.
 
 **Building artist.** Recreate the named building at its verified ID. Start from the final site and trait files, inspect evidence and compare two fixed views. Save an isolated [building edit](../../docs/art/authoring/PROJECTS.md#single-building). Keep the entrance, footprint and height unless the request explicitly covers them. Deliver the reason, unresolved details, validated meshes and a reproducible comparison. Keep references and unapproved lettering out of shared assets.

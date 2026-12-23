@@ -20,6 +20,8 @@ Write in clear English for an international audience. Follow the spelling in the
 
 ## Design
 
+- A request to recreate a named place closely or to work on it “like Akihabara” starts the [place review](docs/art/authoring/PLACE_REVIEW.md). The maintainer need only name the place. Include the [role prompts](docs/art/authoring/PLACE_REVIEW.md#assignment-prompts) in assignments. Use OpenStreetMap first for building outlines and approximate street axes, with World Store as a comparison aid. Roads checks lane counts and sets project widths before generation. Preserve simple outlines and review complex ones for safe simplification. Check the core and transition on the plan and from the road.
+
 - For visual work, read [the art direction](ART_DIRECTION.md), [the design agent brief](art/AGENTS.md) and [the artist guide](ART_GUIDE.md) first. Designers and their agents can change rendering code, shaders, generators, asset formats and tooling. Treat the memory estimates as starting points for experiments. Compare the same view and drive before and after.
 
 - model contains platform-independent values. simulation owns vehicle dynamics and the connected test track. Keep wgpu, window events, OS handles and wall clock out of simulation.

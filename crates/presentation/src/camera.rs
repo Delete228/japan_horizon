@@ -1,6 +1,6 @@
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use model::STEP;
-use simulation::{Base, Car, Simulation};
+use simulation::{Base, Car, Pilot, Simulation, akiba};
 use std::f32::consts::PI;
 
 fn wrap(angle: f32) -> f32 {
@@ -285,6 +285,54 @@ fn boom_clearance(plots: &[simulation::Plot], origin: Vec3, offset: Vec3) -> f32
     reach
 }
 
+// Clip the camera arm against the actual chamfered corners in east/north.
+// The street-level shells and piers matter here, the decks pass overhead.
+fn station_clearance(origin: Vec3, offset: Vec3) -> f32 {
+    let start = Vec2::new(origin.x, -origin.z);
+    let delta = Vec2::new(offset.x, -offset.z);
+    let mut reach = 1_f32;
+    let mut clip = |ring: &[[f32; 2]]| {
+        let mut near = 0_f32;
+        let mut far = reach;
+        let mut a = Vec2::from(*ring.last().unwrap());
+        for &vertex in ring {
+            let b = Vec2::from(vertex);
+            // Inside each counterclockwise edge is left. Allow for storefront
+            // trim and the width of the near plane beyond the camera center.
+            let edge = b - a;
+            let side = edge.perp_dot(start - a) + 0.70 * edge.length();
+            let movement = edge.perp_dot(delta);
+            if side < 0. {
+                if movement <= 0. {
+                    return;
+                }
+                near = near.max(-side / movement);
+            } else if movement < 0. {
+                far = far.min(-side / movement);
+            }
+            if near > far {
+                return;
+            }
+            a = b;
+        }
+        reach = near;
+    };
+    let plan = akiba::plan();
+    for building in &plan.buildings {
+        clip(&building.footprint);
+    }
+    let r = akiba::PIER_HALF;
+    for &[x, n] in &plan.piers {
+        clip(&[
+            [x - r, n - r],
+            [x + r, n - r],
+            [x + r, n + r],
+            [x - r, n + r],
+        ]);
+    }
+    reach
+}
+
 impl View {
     pub fn matrices(&self, sim: &Simulation, aspect: f32) -> (Mat4, Mat4, Vec3) {
         self.matrices_with_chase(
@@ -303,7 +351,8 @@ impl View {
         let c = &sim.car;
         let origin = Vec3::new(c.x, c.y, c.z);
         let chassis = Mat4::from_rotation_y(-c.yaw) * Mat4::from_rotation_x(c.pitch);
-        let car = Mat4::from_translation(origin) * chassis * Mat4::from_rotation_z(-c.roll);
+        let ride = super::contact_plane(sim).transform_vector3(Vec3::Y) * c.heave_m;
+        let car = Mat4::from_translation(origin + ride) * chassis * Mat4::from_rotation_z(-c.roll);
         let fixed = self.overlay || matches!(self.camera, 2 | 4);
         // Keep the chase boom independent of the driver's lens preference.
         let strength = if fixed {
@@ -328,7 +377,9 @@ impl View {
         };
         let perspective = reversed_perspective(fov, aspect);
         if self.camera == 2 {
-            let eye = if sim.road_kind().is_some() {
+            let eye = if sim.track.pilot.is_some() {
+                origin + Vec3::Y * 500.
+            } else if sim.road_kind().is_some() {
                 Vec3::new(c.x, 500., c.z)
             } else {
                 Vec3::new(28., 500., 0.)
@@ -356,15 +407,27 @@ impl View {
         let (eye, dir) = if matches!(self.camera, 1 | 5) {
             // Hood and bumper sightlines stay attached to the front of the car.
             let (offset, dip) = if self.camera == 1 {
-                (Vec3::new(0., 1.25, -1.17), 0.095)
+                let height = match sim.setup().base {
+                    Base::Suv => 1.60,
+                    Base::Supercar => 1.05,
+                    Base::Rally => 1.32,
+                    _ => 1.25,
+                };
+                (Vec3::new(0., height, -c.hub_offset(0)[1]), 0.095)
             } else {
-                (Vec3::new(0., 0.60, -2.07), 0.045)
+                (
+                    Vec3::new(0., 2. * c.tire_radius(0), 0.03 - c.body_bounds()[1]),
+                    0.045,
+                )
             };
             let aim = orbit * Mat4::from_rotation_x(-dip - down);
-            (
-                origin + chassis.transform_vector3(offset),
-                aim.transform_vector3(-Vec3::Z),
-            )
+            let mut eye_offset = ride + chassis.transform_vector3(offset);
+            if self.camera == 5 && sim.track.pilot == Some(Pilot::Akihabara) {
+                let reach = station_clearance(origin, eye_offset);
+                eye_offset.x *= reach;
+                eye_offset.z *= reach;
+            }
+            (origin + eye_offset, aim.transform_vector3(-Vec3::Z))
         } else {
             let (height, distance, dip) = if self.camera == 3 {
                 (
@@ -382,11 +445,29 @@ impl View {
             let follow = orbit * Mat4::from_rotation_y(chase.angle);
             let offset = Vec3::new(0., (height + down * distance).clamp(1.6, 5.65), distance);
             let mut eye_offset = follow.transform_vector3(offset);
-            if c.x < -310. {
-                let reach = boom_clearance(&sim.track.district.plots, origin, eye_offset);
-                eye_offset.x *= reach;
-                eye_offset.z *= reach;
-            }
+            let reach = match sim.track.pilot {
+                Some(Pilot::Akihabara) => station_clearance(origin, eye_offset),
+                Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2 | Pilot::HarunaB2Wide) => {
+                    // Keep a sideways look inside the shoulder where the
+                    // terrain starts rising into the rock cut.
+                    let p = sim.track.sample(c.distance);
+                    let right = Vec3::new(p.yaw.cos(), 0., p.yaw.sin());
+                    let lateral = right.dot(origin - Vec3::new(p.x, p.y, p.z));
+                    let across = right.dot(eye_offset);
+                    let reach = sim.track.edge_width(p, lateral + across) + 1.;
+                    if (lateral + across).abs() > reach {
+                        (reach - lateral * across.signum()) / across.abs()
+                    } else {
+                        1.
+                    }
+                }
+                None if c.x < -310. => {
+                    boom_clearance(&sim.track.district.plots, origin, eye_offset)
+                }
+                None => 1.,
+            };
+            eye_offset.x *= reach;
+            eye_offset.z *= reach;
             // Use the same uphill axis as the eye so a crest doesn't move the car
             // in the frame. look_to_rh takes a unit forward vector, not a displacement.
             let target_offset = chassis.transform_vector3(Vec3::Y * (height - dip * distance));
@@ -400,6 +481,68 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilot_views_follow_the_road_above_sea_level() {
+        for pilot in [
+            Pilot::Akihabara,
+            Pilot::HarunaA,
+            Pilot::HarunaB,
+            Pilot::HarunaB2,
+            Pilot::HarunaB2Wide,
+        ] {
+            let mut sim = Simulation::with_pilot(pilot);
+            for d in [0., 46., sim.track.length * 0.5, sim.track.length] {
+                sim.teleport(d, 10.);
+                for camera in [0, 1, 2, 3, 5] {
+                    let view = View {
+                        camera,
+                        ..View::default()
+                    };
+                    let (vp, body, eye) = view.matrices(&sim, 1.78);
+                    assert!(vp.is_finite() && eye.y > sim.car.y + 0.3);
+                    if camera == 2 {
+                        let center = (vp * body).project_point3(Vec3::ZERO);
+                        assert!(center.truncate().length() < 0.001);
+                        assert!((0.0..1.0).contains(&center.z));
+                    }
+                    if camera == 3 && pilot != Pilot::Akihabara {
+                        let side = View {
+                            look: [PI * 0.5, 0.],
+                            ..view
+                        };
+                        let eye = side.matrices(&sim, 1.78).2;
+                        let p = sim.track.sample(d);
+                        let lateral = (eye.x - p.x) * p.yaw.cos() + (eye.z - p.z) * p.yaw.sin();
+                        assert!((lateral.abs() - (p.half_width + 1.)).abs() < 0.002);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn chase_orbits_inside_the_station_lane_and_under_the_railway() {
+        let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+        sim.car.x = 129.5;
+        sim.car.z = -76.;
+        for camera in [0, 3] {
+            for yaw in [-PI * 0.5, PI * 0.5] {
+                let view = View {
+                    camera,
+                    look: [yaw, 0.],
+                    ..View::default()
+                };
+                let (vp, _, eye) = view.matrices(&sim, 1.78);
+                assert!(vp.is_finite());
+                assert!(((eye.x - 129.5).abs() - 3.8).abs() < 0.001);
+            }
+        }
+        let under_tracks = Vec3::new(150., 0., -42.);
+        assert_eq!(station_clearance(under_tracks, Vec3::X * 10.), 1.);
+        let at_pier = Vec3::new(137., 0., -41.2);
+        assert!((0.6..0.63).contains(&station_clearance(at_pier, Vec3::Z * 10.)));
+    }
 
     #[test]
     fn reversed_depth_separates_distant_windows_and_preserves_the_clip_range() {

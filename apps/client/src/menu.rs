@@ -86,11 +86,20 @@ pub(super) fn settings_folder() -> Option<PathBuf> {
     root.is_absolute().then(|| root.join("JapanHorizon"))
 }
 
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub(super) enum LeaveDrive {
+    ChangeRoute,
+    ExitGame,
+}
+
 #[derive(Default)]
 pub(super) struct Menu {
+    // Enabled only when Android launched a drive from the Kanto picker.
+    pub pilot: bool,
+    leave: Option<LeaveDrive>,
     pub open: bool,
     row: u8,
-    confirm_reset: bool,
+    confirming: bool,
     epoch: u32,
     pub file: Option<PathBuf>,
     pub prefs: Preferences,
@@ -99,8 +108,17 @@ pub(super) struct Menu {
 }
 
 impl Menu {
+    pub fn pilot_actions(&self) -> bool {
+        #[cfg(feature = "debug-api")]
+        if self.agent_backup.is_some() {
+            return false;
+        }
+        self.pilot
+    }
+
     pub fn cancel_confirmation(&mut self) {
-        self.confirm_reset = false;
+        self.leave = None;
+        self.confirming = false;
     }
 
     #[cfg(feature = "debug-api")]
@@ -108,7 +126,7 @@ impl Menu {
         debug_api::MenuState {
             row: self.open.then_some(self.row),
             local: self.open && self.agent_backup.is_none(),
-            confirming: self.confirm_reset,
+            confirming: self.confirming,
             lower_panel,
             msaa: self.prefs.graphics.msaa,
             af: self.prefs.graphics.af,
@@ -128,7 +146,8 @@ impl Menu {
             fps_limit: self.prefs.fps_limit,
             fov_percent: self.prefs.fov_percent,
             chase_percent: self.prefs.chase_percent,
-            confirm_reset: self.confirm_reset,
+            confirming: self.confirming,
+            pilot_actions: self.pilot_actions(),
         })
     }
 
@@ -181,7 +200,7 @@ impl Client {
         self.pan = Default::default();
         self.menu.open = paused;
         self.menu.row = 0;
-        self.menu.confirm_reset = false;
+        self.menu.cancel_confirmation();
         self.menu.epoch = self.menu.epoch.wrapping_add(1);
         self.input = Default::default();
         self.selector = Default::default();
@@ -203,11 +222,14 @@ impl Client {
     }
 
     pub(super) fn menu_tap(&mut self, row: u8, delta: i8) {
-        if !self.local_menu_allowed() || !self.menu.open || row >= PauseView::ROWS {
+        if !self.local_menu_allowed()
+            || !self.menu.open
+            || row >= PauseView::rows(self.menu.pilot_actions())
+        {
             return;
         }
         if row != self.menu.row {
-            self.menu.confirm_reset = false;
+            self.menu.confirming = false;
         }
         self.menu.row = row;
         self.menu_button(match delta {
@@ -230,6 +252,13 @@ impl Client {
         }
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub(super) fn take_leave_drive(&mut self) -> Option<LeaveDrive> {
+        let request = self.menu.leave.take()?;
+        (self.menu.open && self.menu.pilot_actions() && self.local_menu_allowed())
+            .then_some(request)
+    }
+
     fn apply_menu(&mut self, button: MenuButton) {
         use MenuButton::*;
         if button == Start {
@@ -243,12 +272,13 @@ impl Client {
             return;
         }
         match button {
-            Back if self.menu.confirm_reset => self.menu.confirm_reset = false,
+            Back if self.menu.confirming => self.menu.confirming = false,
             Back => self.set_pause(false),
             Up | Down => {
-                self.menu.confirm_reset = false;
-                let step = if button == Up { PauseView::ROWS - 1 } else { 1 };
-                self.menu.row = (self.menu.row + step) % PauseView::ROWS;
+                self.menu.confirming = false;
+                let rows = PauseView::rows(self.menu.pilot_actions());
+                let step = if button == Up { rows - 1 } else { 1 };
+                self.menu.row = (self.menu.row + step) % rows;
             }
             Left | Right | Accept => match self.menu.row {
                 0 if button == Accept => self.set_pause(false),
@@ -277,15 +307,24 @@ impl Client {
                     button == Left,
                 ),
                 PauseView::RESET_ROW if button == Accept => {
-                    if self.menu.confirm_reset {
+                    if self.menu.confirming {
                         self.sim.reset();
                         self.camera.center();
                         self.set_pause(false);
                     } else {
-                        self.menu.confirm_reset = true;
+                        self.menu.confirming = true;
                     }
                 }
-                PauseView::RESET_ROW => self.menu.confirm_reset = false,
+                PauseView::CHANGE_ROUTE_ROW if button == Accept && self.menu.pilot_actions() => {
+                    self.menu.leave = Some(LeaveDrive::ChangeRoute);
+                }
+                PauseView::EXIT_ROW if button == Accept && self.menu.pilot_actions() => {
+                    if self.menu.confirming {
+                        self.menu.leave = Some(LeaveDrive::ExitGame);
+                    }
+                    self.menu.confirming = !self.menu.confirming;
+                }
+                PauseView::RESET_ROW | PauseView::EXIT_ROW => self.menu.confirming = false,
                 _ => {}
             },
             Start => unreachable!(),
@@ -358,6 +397,39 @@ mod tests {
     }
 
     #[test]
+    fn pilot_actions_require_local_control_and_preserve_the_settings() {
+        let mut game = Client::default();
+        game.menu_button(Start);
+        game.menu_tap(PauseView::CHANGE_ROUTE_ROW, 0);
+        assert_eq!(game.menu.row, 0);
+        assert_eq!(game.take_leave_drive(), None);
+        game.menu.pilot = true;
+        game.menu.prefs.fps_limit = 60;
+        game.menu_button(Up);
+        assert_eq!(game.menu.row, PauseView::EXIT_ROW);
+        game.menu_button(Accept);
+        assert!(game.menu.confirming);
+        assert_eq!(game.take_leave_drive(), None);
+        game.menu_button(Back);
+        assert!(game.paused() && !game.menu.confirming);
+        game.menu_button(Up);
+        game.menu_button(Accept);
+        assert_eq!(game.take_leave_drive(), Some(LeaveDrive::ChangeRoute));
+        assert_eq!(game.take_leave_drive(), None);
+        game.menu_tap(PauseView::EXIT_ROW, 0);
+        game.menu_tap(PauseView::EXIT_ROW, 0);
+        assert_eq!(game.take_leave_drive(), Some(LeaveDrive::ExitGame));
+        assert_eq!(game.menu.prefs.fps_limit, 60);
+        game.menu_tap(PauseView::CHANGE_ROUTE_ROW, 0);
+        game.stats.agent_control = true;
+        assert_eq!(game.take_leave_drive(), None);
+        game.stats.agent_control = false;
+        game.menu_tap(PauseView::CHANGE_ROUTE_ROW, 0);
+        game.suspend();
+        assert_eq!(game.take_leave_drive(), None);
+    }
+
+    #[test]
     fn reset_is_explicit_and_cancellable() {
         let mut game = Client::default();
         game.sim.teleport(720., 18.);
@@ -365,13 +437,13 @@ mod tests {
         game.menu_button(Up);
         assert_eq!(game.menu.row, PauseView::RESET_ROW);
         game.menu_button(Accept);
-        assert!(game.menu.confirm_reset);
+        assert!(game.menu.confirming);
         game.menu_button(Back);
-        assert!(game.paused() && !game.menu.confirm_reset);
+        assert!(game.paused() && !game.menu.confirming);
         assert_eq!(game.sim.car.speed, 18.);
         game.menu_tap(PauseView::RESET_ROW, 0);
         game.menu_tap(2, 1);
-        assert!(!game.menu.confirm_reset);
+        assert!(!game.menu.confirming);
         game.menu_tap(PauseView::RESET_ROW, 0);
         assert_eq!(game.sim.car.distance, 720.);
         game.menu_tap(PauseView::RESET_ROW, 0);
@@ -405,7 +477,7 @@ mod tests {
         }
         game.menu_tap(PauseView::ROWS, 0);
         assert_eq!(game.menu.row, 6);
-        assert!(game.paused() && !game.menu.confirm_reset);
+        assert!(game.paused() && !game.menu.confirming);
         assert_eq!(game.menu.prefs, Preferences::default());
     }
 
@@ -484,7 +556,9 @@ mod tests {
         game.menu.prefs.fps_limit = 30;
         game.menu.prefs.fov_percent = 150;
         let original = game.menu.prefs;
+        game.menu.pilot = true;
         game.menu.agent_backup = Some(original);
+        assert!(!game.menu.pilot_actions());
         for button in [Start, Up, Up, Right, Up, Right, Up, Right] {
             game.apply_menu(button);
         }

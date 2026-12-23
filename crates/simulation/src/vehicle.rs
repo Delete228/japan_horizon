@@ -69,6 +69,7 @@ struct Axle {
 impl Axle {
     fn new(s: &VehicleSpec, front: bool, wheels: &[Wheel]) -> Self {
         let f = s.front_fraction();
+        let radius = s.tire_radius(if front { 0 } else { 2 });
         let fraction = if front { f } else { 1. - f };
         let lock = if front { s.front_diff } else { s.rear_diff };
         // Transfer equal and opposite torques to the two driven wheels.
@@ -85,7 +86,7 @@ impl Axle {
             gravel_stiffness: if front { 1. } else { s.gravel_rear_stiffness },
             front,
             fraction,
-            wheel_inertia: WHEEL_INERTIA,
+            wheel_inertia: WHEEL_INERTIA * (radius / RADIUS).powi(2),
             differential,
             brake_rear_loss: if front { 0. } else { s.brake_rear_loss },
             spin_loss: s.spin_loss,
@@ -116,7 +117,7 @@ impl Axle {
             } else {
                 1. - s.brake_bias
             },
-            radius: s.wheel_radius_m,
+            radius,
             grip: if front { s.front_grip } else { s.rear_grip },
             cornering_grip: s.cornering_grip,
         }
@@ -145,19 +146,38 @@ pub struct Wheel {
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(test, derive(PartialEq))]
 struct Geometry {
+    body: [f32; 3],
     wheelbase: f32,
-    half_track: f32,
-    radius: f32,
+    half_track: [f32; 2],
+    radius: [f32; 2],
+    rest: [f32; 2],
     front_weight: f32,
     mass_to_inertia: f32,
 }
 
 impl Geometry {
     fn new(setup: &VehicleSpec) -> Self {
+        let half_track = [0, 2].map(|i| setup.axle_track(i) * 0.5);
+        let radius = [0, 2].map(|i| setup.tire_radius(i));
+        let widest_tire = (half_track[0] + setup.tire_width(0) * 0.5)
+            .max(half_track[1] + setup.tire_width(2) * 0.5);
         Self {
+            body: [
+                -setup
+                    .tail_m
+                    .max(setup.wheelbase_m * setup.front_weight + radius[1]),
+                setup
+                    .nose_m
+                    .max(setup.wheelbase_m * (1. - setup.front_weight) + radius[0]),
+                (setup.body_width_m * 0.5).max(widest_tire),
+            ],
             wheelbase: setup.wheelbase_m,
-            half_track: setup.track_m * 0.5,
-            radius: setup.wheel_radius_m,
+            half_track,
+            radius,
+            rest: [
+                static_load(true, setup) / setup.front_spring,
+                static_load(false, setup) / setup.rear_spring,
+            ],
             front_weight: setup.front_weight,
             mass_to_inertia: setup.mass_kg / setup.yaw_inertia_kg_m2,
         }
@@ -165,9 +185,9 @@ impl Geometry {
 
     fn hub(&self, i: usize) -> [f32; 2] {
         let right = if i.is_multiple_of(2) {
-            -self.half_track
+            -self.half_track[i / 2]
         } else {
-            self.half_track
+            self.half_track[i / 2]
         };
         let forward = self.wheelbase * (if i < 2 { 1. } else { 0. } - self.front_weight);
         [right, forward]
@@ -202,6 +222,10 @@ pub struct Car {
     pub lateral_accel: f32,
     pub(crate) pitch_bias: f32,
     pub(crate) roll_bias: f32,
+    /// Sprung displacement normal to the contact plane, positive upward.
+    pub heave_m: f32,
+    /// Filtered normal load per unit mass during side contact with a track rail.
+    pub(super) rail_load_mps2: f32,
     shift_time: f32,
     boost: f32,
     pulling_away: bool,
@@ -234,7 +258,17 @@ impl Car {
     }
 
     pub fn radius_m(&self) -> f32 {
-        self.geometry.radius
+        self.geometry.radius[1]
+    }
+
+    pub fn tire_radius(&self, i: usize) -> f32 {
+        self.geometry.radius[i / 2]
+    }
+
+    /// Signed rear and front distances along the forward axis and half width
+    /// in meters. The art and diagnostic layers read the same envelope as contact.
+    pub fn body_bounds(&self) -> [f32; 3] {
+        self.geometry.body
     }
 
     pub(super) fn mass_to_inertia(&self) -> f32 {
@@ -287,14 +321,9 @@ impl Car {
             ..Default::default()
         };
         for (i, w) in car.wheels.iter_mut().enumerate() {
-            w.omega = speed / setup.wheel_radius_m;
+            w.omega = speed / car.geometry.radius[i / 2];
             w.load = static_load(i < 2, setup);
-            w.compression = w.load
-                / if i < 2 {
-                    setup.front_spring
-                } else {
-                    setup.rear_spring
-                };
+            w.compression = car.geometry.rest[i / 2];
             w.load += aero_load(i < 2, speed, setup);
         }
         while car.gear < setup.gears.top() && car.shaft_rpm(setup) > setup.shift_up_rpm * 0.96 {
@@ -322,7 +351,10 @@ impl Car {
             _ => setup.front_fraction(),
         };
         let [fl, fr, rl, rr] = &self.wheels;
-        let sum = front * (fl.omega + fr.omega) + (1. - front) * (rl.omega + rr.omega);
+        // The front final reduction matches the smaller rolling circle.
+        let front_ratio = self.geometry.radius[0] / self.geometry.radius[1];
+        let sum =
+            front * front_ratio * (fl.omega + fr.omega) + (1. - front) * (rl.omega + rr.omega);
         sum.abs() * 0.5 * self.ratio(setup) * 60. / TAU
     }
 
@@ -786,7 +818,8 @@ impl Car {
             * transition(cmd.gas, 0.3, 0.95)
             * (1. - self.launch_slip);
         for axle in &mut axles {
-            axle.wheel_inertia += reflected * axle.fraction * 0.5;
+            axle.wheel_inertia +=
+                reflected * axle.fraction * 0.5 * (axle.radius / setup.wheel_radius_m).powi(2);
             axle.differential *= lock_fraction;
             axle.tread_blend = self.launch_slip;
         }
@@ -805,7 +838,8 @@ impl Car {
         // A limited-slip center coupling transfers equal and opposite
         // torque between axles to spin both pairs under load.
         let centre = if setup.drive == Drive::Awd {
-            let delta = (rl.omega + rr.omega - fl.omega - fr.omega) * 0.5;
+            let ratio = axles[0].radius / axles[1].radius;
+            let delta = (rl.omega + rr.omega - (fl.omega + fr.omega) * ratio) * 0.5;
             // Let the axles work independently at low speed. Tighten on
             // fast paved exits while retaining slip on loose surfaces.
             let grip = 1. - loose_fraction;
@@ -830,10 +864,11 @@ impl Car {
             let share = axle_weight(front, setup);
             let drive_transfer = if front { centre } else { -centre };
             let transfer = mass * setup.cg_height_m * self.forward_accel / (2. * setup.wheelbase_m);
-            let lateral = mass * setup.cg_height_m * share * self.lateral_accel / (setup.track_m);
+            let track = 2. * self.geometry.half_track[i / 2];
+            let lateral = mass * setup.cg_height_m * share * self.lateral_accel / track;
             let load = static_load(front, setup)
                 + if front { -transfer } else { transfer }
-                + sign * (share * reaction / setup.track_m - lateral);
+                + sign * (share * reaction / track - lateral);
             w.suspend(clamp_load(load, mass), axle, mass, sign);
             // Apply aerodynamic load directly at the contact. The mechanical
             // travel limit must not cap tire capacity as airspeed rises.
@@ -848,8 +883,9 @@ impl Car {
             // Decouple the driven rear axle progressively under handbrake.
             // The front axle of an AWD car can still pull it out of the slide.
             let coupled = 0.5 * axle.fraction * (1. - handbrake);
-            let drive = torque * coupled - sign * axle.differential + drive_transfer;
-            let brake = service * axle.brake_bias + drag * coupled;
+            let reduction = axle.radius / setup.wheel_radius_m;
+            let drive = (torque * coupled + drive_transfer) * reduction - sign * axle.differential;
+            let brake = service * axle.brake_bias + drag * coupled * reduction;
             // Negative camber helps the loaded outside tire in a turn. Excess
             // static camber reduces contact on straights. Caster adds camber
             // as the front wheels turn, relative to the standard 5° geometry.
@@ -887,13 +923,15 @@ impl Car {
             moment += along * l - across * f;
         }
         let w = &self.wheels;
-        self.pitch_bias =
-            (w[2].compression + w[3].compression - w[0].compression - w[1].compression) * 0.5
-                / setup.wheelbase_m
-                + 0.004;
-        self.roll_bias =
-            (w[1].compression + w[3].compression - w[0].compression - w[2].compression) * 0.25
-                / self.geometry.half_track;
+        // Each mesh is authored at its own static ride height. Resolve
+        // only departures from equilibrium, including unequal axle rates.
+        let front = (w[0].compression + w[1].compression) * 0.5 - self.geometry.rest[0];
+        let rear = (w[2].compression + w[3].compression) * 0.5 - self.geometry.rest[1];
+        self.heave_m = -(front * setup.front_weight + rear * (1. - setup.front_weight));
+        self.pitch_bias = (rear - front) / setup.wheelbase_m;
+        self.roll_bias = ((w[1].compression - w[0].compression) / self.geometry.half_track[0]
+            + (w[3].compression - w[2].compression) / self.geometry.half_track[1])
+            * 0.25;
         fx -= self.speed * self.speed.abs() * setup.drag
             + (self.speed * 10.).clamp(-1., 1.) * setup.rolling_n;
         self.forward_accel = fx / mass;

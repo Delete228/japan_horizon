@@ -19,3 +19,15 @@ Avoid full-screen pixellation and artificial limits on visibility for stylistic 
 Real lots vary in depth, shape and orientation to the road. Artists create families of facades, materials, roofs, shopfronts and details so each street can retain its character without modelling every building by hand. The world compiler should account for available geometry, building use and local character. Artists should be able to replace generated buildings with custom landmarks.
 
 Drivers should recognise a district from its silhouettes and street layout even with sign text hidden. Start by [checking for repetitive windows](RESEARCH.md#r-001) on the fictional map. Compiling real districts remains part of the [roadmap](../../PLAN.md). See the [world architecture](../../ARCHITECTURE.md#world) for the design.
+
+## AD-003
+
+**Close reconstruction on request · 23 December 2026 · Accepted · Selected places**
+
+In Akihabara, a plausible floor area hid a quarter-turn error at Yodobashi. A missing forecourt changed the approach as much as the building itself. A driver should recognise where to turn and what opens up ahead. Adopt the [place review](authoring/PLACE_REVIEW.md) for future close reconstructions. Agents collect references, compare the core with mapped geometry and street views, and check the result from the road. Keep the freedom to compress the surrounding world. The maintainer judges recognition on the drive.
+
+## AD-004
+
+**Agent-led world authoring · 23 December 2026 · Accepted direction · Entire world**
+
+The Akihabara test exposed identical shop windows across unrelated tenants. Independent random changes to every pane would create visual noise and weaken the character of an office tower. Use [building-specific variation](../../ART_DIRECTION.md#author-a-district) and preserve intentional repetition. Generators assist the first pass. Agents select and refine the buildings, streets and terrain together, then review what the driver sees in both directions. The maintainer judges the resulting drive.

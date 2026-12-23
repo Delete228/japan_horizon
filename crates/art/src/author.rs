@@ -217,15 +217,21 @@ pub fn load(root: &Path) -> Result<Pack, String> {
 }
 
 pub fn pack(art: &Pack) -> Vec<u8> {
+    // Keep the previous byte layout until a dedicated Rally GLB is supplied.
+    let (header, bodies) = if art.bodies[RALLY].is_empty() {
+        (JHA1, &art.bodies[..LEGACY_BODY_COUNT])
+    } else {
+        (JHA2, art.bodies.as_slice())
+    };
     let mut data = bytemuck::cast_slice::<_, u8>(&art.styles).to_vec();
-    for v in std::iter::once(&art.prop).chain(&art.bodies) {
+    for v in std::iter::once(&art.prop).chain(bodies) {
         data.extend((v.len() as u32).to_le_bytes());
         data.extend_from_slice(bytemuck::cast_slice(v));
     }
     for mip in &art.mips {
         data.extend_from_slice(mip);
     }
-    let mut bytes = MAGIC.to_vec();
+    let mut bytes = header.to_vec();
     bytes.extend(miniz_oxide::deflate::compress_to_vec_zlib(&data, 3));
     bytes
 }

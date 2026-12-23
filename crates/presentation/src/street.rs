@@ -61,9 +61,11 @@ impl Street {
             }
         }
         journey::guidance(mesh, sim);
-        journey::trains(mesh, sim);
-        journey::scenery(mesh, sim);
-        self.gravel(mesh, sim);
+        if sim.track.pilot.is_none() {
+            journey::trains(mesh, sim);
+            journey::scenery(mesh, sim);
+            self.gravel(mesh, sim);
+        }
         mesh.layer = previous;
     }
 

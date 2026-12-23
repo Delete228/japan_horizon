@@ -63,6 +63,7 @@ pub struct District {
     pub plots: Vec<Plot>,
     pub posts: Vec<[f32; 2]>,
     pub props: Vec<Prop>,
+    pub(crate) walls: Vec<crate::pilot::Wall>,
     pub(crate) fixtures: Vec<[f32; 4]>,
 }
 
@@ -445,7 +446,64 @@ impl District {
             kind: Harbor,
             shape: Shape::Flyover,
         });
-        let mut world = Self {
+        let mut world = Self::from_roads(roads);
+        world.build_rails();
+        world.populate();
+        world.scenery();
+        world
+    }
+
+    pub(crate) fn pilot(kind: crate::Pilot, points: &[Point]) -> Self {
+        let mut roads = Vec::new();
+        if kind == crate::Pilot::Akihabara {
+            for street in &crate::akiba::plan().roads {
+                for pair in street.points.windows(2) {
+                    let point = |[x, n]: [f32; 2]| [x, -n];
+                    roads.push(Road {
+                        a: point(pair[0]),
+                        b: point(pair[1]),
+                        half_width: street.width * 0.5,
+                        kind: RoadKind::Electric,
+                        shape: Shape::Lane,
+                    });
+                }
+            }
+        } else {
+            for pair in points.windows(2) {
+                let a = pair[0];
+                let b = pair[1];
+                roads.push(Road {
+                    a: [a.x, a.z],
+                    b: [b.x, b.z],
+                    half_width: a.half_width,
+                    kind: RoadKind::Pass,
+                    shape: Shape::Lane,
+                });
+                // The paved strip takes precedence in wheel_surfaces. Sweep
+                // gravel inward from the outer rail, overlapping the shoulder
+                // so the existing tire blend also covers both tapers.
+                let extra = kind.apron(a.distance).max(kind.apron(b.distance));
+                if extra > 0. {
+                    let radius = 0.5 * extra + 0.5;
+                    let center = |p: Point| {
+                        let r = p.half_width + kind.apron(p.distance) - radius;
+                        [p.x + p.yaw.cos() * r, p.z + p.yaw.sin() * r]
+                    };
+                    roads.push(Road {
+                        a: center(a),
+                        b: center(b),
+                        half_width: radius,
+                        kind: RoadKind::Gravel,
+                        shape: Shape::Lane,
+                    });
+                }
+            }
+        }
+        Self::from_roads(roads)
+    }
+
+    fn from_roads(roads: Vec<Road>) -> Self {
+        Self {
             index: index::Index::build(&roads),
             roads,
             rails: Vec::new(),
@@ -453,12 +511,9 @@ impl District {
             posts: Vec::new(),
             props: Vec::new(),
             fixtures: Vec::new(),
+            walls: Vec::new(),
             fences: Vec::new(),
-        };
-        world.build_rails();
-        world.populate();
-        world.scenery();
-        world
+        }
     }
 
     /// Distance to the nearest district road. Negative on the driving surface.
@@ -625,7 +680,9 @@ impl Simulation {
     /// The deck tangent for gravity, contact shadow and wheel presentation.
     pub fn ground(&self) -> Point {
         let p = self.track.sample(self.car.distance);
-        if self.car.x < JOIN {
+        if self.track.pilot == Some(crate::Pilot::Akihabara) {
+            crate::pilot::city_ground(p, &self.car)
+        } else if self.track.pilot.is_none() && self.car.x < JOIN {
             District::contact(p, &self.car)
         } else {
             p
@@ -633,11 +690,12 @@ impl Simulation {
     }
 
     pub fn road_kind(&self) -> Option<RoadKind> {
-        (self.car.x < JOIN).then(|| self.track.district.nearest(self.car.x, self.car.z).0.kind)
+        (self.track.pilot.is_none() && self.car.x < JOIN)
+            .then(|| self.track.district.nearest(self.car.x, self.car.z).0.kind)
     }
 
     pub fn travel(&mut self, kind: RoadKind, speed: f32) {
-        if !speed.is_finite() {
+        if self.track.pilot.is_some() || !speed.is_finite() {
             return;
         }
         let [x, z, yaw] = kind.start(&self.track.district);
@@ -645,6 +703,20 @@ impl Simulation {
     }
 
     pub fn next_destination(&mut self) {
+        if let Some(kind) = self.track.pilot {
+            let stops: &[f32] = match kind {
+                crate::Pilot::Akihabara => &[170., 385., 439., 474., 558.],
+                crate::Pilot::HarunaB2 | crate::Pilot::HarunaB2Wide => {
+                    &[592., 1682., 2082., 2542., crate::Pilot::TAKANE_M, 5422.]
+                }
+                crate::Pilot::HarunaA | crate::Pilot::HarunaB => {
+                    &[1000., 2090., 2550., 3070., 4500., 5950.]
+                }
+            };
+            let next = stops.iter().copied().find(|d| *d > self.car.distance + 2.);
+            self.teleport(next.unwrap_or(0.), 0.);
+            return;
+        }
         let i = RoadKind::ALL
             .iter()
             .position(|&k| Some(k) == self.road_kind());
@@ -708,6 +780,7 @@ impl District {
         use collision::{CONTACT_MARGIN, Contact};
         let deck = Some(Self::on_flyover(c.x, c.y, c.z));
         if Self::free_boundary(c.x, c.z).0 < -5. || self.closest(c.x, c.z, deck).1 < -5. {
+            c.rail_load_mps2 = 0.;
             *touching = false;
             return false;
         }
@@ -741,7 +814,9 @@ impl District {
                 count += 1;
             }
         }
-        collision::apply(c, &mut contacts[..count], clearance, touching)
+        let impact = collision::apply(c, &mut contacts[..count], clearance, touching);
+        collision::rail_rub(c, &contacts[..count], clearance);
+        impact
     }
 }
 

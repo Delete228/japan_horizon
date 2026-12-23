@@ -22,7 +22,7 @@ A later edit is applied to the final exported site, even when an earlier map dir
 
 ## Whole area
 
-**Offline project review.** The maintainer selects one connected place, a boundary with any exclusions, the objects to change and reference views. Collect complete buildings, spans, supporting structures and attached details across intersecting windows. Include read-only context out to the next unchanged connections and all nearby clearance volumes. A boundary selects candidates. The reviewed ID list controls substitution.
+**Offline project review.** The maintainer can name one connected place. For a close match, follow the [place review](PLACE_REVIEW.md). The team derives the boundary, exclusions, proposed objects and reference views from available evidence and any specific directions. Collect complete buildings, spans, supporting structures and attached details across intersecting windows. Include read-only context out to the next unchanged connections and all nearby clearance volumes. A boundary selects candidates. The reviewed ID list controls substitution.
 
 | Place | What to include | What stays independent |
 | --- | --- | --- |

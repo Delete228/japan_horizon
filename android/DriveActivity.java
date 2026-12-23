@@ -30,6 +30,23 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
     private Presentation panel;
     private int frameLimit;
 
+    // Only the separate local APK accepts an authored drive at startup.
+    public String pilotId() {
+        if (!"org.japanhorizon.kanto".equals(getPackageName())) return null;
+        return getIntent().getStringExtra("pilot");
+    }
+
+    // Keep the picker underneath the drive unless the player confirms Exit.
+    public void finishPilot(final boolean exitGame) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || isDestroyed() || pilotId() == null) return;
+                if (exitGame) finishAffinity();
+                else finish();
+            }
+        });
+    }
+
     // Called by android_main on a preference change, even on single-screen devices.
     public void setFrameLimit(final int fps) {
         runOnUiThread(new Runnable() {
@@ -167,19 +184,21 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int HEADER = 26, LOOKAHEAD = 256, ROUTE = 0xffccff3f;
         private final float[] data = new float[HEADER + 2 * LOOKAHEAD];
         private final Path navigation = new Path();
-        // Same layout as panel.rs. MENU = 0 shows the map, 1..8 selects a row.
-        private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, RESET = 17, AGENT = 18;
+        // Same layout as panel.rs. MENU = 0 shows the map, otherwise a one-based row.
+        private static final int MENU = 13, MSAA = 14, AF = 15, AUDIO = 16, CONFIRM = 17, AGENT = 18;
         private static final int FPS_LIMIT = 19, SPEED_FOV = 20, CHASE_LAG = 21;
         // Palette and packed geometry come from panel.rs. Build paths once;
         // only the active route and the world-to-screen transform change.
+        private static final int AKIBA = 17;
         private static final int[] ROAD = {
             0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5,
             0xff66b9b6, 0xffb4895e, 0xffff719d, 0xffffd46b, 0xff69dbff, 0xffb9dd77, 0xffe69259,
-            0xffc2a2ff, 0xffcedfff, 0xffffcc83
+            0xffc2a2ff, 0xffcedfff, 0xffffcc83, MINT, 0xffc2a2ff, 0xffc2a2ff, 0xffffb26b, 0xffffb26b
         };
         private static final String[] AREA = {
             "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "HILL", "PROVING GROUND",
-            "GRAVEL PAD", "ARCADE", "TEMPLE", "HARBOR", "FIELDS", "TRAIL", "PASS", "SUMMIT", "BEACH"
+            "GRAVEL PAD", "ARCADE", "TEMPLE", "HARBOR", "FIELDS", "TRAIL", "PASS", "SUMMIT", "BEACH",
+            "AKIHABARA", "HARUNA A", "HARUNA B", "HARUNA B2", "HARUNA B2 WIDE"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {
@@ -190,26 +209,45 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         }
 
         private final Path circuit = new Path(), bridge = new Path(), arrow = new Path();
-        private final Path markings = new Path(), grid = new Path();
+        private final Path markings = new Path(), grid = new Path(), guide = new Path();
+        private int scene = -1;
         private final Path buildings = new Path(), fences = new Path(), water = new Path();
+        private final Path bay = new Path();
         private final Path flyover = new Path(), landmarks = new Path(), sand = new Path();
         private float flyoverWidth;
         private final ArrayList<Street> streets = new ArrayList<>();
         private float zoom;
         private long previousFrame;
 
-        private void buildMap(float[] points) {
-            // Follow both edges around the variable-width skidpad.
-            int n = (int) points[0];
+        private void landmark(float x, float z) {
+            landmarks.moveTo(x, z - 7);
+            landmarks.lineTo(x + 7, z);
+            landmarks.lineTo(x, z + 7);
+            landmarks.lineTo(x - 7, z);
+            landmarks.close();
+        }
+
+        private void buildMap(float[] points, int nextScene) {
+            scene = nextScene;
+            previousFrame = 0;
+            streets.clear();
+            for (Path path : new Path[] {circuit, bridge, markings, grid, guide, buildings,
+                    fences, water, flyover, landmarks, sand, bay}) {
+                path.rewind();
+            }
+            // An open pass returns along the other edge, never across the valley.
+            boolean open = points[0] < 0;
+            int n = Math.abs((int) points[0]);
+            int last = open ? n - 1 : n;
             boolean onBridge = false;
-            for (int side = 1; side >= -1; side -= 2) {
-                for (int j = 0; j <= n; j++) {
-                    int i = 1 + 5 * ((side > 0 ? j : n - j) % n);
+            for (int side = 1; n > 0 && side >= -1; side -= 2) {
+                for (int j = 0; j <= last; j++) {
+                    int i = 1 + 5 * ((side > 0 ? j : last - j) % n);
                     float x = points[i], z = points[i+1];
                     float sx = x + side * points[i+2], sz = z + side * points[i+3];
                     if (side == 1 && j == 0) circuit.moveTo(sx, sz);
                     else circuit.lineTo(sx, sz);
-                    if (side < 0 || j == n) continue;
+                    if (open || side < 0 || j == n) continue;
                     if (points[i+4] > 4) {
                         if (!onBridge) bridge.moveTo(x, z);
                         else bridge.lineTo(x, z);
@@ -219,7 +257,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     else if (j % 9 <= 4) markings.lineTo(x, z);
                 }
             }
-            circuit.close();
+            if (n > 0) circuit.close();
             for (int i = 1 + 5 * n; i + 5 < points.length; i += 6) {
                 int kind = (int) points[i];
                 float width = points[i+1];
@@ -235,13 +273,18 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     buildings.lineTo(x - dx + wz, z - dz - wx);
                     buildings.lineTo(x - dx - wz, z - dz + wx);
                     buildings.close();
-                    if (kind == -5) {
-                        landmarks.moveTo(x, z - 7);
-                        landmarks.lineTo(x + 7, z);
-                        landmarks.lineTo(x, z + 7);
-                        landmarks.lineTo(x - 7, z);
-                        landmarks.close();
-                    }
+                    if (kind == -5) landmark(x, z);
+                    continue;
+                }
+                if (kind == -9 || kind == -11) {
+                    Path polygon = kind == -9 ? buildings : bay;
+                    if (width > 0) polygon.moveTo(points[i+2], points[i+3]);
+                    polygon.lineTo(points[i+4], points[i+5]);
+                    if (width < 0) polygon.close();
+                    continue;
+                }
+                if (kind == -10) {
+                    landmark(points[i+2], points[i+3]);
                     continue;
                 }
                 if (kind == -2) {
@@ -252,6 +295,19 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 if (kind == -3 || kind == -6) {
                     Path surface = kind == -3 ? water : sand;
                     surface.addRect(points[i+2], points[i+3], points[i+4], points[i+5], Path.Direction.CW);
+                    continue;
+                }
+                if (kind == -7) {
+                    water.moveTo(points[i+2], points[i+3]);
+                    water.lineTo(points[i+4], points[i+5]);
+                    water.lineTo(points[i+4], width);
+                    water.lineTo(points[i+2], width);
+                    water.close();
+                    continue;
+                }
+                if (kind == -8) {
+                    if (guide.isEmpty()) guide.moveTo(points[i+2], points[i+3]);
+                    guide.lineTo(points[i+4], points[i+5]);
                     continue;
                 }
                 if (kind == -4) {
@@ -272,7 +328,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                 street.path.moveTo(points[i+2], points[i+3]);
                 street.path.lineTo(points[i+4], points[i+5]);
             }
-            for (float x = START; x > FINISH; x -= 16) {
+            for (float x = START; !open && n > 0 && x > FINISH; x -= 16) {
                 markings.moveTo(x, 0);
                 markings.lineTo(x - 7, 0);
             }
@@ -355,7 +411,8 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             // Show more road at speed. Filter only zoom so even a fast spin
             // or teleport never separates the car marker from its location.
             long now = getDrawingTime();
-            float target = (bottom - 96) / (190 + Math.min(300, data[9]) * 1.5f);
+            float range = scene == AKIBA ? 115 : 190;
+            float target = (bottom - 96) / (range + Math.min(300, data[9]) * 1.5f);
             float blend = 1 - (float) Math.exp((previousFrame - now) / 300.0);
             zoom = previousFrame == 0 ? target : zoom + (target - zoom) * blend;
             previousFrame = now;
@@ -389,7 +446,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             stroke(c, fences, 0xffbc8668, 2 / zoom);
             stroke(c, circuit, BG, 5 / zoom);
             ink.setStyle(Paint.Style.FILL);
-            ink.setColor(ROAD[0]);
+            ink.setColor(ROAD[scene > AKIBA ? scene : 0]);
             c.drawPath(circuit, ink);
             // Draw all borders before the surfaces so intersections stay open.
             ink.setStrokeCap(Paint.Cap.ROUND);
@@ -400,17 +457,25 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     ink.setStrokeCap(s.width < 0 ? Paint.Cap.BUTT : Paint.Cap.ROUND);
                     float width = Math.abs(s.width);
                     if (layer == 0) stroke(c, s.path, BG, width + 5 / zoom);
-                    else stroke(c, s.path, ROAD[s.kind], width);
+                    else stroke(c, s.path, scene == AKIBA ? 0xff8396b0 : ROAD[s.kind], width);
                 }
             }
             ink.setStrokeCap(Paint.Cap.BUTT);
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(0xff8396b0);
+            c.drawPath(bay, ink);
             stroke(c, flyover, BG, flyoverWidth + 6 / zoom);
             stroke(c, flyover, 0xfff2f9ff, flyoverWidth);
             stroke(c, bridge, BG, 16 + 6 / zoom);
             stroke(c, bridge, 0xfff2f9ff, 16);
             stroke(c, markings, 0x88091c32, 1.7f / zoom);
-            gate(c, START, MINT, "START");
-            gate(c, FINISH, ROAD[1], "FINISH");
+            if (scene == 0) {
+                gate(c, START, MINT, "START");
+                gate(c, FINISH, ROAD[1], "FINISH");
+            } else if (scene == AKIBA && data[SAMPLES] == 0) {
+                stroke(c, guide, BG, 7 / zoom);
+                stroke(c, guide, MINT, 4 / zoom);
+            }
             if (data[SAMPLES] > 0) {
                 navigation.rewind();
                 navigation.moveTo(data[0], data[1]);
@@ -450,22 +515,33 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             }
         }
 
+        private static final int RESET_ROW = 7, EXIT_ROW = 9;
         private static final String[] ACTIONS = {
-            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "FPS limit", "Speed FOV", "Chase lag", "Return to start"
+            "Resume", "Anti-aliasing", "Anisotropy", "Sound", "FPS limit", "Speed FOV", "Chase lag",
+            "Return to start", "Change route", "Exit game"
         };
         private static final String[] HINTS = {
             "", "MSAA · Object edges", "Textures viewed at an angle", "Engine and tires",
             "Maximum frames per second", "View widening at speed", "Delay when following a slide", ""
         };
         private static final int AMBER = 0xffffcc6a;
-        private static final float MENU_TOP = 0.125f, PITCH = 0.102f, GAP = 7;
+        private static final float MENU_TOP = 0.125f, GAP = 7;
         private int pressedRow = -1, pressedDelta;
+
+        // Match PauseView. The agent and the regular game keep eight rows.
+        private int menuRows() {
+            return data[12] >= AKIBA && data[AGENT] == 0 ? ACTIONS.length : RESET_ROW + 1;
+        }
+
+        private float menuPitch() {
+            return panelHeight() * 0.816f / menuRows();
+        }
 
         private int hitRow(float x, float y) {
             if (x < 26 || x >= 874 || y < 0) return -1;
-            float pitch = panelHeight() * PITCH;
+            float pitch = menuPitch();
             int row = (int) (y / pitch);
-            return row < ACTIONS.length && y - row * pitch < pitch - GAP ? row : -1;
+            return row < menuRows() && y - row * pitch < pitch - GAP ? row : -1;
         }
 
         private float panelScale() {
@@ -482,7 +558,7 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             float x = (e.getX() - getWidth() * .5f) / scale + 450;
             float y = (e.getY() - getHeight() * .5f) / scale + h * (.5f - MENU_TOP);
             int row = hitRow(x, y);
-            int delta = row > 0 && row < ACTIONS.length - 1 && x >= 554
+            int delta = row > 0 && row < RESET_ROW && x >= 554
                     ? (x < 655 ? -1 : x >= 762 ? 1 : 0) : 0;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -531,23 +607,24 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             label(c, "Paused", 98, header + 17, 49, TEXT);
             ink.setTextAlign(Paint.Align.RIGHT);
             label(c, AREA[area], 864, header + 8, 24, ROAD[area]);
-            float pitch = h * PITCH;
-            for (int i = 0; i < ACTIONS.length; i++) {
+            float pitch = menuPitch();
+            for (int i = 0; i < menuRows(); i++) {
                 float top = h * MENU_TOP + i * pitch;
                 float mid = top + (pitch - GAP) / 2;
                 boolean selected = i + 1 == data[MENU];
-                boolean resetRow = i == ACTIONS.length - 1;
-                boolean reset = resetRow && data[RESET] != 0;
+                boolean destructive = i == RESET_ROW || i == EXIT_ROW;
+                boolean confirm = selected && destructive && data[CONFIRM] != 0;
                 boolean enabled = !(i == 1 && data[MSAA] == 0 || i == 2 && data[AF] == 0);
-                int accent = reset ? AMBER : MINT;
-                int fg = selected ? BG : resetRow ? AMBER : TEXT;
+                int accent = confirm ? AMBER : MINT;
+                int fg = selected ? BG : destructive ? AMBER : TEXT;
                 int sub = selected ? 0xff204b50 : SOFT;
                 ink.setColor(selected ? accent : TILE);
                 c.drawRoundRect(26, top, 874, top + pitch - GAP, 15, 15, ink);
                 ink.setTextAlign(Paint.Align.LEFT);
-                if (i == 0 || resetRow) {
-                    label(c, reset ? "Confirm reset" : ACTIONS[i], 60, mid + 11, 32, fg);
-                    if (reset) {
+                if (i == 0 || i >= RESET_ROW) {
+                    String title = confirm ? (i == EXIT_ROW ? "Confirm exit" : "Confirm reset") : ACTIONS[i];
+                    label(c, title, 60, mid + 11, 32, fg);
+                    if (confirm) {
                         ink.setTextAlign(Paint.Align.RIGHT);
                         label(c, "Press again", 838, mid + 9, 24, fg);
                     } else {
@@ -555,8 +632,12 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
                     }
                     continue;
                 }
-                label(c, ACTIONS[i], 60, mid - 3, 28, fg);
-                label(c, HINTS[i], 60, mid + 21, 19, sub);
+                if (pitch >= 61) {
+                    label(c, ACTIONS[i], 60, mid - 3, 28, fg);
+                    label(c, HINTS[i], 60, mid + 21, 19, sub);
+                } else {
+                    label(c, ACTIONS[i], 60, mid + 10, 28, fg);
+                }
                 ink.setTextAlign(Paint.Align.CENTER);
                 if (!enabled) {
                     label(c, "Unavailable", 708, mid + 9, 24, sub);
@@ -581,10 +662,11 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
             c.drawColor(BG);
             if (!readPanel(data)) return;
             if (data[MENU] == 0 || data[AGENT] != 0) pressedRow = -1;
-            if (data[MENU] == 0 && circuit.isEmpty()) {
+            int nextScene = data[12] >= AKIBA ? (int) data[12] : 0;
+            if (data[MENU] == 0 && scene != nextScene) {
                 float[] points = route();
                 if (points == null || points.length < 6) return;
-                buildMap(points);
+                buildMap(points, nextScene);
             }
             float scale = panelScale(), h = panelHeight();
             c.save();

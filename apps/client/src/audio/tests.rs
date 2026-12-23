@@ -413,3 +413,114 @@ fn skidpad_take() {
         std::fs::write(path, pcm).unwrap();
     }
 }
+
+#[test]
+fn opening_the_throttle_changes_color_at_fixed_rpm() {
+    // At the same shaft phase and RPM, scaling the coasting waveform alone
+    // cannot reproduce full load. Include all five at the same road speed.
+    for car in Base::PLAYABLE {
+        let mut a = Synth::new(48000);
+        let mut b = Synth::new(48000);
+        let free = Targets {
+            rpm: 3800.,
+            voice: Voice::for_car(car),
+            gear: 3,
+            ..Default::default()
+        };
+        let mut powers = [0.; 3];
+        for i in 0..24000 {
+            let x = a.next(free);
+            let y = b.next(Targets {
+                throttle: 1.,
+                load: 0.72,
+                ..free
+            });
+            if i >= 14400 {
+                powers[0] += x * x;
+                powers[1] += y * y;
+                powers[2] += x * y;
+            }
+        }
+        let [coast, load, cross] = powers;
+        let residual = 1. - cross * cross / (coast * load);
+        println!(
+            "{car:?} load vs coast {:.1} dB, residual {residual:.2}",
+            10. * (load / coast).log10()
+        );
+        assert!(load > 2. * coast && residual > 0.09);
+    }
+}
+
+#[test]
+fn sustained_slide_has_no_five_second_loop_or_fixed_whistle() {
+    let mut synth = Synth::new(48000);
+    let mut start = Vec::new();
+    let mut power = 0.;
+    let mut repeated = 0.;
+    // The old upper tread mode rang around 1.5 kHz. Look for persistent
+    // narrow lines over the steady part, excluding the initial attack.
+    let mut window = [0.; 2400];
+    for i in 0..7 * 48000 {
+        let x = synth
+            .layers(Targets {
+                rpm: 5000.,
+                speed_mps: 28.,
+                skid: 1.,
+                ..Default::default()
+            })
+            .1;
+        if (48000..96000).contains(&i) {
+            start.push(x);
+        } else if i >= 6 * 48000 {
+            power += x * x;
+            repeated += (start[i - 6 * 48000] - x).powi(2);
+            if i < 6 * 48000 + window.len() {
+                window[i - 6 * 48000] = x;
+            }
+        }
+    }
+    assert!(power > 0.5 && repeated > power);
+    // Contiguous 20 Hz bins. Check that no single one dominates a 50 ms window.
+    let power: f32 = window.iter().map(|x| x * x).sum();
+    for hz in (500..=2000).step_by(20) {
+        let (mut re, mut im) = (0., 0.);
+        for (i, x) in window.iter().enumerate() {
+            let (s, c) = (std::f32::consts::TAU * hz as f32 * i as f32 / 48000.).sin_cos();
+            re += x * c;
+            im += x * s;
+        }
+        assert!(2. * (re * re + im * im) / (window.len() as f32 * power) < 0.18);
+    }
+}
+
+#[test]
+fn rolling_gravel_recovers_after_lock_or_spin() {
+    let mut a = Synth::new(48000);
+    let mut b = Synth::new(48000);
+    let rolling = Targets {
+        rpm: 2800.,
+        speed_mps: 18.,
+        gravel: 1.,
+        loose: 1.,
+        ..Default::default()
+    };
+    for _ in 0..12000 {
+        a.next(Targets {
+            skid: 1.,
+            spin: -1.,
+            ..rolling
+        });
+        b.next(Targets {
+            skid: 1.,
+            spin: 1.,
+            ..rolling
+        });
+    }
+    for _ in 0..48000 {
+        a.next(rolling);
+        b.next(rolling);
+    }
+    for _ in 0..2400 {
+        assert_eq!(a.next(rolling), b.next(rolling));
+    }
+}

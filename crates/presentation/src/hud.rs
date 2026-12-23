@@ -1,7 +1,7 @@
 pub(crate) mod atlas;
 use super::{PauseView, Stats, mesh::Mesh};
 use model::Input;
-use simulation::{District, RoadKind, Simulation};
+use simulation::{District, Pilot, RoadKind, Simulation, akiba};
 
 // 3x5 pixel lettering shared by the telemetry overlay and the number plate.
 fn glyph(c: char) -> u16 {
@@ -187,7 +187,17 @@ pub fn draw(
         7.,
         ink,
     );
-    if let Some(kind) = sim.road_kind() {
+    if let Some(pilot) = sim.track.pilot {
+        let name = match pilot {
+            Pilot::Akihabara => "AKIBA",
+            Pilot::HarunaA => "PASS A",
+            Pilot::HarunaB => "PASS B",
+            Pilot::HarunaB2 => "PASS B2",
+            Pilot::HarunaB2Wide => "B2 WIDE",
+        };
+        let scale = if name.len() > 6 { 2.75 } else { unit };
+        text(45., 73., name, scale, mint);
+    } else if let Some(kind) = sim.road_kind() {
         let (name, tint) = area(kind);
         text(45., 73., name, unit, tint);
     } else {
@@ -279,7 +289,7 @@ pub fn draw(
 }
 
 const PAUSE_TITLE: &str = "PAUSED";
-const PAUSE_OPTIONS: [&str; PauseView::RESET_ROW as usize] = [
+const PAUSE_OPTIONS: [&str; PauseView::PILOT_ROWS as usize] = [
     "RESUME",
     "ANTI-ALIASING",
     "ANISOTROPY",
@@ -287,8 +297,11 @@ const PAUSE_OPTIONS: [&str; PauseView::RESET_ROW as usize] = [
     "FPS LIMIT",
     "SPEED FOV",
     "CHASE LAG",
+    "RETURN TO START",
+    "CHANGE ROUTE",
+    "EXIT GAME",
 ];
-const RESET: &str = "RETURN TO START";
+const CONFIRM_EXIT: &str = "CONFIRM EXIT";
 const CONFIRM_RESET: &str = "CONFIRM RESET";
 const AGENT_NOTICE: &str = "AI AGENT IN CONTROL";
 
@@ -319,21 +332,24 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
         1.,
         MINT,
     );
-    let reset = if menu.confirm_reset {
-        CONFIRM_RESET
-    } else {
-        RESET
-    };
-    for (i, title) in PAUSE_OPTIONS.into_iter().chain([reset]).enumerate() {
-        let top = PauseView::row_top(i as u8) * h;
-        let height = PauseView::ROW_HEIGHT * h;
+    for (i, &title) in PAUSE_OPTIONS[..usize::from(PauseView::rows(menu.pilot_actions))]
+        .iter()
+        .enumerate()
+    {
+        let (top, height) = PauseView::row_bounds(i as u8, menu.pilot_actions);
+        let (top, height) = (top * h, height * h);
         let mid = top + 0.5 * height;
         let active = i == usize::from(menu.row);
-        let reset_row = i == PAUSE_OPTIONS.len();
-        let accent = if reset_row { AMBER } else { MINT };
+        let title = match i as u8 {
+            PauseView::RESET_ROW if active && menu.confirming => CONFIRM_RESET,
+            PauseView::EXIT_ROW if active && menu.confirming => CONFIRM_EXIT,
+            _ => title,
+        };
+        let destructive = matches!(i as u8, PauseView::RESET_ROW | PauseView::EXIT_ROW);
+        let accent = if destructive { AMBER } else { MINT };
         let fg = if active {
             NIGHT
-        } else if reset_row {
+        } else if destructive {
             AMBER
         } else {
             LIGHT
@@ -341,7 +357,7 @@ fn pause(m: &mut Mesh, w: f32, h: f32, s: f32, menu: PauseView, lower: bool) {
         let bg = if active { accent } else { 0x19283e };
         m.panel(0.23 * w, top, 0., 0.54 * w, height, bg);
         lettering(m, title, 0.255 * w, mid - 12.25 * s, 3.5 * s, fg);
-        if i == 0 || reset_row {
+        if i == 0 || i >= usize::from(PauseView::RESET_ROW) {
             label(
                 m,
                 ">",
@@ -461,7 +477,12 @@ const SAND: u32 = 0x634f41;
 fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
     let car = &sim.car;
     let (sin, cos) = car.yaw.sin_cos();
-    let zoom = 0.67 / (1. + car.speed.hypot(car.side_speed) * 0.012);
+    let close = if sim.track.pilot == Some(Pilot::Akihabara) {
+        1.38
+    } else {
+        0.67
+    };
+    let zoom = close / (1. + car.speed.hypot(car.side_speed) * 0.012);
     let origin = [146., bottom - 74.];
     let map = |x: f32, z: f32| {
         let (x, z) = (x - car.x, z - car.z);
@@ -478,9 +499,7 @@ fn navigator(m: &mut Mesh, sim: &Simulation, bottom: f32, s: f32) {
 
 const ROUTE: u32 = 0xccff3f;
 
-/// Map coordinates are logical HUD pixels. Only the instrument panel
-/// needs CPU clipping. The north-up atlas can use the whole framebuffer.
-fn geography(
+fn bay_geography(
     sim: &Simulation,
     [cx, cz]: [f32; 2],
     zoom: f32,
@@ -590,6 +609,82 @@ fn geography(
             if a.y < 4. { 0xabb8d1 } else { 0x63edc8 },
         );
     }
+}
+
+const SUGGESTED: u32 = 0x72ecd5;
+const CITY_STREET: u32 = 0x8396b0;
+const SHOP: u32 = 0x42546b;
+
+fn city_geography(map: impl Fn(f32, f32) -> [f32; 2], mut patch: impl FnMut([[f32; 2]; 4], u32)) {
+    let city = akiba::plan();
+    for pair in city.north_bank.windows(2) {
+        let [x, n] = pair[0];
+        let [u, v] = pair[1];
+        patch([map(x, -n), map(u, -v), map(u, 42.), map(x, 42.)], WATER);
+    }
+    // The ground plan keeps occupied bays under the railway solid.
+    // Convex footprints can have more than one clipped corner.
+    for b in &city.buildings {
+        let at = |i: usize| {
+            let [x, n] = b.footprint[i];
+            map(x, -n)
+        };
+        patch([at(0), at(1), at(2), at(3)], SHOP);
+        for i in 4..b.footprint.len() {
+            patch([at(0), at(i - 1), at(i), at(i)], SHOP);
+        }
+    }
+    patch(city.loading_bay.map(|[x, n]| map(x, -n)), CITY_STREET);
+    for &[x, n, r] in &city.junctions {
+        let at = |i: i32| {
+            let (sin, cos) = (i as f32 * std::f32::consts::PI / 8.).sin_cos();
+            map(x + r * cos, -n + r * sin)
+        };
+        for i in (0..16).step_by(2) {
+            patch([map(x, -n), at(i), at(i + 1), at(i + 2)], CITY_STREET);
+        }
+    }
+}
+
+fn map_surface(
+    sim: &Simulation,
+    [cx, cz]: [f32; 2],
+    zoom: f32,
+    radius: f32,
+    map: impl Fn(f32, f32) -> [f32; 2],
+    mut patch: impl FnMut([[f32; 2]; 4], u32),
+) {
+    let city = sim.track.pilot == Some(Pilot::Akihabara);
+    if city {
+        city_geography(&map, &mut patch);
+    } else if sim.track.pilot.is_none() {
+        bay_geography(sim, [cx, cz], zoom, radius, &map, &mut patch);
+    } else {
+        // Share the normal at each station. Trace each side independently
+        // so a pullout adds space only on its own side of the pass.
+        let widths = |p| [-1., 1.].map(|side| sim.track.edge_width(p, side).max(1.1 / zoom));
+        let edges = |p: simulation::Point, [left, right]: [f32; 2]| {
+            let (sin, cos) = p.yaw.sin_cos();
+            [-left, right].map(|r| map(p.x + r * cos, p.z + r * sin))
+        };
+        for pair in sim.track.points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let (wa, wb) = (widths(a), widths(b));
+            let reach = radius + wa[0].max(wa[1]).max(wb[0]).max(wb[1]);
+            if cx < a.x.min(b.x) - reach
+                || cx > a.x.max(b.x) + reach
+                || cz < a.z.min(b.z) - reach
+                || cz > a.z.max(b.z) + reach
+            {
+                continue;
+            }
+            let [al, ar] = edges(a, wa);
+            let [bl, br] = edges(b, wb);
+            patch([al, ar, br, bl], area(RoadKind::Pass).1);
+        }
+        return;
+    }
+
     for road in &sim.track.district.roads {
         let [x, z] = road.a;
         let [u, v] = road.b;
@@ -604,7 +699,9 @@ fn geography(
         let r = road.half_width.max(1.1 / zoom);
         let k = r / (u - x).hypot(v - z);
         let (dx, dz) = ((v - z) * k, (x - u) * k);
-        let tint = if road.is_pad() && road.is_loose() {
+        let tint = if city {
+            CITY_STREET
+        } else if road.is_pad() && road.is_loose() {
             0xb4895e
         } else {
             area(road.kind).1
@@ -646,7 +743,37 @@ fn geography(
             }
         }
     }
+}
+
+/// Map coordinates are logical HUD pixels. Only the instrument panel
+/// needs CPU clipping. The north-up atlas can use the whole framebuffer.
+fn geography(
+    sim: &Simulation,
+    [cx, cz]: [f32; 2],
+    zoom: f32,
+    radius: f32,
+    map: impl Fn(f32, f32) -> [f32; 2],
+    mut patch: impl FnMut([[f32; 2]; 4], u32),
+) {
+    map_surface(sim, [cx, cz], zoom, radius, &map, &mut patch);
     let Some([tx, tz]) = sim.atlas.target else {
+        if sim.track.pilot == Some(Pilot::Akihabara) {
+            // The two bridge lanes are separate ends of an optional drive.
+            let edge = |p: simulation::Point, side: f32| {
+                let (sin, cos) = p.yaw.sin_cos();
+                let width = side * 1.25 / zoom;
+                map(p.x + width * cos, p.z + width * sin)
+            };
+            for pair in sim.track.points.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                if (a.x - cx).abs().max((a.z - cz).abs()) < radius + 4. {
+                    patch(
+                        [edge(a, -1.), edge(a, 1.), edge(b, 1.), edge(b, -1.)],
+                        SUGGESTED,
+                    );
+                }
+            }
+        }
         return;
     };
     // Drop subpixel samples on long climbs. Extend each segment slightly
@@ -726,6 +853,7 @@ fn display_glyph(ch: char) -> [u8; 7] {
         'T' => [31, 4, 4, 4, 4, 4, 4],
         'U' => [17, 17, 17, 17, 17, 17, 14],
         'V' => [17, 17, 17, 17, 17, 10, 4],
+        'X' => [17, 17, 10, 4, 10, 17, 17],
         'Y' => [17, 17, 10, 4, 4, 4, 4],
         '-' => [0, 0, 0, 31, 0, 0, 0],
         _ => [0; 7],
@@ -761,11 +889,12 @@ mod tests {
         for ch in "AUTO0123456789%".chars() {
             assert_ne!(glyph(ch), 0, "missing value glyph {ch}");
         }
-        for text in
-            PAUSE_OPTIONS
-                .into_iter()
-                .chain([PAUSE_TITLE, RESET, CONFIRM_RESET, AGENT_NOTICE])
-        {
+        for text in PAUSE_OPTIONS.into_iter().chain([
+            PAUSE_TITLE,
+            CONFIRM_EXIT,
+            CONFIRM_RESET,
+            AGENT_NOTICE,
+        ]) {
             for ch in text.chars().filter(|&ch| ch != ' ') {
                 assert_ne!(display_glyph(ch), [0; 7], "missing {ch} in {text}");
             }
@@ -784,7 +913,8 @@ mod tests {
             fps_limit: 0,
             fov_percent: 200,
             chase_percent: 150,
-            confirm_reset: true,
+            confirming: true,
+            pilot_actions: false,
         };
         let sim = Simulation::default();
         let mut stats = Stats {
@@ -815,6 +945,29 @@ mod tests {
             assert_eq!(crate::pause_hit(0.5, y + 0.035), None);
         }
         agent_banner(&mut m, 1280., 720.);
+        assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
+
+        stats.menu = Some(PauseView {
+            row: PauseView::EXIT_ROW,
+            pilot_actions: true,
+            ..menu
+        });
+        draw(&mut m, 1280., 720., &sim, Input::default(), &stats, false);
+        let rows = m
+            .verts
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .filter(|v| (v[0].p[0] / 1280. - 0.23).abs() < 0.0001);
+        assert_eq!(rows.clone().count(), usize::from(PauseView::PILOT_ROWS));
+        for (i, row) in rows.enumerate() {
+            let y = (row[0].p[1] + row[2].p[1]) / 1440.;
+            assert_eq!(PauseView::hit(0.5, y, true), Some((i as u8, 0)));
+            assert_eq!(PauseView::hit(0.5, y + 0.028, true), None);
+            if i >= PauseView::RESET_ROW as usize {
+                assert_eq!(PauseView::hit(0.735, y, true), Some((i as u8, 0)));
+            }
+        }
         assert!(size_of_val(m.verts.as_slice()) as u64 <= crate::HUD_BYTES);
     }
 

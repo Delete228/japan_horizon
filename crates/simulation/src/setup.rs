@@ -173,12 +173,23 @@ pub struct VehicleSpec {
     pub brake_curve: f32,
     pub mass_kg: f32,
     pub wheelbase_m: f32,
-    /// Lateral distance between wheel centers on either axle.
+    /// Front track. The rear track defaults to the front.
     pub track_m: f32,
+    pub rear_track_m: Option<f32>,
+    /// Bodywork clearance excluding mirrors and aero. Both distances from
+    /// the center of mass are positive. Wheels can enlarge this envelope.
+    pub nose_m: f32,
+    pub tail_m: f32,
+    pub body_width_m: f32,
+    /// Tire section width used for collision clearance.
+    pub tire_width_m: f32,
+    pub rear_tire_width_m: Option<f32>,
     /// Static fraction of weight carried by the front axle.
     pub front_weight: f32,
     pub cg_height_m: f32,
+    /// Rear rolling radius is the driveline reference.
     pub wheel_radius_m: f32,
+    pub front_radius_m: Option<f32>,
     pub yaw_inertia_kg_m2: f32,
     pub redline_rpm: f32,
     pub idle_rpm: f32,
@@ -286,6 +297,31 @@ pub struct VehicleSpec {
 }
 
 impl VehicleSpec {
+    /// Wheel index order is front left, front right, rear left, rear right.
+    pub fn tire_radius(&self, i: usize) -> f32 {
+        if i < 2 {
+            self.front_radius_m.unwrap_or(self.wheel_radius_m)
+        } else {
+            self.wheel_radius_m
+        }
+    }
+
+    pub fn tire_width(&self, i: usize) -> f32 {
+        if i < 2 {
+            self.tire_width_m
+        } else {
+            self.rear_tire_width_m.unwrap_or(self.tire_width_m)
+        }
+    }
+
+    pub fn axle_track(&self, i: usize) -> f32 {
+        if i < 2 {
+            self.track_m
+        } else {
+            self.rear_track_m.unwrap_or(self.track_m)
+        }
+    }
+
     pub(crate) fn shift_headroom(&self, first: bool) -> f32 {
         if self.drive == Drive::Fwd {
             1.10
@@ -342,6 +378,10 @@ impl Setup {
             mass_kg: 750.0..=2300.,
             wheelbase_m: 2.0..=3.4,
             track_m: 1.3..=1.9,
+            nose_m: 1.0..=3.2,
+            tail_m: 1.0..=3.2,
+            body_width_m: 1.3..=2.5,
+            tire_width_m: 0.12..=0.45,
             front_weight: 0.35..=0.65,
             cg_height_m: 0.3..=0.75,
             wheel_radius_m: 0.26..=0.42,
@@ -405,6 +445,12 @@ impl Setup {
             anti_roll: 0.0..=25000.,
             drag: 0.25..=0.9,
             rolling_n: 120.0..=450.,
+        }
+        if !(1.3..=1.9).contains(&self.axle_track(2))
+            || !(0.12..=0.45).contains(&self.tire_width(2))
+            || !(0.26..=0.42).contains(&self.tire_radius(0))
+        {
+            return Err("axle dimensions out of range");
         }
         if self.engine_drag_base_nm + self.redline_rpm * self.engine_drag_nm_per_rpm < 0. {
             return Err("negative drag across the whole engine speed range");
@@ -482,6 +528,13 @@ impl Setup {
             || self.mass_kg != original.mass_kg
             || self.wheelbase_m != original.wheelbase_m
             || self.track_m != original.track_m
+            || self.rear_track_m != original.rear_track_m
+            || self.front_radius_m != original.front_radius_m
+            || self.rear_tire_width_m != original.rear_tire_width_m
+            || self.nose_m != original.nose_m
+            || self.tail_m != original.tail_m
+            || self.body_width_m != original.body_width_m
+            || self.tire_width_m != original.tire_width_m
             || self.front_weight != original.front_weight
             || self.cg_height_m != original.cg_height_m
             || self.wheel_radius_m != original.wheel_radius_m
@@ -787,6 +840,28 @@ mod tests {
             },
         ] {
             assert!(bad.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn contact_shape_is_fixed_for_upgrades() {
+        let stock = Setup::b600();
+        for field in 0..4 {
+            let mut adjusted = stock;
+            let value = match field {
+                0 => &mut adjusted.nose_m,
+                1 => &mut adjusted.tail_m,
+                2 => &mut adjusted.body_width_m,
+                _ => &mut adjusted.tire_width_m,
+            };
+            *value += 0.01;
+            adjusted.validate().unwrap();
+            assert!(adjusted.validate_tune(&stock).is_err());
+        }
+        for size in [f32::NAN, -0.1, 100.] {
+            let mut invalid = stock;
+            invalid.body_width_m = size;
+            assert!(invalid.validate().is_err());
         }
     }
 

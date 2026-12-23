@@ -6,6 +6,8 @@
 
 ## Give an agent one assignment
 
+For a named place to be treated like Akihabara, start with the [place review](PLACE_REVIEW.md). Share the agreed frame, protected views and outside connections before dividing the work below.
+
 | Assignment | Start here | Deliverable |
 | --- | --- | --- |
 | Extend the generators | [Buildings](BUILDINGS.md), then [Structures](STRUCTURES.md) | Synthetic examples, validated meshes at three distances, sockets, obstacles and failure tests. Preserve the current kit, including fire escapes. |

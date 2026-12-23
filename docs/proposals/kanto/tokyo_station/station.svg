@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1080" viewBox="0 0 1600 1080" role="img" aria-labelledby="title desc">
+<title id="title">Tokyo Station • Two sides of the railway</title>
+<desc id="desc">North is up. Two separate northbound drives pass an open plaza on the west and a busy bus apron on the east. The station and platforms occupy the middle. A pedestrian passage crosses below the northern tracks. The side views face opposite directions.</desc>
+<defs>
+<style>
+  text{font-family:Arial,Helvetica,sans-serif;fill:#183648}
+  .cap{font-size:15px;letter-spacing:2px;font-weight:bold}
+  .large{font-size:47px;font-weight:bold}
+  .title{font-size:26px;font-weight:bold}
+  .body{font-size:19px;fill:#355264}
+  .lab{font-size:17px;font-weight:bold;text-anchor:middle}
+  .small{font-size:15px;text-anchor:middle}
+  .route{stroke-linecap:round;stroke-width:8;fill:none}
+  .lane{stroke-width:2;stroke:#bcc5c4;stroke-dasharray:14 12;fill:none}
+  .foot{stroke:#007363;stroke-width:6;stroke-linecap:round;stroke-dasharray:1 12;fill:none}
+  .lot{stroke:#92a2a2;fill:#c3d0cf;stroke-width:1.5}
+</style>
+<pattern id="deck" width="26" height="12" patternUnits="userSpaceOnUse">
+  <path d="M1 6h17" stroke="#87999d" stroke-width="4"/>
+  <path d="M5 0v12M14 0v12" stroke="#384e5b" stroke-width="2.4"/>
+  <path d="M22 0v12" stroke="#e6e8df" stroke-width="5"/>
+</pattern>
+<pattern id="granite" width="18" height="18" patternUnits="userSpaceOnUse">
+ <rect width="18" height="18" fill="#fcf7e9"/>
+ <path d="M18 0H0V18" stroke="#d8cebc" fill="none"/>
+</pattern>
+<pattern id="glass" width="12" height="11" patternUnits="userSpaceOnUse">
+ <rect width="12" height="11" fill="#95b4bd"/>
+ <path d="M12 0H0V11" fill="none" stroke="#d6e3de" stroke-width="2"/>
+</pattern>
+<pattern id="brick" width="18" height="19" patternUnits="userSpaceOnUse">
+ <rect width="18" height="19" fill="#b95739"/>
+ <path d="M4 5h8v11H4z" fill="#354859" stroke="#f5ccb2" stroke-width="1.8"/>
+ <path d="M0 1H18" stroke="#f4d9b8" stroke-width="2"/>
+</pattern>
+<pattern id="lime" width="29" height="26" patternUnits="userSpaceOnUse">
+ <circle cx="16" cy="15" r="10" fill="#53765f"/><circle cx="13" cy="12" r="10" fill="#94ad6e"/>
+</pattern>
+<g id="tower">
+  <rect x="6" y="7" width="144" height="83" fill="#20364b" opacity=".14"/>
+  <rect width="144" height="83" class="lot"/><rect x="10" y="10" width="124" height="63" fill="#a6b9bc"/>
+  <path d="M15 16H128M15 66H128" stroke="#e9eeee" stroke-width="4"/>
+</g>
+<g id="cupola">
+ <path d="M-31 0v-71h62V0" fill="url(#brick)" stroke="#894734" stroke-width="2"/>
+ <path d="M-36-70l9-10q2-32 27-35 25 3 27 35l9 10Z" fill="#284253"/>
+ <path d="M-27-80H27M-15-81Q-12-109 0-114Q12-109 15-81" fill="none" stroke="#607782" stroke-width="3"/>
+ <path d="M0-111v-16" stroke="#243b4a" stroke-width="4"/>
+ <path d="M-28-65v65m56-65v65M-33-69H33M-33-28H33" stroke="#fae1bf" stroke-width="5"/>
+ <path d="M-12 0v-10a12 12 0 0 1 24 0V0" fill="#233747" stroke="#f7dbb4" stroke-width="3"/>
+</g>
+<g id="dome">
+ <path d="M-37-19L-20-36H20L37-19V19L20 36H-20L-37 19Z" fill="#c65e42" stroke="#874638" stroke-width="2"/>
+ <circle r="28" fill="#344c58" stroke="#f6d4ad" stroke-width="4"/>
+ <path d="M-17-17L17 17M-17 17L17-17M0-24V24M-24 0H24" stroke="#7e9499" stroke-width="2"/>
+ <circle r="13" fill="#233948"/>
+</g>
+<g id="bus">
+  <rect width="17" height="51" rx="3" fill="#fff" stroke="#36586b" stroke-width="1.5"/>
+  <path d="M3 7H14M3 43H14" stroke="#315d76" stroke-width="6"/>
+  <path d="M3 13V36" stroke="#dc833f" stroke-width="4"/>
+</g>
+<path id="arrow" d="M0-14L11 11 0 6-11 11Z" stroke="#fff" stroke-width="2"/>
+<clipPath id="field"><path d="M38 123H1016V962H38Z"/></clipPath>
+</defs>
+<rect width="1600" height="1080" fill="#faf8ef"/>
+<text x="38" y="37" class="cap" style="fill:#576f77">JAPAN HORIZON    /    KANTO    •    STATION PAIR</text>
+<text x="37" y="92" class="large">Tokyo Station</text>
+<text x="385" y="90" class="title">Two faces of one station</text>
+<text x="1558" y="88" class="cap" text-anchor="end">PROPOSED GAME STREETS</text>
+<g clip-path="url(#field)">
+  <path d="M38 123H1016V962H38Z" fill="#e9e6db"/>
+  <!-- Two independent traffic corridors, separated by an occupied station. -->
+  <path d="M255 120V965M32 252H255M32 816H255M35 462H255M35 640H255" fill="none" stroke="#fff" stroke-width="41"/>
+  <path d="M253 120V965M900 120V965M900 543H1024" stroke="#fff" stroke-width="74" fill="none"/>
+  <path d="M253 120V965M900 120V965M900 543H1024" class="lane"/>
+  <path d="M310 123H422V962H310Z" fill="#d9dfda"/>
+  <path d="M38 490H420V606H38Z" fill="url(#granite)"/>
+  <rect x="216" y="482" width="74" height="145" fill="#fff"/>
+  <path d="M218 550H289" stroke="#becac9" stroke-width="21" stroke-dasharray="5 6"/>
+  <path d="M300 408H426V687H300Z" fill="url(#granite)" stroke="#c6c8bb" stroke-width="2"/>
+  <path d="M307 424H411V463H307ZM307 628H411V666H307Z" fill="#c2d5a7"/>
+  <rect x="43" y="494" width="160" height="25" fill="url(#lime)"/>
+  <rect x="43" y="598" width="160" height="25" fill="url(#lime)"/>
+  <use xlink:href="#tower" x="53" y="303"/><use xlink:href="#tower" x="54" y="686"/>
+  <use xlink:href="#tower" x="52" y="853"/>
+  <path d="M118 154H197V218H118Z" class="lot"/>
+  <path d="M314 146H397V231H314ZM315 854H400V934H315Z" class="lot"/>
+  <path d="M937 151H1020V236H966V216H937ZM948 270H1020V375H948ZM956 401H1020V484H956ZM950 598H1019V687H950ZM954 758H1020V824H954ZM944 866H1019V936H944Z" class="lot"/>
+  <path d="M945 120V960" stroke="#d4d7d0" stroke-width="6"/>
+  <path d="M319 266H396V377H319ZM319 715H396V811H319Z" fill="#bbcbcb" stroke="#8b9fa3" stroke-width="2"/>
+  <path d="M332 279V362H382V279M332 799V728H382V799" stroke="#eaf1ec" stroke-width="4" fill="none"/>
+  <!-- The occupied footprint persists with rail detail turned off. -->
+  <path d="M487 123H694V962H487Z" fill="#9fadb1"/>
+  <path d="M401 132H487V940H401Z" fill="#d0d4c9"/>
+  <path d="M414 206H487V865H414V741H422V582H404V510H422V355H414Z" fill="#bc6544" stroke="#773721" stroke-width="2"/>
+  <path d="M448 215V854" stroke="#704032" stroke-width="7"/>
+  <path d="M435 214V855M465 214V855" stroke="#f3c396" stroke-width="6" stroke-dasharray="10 6"/>
+  <use xlink:href="#dome" x="448" y="340"/><use xlink:href="#dome" x="448" y="751"/>
+  <path d="M413 523H455V571H413Z" fill="#6e3a2d" stroke="#fbdfba" stroke-width="3"/>
+  <path d="M695 144H794V284H695ZM695 794H794V939H695Z" class="lot"/>
+  <path d="M704 152H785V273H704ZM704 805H785V929H704Z" fill="url(#glass)"/>
+  <path d="M695 284H750V794H695Z" fill="#2f5161"/>
+  <path d="M716 262Q795 490 756 818H719Q744 534 716 262Z" fill="#fffcde" stroke="#73918f" stroke-width="2"/>
+  <path d="M792 291H852V793H792Z" fill="#bac8c7"/>
+  <path d="M822 305V776" class="lane"/>
+  <use xlink:href="#bus" x="798" y="334"/><use xlink:href="#bus" x="828" y="402"/>
+  <use xlink:href="#bus" x="798" y="586"/><use xlink:href="#bus" x="828" y="645"/>
+  <use xlink:href="#bus" x="798" y="717"/>
+  <g id="rail">
+    <path d="M487 123H694V962H487Z" fill="url(#deck)"/>
+    <path d="M489 167H690V242H489ZM490 841H690V911H490Z" fill="#314d5a" opacity=".18"/>
+  </g>
+  <path d="M382 277H796" stroke="#fffbeb" stroke-width="29"/>
+  <path d="M296 550V277H383M785 274V550M402 550H296V746" fill="none" stroke="#f7faf0" stroke-width="16"/>
+  <path d="M48 550H217M289 550H404" fill="none" stroke="#fffaf2" stroke-width="16"/>
+  <path d="M322 546H398" stroke="#899e9a" stroke-width="12" stroke-dasharray="2 16"/>
+  <g id="drive">
+    <path d="M235 964V118" class="route" stroke="#2363b0"/>
+    <path d="M882 964V118" class="route" stroke="#c75332"/>
+    <path d="M235 550L400 459V631Z" fill="#2867ad" opacity=".12"/>
+    <path d="M882 550L748 464V622Z" fill="#c75332" opacity=".12"/>
+    <g fill="#2363b0"><use xlink:href="#arrow" x="235" y="834"/><use xlink:href="#arrow" x="235" y="393"/><use xlink:href="#arrow" x="235" y="215"/></g>
+    <g fill="#c75332"><use xlink:href="#arrow" x="882" y="834"/><use xlink:href="#arrow" x="882" y="393"/><use xlink:href="#arrow" x="882" y="215"/></g>
+  </g>
+  <g id="walk">
+    <path d="M42 550H401M296 747V277H785V548" class="foot"/>
+    <path d="M485 271l-7 6 7 6m201-12 7 6-7 6M84 544l-7 6 7 6" stroke="#007363" stroke-width="3" fill="none"/>
+  </g>
+  <circle cx="235" cy="550" r="20" fill="#2363b0" stroke="#fff" stroke-width="3"/>
+  <circle cx="882" cy="550" r="20" fill="#c75332" stroke="#fff" stroke-width="3"/>
+  <text x="235" y="557" class="lab" style="fill:#fff">A</text><text x="882" y="557" class="lab" style="fill:#fff">B</text>
+  <text class="lab" x="124" y="412">Shin-Marunouchi</text>
+  <text class="lab" x="124" y="794">Marunouchi Bldg.</text>
+  <text class="lab" x="123" y="538">Gyoko-dori</text>
+  <text class="small" x="126" y="575">← Imperial Palace</text>
+  <text class="lab" x="356" y="496">Station</text><text class="lab" x="356" y="517">square</text>
+  <text class="small" x="356" y="608">On foot</text>
+  <text class="small" x="356" y="446">Lawn</text>
+  <text class="small" x="356" y="653">Lawn</text>
+  <text class="small" x="356" y="391">North stop</text>
+  <text class="small" x="356" y="831">South stop</text>
+  <text class="lab" x="448" y="346" style="fill:white">N</text><text class="lab" x="448" y="757" style="fill:white">S</text>
+  <text class="lab" x="744" y="182">North</text><text class="lab" x="744" y="202">Tower</text>
+  <text class="lab" x="744" y="847">South</text><text class="lab" x="744" y="867">Tower</text>
+  <text transform="translate(713 534) rotate(-90)" class="lab" style="fill:white">GranRoof · Yaesu</text>
+  <text transform="translate(818 521) rotate(-90)" class="small">Bus bays</text>
+  <text transform="translate(919 429) rotate(-90)" class="lab">Sotobori-dori</text>
+  <rect x="515" y="208" width="151" height="40" rx="4" fill="#203e4c"/>
+  <text x="590" y="233" class="lab" style="fill:white">North passage</text>
+  <rect x="520" y="379" width="142" height="349" rx="5" fill="#21414e"/>
+  <text class="cap" x="590" y="478" text-anchor="middle" style="fill:white">JR TOKYO</text>
+  <path d="M545 500H635" stroke="#94aaac"/>
+  <text x="590" y="533" class="lab" style="fill:white">Platforms</text>
+  <text x="590" y="560" class="lab" style="fill:white">Concourse</text>
+  <text x="590" y="587" class="lab" style="fill:white">Shops</text>
+  <text x="590" y="643" class="small" style="fill:#d0ebe1">No car access</text>
+  <circle cx="78" cy="173" r="29" fill="#fff" stroke="#405869" stroke-width="2"/>
+  <text x="78" y="164" class="lab">N</text>
+  <path d="M78 168l9 22-9-5-9 5Z" fill="#183648"/>
+  <rect x="45" y="886" width="167" height="35" rx="3" fill="#233d4c"/>
+  <text class="cap" x="128" y="909" text-anchor="middle" style="fill:#fff">MARUNOUCHI</text>
+  <text transform="translate(977 661) rotate(-90)" class="lab">Yaesu</text>
+</g>
+<rect x="38" y="123" width="978" height="839" fill="none" stroke="#92a4a3" stroke-width="1.5"/>
+<!-- Compare the two views at the same screen width, with the car moving north. -->
+<g transform="translate(1053 123)">
+  <circle cx="20" cy="23" r="19" fill="#2363b0"/>
+  <text x="20" y="30" class="lab" style="fill:white">A</text>
+  <text x="54" y="32" class="title">Marunouchi · Look right</text>
+  <text class="body" x="0" y="75">Look east across the open square. The low brick</text>
+  <text class="body" x="0" y="101">front holds its shape against the tower blocks.</text>
+  <g transform="translate(0 126)">
+    <rect width="505" height="189" fill="#dcebed"/>
+    <path d="M0 174V60H94V31H142V65H300V12H388V65H432V46H505V174Z" fill="#a2bfc7"/>
+    <path d="M5 165V82H85V168ZM113 162V18H176V162ZM371 162V8H431V162Z" fill="url(#glass)"/>
+    <path d="M9 108L31 86H477L499 108Z" fill="#374e5b"/>
+    <path d="M9 108H499V166H9Z" fill="url(#brick)"/>
+    <path d="M219 166V91H290V166" fill="#ac4f3a" stroke="#f7dcbb" stroke-width="3"/>
+    <path d="M212 94L234 67H273L296 94Z" fill="#213743"/>
+    <path d="M222 98L254 78L287 98ZM232 163V114H275V163" stroke="#f2d7b3" stroke-width="4" fill="#4e4746"/>
+    <use xlink:href="#cupola" x="71" y="166"/><use xlink:href="#cupola" x="436" y="166"/>
+    <path d="M0 166H505V189H0Z" fill="#e6dbc9"/><path d="M0 169H505M0 178H505M224 166L191 189M282 166L315 189" stroke="#a8a495"/>
+    <text class="small" x="71" y="212">North dome</text><text class="small" x="436" y="212">South dome</text>
+  </g>
+  <path d="M0 366H505" stroke="#a6b6b5"/>
+  <circle cx="20" cy="407" r="19" fill="#c75332"/>
+  <text x="20" y="414" class="lab" style="fill:white">B</text>
+  <text x="54" y="416" class="title">Yaesu · Look left</text>
+  <text class="body" x="0" y="458">Look west over the buses. Between the towers,</text>
+  <text class="body" x="0" y="484">the pale roof rises like a sail over the entrance.</text>
+  <g transform="translate(0 504)">
+    <rect width="505" height="189" fill="#dcebed"/>
+    <path d="M0 168V88H60V49H158V79H204V64H306V99H364V36H411V60H505V167Z" fill="#b0c5c9"/>
+    <path d="M13 166V14H105V166ZM396 166V4H485V166Z" fill="url(#glass)" stroke="#6c939e" stroke-width="3"/>
+    <path d="M80 164V99H434V164Z" fill="#345367"/>
+    <path d="M79 110H433M79 121H433M79 132H433" stroke="#b4d0d1" stroke-width="5"/>
+    <path d="M84 164L109 83M150 164L185 89M244 164L274 95M338 164L369 83M401 164L432 76" stroke="#f3eed8" stroke-width="6"/>
+    <path d="M38 54Q187 104 462 37L437 80Q220 138 71 90Z" fill="#fffdf2" stroke="#507283" stroke-width="2"/>
+    <path d="M69 74Q214 114 451 53M76 85Q215 124 441 69" stroke="#cfdbce" stroke-width="3" fill="none"/>
+    <rect y="166" width="505" height="23" fill="#879a9f"/>
+    <g transform="translate(137 138) rotate(90) scale(1.85)"><use xlink:href="#bus"/></g>
+    <g transform="translate(338 138) rotate(90) scale(1.85)"><use xlink:href="#bus"/></g>
+    <path d="M0 180H505" stroke="#fff" stroke-width="3" stroke-dasharray="31 28"/>
+    <text class="small" x="65" y="212">South tower</text><text class="small" x="440" y="212">North tower</text>
+  </g>
+  <path d="M0 744H505" stroke="#a6b6b5"/>
+  <text x="0" y="777" class="cap" style="fill:#007363">TWO NORTHBOUND PASSES</text>
+  <text x="0" y="807" class="body">Use the same car and speed. Compare when each</text>
+  <text x="0" y="833" class="body">roofline appears. Change sides beyond this sheet.</text>
+</g>
+<path d="M40 1018H82" class="route" stroke="#2363b0"/><text x="96" y="1024">West drive</text>
+<path d="M220 1018H263" class="route" stroke="#c75332"/><text x="277" y="1024">East drive</text>
+<path d="M401 1018H453" class="foot"/><text x="469" y="1024">On foot</text>
+<rect x="586" y="1006" width="40" height="23" fill="url(#granite)" stroke="#948d81"/><text x="640" y="1024">Pedestrian plaza</text>
+<text x="1558" y="1024" text-anchor="end">Invented street layout   /   No drive through the station   /   Not to scale</text>
+</svg>

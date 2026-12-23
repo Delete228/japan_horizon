@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Japan Horizon • Kanto field studies</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;color:#193d45;background:#e9e7de;font:15px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main {height:100dvh;display:flex;flex-direction:column}
+header,nav,.controls,.tray,footer,.cluster {display:flex;align-items:center;gap:12px}
+header {justify-content:space-between;background:#143844;color:#fff9e8;padding:14px 3vw;flex-wrap:wrap}
+strong {letter-spacing:.12em;font-size:13px}
+.brand {display:flex;align-items:center;gap:10px}
+.sun {height:19px;width:19px;background:#ff9269;border-radius:50%;border-bottom:4px solid #143844;outline:1px solid #ff9269}
+header span,footer b {font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.06em}
+header span {color:#a8cfc8;border-left:1px solid #738e8d;padding-left:12px}
+button {cursor:pointer;line-height:1.2;font-family:inherit;font-weight:600;font-size:14px;background:transparent;border:1px solid transparent;color:inherit;min-height:34px;padding:7px 12px;border-radius:5px}
+button:focus-visible {outline:3px solid #e17942}
+button:hover {background:#8ba7aa36}
+nav button[aria-pressed=true] {background:#f9f6eb;color:#142f3c}
+nav {gap:4px;flex-wrap:wrap}
+.tray button:disabled {cursor:default;opacity:.45}
+.tray button.link {color:#a54127;border-color:transparent}
+.controls {background:#faf8ef;min-height:55px;border-bottom:1px solid #bbc4be;padding:8px 3vw;justify-content:space-between}
+.controls button {border-color:#b4c4be}
+.controls button[aria-pressed=true] {background:#226356;color:white;border-color:#226356}
+.tray {flex:1;flex-wrap:wrap;gap:8px}
+.cluster {gap:4px}
+#canvas {flex:1;min-height:0;margin:12px 2vw;overflow:hidden;touch-action:none;position:relative}
+#canvas.drag {cursor:grab}
+#canvas.drag:active {cursor:grabbing}
+footer {padding:13px 3vw;background:#faf8ef;border-top:1px solid #c8cdc4}
+footer b {text-transform:uppercase;color:#a54127;white-space:nowrap}
+footer span {margin-left:auto;color:#517077;font-size:13px}
+input {accent-color:#c54a25;flex:1;min-width:130px;max-width:480px}
+output {font-variant-numeric:tabular-nums;font-size:14px}
+@media(max-width:780px){
+ header,.controls,footer {padding:8px 10px;gap:7px}
+ .brand {margin:auto}nav {width:100%;justify-content:center}
+ nav button,.controls button {padding:6px;font-size:12px}
+ .controls {flex-wrap:wrap} .tray {gap:4px}
+ footer {flex-wrap:wrap;font-size:13px}footer span {margin:0}
+ #canvas {margin:4px} .cluster {margin-left:auto}
+}
+</style>
+<main>
+<header>
+  <div class="brand"><i class="sun"></i><strong>JAPAN HORIZON</strong><span>KANTO / 01</span></div>
+  <nav aria-label="Studies">
+    <button>01　Region</button><button>02　Akihabara</button>
+    <button>03　Exit view</button><button>04　Haruna</button>
+    <button>05　Streets</button><button>06　Tokyo Station</button>
+  </nav>
+</header>
+<div class="controls">
+  <div class="tray" id="tools"></div>
+  <div class="cluster"><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></div>
+</div>
+<div id="canvas"></div>
+<footer><b>Review</b><div id="question"></div><span>2D concept study · No driving results yet</span></footer>
+</main>
+<script>
+const [sheets, samples] = /*SHEETS*/;
+const questions = [
+  "Red shows selected city routes. Open Akihabara streets to see what fits around one avenue.",
+  "Follow the blue approach from the bridge. Where would you expect to see the yellow entrance?",
+  "Look slightly right from the station. Can you place the entrance before revealing the names?",
+  "Move through the three hairpins. Which bend would make you change your braking point on a second run?",
+  "Switch off Side streets to isolate the avenue. Hide Rail to see the shops beside namco.",
+  "Which side would you recognize first from a moving car, Marunouchi or Yaesu?"
+];
+const keys = ["region","station","exit","haruna","streets","tokyo"];
+const tabs = [...document.querySelectorAll("nav button")];
+const $ = id => document.getElementById(id);
+const stage = $("canvas");
+const frame = stage.attachShadow({mode:"open"});
+let svg, scale, x, y, drag;
+function adjust(factor, dx=0, dy=0) {
+  scale = Math.max(1, Math.min(6, scale * factor));
+  const bounds = stage.getBoundingClientRect();
+  const limit = n => n * (scale - 1) / 2;
+  x = Math.max(-limit(bounds.width), Math.min(limit(bounds.width), x + dx));
+  y = Math.max(-limit(bounds.height), Math.min(limit(bounds.height), y + dy));
+  svg.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+  stage.classList.toggle("drag", scale > 1);
+  $("fit").textContent = scale === 1 ? "Fit" : Math.round(scale*100)+"% · Fit";
+}
+function reset() {x = y = 0; scale = 1; adjust(1)}
+$("fit").onclick = reset;
+$("out").onclick = () => adjust(1/1.4);
+$("in").onclick = () => adjust(1.4);
+stage.onwheel = e => {if (!e.ctrlKey) {e.preventDefault();adjust(Math.exp(-.002*e.deltaY))}};
+stage.onpointerdown = e => {
+  stage.setPointerCapture(e.pointerId);drag = [e.clientX,e.clientY];
+};
+stage.onpointermove = e => {
+  if (!drag) return;
+  adjust(1,e.clientX-drag[0],e.clientY-drag[1]);drag = [e.clientX,e.clientY];
+};
+stage.onlostpointercapture = () => {drag = null};
+function button(label, action) {
+  const b = document.createElement("button");
+  b.textContent = label; b.onclick = action; $("tools").append(b); return b;
+}
+function toggle(label, selector, initial=true, changed=()=>{}) {
+  const nodes = svg.querySelectorAll(selector);
+  const b = button(label, () => set(b.getAttribute("aria-pressed") !== "true"));
+  function set(on) {
+    b.setAttribute("aria-pressed",on);
+    nodes.forEach(n => n.style.display = on ? "" : "none");
+    changed(on);
+  }
+  set(initial);
+  return b;
+}
+function streetLink() {
+  button("Akihabara streets →",()=>{location.hash="streets"}).className="link";
+}
+function region() {
+  toggle("Roads","#roads");toggle("Rail & metro","#rail");toggle("Labels","#labels");
+  streetLink();
+  button("Tokyo Station →",()=>{location.hash="tokyo"}).className="link";
+  const routes = [ ["Inland",["kr-inland"]], ["Shore",["kr-east","kr-shore"]] ];
+  const output = document.createElement("output");
+  const overlay = document.createElementNS(svg.namespaceURI, "g");
+  const roads = svg.querySelector("#roads");
+  roads.after(overlay);
+  const buttons = routes.map(([title,paths]) => {
+    const b = button(title, () => {
+      const active = b.getAttribute("aria-pressed") === "true";
+      buttons.forEach(other => other.setAttribute("aria-pressed", "false"));
+      overlay.replaceChildren();
+      output.textContent = "";
+      if (active) return;
+      b.setAttribute("aria-pressed", "true");
+      let km = 0;
+      for (const id of paths) {
+        const line = svg.querySelector("#"+id).cloneNode();
+        line.removeAttribute("id");
+        line.setAttribute("fill","none");
+        line.setAttribute("stroke","#fcaf35");
+        line.setAttribute("stroke-width","5");
+        line.setAttribute("stroke-linecap","round");
+        overlay.append(line);
+        km += line.getTotalLength()/66;
+      }
+      output.textContent = km.toFixed(2)+" km · "+(60*km/40).toFixed(1)+" min at 40 km/h";
+    });
+    b.setAttribute("aria-pressed", "false");
+    return b;
+  });
+  $("tools").append(output);
+}
+function route() {
+  const dots = ["#ed5534","#ed5534","#183b44","#ca4726"].map(color => {
+    const dot = document.createElementNS(svg.namespaceURI,"circle");
+    dot.setAttribute("r",8);dot.setAttribute("fill",color);
+    dot.setAttribute("stroke","white");dot.setAttribute("stroke-width",3);
+    svg.append(dot);return dot;
+  });
+  const slider = document.createElement("input"), output = document.createElement("output");
+  slider.type="range";slider.min=0;slider.max=samples.length-1;slider.step=1;
+  slider.setAttribute("aria-label","Downhill distance in four-meter steps");
+  slider.oninput = () => {
+    const [s,h,g,...xy] = samples[slider.valueAsNumber];
+    output.textContent=(s/1000).toFixed(3)+" km  ·  "+h.toFixed(1)+" m  ·  "+g.toFixed(1)+"%";
+    dots.forEach((dot,i) => {
+      dot.style.display = i*2 < xy.length ? "" : "none";
+      dot.setAttribute("cx",xy[i*2] || 0);dot.setAttribute("cy",xy[i*2+1] || 0);
+    });
+  };
+  function jump(meters){slider.value=meters/4; slider.oninput()}
+  button("Hairpins",()=>jump(2848));button("Viewpoint",()=>jump(3980));
+  $("tools").append(slider,output);jump(2848);
+}
+function show(i) {
+  tabs.forEach((tab,index)=>tab.setAttribute("aria-pressed",index===i));
+  const documentSVG = new DOMParser().parseFromString(sheets[i],"image/svg+xml");
+  svg = document.importNode(documentSVG.documentElement,true);
+  svg.style.cssText="display:block;width:100%;height:100%;user-select:none";
+  frame.replaceChildren(svg); reset();
+  $("tools").replaceChildren();$("question").textContent = questions[i];
+  if (i===0) region();
+  if (i===1) {toggle("Building plots",".lots");toggle("Rail shadow & tracks",".tracks");streetLink()}
+  if (i===2) {
+    toggle("Shop lettering","text",false);
+    const color = button("Color", () => {
+      const on = color.getAttribute("aria-pressed")!=="true";
+      color.setAttribute("aria-pressed",on);
+      svg.style.filter = on ? "" : "grayscale(1)";
+    });
+    color.setAttribute("aria-pressed", true);
+  }
+  if (i===3) route();
+  if (i===4) {
+    const drive = toggle("Test drive","#drive,.drive-pin");
+    const side = toggle("Side streets","#side-streets",true,on=>{
+      drive.disabled = !on;
+      svg.querySelectorAll("#drive,.drive-pin").forEach(n=>n.style.visibility=on?"":"hidden");
+    });
+    drive.before(side);
+    toggle("Walk","#walk,.walk-pin");
+    toggle("Buildings","#buildings,.fronts");
+    toggle("Rail","#rail");
+  }
+  if (i===5) {
+    toggle("Approaches","#drive");
+    toggle("On foot","#walk");
+    toggle("Rail","#rail");
+    button("← Region",()=>{location.hash="region"}).className="link";
+  }
+}
+function select(){show(Math.max(0,keys.indexOf(location.hash.slice(1))))}
+tabs.forEach((tab,i)=>tab.onclick=()=>location.hash=keys[i]);
+window.onhashchange=select;
+select();
+</script>
+</html>

@@ -43,16 +43,19 @@ impl Trail {
             line(a, b, 0x5eeaff, 1.5);
         }
         let local = |x, y, z| deck.transform_point3(Vec3::new(x, y, z));
+        let [rear, front, half] = sim.car.body_bounds();
         for s in [-1., 1.] {
             line(
-                local(s * 0.89, 0.08, -2.1),
-                local(s * 0.89, 0.08, 2.1),
+                local(s * half, 0.08, -front),
+                local(s * half, 0.08, -rear),
                 0xffcc77,
                 1.,
             );
+        }
+        for end in [rear, front] {
             line(
-                local(-0.89, 0.08, s * 2.1),
-                local(0.89, 0.08, s * 2.1),
+                local(-half, 0.08, -end),
+                local(half, 0.08, -end),
                 0xffcc77,
                 1.,
             );

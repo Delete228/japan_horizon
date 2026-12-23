@@ -42,9 +42,10 @@ fn preview(root: &Path, art: &Pack, file: Option<&str>) -> Result<(), String> {
         models.push(model("preview", &mesh));
     }
     models.push(model("vending", &art.prop));
-    for (name, mesh) in VEHICLES.iter().zip(&art.bodies) {
+    for (slot, name) in VEHICLES.iter().enumerate() {
+        let mesh = art.body(slot);
         if mesh.is_empty() {
-            let path = format!("vehicles/{name}/template.glb");
+            let path = format!("vehicles/{}/template.glb", jh_art::template_name(slot));
             let template =
                 jh_art::load_glb(&root.join(&path), false).map_err(|e| format!("{path}: {e}"))?;
             models.push(model(name, &template));
@@ -76,7 +77,8 @@ fn run() -> Result<(), String> {
         art.prop.len() / 3,
         art.mips.iter().map(Vec::len).sum::<usize>()
     );
-    for (name, mesh) in VEHICLES.iter().zip(&art.bodies) {
+    for (slot, name) in VEHICLES.iter().enumerate() {
+        let mesh = art.body(slot);
         if !mesh.is_empty() {
             println!("{name} body: {} triangles", mesh.len() / 3);
         }

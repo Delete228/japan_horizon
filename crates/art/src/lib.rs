@@ -8,7 +8,16 @@ pub use author::{fingerprint, load, load_glb, pack};
 
 pub const SIZE: u32 = 256;
 pub const BRAKE_LIGHT: u32 = u32::MAX;
-pub const VEHICLES: [&str; 4] = ["b600", "supercar", "suv", "drift"];
+// The first four slots retain the order of JHA1 packs and existing GLB directories.
+pub const VEHICLES: [&str; 5] = ["b600", "supercar", "suv", "drift", "rally"];
+const B600: usize = 0;
+const RALLY: usize = 4;
+
+/// Rally reuses the legacy B600 starter mesh. Realign its arches to the Rally hubs.
+pub fn template_name(slot: usize) -> &'static str {
+    VEHICLES[if slot == RALLY { B600 } else { slot }]
+}
+
 pub const STYLES: [&str; 3] = ["electric", "old_town", "rural"];
 pub const PROP: &str = "props/vending_machine/model.glb";
 
@@ -91,7 +100,19 @@ pub struct Pack {
     pub mips: Vec<Vec<u8>>,
     pub styles: [Style; 3],
     pub prop: Vec<Point>,
-    pub bodies: [Vec<Point>; 4],
+    pub bodies: [Vec<Point>; VEHICLES.len()],
+}
+
+impl Pack {
+    /// Resolve an optional GLB. An empty slice selects the profile's procedural shell.
+    /// Older artists' packs used a single B600 override for both B600 and Rally.
+    pub fn body(&self, slot: usize) -> &[Point] {
+        if slot == RALLY && self.bodies[slot].is_empty() {
+            &self.bodies[B600]
+        } else {
+            &self.bodies[slot]
+        }
+    }
 }
 
 // The private file is rebuilt with the binary, never read from an installed mod.
@@ -99,7 +120,9 @@ pub struct Pack {
 #[cfg(not(target_endian = "little"))]
 compile_error!("Starter art packs require a little-endian target");
 
-const MAGIC: &[u8] = b"JHA1";
+const JHA1: &[u8] = b"JHA1";
+const JHA2: &[u8] = b"JHA2";
+const LEGACY_BODY_COUNT: usize = 4;
 fn levels() -> impl Iterator<Item = u32> {
     (0..=SIZE.ilog2()).map(|i| SIZE >> i)
 }
@@ -107,11 +130,16 @@ const PROP_TRIS: usize = 48;
 const BODY_TRIS: usize = 32_000;
 pub fn unpack(bytes: &[u8]) -> Result<Pack, &'static str> {
     use std::io::Read;
-    let data = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(
-        bytes.strip_prefix(MAGIC).ok_or("bad art header")?,
-        32 << 20,
-    )
-    .map_err(|_| "invalid compressed art")?;
+    let (payload, body_count) = if let Some(payload) = bytes.strip_prefix(JHA1) {
+        (payload, LEGACY_BODY_COUNT)
+    } else {
+        (
+            bytes.strip_prefix(JHA2).ok_or("bad art header")?,
+            VEHICLES.len(),
+        )
+    };
+    let data = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(payload, 32 << 20)
+        .map_err(|_| "invalid compressed art")?;
     let mut data = data.as_slice();
     let mut styles = [Style::zeroed(); 3];
     data.read_exact(bytemuck::cast_slice_mut(&mut styles))
@@ -131,7 +159,7 @@ pub fn unpack(bytes: &[u8]) -> Result<Pack, &'static str> {
     };
     let prop = points(PROP_TRIS)?;
     let mut bodies = std::array::from_fn(|_| Vec::new());
-    for v in &mut bodies {
+    for v in &mut bodies[..body_count] {
         *v = points(BODY_TRIS)?;
     }
     let mut mips = Vec::new();

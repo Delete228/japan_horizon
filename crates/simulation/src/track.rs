@@ -22,6 +22,7 @@ pub struct Point {
 
 #[derive(Clone, Debug)]
 pub struct Track {
+    pub pilot: Option<super::Pilot>,
     pub district: super::District,
     pub points: Vec<Point>,
     pub length: f32,
@@ -31,6 +32,7 @@ impl Default for Track {
     fn default() -> Self {
         let length = (LEFT + RIGHT) * (2. * A.tan() + SWEEP);
         let mut track = Self {
+            pilot: None,
             district: super::District::new(),
             length,
             points: Vec::new(),
@@ -46,7 +48,7 @@ impl Default for Track {
 impl Track {
     /// The west exit crosses the outer edge of the skidpad.
     pub fn exit_open(&self, x: f32, z: f32) -> bool {
-        x < -236. && z.abs() <= super::district::WIDTH
+        self.pilot.is_none() && x < -236. && z.abs() <= super::district::WIDTH
     }
 
     /// Center of the broad, paved practice area on the left turn.
@@ -56,6 +58,9 @@ impl Track {
 
     /// Horizontal arc length, in meters. x is east, -z is north, yaw increases clockwise.
     pub fn sample(&self, distance: f32) -> Point {
+        if self.pilot.is_some() {
+            return self.sample_pilot(distance);
+        }
         let d = distance.rem_euclid(self.length);
         let s = d - BRIDGE;
         let r = RIGHT * A.tan();
@@ -122,6 +127,9 @@ impl Track {
     // timestep the initial guess is within one meter. Compensate for curvature
     // because the skidpad extends more than halfway to the center of the arc.
     pub(crate) fn project(&self, x: f32, z: f32, previous: f32) -> (Point, f32) {
+        if self.pilot.is_some() {
+            return self.project_pilot(x, z, previous);
+        }
         let mut p = self.sample(previous);
         for _ in 0..4 {
             let (s, c) = p.yaw.sin_cos();

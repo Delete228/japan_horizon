@@ -161,3 +161,22 @@ Captured in Building Studio on macOS ARM64 with WebGL 2. The 40 and 100 km/h app
 Compare the Arcade chase camera at rest and after 180 steps at 70% throttle. In the first pass the station stood behind a broad empty apron. Narrow, deep commercial parcels and tighter setbacks now frame the exit. A black-and-white crossing and the station clock mark the turn. At the summit the first panorama left daylight below the far ridgeline. The lower horizon and lighter haze now reveal the bay and tower between the slopes.
 
 On Apple M4, inspect the station, scramble, pagoda, double ramp and summit in the game. The full-screen route preview also has headless mesh checks. On AYN Thor the stationary Arcade start showed 119 FPS, 8.4 ms per frame and 120 Hz physics on the lower panel. This is a single sample. Sustained frame times, thermal behavior and physical controller feel still need a longer drive. The shoreline remains angular and distant buildings lose signage.
+
+## R-009
+
+**Reading the climb and the station approach · 23 December 2026 · Kanto pilot**
+
+Can a single view show both the length of the pass and the shape of the turns? We compared fixed cameras looking uphill at the [B2 Wide road](../proposals/kanto/roads/README.md) and compared the station from above with views along the [shop fronts](../proposals/kanto/streets/README.md). The village and upper road fit in the valley view, but folds in the slope obscure part of the middle section. A closer view shows the spacing of the three hairpins. In town, the yellow entrance and the lane under the tracks are easier to pick out at street level.
+
+The project team used [the game renderer](../../crates/presentation/src/lib.rs) and the playable tracks at `b2c4482`. The local capture used an offscreen Metal target on Apple M4, 1920 × 960, 4× MSAA, 4× anisotropy and the normal scene shader. We hid the HUD, positioned the cars and set a fixed camera and vertical field of view for each frame. The PNGs have no post-processing. The free camera can show places the player cannot reach. These stills do not measure performance or visibility in motion.
+
+| Frame | Camera XYZ in meters | Target XYZ in meters | Vertical FOV |
+| --- | --- | --- | ---: |
+| [Radio Kaikan](../kanto/akihabara.png) | 55.4, 1.19, −111.96 | 81, 3.25, −98.78 | 47° |
+| [Station lane](../kanto/station-lane.png) | 131.73, 1.17, −46.5 | 129, 3.95, −87 | 44° |
+| [Yodobashi](../kanto/yodobashi.png) | 183.5, 9, −155.5 | 244, 21, −182 | 51° |
+| [Hairpins](../kanto/haruna-hairpins.png) | 1460, 1070, −959 | 1422, 1005, −470 | 33° |
+| [Valley](../kanto/haruna-route.png) | 3620, 957, −2650 | 2660, 657, −1250 | 36° |
+| [Climb](../kanto/haruna-ascent.png) | 2.3, 1.26, 7.22 | −1.25, 1.01, −7 | 39° |
+
+Only the last row uses car-relative coordinates, with X right, Y up and Z behind the car. Place the Supercar at 2,942 m along B2 Wide facing uphill. In town the B600 faces east at X 61, Z −109 and the Drift RWD faces south at X 129.5, Z −54. For a driving comparison, repeat the same streets with the standard chase camera.

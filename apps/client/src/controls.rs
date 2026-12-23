@@ -5,7 +5,11 @@ use model::Input;
 use simulation::Simulation;
 
 pub fn skidpad(sim: &mut Simulation) {
-    sim.teleport(sim.track.skidpad_distance(), 0.);
+    if sim.track.pilot.is_some() {
+        sim.reset();
+    } else {
+        sim.teleport(sim.track.skidpad_distance(), 0.);
+    }
 }
 
 pub fn compare_steering(sim: &mut Simulation) {

@@ -271,6 +271,9 @@ impl Debug {
                 sim.select_vehicle(base);
             }
             "vehicle_travel" => {
+                if sim.track.pilot.is_some() {
+                    return Err("Use vehicle_teleport with a distance along this pilot");
+                }
                 if realtime && !self.agent_active() {
                     return Err("Claim the game before changing locations");
                 }
@@ -400,14 +403,29 @@ impl Debug {
         })});
         v["tune"] = json!({"grip":t.grip,"power":t.power,"steer_gain":t.steer_gain,"abs":t.abs,"tcs":t.tcs,"stability":t.stability,"smooth_steering":t.smooth_steering});
         v["launch_active"] = json!(c.launch_active(self.peek(self.local).handbrake));
-        v["skidpad_distance"] = json!(sim.track.skidpad_distance());
+        v["skidpad_distance"] = json!(
+            sim.track
+                .pilot
+                .is_none()
+                .then(|| sim.track.skidpad_distance())
+        );
         v["track_length"] = json!(sim.track.length);
-        v["road"] = json!(sim.road_kind().map_or("circuit", simulation::RoadKind::id));
+        v["road"] = json!(sim.track.pilot.map_or_else(
+            || sim.road_kind().map_or("circuit", simulation::RoadKind::id),
+            simulation::Pilot::id
+        ));
         v["posts_down"] = json!(sim.posts.iter().filter(|p| p.is_broken()).count());
         v["loose"] = json!(sim.track.district.wheel_surfaces(c));
-        v["off_road"] = json!(
+        v["off_road"] = json!(if sim.track.pilot.is_some() {
+            sim.track.district.clearance(c.x, c.z) > 0.
+                && (sim.track.pilot != Some(simulation::Pilot::Akihabara)
+                    || !simulation::akiba::plan()
+                        .junctions
+                        .iter()
+                        .any(|&[x, n, r]| (x - c.x).hypot(n + c.z) <= r))
+        } else {
             sim.road_kind().is_some() && sim.track.district.deck_clearance(c.x, c.y, c.z) > 0.
-        );
+        });
         v["paused"] = json!(self.paused || self.menu.row.is_some() || sim.atlas.open);
         if self.server.is_some() {
             v["menu"] = json!({"row":self.menu.row, "confirm":self.menu.confirming,
@@ -490,6 +508,21 @@ fn controls(args: &Value) -> Result<Input> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilot_telemetry_excludes_practice_destinations() {
+        let mut sim = Simulation::with_pilot(simulation::Pilot::HarunaB);
+        let mut debug = Debug::headless();
+        let state = debug.state(&sim);
+        assert_eq!(state["road"], "haruna-b");
+        assert_eq!(state["off_road"], false);
+        assert!(state["skidpad_distance"].is_null());
+        assert!(
+            debug
+                .execute(&mut sim, "vehicle_travel", &json!({"road":"mile"}))
+                .is_err()
+        );
+    }
 
     #[test]
     fn menu_requires_claim_and_guards_against_advancing_a_paused_car() {
