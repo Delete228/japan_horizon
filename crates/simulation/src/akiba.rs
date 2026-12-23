@@ -47,6 +47,19 @@ pub struct Building {
     pub footprint: Vec<[f32; 2]>,
 }
 
+impl Building {
+    /// Both maps use the bounds of the entire footprint, including curved corners.
+    pub fn map_center(&self) -> [f32; 2] {
+        let center = |axis: usize| {
+            let coordinates = self.footprint.iter().map(|p| p[axis]);
+            (coordinates.clone().fold(f32::INFINITY, f32::min)
+                + coordinates.fold(f32::NEG_INFINITY, f32::max))
+                * 0.5
+        };
+        [center(0), -center(1)]
+    }
+}
+
 #[derive(Debug)]
 pub struct Plan {
     pub roads: Vec<Street>,
@@ -88,6 +101,16 @@ mod tests {
         let (u, v) = (c - a, d - b);
         let s = (((x - a) * u + (y - b) * v) / (u * u + v * v)).clamp(0., 1.);
         (x - a - u * s).hypot(y - b - v * s)
+    }
+
+    #[test]
+    fn store_marker_includes_the_western_arc_facing_the_island() {
+        let store = plan()
+            .buildings
+            .iter()
+            .find(|b| b.id == "yodobashi")
+            .unwrap();
+        assert_eq!(store.map_center(), [264., -197.]);
     }
 
     #[test]

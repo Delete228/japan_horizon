@@ -36,6 +36,8 @@ The JR entrance, stall aisles, card alley and shop interiors stay closed. The we
 
 **Hypotheses.** Local widths, grade and legal access remain unverified. The [Tokyo street observation](https://kingsalmon.metro.tokyo.lg.jp/progress/experiment06/singular-perturbations.html) informs shared use. [Chiyoda’s terrain overview](https://www.city.chiyoda.lg.jp/documents/17651/tochiriyo-2.pdf#page=2) supports a low eastern district. The 1.25 m eased bridge rise over 38 m and flat city are trial values. A future scoped shape check should compare the station offsets, west plaza and southern bearings before changing the turn again.
 
+**Outline review.** Of the 254 ground outlines in the authored plan, 189 have four vertices and 63 have five. Retain the 11 vertices defining the Yodobashi curve and the eight around the boarding island. These counts describe this plan only. When an outline changes, [check the walls it generates](../../../art/authoring/PLACE_REVIEW.md#review-building-complexity) and preserve entrance clearances and gaps.
+
 ## Repeat the check
 
 From the checkout root, run the following. Add `--write` to each Python command after editing [plan.py](plan.py). The [exporter](export.py) supplies the simulation with pavement sections, footprints, posts, supports and closures.

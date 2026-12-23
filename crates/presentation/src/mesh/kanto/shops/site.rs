@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Fit a wall to the straight streets and convex lots in the pilot plan.
+//! Fit a wall to the street segments and convex lots in the pilot plan.
 use super::{Front, Mesh};
 use glam::Vec3;
 use simulation::akiba::{Building, Street};
@@ -41,30 +41,52 @@ impl Front {
         [p.dot(self.right), p.dot(self.right.cross(Vec3::Y))]
     }
 
-    // Match a facing street by span and setback, including plots of different
-    // depths on the same block. Never extend a road past its last junction.
+    // Use the closest pavement along the wall, including bends within a lot.
+    // The river street rises by up to 8 cm per meter along the shop rows.
+    fn setback(&self, road: &Street) -> Option<f32> {
+        let mut nearest = f32::INFINITY;
+        for segment in road.points.windows(2) {
+            let [a, d] = self.local(segment[0]);
+            let [b, e] = self.local(segment[1]);
+            let left = a.min(b).max(-self.half);
+            let right = a.max(b).min(self.half);
+            if right - left <= EPS {
+                continue;
+            }
+            let slope = (e - d) / (b - a);
+            if slope.abs() > 0.1 {
+                return None;
+            }
+            let x = if slope > 0. { left } else { right };
+            let distance = (d + (x - a) * slope) / slope.hypot(1.);
+            nearest = nearest.min(distance);
+        }
+        nearest.is_finite().then_some(nearest - road.width * 0.5)
+    }
+
+    // Never extend a road past its last junction.
     fn street<'a>(&self, roads: &'a [Street]) -> Option<(&'a Street, f32)> {
         let mut best = None;
         for road in roads {
             let (Some(&start), Some(&end)) = (road.points.first(), road.points.last()) else {
                 continue;
             };
-            let [a, d] = self.local(start);
-            let [b, e] = self.local(end);
-            let margin = d - road.width * 0.5;
+            let [a, _] = self.local(start);
+            let [b, _] = self.local(end);
             let avenue = road.kind == "arterial" && start[0].abs() < EPS && end[0].abs() < EPS;
             // Keep the shops on the north cross street facing its center
             // line when the two-lane paving narrows. At a width transition
             // the same Chuo face can straddle two collinear street IDs.
-            let in_range = margin <= 9.01 || (road.id == "north" && d <= 13.01);
             let covers = a.min(b) <= -self.half + EPS && a.max(b) >= self.half - EPS;
-            let on_avenue = avenue && a.min(b) < self.half - EPS && a.max(b) > -self.half + EPS;
-            if (d - e).abs() < EPS
-                && in_range
-                && (covers || on_avenue)
-                && margin > 0.
-                && best.is_none_or(|(_, gap)| margin < gap)
-            {
+            if !covers && !avenue {
+                continue;
+            }
+            let Some(margin) = self.setback(road) else {
+                continue;
+            };
+            let in_range =
+                margin <= 9.01 || (road.id == "north" && margin + road.width * 0.5 <= 13.01);
+            if in_range && margin > 0. && best.is_none_or(|(_, gap)| margin < gap) {
                 best = Some((road, margin));
             }
         }

@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn station_approach_keeps_both_bridge_lanes_and_crossing_legs_distinct() {
         let track = Track::pilot(Pilot::Akihabara);
-        assert!((track.length - 718.85).abs() < 0.01);
+        assert!((track.length - 666.85).abs() < 0.01);
         let start = track.sample(-1.);
         let end = track.sample(track.length + 1.);
         assert_eq!([start.x, start.z, start.y], [-5.25, 65., 1.25]);
@@ -204,8 +204,8 @@ mod tests {
         assert!(north.yaw.abs() < 0.001 && east.yaw.sin() > 0.999);
 
         // A detour on the east side must not project back onto the bridge.
-        let (nearest, _) = track.project(202., -192., 0.);
-        assert!(nearest.x > 60. && nearest.z < -100.);
+        let (nearest, _) = track.project(224., -246., 0.);
+        assert!(nearest.x > 40. && nearest.z < -100.);
     }
 
     #[test]

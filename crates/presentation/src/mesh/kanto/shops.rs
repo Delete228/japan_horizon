@@ -289,8 +289,25 @@ fn build_site(m: &mut Mesh, b: &Building, roads: &[Street], buildings: &[Buildin
                 center(m, b);
                 return;
             }
+            // The east corner now faces the river directly. Keep its
+            // bridge-facing poster above a closed wall.
+            if id == 79
+                && edge == 0
+                && matches!(role, Exposure::Open)
+                && f.half >= 2.5
+                && b.height >= 20.
+            {
+                shop.cladding(f, m, bottom, b.height);
+                f.corner(m, false, true);
+                return;
+            }
             let (street, gap) = match role {
                 Exposure::Street(road, gap) if f.half >= 1.65 && b.height > 4.1 => (road, gap),
+                Exposure::Street(_, _) if f.half >= 1.3 && b.height > 4.1 => {
+                    f.tenant(m, &shop, ground::Use::Parts, false);
+                    f.upper(m, &shop, false, Display::Ordinary);
+                    return;
+                }
                 _ => {
                     shop.cladding(f, m, bottom, b.height);
                     let reveal = match role {
@@ -315,7 +332,8 @@ fn build_site(m: &mut Mesh, b: &Building, roads: &[Street], buildings: &[Buildin
                 chuo::side_street(m, f, &shop);
                 return;
             }
-            let bridge = street.id == "return" && edge == 0 && matches!(id, 14 | 79);
+            let bridge =
+                matches!(street.id, "quay" | "return") && edge == 0 && matches!(id, 14 | 79);
             let display =
                 if matches!(id, 14 | 79) && (chuo || bridge) && f.half >= 2.5 && b.height >= 20. {
                     Display::Corner { bridge }
@@ -331,7 +349,7 @@ fn build_site(m: &mut Mesh, b: &Building, roads: &[Street], buildings: &[Buildin
                 };
             let detailed = chuo
                 || matches!(street.id, "reveal" | "arcade" | "loading" | "station_lane")
-                || (street.id == "return" && f.centre.x.abs() < 153.);
+                || (matches!(street.id, "quay" | "return") && f.centre.x.abs() < 153.);
             f.store(m, &shop, street.kind == "service", detailed);
             f.upper(m, &shop, detailed, display);
             match display {

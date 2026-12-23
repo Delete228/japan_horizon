@@ -37,7 +37,11 @@ impl Pan {
             // Short D-pad presses make small adjustments. Holding a direction
             // crosses a screen in about two seconds at any zoom level.
             self.held = (self.held + dt).min(0.35);
-            let relative_size = sim.atlas.frame().0[1] / 7000.;
+            // Use the short edge for taps on a tall map, then ease up to full speed.
+            let [width, height] = sim.atlas.frame().0;
+            let tap = width.min(height);
+            let ramp = ((self.held - 0.1) / 0.25).clamp(0., 1.);
+            let relative_size = (tap + (height - tap) * ramp) / 7000.;
             let step =
                 dt * relative_size * (380. + self.held * 8600.) / (sim.atlas.zoom * length.max(1.));
             let pos = std::array::from_fn(|i| sim.atlas.centre[i] + step * self.axis[i]);
@@ -120,6 +124,25 @@ mod tests {
         };
         pan.advance(&mut sim, 0.1);
         assert!((2.0..10.0).contains(&sim.atlas.centre[0]));
+    }
+
+    #[test]
+    fn holding_a_direction_reaches_full_speed_on_the_long_city_map() {
+        let mut sim = simulation::Simulation::with_pilot(simulation::Pilot::Akihabara);
+        let (extent, center) = sim.atlas.frame();
+        for zoom in [1., 4., 16.] {
+            sim.atlas.centre = center;
+            sim.atlas.zoom = zoom;
+            let mut pan = Pan {
+                axis: [0., -1.],
+                held: 0.,
+            };
+            for _ in 0..60 {
+                pan.advance(&mut sim, 1. / 60.);
+            }
+            let fraction = (center[1] - sim.atlas.centre[1]) * zoom / extent[1];
+            assert!((0.35..0.5).contains(&fraction));
+        }
     }
 
     #[test]

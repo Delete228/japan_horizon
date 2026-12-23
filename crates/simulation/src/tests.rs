@@ -443,6 +443,17 @@ fn car_dimensions_set_the_four_contacts_and_the_unloaded_stance() {
 }
 
 #[test]
+fn third_city_stop_faces_the_kaikan_corner_before_the_turn() {
+    let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+    for _ in 0..3 {
+        sim.next_destination();
+    }
+    let c = &sim.car;
+    assert!((15.0..22.).contains(&c.x) && (c.z + 110.).abs() < 0.1);
+    assert!(c.yaw.sin() > 0.99);
+}
+
+#[test]
 fn third_stop_compares_the_same_approach_and_fifth_b2_stop_shows_the_view() {
     for (pilot, apex) in [(Pilot::HarunaB, 2848.), (Pilot::HarunaB2, 2380.)] {
         let mut sim = Simulation::with_pilot(pilot);

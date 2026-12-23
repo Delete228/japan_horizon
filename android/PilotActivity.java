@@ -42,7 +42,7 @@ public final class PilotActivity extends Activity {
         list.setPadding(gutter, dp(14), gutter, dp(14));
         screen.addView(list);
         list.addView(label("JAPAN HORIZON   /   KANTO PILOT", 18, MINT));
-        route(list, 0, "akihabara", "Akihabara", "719 m    ·    Electric Town and the station lane");
+        route(list, 0, "akihabara", "Akihabara", "667 m    ·    Electric Town and the station lane");
         route(list, 1, "haruna-a", "Haruna A", "6.73 km    ·    Three evenly matched hairpins");
         route(list, 2, "haruna-b", "Haruna B", "6.73 km    ·    A tighter second hairpin");
         route(list, 3, "haruna-b2", "Haruna B2", "6.20 km    ·    Shorter descent with variable shoulders");

@@ -239,12 +239,7 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
             "namco" => (2., "NAMCO", 0.),
             _ => return None,
         };
-        let [x, n] = b.footprint[0];
-        let [u, v] = b
-            .footprint
-            .iter()
-            .fold([x, n], |[a, b], &[e, h]| [a.max(e), b.max(h)]);
-        Some(([(x + u) * 0.5, -(n + v) * 0.5], zoom, name, side, LANDMARK))
+        Some((b.map_center(), zoom, name, side, LANDMARK))
     });
     let points = &sim.track.points;
     let finish = if matches!(atlas.pilot, Some(Pilot::HarunaB2 | Pilot::HarunaB2Wide)) {
@@ -314,7 +309,7 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
         label(m, "MAP KEY", at(48., y + 20.), 3. * s, 1., MINT);
         let key = if city {
             let line = if atlas.target.is_none() {
-                ("719 M DRIVE", SUGGESTED)
+                ("STATION DRIVE", SUGGESTED)
             } else {
                 ("ROUTE", ROUTE)
             };
@@ -492,7 +487,7 @@ mod tests {
             sim.atlas.open = true;
             assert_eq!(sim.atlas.pilot, Some(pilot));
             let end = sim.track.sample(sim.track.length);
-            let goal = if city { [68., -108.] } else { [end.x, end.z] };
+            let goal = if city { [42., -108.] } else { [end.x, end.z] };
             for target in [None, Some(goal)] {
                 sim.navigate(target);
                 assert_eq!(sim.atlas.target.is_some(), target.is_some());

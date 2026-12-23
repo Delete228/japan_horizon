@@ -161,15 +161,15 @@ mod tests {
     #[test]
     fn lane_along_namco_is_open_but_the_station_and_underpass_shops_are_solid() {
         let mut sim = Simulation::with_pilot(Pilot::Akihabara);
-        sim.jump_to([155.5, -12.]);
+        sim.jump_to([129.5, -52.]);
         assert!(sim.car.yaw.abs() < 0.01);
         drive_straight(&mut sim, 500);
         assert_eq!(sim.contacts, 0);
-        assert!(sim.car.z < -24.);
+        assert!(sim.car.z < -64.);
         drive_straight(&mut sim, 900);
         assert!(sim.contacts > 0);
         assert!((-110.1..-108.).contains(&sim.car.z));
-        sim.jump_to([155.5, -95.]);
+        sim.jump_to([129.5, -95.]);
         assert!(sim.car.yaw.cos() > 0.99);
         let here = (sim.car.x, sim.car.z, sim.car.yaw);
         sim.select_vehicle(Base::Drift);
@@ -177,10 +177,10 @@ mod tests {
         // Start between adjacent posts to check the shop itself.
         let start = sim
             .track
-            .district_point(155.5, -60.5, std::f32::consts::FRAC_PI_2);
+            .district_point(129.5, -60.5, std::f32::consts::FRAC_PI_2);
         sim.restart_at(start, 8.);
         drive_straight(&mut sim, 160);
-        assert!(sim.contacts > 0 && sim.car.x < 158. && sim.car.x > 157.);
+        assert!(sim.contacts > 0 && sim.car.x < 132. && sim.car.x > 131.);
         sim.reset();
         assert_eq!(sim.contacts, 0);
         assert_eq!((sim.car.x, sim.car.z), (-5.25, 65.));
@@ -190,28 +190,28 @@ mod tests {
     #[test]
     fn city_guidance_uses_the_new_frontage_and_all_streets_are_reachable() {
         let mut sim = Simulation::with_pilot(Pilot::Akihabara);
-        sim.jump_to([56., -108.]);
-        sim.navigate(Some([155.5, -90.]));
+        sim.jump_to([30., -108.]);
+        sim.navigate(Some([129.5, -90.]));
         assert!((110.0..126.).contains(&sim.atlas.distance));
         assert!(
             sim.atlas
                 .route
                 .iter()
-                .any(|&[x, _, z]| (95.0..110.).contains(&x) && (z + 108.).abs() < 0.1)
+                .any(|&[x, _, z]| (65.0..80.).contains(&x) && (z + 108.).abs() < 0.1)
         );
         assert!(
             sim.atlas
                 .route
                 .iter()
-                .all(|&[x, _, z]| x < 160. && z > -112.)
+                .all(|&[x, _, z]| x < 134. && z > -112.)
         );
-        sim.jump_to([202., -124.]);
-        sim.navigate(Some([275., -160.]));
+        sim.jump_to([224., -174.]);
+        sim.navigate(Some([307., -210.]));
         assert!(
             sim.atlas
                 .route
                 .iter()
-                .any(|&[x, _, z]| x > 238. && (z + 192.).abs() < 0.1)
+                .any(|&[x, _, z]| x > 238. && (z + 246.).abs() < 0.1)
         );
         for road in &akiba::plan().roads {
             for &[x, n] in &road.points {
@@ -221,8 +221,8 @@ mod tests {
                 assert!((c.y - akiba::ground(-b)).abs() < 0.001);
                 sim.tick(Input::default());
                 assert!((sim.car.x - a).hypot(sim.car.z - b) < 0.01);
-                sim.navigate(Some([155.5, -90.]));
-                if (a - 155.5).hypot(b + 90.) > 15. {
+                sim.navigate(Some([129.5, -90.]));
+                if (a - 129.5).hypot(b + 90.) > 15. {
                     assert!(sim.atlas.target.is_some(), "{} {a} {b}", road.id);
                 }
             }

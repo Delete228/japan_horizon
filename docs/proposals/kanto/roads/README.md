@@ -9,7 +9,7 @@
 
 ## Measured results
 
-The reference is `979e6c1`. Roads commits `ef5d423` and `2ee5282` adapt navigation and street rendering to the shared plan. `ed36479` adds the Haruna comparison and its selector, collision, rendering and map tests. `d0a99d2` follows the boarding island when it exists. `16f1e14` follows each segment of an angled return, the current JR edge and the actual station lane. The plan in this branch stays at the reference revision.
+The reference is `979e6c1`. Roads commits `ef5d423` and `2ee5282` adapt navigation and street rendering to the shared plan. `ed36479` adds the Haruna comparison and its selector, collision, rendering and map tests. `d0a99d2` follows the boarding island when it exists. `16f1e14` follows each segment of an angled return, the current JR edge and the actual station lane. The isolated road study kept the reference plan until integration.
 
 | Wide check | Result |
 |---|---|
@@ -36,13 +36,7 @@ Separate local probes covered World Builder `9c0ebf8` and `b22701a` with the ang
 
 The new export moves the western JR edge to E134 and the namco lane to E129.5. The B600 completed the 109.5 m frontage and lane test and ran 311.2 m in each direction on the river street. The six segments through E0, 42, 68, 129.5, 224, 307 and 332 all have a 3.65 m clear gap per lane. The test checks rendered stripe edges against the local normal, both pavement limits, the deck shadow, posts, piers and the breaks at junctions. A separate projection of shop and landmark geometry, other ground footprints, piers, bollards and barriers found 1.72 m minimum clearance, excluding the intentional end barrier. The map jump stops 4 m short of that barrier.
 
-The lead owns these joins on the combined revision.
-
-- Refresh the guide length and station tests, eastern route, checkpoints and picker distance for the shorter guide. On `9c0ebf8` the shortest path from E224 N124 to E307 N160 goes south. Starting at E224 N174 exercises the intended crossing at N246. For that revision a temporary test copy passed using E222 and E308.75, N248 and a 100 s detour budget.
-- The upper map test still targets E68 N108. Using the arcade junction at E42 N108 passed on the angled plan. The upper map also uses the first footprint point as its lower bound, shifting the Yodobashi label 11 m east of the lower map marker. Take extrema over the entire ring.
-- Check `apps/client/src/atlas.rs` on the taller map. A 100 ms eastward press at 1× moves 12.613 m. Using the smaller extent for the speed scale gave 8.715 m in the isolated check.
-- Four shop checks from `7ab8a18` still fail against the new parcels. The axis-aligned road test flags `shop_122`. Its projected clearance to the sloping strip is 3.23 m. Recheck neighboring roofs, the diner and karaoke pair, and the blind return with Architecture.
-- Update the pilot overview and dashboard scene table for `haruna-b2-wide`, scene 21. Recheck the actual selector, both displays, touch, controller, pause, return and frame times on Thor. Live operation and packaging remain with the lead.
+The integrated pilot uses a 666.85 m guide. The third checkpoint is at 439 m. Both maps use the full Yodobashi outline to place the label. The initial 100 ms of a pan at 1× covers about 8.7 m. Approach, shop and wheel checks follow the angled street segments. The fifth scene uses code 21. The selector, both displays, touch, controller, pause, return and sustained frame times still need a live check on Thor.
 
 ## Reproduce focused checks
 

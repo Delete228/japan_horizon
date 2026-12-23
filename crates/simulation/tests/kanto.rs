@@ -68,12 +68,7 @@ fn check_city_wheels(c: &Car) {
         let [right, forward] = c.hub_offset(wheel);
         let x = c.x + right * cos + forward * sin;
         let north = -c.z - right * sin + forward * cos;
-        // Each authored street is a straight strip with increasing axes.
-        let street = plan.roads.iter().any(|r| {
-            let [u, v] = r.points[0];
-            let [end_x, end_n] = *r.points.last().unwrap();
-            (x - x.clamp(u, end_x)).hypot(north - north.clamp(v, end_n)) <= r.width * 0.5
-        });
+        let street = plan.roads.iter().any(|r| r.contains([x, north]));
         let apron = plan
             .junctions
             .iter()
@@ -178,12 +173,14 @@ fn haruna_descent_with_both_hairpin_layouts() {
 #[test]
 fn haruna_b2_descent_with_variable_shoulders() {
     drive(Pilot::HarunaB2, &[1868., 2380., 2764.]);
+    drive(Pilot::HarunaB2Wide, &[1868., 2380., 2764.]);
 }
 
 #[test]
 fn haruna_b_and_b2_climb_back_to_the_start() {
     drive_direction(Pilot::HarunaB, &[3292., 2848., 2276.], true);
     drive_direction(Pilot::HarunaB2, &[2764., 2380., 1868.], true);
+    drive_direction(Pilot::HarunaB2Wide, &[2764., 2380., 1868.], true);
 }
 
 // Short free-roam detours use the production input path but do not change
@@ -226,7 +223,14 @@ fn follow_city_path(path: &[[f32; 2]], stop: bool) {
     let [x, n] = path[0];
     sim.jump_to([x, -n]);
     let mut index = 0;
-    for _ in 0..(80. / STEP) as usize {
+    // Allow for acceleration and cornering on top of the free-flow travel time.
+    const SPEED: f32 = 4.5;
+    let length: f32 = path
+        .windows(2)
+        .map(|p| (p[1][0] - p[0][0]).hypot(p[1][1] - p[0][1]))
+        .sum();
+    let timeout = f64::from(length / SPEED + 15.);
+    for _ in 0..(timeout / STEP) as usize {
         let car = &sim.car;
         let gap = |i: usize| (path[i][0] - car.x).hypot(path[i][1] + car.z);
         while index + 1 < path.len() && gap(index + 1) < gap(index) {
@@ -247,7 +251,7 @@ fn follow_city_path(path: &[[f32; 2]], stop: bool) {
                 let c = &sim.car;
                 assert!(c.speed.hypot(c.side_speed) < 0.1);
                 assert!(
-                    (94.0..=103.).contains(&c.x) && (103.7..=104.3).contains(&-c.z),
+                    (68.0..=77.).contains(&c.x) && (103.7..=104.3).contains(&-c.z),
                     "stopped at {}, {}",
                     c.x,
                     -c.z
@@ -264,7 +268,7 @@ fn follow_city_path(path: &[[f32; 2]], stop: bool) {
             (sim.setup().wheelbase_m * curve).atan() * (1.3 + 0.014 * car.speed * car.speed);
         sim.tick(Input {
             steer: steer.clamp(-1., 1.),
-            ..sim.autopilot(4.5)
+            ..sim.autopilot(SPEED)
         });
         assert_eq!(sim.contacts, 0, "impact near {:?}", path[index]);
         check_city_wheels(&sim.car);
@@ -274,19 +278,19 @@ fn follow_city_path(path: &[[f32; 2]], stop: bool) {
 
 #[test]
 fn pass_kaikan_and_follow_namco_to_the_southern_crossing() {
-    city_detour(&[[43., 109.], [156.45, 109.], [156.45, 7.]]);
+    city_detour(&[[17., 109.], [130.4, 109.], [130.4, 43.]]);
 }
 
 #[test]
 fn drive_past_the_station_turn_east_then_south_under_showa() {
-    city_detour(&[[200., 100.], [200., 194.], [276.75, 194.], [276.75, 74.]]);
+    city_detour(&[[222., 100.], [222., 248.], [308.75, 248.], [308.75, 74.]]);
 }
 
 #[test]
 fn pull_into_the_bay_in_front_of_kaikan_and_stop() {
-    let path: Vec<_> = (55..=101)
+    let path: Vec<_> = (29..=75)
         .map(|x| {
-            let t = ((x as f32 - 84.) / 13.).clamp(0., 1.);
+            let t = ((x as f32 - 58.) / 13.).clamp(0., 1.);
             [x as f32, 108. - 4. * t * t * (3. - 2. * t)]
         })
         .collect();

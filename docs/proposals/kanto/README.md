@@ -2,7 +2,7 @@
 
 **Playable desktop and Thor study.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
 
-## Drive the four scenes
+## Drive the five scenes
 
 Run one command from the checkout root. Without a pilot argument the game starts in Tokyo Bay as usual. Each pilot opens in its own scene with the B600, the standard driving model and the same controls as the base game.
 
@@ -11,9 +11,10 @@ cargo run --locked -p client --bin japan-horizon -- --pilot akihabara
 cargo run --locked -p client --bin japan-horizon -- --pilot haruna-a
 cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b
 cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b2
+cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b2-wide
 ```
 
-- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 465 m. For the approach to the second hairpin, press it three times from rest. This puts the car at 2,550 m on A and B, or 2,082 m on B2. Both B and B2 leave 298 m to the center of the second hairpin. The fifth stop on B2 is the lookout at 3,452 m.
+- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 439 m. For the approach to the second hairpin, press it three times from rest. This puts the car at 2,550 m on A and B, or 2,082 m on either B2. B and both B2 variants leave 298 m to the center of the second hairpin. The fifth stop on either B2 is the lookout at 3,452 m.
 - **M or Select** opens the map. Move with the arrows or the stick and zoom with − and + or LB and RB. **Enter or A** sets a route. **X** moves the car to a nearby drivable point. **Backspace or Y** clears the route. Close the map with **Esc or B**. The current route replaces the suggested line.
 - **C** cycles through camera views. Keep the same camera and car across the mountain variants. To drive uphill, use the map to jump to the very end. The car faces back along the road.
 
@@ -33,11 +34,17 @@ For wireless ADB select the paired connection listed for **AYN Thor**. The norma
 
 ### What to look for
 
-**Akihabara.** Start at Manseibashi, follow the mint guide north and take three lefts. At 486 m the yellow Radio Kaikan sign comes into view. Turn right to follow the original line. On the second run continue straight onto the pavers. Pull into the 15 × 3 m loading bay beside the display windows. Continue past Sofmap, then head south between namco and the occupied railway bays. Look across the zebra crossing for New Akihabara Center.
+**Akihabara.** Start at Manseibashi, follow the mint guide north and take three lefts. At 460 m the yellow Radio Kaikan sign comes into view. Turn right to follow the original line. On the second run continue straight onto the pavers. Pull into the 15 × 3 m loading bay beside the display windows. Continue past Sofmap, then head south between namco and the occupied railway bays. Look across the zebra crossing for New Akihabara Center.
 
-**Yodobashi.** Head east on the return street under the station. Turn north, pass under Sobu and turn east at the four-way intersection. Look for the T under the Showa expressway. The JR doors, the indoor market and the walk on the south side of Yodobashi stay closed to cars. See the [street plan](streets/README.md), [store study](streets/yodobashi.md) and [reusable shop parts](../../../crates/presentation/src/mesh/kanto/shops/README.md). These are original, compressed streets. The study keeps the short straight axes and the existing bridge rise. On the nearest loading street we moved the walls closer, leaving 3.5 m between the road and buildings on each side.
+**Chuo-dori.** On another pass keep going north beyond the railway. Compare the narrow two-lane station approach with the four lanes of the shopping avenue. Continue to the wide junction at north 552 m, turn west and return south on the quieter parallel street. The longer route is available independently of the short mint guide.
+
+**Yodobashi.** Head east on the return street under the station. Turn north, pass under Sobu and turn east at the four-way intersection. Look for the T under the Showa expressway. The JR doors, the indoor market and the walk on the south side of Yodobashi stay closed to cars. See the [street plan](streets/README.md), [store study](streets/yodobashi.md) and [reusable shop parts](../../../crates/presentation/src/mesh/kanto/shops/README.md). Look between the store and JR for the boarding island. Follow the loop around it. The long side of the store runs north to south and the road by the river changes direction gradually.
 
 **Haruna.** At the top, descend toward the wooded section. The three main turns in A have similar radii. In B a wider first turn feeds a much tighter second one. Look for the first braking cue before the bend. Can a driver decide how much to slow down with the map hidden from view? A and B share the same grade and a 406.6 m drop. [B2](pass/B2.md) shortens the approach, shifts the second bend about 61 m east and varies the paved shoulders from 0.4 to 1.5 m per side. It descends 410.4 m. Compare B and B2 in the same car, then repeat with a steady push against the outside rail. There is no through connection to Tokyo or to a separate valley road yet.
+
+**B2 Wide.** Follow the [road comparison](roads/PROFILES.md) with the same car and camera. Keep the first hairpin vista in view at 1,868 m. The lane centers move from 3.50 to 4.40 m apart with the same variable shoulders. On Wide the outer rail wraps around the Takane pullout. Enter from either direction, stop completely clear of traffic and rejoin. B2 keeps the original rail for comparison.
+
+**Sound.** Listen to the same car accelerating, coasting and sliding, then park in both districts. The [audio guide](../../physics/AUDIO.md) describes five voices, tire contact and three original instrumental pieces per district. A new stream starts a new playback history.
 
 ### Reproduce the driving checks
 
@@ -45,21 +52,22 @@ For wireless ADB select the paired connection listed for **AYN Thor**. The norma
 python3 -B docs/proposals/kanto/streets/export.py
 python3 -B docs/proposals/kanto/pass/study.py
 python3 -B docs/proposals/kanto/pass/b2.py
-cargo test --locked -p simulation --test kanto -- --nocapture
+cargo test --locked -p simulation --test kanto --test akiba_north --test haruna_wide -- --nocapture
 ```
 
 The [test driver](../../../crates/simulation/tests/kanto.rs) follows ordinary steering, throttle and brake inputs from rest to a stop. It looks ahead at curvature to plan a safe speed. It never changes the car pose while driving. The following numbers describe one macOS ARM64 run with the B600.
 
 | Drive | Horizontal length | Time | Maximum offset from guide | Speeds at the three hairpin centers |
 |---|---:|---:|---:|---|
-| Akihabara | 718.85 m | 75.9 s | 0.32 m | — |
+| Akihabara | 666.85 m | 71.5 s | 0.32 m | — |
 | Haruna A | 6,732 m | 312.1 s | 0.48 m | 51.2, 51.3, 51.2 km/h |
 | Haruna B | 6,732 m | 312.0 s | 0.83 m | 60.2, 41.9, 49.7 km/h |
 | Haruna B2 | 6,204 m | 288.3 s | 1.00 m | 60.2, 42.1, 50.6 km/h |
+| Haruna B2 Wide | 6,204 m | 288.3 s | 1.00 m | 60.2, 42.1, 50.6 km/h |
 
-All four runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. Three additional drives cover the bay, the namco lane and the eastern junctions. See the [chassis notes](../../physics/CHASSIS.md) for the B600 used here. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
+All five runs finished with zero recorded impacts. The city test checks all four wheel positions against street strips and junction aprons. Three additional drives cover the bay, the namco lane and the eastern junctions. See the [chassis notes](../../physics/CHASSIS.md) for the B600 used here. This test cannot measure enjoyment, sign reading time, traffic clearance or a car's limit of grip. The HUD and collision tests also check map projection, continuity at switchbacks, end stops and a short uphill departure.
 
-The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. The three mountain drives read the checked [A and B table](pass/centerline.csv) and [B2 table](pass/b2.csv) embedded at compile time. The normal mobile package still opens Tokyo Bay.
+The [city exporter](streets/export.py) reads the checked street drawing and writes static Rust data only with `--write`. Check the resulting diff when editing the layout. The four mountain drives read the checked [A and B table](pass/centerline.csv) and [B2 table](pass/b2.csv) embedded at compile time. The normal mobile package still opens Tokyo Bay.
 
 ## Review the six sheets
 
@@ -79,16 +87,16 @@ python3 docs/proposals/kanto/blockout/build.py
 | [02 · Akihabara](station/README.md) | Follow the blue road from Manseibashi, the red return and the separate walking route. | Footprints and turns are schematic. A loop around the block could delay the reveal too long. |
 | [03 · Exit view](exit.svg) | Start without lettering. Try grayscale. Point to the entrance, then restore color and lettering. | A composition sketch with invented signs and artwork. It makes no claim to measured dimensions, signage rights or game rendering quality. |
 | [04 · Haruna](pass/README.md) | Move the slider. The markers compare A and B at equal distance, including the matched elevation profile. | Contours are illustrative. The straight sections of the hairpins may still feel too regular. |
-| [05 · Streets](streets/README.md) | Follow **Akihabara streets** from the regional plan. Hide side streets, then restore them to see how to return to the bridge. | The 719 m drive tests the geometry of one approach. The B600 clears the guide. Passing traffic and wheel contact with curbs remain untested. |
+| [05 · Streets](streets/README.md) | Follow **Akihabara streets** from the regional plan. Hide side streets, then restore them to see how to return to the bridge. | The 667 m drive tests the geometry of one approach. The B600 clears the guide. Passing traffic and wheel contact with curbs remain untested. |
 | [06 · Tokyo Station](tokyo_station/README.md) | Compare the open forecourt and brick facade at Marunouchi with the roof and curbside activity at Yaesu. | The regional diagram reserves a place for both approaches. The approaches still need scale and sightline tests in 3D. |
 
 The red lines on the regional plan show selected connections between neighborhoods. In Akihabara we expand one line into an avenue, cross streets and shared service access. The station sheet explains the places. Use the street study for dimensions. Keep the ordinary narrow plots and a continuous shop front as the big signs fall away from the station. Vary the widths, setbacks and roof levels in the next pass. Repeating this grid across Tokyo would erase the differences between districts.
 
 ## Check the same street in 3D
 
-Compare **Beside namco** with **Toward JR**. A paved lane leads south between the arcade and the shops below the railway. Hide the rail layer in sheets 02 and 05 to see the occupied strip beside the open lane. Check the [ground uses and crossings](streets/README.md#read-the-ground-beneath-the-tracks) before adding a shortcut.
+Compare **Beside namco** with **Toward JR**. A paved lane leads south between the arcade and the shops below the railway. Hide the rail layer in sheets 02 and 05 to see the occupied strip beside the open lane. Check the [ground uses and crossings](streets/README.md#check-both-levels) before adding a shortcut.
 
-Open `output/akiba-blockout.html`. The [3D study](blockout/) uses the same street coordinates as sheet 05. Switch off **Shop lettering**. Compare **JR South** with **Approach**, **Turning** and **After**. The yellow fascia is already visible on approach at 465 m. It gets wider during the turn at 486 m and leaves the frame by 499 m. The windows along the side then look much like the street opposite. Test a corner display or a shallow return of the fascia as a cue for the driver. Keep the square pedestrian and the route fixed for that comparison. This camera follows a sampled line and cannot test braking or steering.
+Open `output/akiba-blockout.html`. The [3D study](blockout/) uses the same street coordinates as sheet 05. Switch off **Shop lettering**. Compare **JR South** with **Approach**, **Turning** and **After**. The yellow fascia is already visible on approach at 439 m. It gets wider during the turn at 460 m and leaves the frame by 473 m. Compare the side windows, the corner display and the neighbouring frontages in the game. Keep the square pedestrian and the route fixed for that comparison. This camera follows a sampled line and cannot test braking or steering.
 
 ## Protect the memory before compressing the map
 

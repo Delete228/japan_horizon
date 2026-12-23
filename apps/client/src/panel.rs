@@ -329,13 +329,8 @@ fn city_features(path: &mut Vec<f32>) {
             "station" | "radio_kaikan" | "yodobashi" | "namco"
         );
         if landmark {
-            let center = |axis: usize| {
-                let coordinates = ring.iter().map(|p| p[axis]);
-                (coordinates.clone().fold(f32::INFINITY, f32::min)
-                    + coordinates.fold(f32::NEG_INFINITY, f32::max))
-                    * 0.5
-            };
-            path.extend([-10., 0., center(0), -center(1), 0., 0.]);
+            let [x, z] = building.map_center();
+            path.extend([-10., 0., x, z, 0., 0.]);
         }
     }
     for &[x, n, u, v] in &city.barriers {

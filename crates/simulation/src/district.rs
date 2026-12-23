@@ -705,7 +705,7 @@ impl Simulation {
     pub fn next_destination(&mut self) {
         if let Some(kind) = self.track.pilot {
             let stops: &[f32] = match kind {
-                crate::Pilot::Akihabara => &[170., 385., 465., 500., 610.],
+                crate::Pilot::Akihabara => &[170., 385., 439., 474., 558.],
                 crate::Pilot::HarunaB2 | crate::Pilot::HarunaB2Wide => {
                     &[592., 1682., 2082., 2542., crate::Pilot::TAKANE_M, 5422.]
                 }

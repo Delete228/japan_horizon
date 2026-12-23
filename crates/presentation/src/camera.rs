@@ -524,7 +524,7 @@ mod tests {
     #[test]
     fn chase_orbits_inside_the_station_lane_and_under_the_railway() {
         let mut sim = Simulation::with_pilot(Pilot::Akihabara);
-        sim.car.x = 155.5;
+        sim.car.x = 129.5;
         sim.car.z = -76.;
         for camera in [0, 3] {
             for yaw in [-PI * 0.5, PI * 0.5] {
@@ -535,12 +535,12 @@ mod tests {
                 };
                 let (vp, _, eye) = view.matrices(&sim, 1.78);
                 assert!(vp.is_finite());
-                assert!(((eye.x - 155.5).abs() - 3.8).abs() < 0.001);
+                assert!(((eye.x - 129.5).abs() - 3.8).abs() < 0.001);
             }
         }
-        let under_tracks = Vec3::new(170., 0., 0.);
+        let under_tracks = Vec3::new(150., 0., -42.);
         assert_eq!(station_clearance(under_tracks, Vec3::X * 10.), 1.);
-        let at_pier = Vec3::new(163., 0., 0.);
+        let at_pier = Vec3::new(137., 0., -41.2);
         assert!((0.6..0.63).contains(&station_clearance(at_pier, Vec3::Z * 10.)));
     }
 

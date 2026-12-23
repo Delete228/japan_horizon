@@ -91,6 +91,13 @@ impl Front {
             );
         }
         self.rim(m, [-edge, SILL, edge, HEADER], -depth, frame);
+        // A short face left by a corner cut fits a recessed display
+        // between the piers. Keep the door on the longer frontage.
+        if w < 1.65 {
+            self.decal(m, [-edge, SILL, edge, HEADER], -depth, SHOP_01, 0xfff9e9);
+            self.fascia(m, [-edge, edge], kind, s.brand, detailed);
+            return;
+        }
         let span = edge * 2.;
         let door = if span < 2.65 {
             span

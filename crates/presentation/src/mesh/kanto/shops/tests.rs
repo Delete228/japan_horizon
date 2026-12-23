@@ -70,11 +70,25 @@ fn adjacent_rooflines_clip_only_their_own_run() {
     let plan = akiba::plan();
     let tall = building("shop_153");
     let low = building("shop_154");
-    Front::edge(low, 3).exposed(low, &plan.roads, &plan.buildings, |_, _, _| {
-        panic!("shared wall behind the station crossing")
-    });
+    // Both walls now face a one-meter gap. Keep the skin below the roofline.
+    for (b, edge, other) in [(low, 3, tall), (tall, 1, low)] {
+        let mut covered = 0.;
+        Front::edge(b, edge).exposed(b, &plan.roads, &plan.buildings, |patch, bottom, role| {
+            assert_eq!(bottom, FOOT);
+            assert!(matches!(role, Exposure::Gap(y) if y == other.height));
+            covered += patch.half * 2.;
+        });
+        assert_eq!(covered, 42.);
+    }
+    // Touching buildings still share a wall up to the lower roof.
+    let row = [
+        lot("shop_153", 0., 0., 11., 28.),
+        lot("shop_154", 25., 0., 11., 6.2),
+    ];
+    let [tall, low] = &row;
+    Front::edge(low, 3).exposed(low, &[], &row, |_, _, _| panic!("hidden shared wall"));
     let mut covered = 0.;
-    Front::edge(tall, 1).exposed(tall, &plan.roads, &plan.buildings, |patch, bottom, _| {
+    Front::edge(tall, 1).exposed(tall, &[], &row, |patch, bottom, _| {
         assert!((bottom - low.height).abs() < 0.001);
         covered += patch.half * 2.;
     });
@@ -106,12 +120,31 @@ fn open_corner_faces_shops_and_the_pedestrian_return_stays_blind() {
         && (0.9..0.95).contains(&(east - v.p[0]))));
     let b = building("shop_118");
     let rear = render(b);
+    // The angled river street still gets a shop door on the opposite face.
+    assert!(
+        rear.verts.iter().any(|v| material(v) == jh_art::DOOR_01
+            && (0.8..0.9).contains(&(-v.p[2] - b.footprint[0][1])))
+    );
     let mut blind = rear
         .verts
         .iter()
         .filter(|v| v.p[2] < -b.footprint[2][1] - 0.01);
     assert!(blind.clone().any(|v| material(v) == jh_art::METAL));
     assert!(blind.all(|v| matches!(material(v), 0 | jh_art::METAL)));
+}
+
+#[test]
+fn both_bridge_posters_survive_the_quay_split() {
+    for (id, art) in [("shop_14", jh_art::AD_P01), ("shop_79", jh_art::AD_P02)] {
+        let b = building(id);
+        assert!(
+            render(b)
+                .verts
+                .iter()
+                .any(|v| v.material & !crate::CLAMP == art && -v.p[2] < b.footprint[0][1]),
+            "{id}"
+        );
+    }
 }
 
 #[test]
@@ -162,14 +195,18 @@ fn elevations_fit_their_height_and_leave_roads_junctions_and_piers_free() {
                 max = max.max(p);
             }
         }
-        // Conservative whole-building bounds cover triangle interiors too.
-        // All roads in this pilot consist of axis-aligned straight segments.
+        // Project the whole building box onto the street normal as well
+        // as the map axes. This also covers triangle interiors at a bend.
+        let center = (min + max) * 0.5;
+        let extent = (max - min) * 0.5;
         for road in &plan.roads {
             for pair in road.points.windows(2) {
                 let (p, q) = (Vec2::from(pair[0]), Vec2::from(pair[1]));
                 let gap = (p.min(q) - max).max(min - p.max(q));
+                let normal = (q - p).normalize().perp();
+                let across = (center - p).dot(normal).abs() - extent.dot(normal.abs());
                 assert!(
-                    gap.max_element() > road.width * 0.5,
+                    gap.max_element().max(across) > road.width * 0.5,
                     "{} at {}",
                     b.id,
                     road.id
