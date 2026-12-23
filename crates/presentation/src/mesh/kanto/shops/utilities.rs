@@ -38,9 +38,10 @@ impl Front {
             self.vent(m, -x, h - 1.41, 0.06);
         }
         self.panel(m, [-w, 0., w, 0.42], 0.035, 0x606366);
+        let waterfront = (130..=179).contains(&s.id);
         if w > 2.6 {
             let x = if x > 0. { -w + 1.44 } else { w - 1.44 };
-            if s.id % 3 != 1 && s.id < 130 {
+            if s.id % 3 != 1 && !waterfront {
                 self.panel(m, [x - 0.58, 0.03, x + 0.58, 2.32], 0.06, 0x38444b);
                 self.tile(
                     m,
@@ -60,7 +61,7 @@ impl Front {
             // Break up the distant wall across the water without opening a
             // storefront onto the quay. Two belts of intake louvers sit on
             // either side of the maintenance shaft.
-            if s.id >= 130 && w > 5.2 && h > 10. {
+            if waterfront && w > 5.2 && h > 10. {
                 for y in [3.1, h - 4.1] {
                     self.panel(m, [-w, y - 0.22, w, y], 0.055, seam);
                     for sign in [-1., 1.] {

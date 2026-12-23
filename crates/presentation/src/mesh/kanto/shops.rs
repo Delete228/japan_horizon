@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Narrow shops on the Akihabara approach and the end of the station lane.
+mod chuo;
 mod ground;
 mod site;
+pub(super) mod station;
 #[cfg(test)]
 mod tests;
+mod trade;
 mod upper;
 mod utilities;
 
 use super::{Mesh, cuboid, sign};
 use glam::Vec3;
 use jh_art::{AD_H01, AD_H02, AD_H03, AD_H04, AD_H08, AD_V01, AD_V02, AD_V03, AD_V04, WINDOW_03};
-use simulation::akiba::Building;
+use simulation::akiba::{self, Building, Street};
 use site::{Exposure, FOOT};
 
 const WALLS: [u32; 7] = [
@@ -189,11 +192,18 @@ struct Shop {
 impl Shop {
     fn new(b: &Building) -> Self {
         use Style::*;
+        // Keep the existing addresses and their hand-authored exceptions.
+        // Named sites have a separate, bounded variation key on all targets.
         let id =
             b.id.strip_prefix("shop_")
-                .unwrap()
-                .parse::<usize>()
-                .expect("numbered shop");
+                .and_then(|suffix| suffix.parse::<u16>().ok())
+                .map(usize::from)
+                .unwrap_or_else(|| {
+                    let key = b.id.bytes().fold(2166136261u32, |h, c| {
+                        (h ^ u32::from(c)).wrapping_mul(16777619)
+                    });
+                    65536 + usize::from((key ^ (key >> 16)) as u16)
+                });
         let style = match id {
             13 | 79 | 92 => Curtain,
             14 | 83 | 94 => Arcade,
@@ -249,19 +259,38 @@ impl Shop {
 }
 
 pub(super) fn build(m: &mut Mesh, b: &Building) {
+    let plan = akiba::plan();
+    build_site(m, b, &plan.roads, &plan.buildings);
+}
+
+fn build_site(m: &mut Mesh, b: &Building, roads: &[Street], buildings: &[Building]) {
     let shop = Shop::new(b);
     let id = shop.id;
     site::roof(m, b);
     for edge in 0..b.footprint.len() {
-        Front::edge(b, edge).exposed(b, |f, bottom, role| {
+        Front::edge(b, edge).exposed(b, roads, buildings, |f, bottom, role| {
+            if id == 180 && b.height >= 18. && f.half >= 5. {
+                match edge {
+                    0 => {
+                        station::stalls(m, f, &shop);
+                        super::landmarks::card_lane(m, b);
+                        return;
+                    }
+                    3 => {
+                        station::annex(m, f, &shop);
+                        return;
+                    }
+                    _ => (),
+                }
+            }
             // Preserve the authored face at the end of the station lane.
             if id == 153 && edge == 2 {
                 shop.cladding(f, m, bottom, b.height);
                 center(m, b);
                 return;
             }
-            let street = match role {
-                Exposure::Street(road) if f.half >= 1.65 && b.height > 4.1 => road,
+            let (street, gap) = match role {
+                Exposure::Street(road, gap) if f.half >= 1.65 && b.height > 4.1 => (road, gap),
                 _ => {
                     shop.cladding(f, m, bottom, b.height);
                     let reveal = match role {
@@ -272,12 +301,26 @@ pub(super) fn build(m: &mut Mesh, b: &Building) {
                     return;
                 }
             };
-            let chuo = street.id == "chuo";
+            let chuo = street.kind == "arterial"
+                && street.points[0][0].abs() < 0.001
+                && f.right.x.abs() < 0.001;
+            if (chuo || (street.id == "outer" && b.height >= 55.))
+                && -f.centre.z >= 150.
+                && b.height >= 9.
+            {
+                chuo::front(m, f, &shop, gap);
+                return;
+            }
+            if b.id.starts_with("shop_chuo_") && f.half >= 7. && b.height >= 9. {
+                chuo::side_street(m, f, &shop);
+                return;
+            }
             let bridge = street.id == "return" && edge == 0 && matches!(id, 14 | 79);
             let display =
                 if matches!(id, 14 | 79) && (chuo || bridge) && f.half >= 2.5 && b.height >= 20. {
                     Display::Corner { bridge }
                 } else if chuo
+                    && gap >= 2.
                     && matches!(id, 22 | 38 | 62 | 83 | 87 | 95)
                     && f.half >= 2.5
                     && b.height >= 12.

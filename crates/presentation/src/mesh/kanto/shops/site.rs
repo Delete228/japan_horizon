@@ -2,13 +2,13 @@
 //! Fit a wall to the straight streets and convex lots in the pilot plan.
 use super::{Front, Mesh};
 use glam::Vec3;
-use simulation::akiba::{self, Building, Plan, Street};
+use simulation::akiba::{Building, Street};
 
 const EPS: f32 = 0.001;
 pub(super) const FOOT: f32 = -0.07;
 
-pub(super) enum Exposure {
-    Street(&'static Street),
+pub(super) enum Exposure<'a> {
+    Street(&'a Street, f32),
     Open,
     // A narrow gap still needs a surface when viewed end-on. Don't put a
     // second shop in it. Upper levels can show above the neighboring roof.
@@ -43,29 +43,45 @@ impl Front {
 
     // Match a facing street by span and setback, including plots of different
     // depths on the same block. Never extend a road past its last junction.
-    fn street(&self, plan: &'static Plan) -> Option<&'static Street> {
-        plan.roads
-            .iter()
-            .filter_map(|road| {
-                let [a, d] = self.local(*road.points.first()?);
-                let [b, e] = self.local(*road.points.last()?);
-                let margin = d - road.width * 0.5;
-                ((d - e).abs() < EPS
-                    && (1.5..=9.01).contains(&margin)
-                    && a.min(b) <= -self.half + EPS
-                    && a.max(b) >= self.half - EPS)
-                    .then_some((margin, road))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, road)| road)
+    fn street<'a>(&self, roads: &'a [Street]) -> Option<(&'a Street, f32)> {
+        let mut best = None;
+        for road in roads {
+            let (Some(&start), Some(&end)) = (road.points.first(), road.points.last()) else {
+                continue;
+            };
+            let [a, d] = self.local(start);
+            let [b, e] = self.local(end);
+            let margin = d - road.width * 0.5;
+            let avenue = road.kind == "arterial" && start[0].abs() < EPS && end[0].abs() < EPS;
+            // Keep the shops on the north cross street facing its center
+            // line when the two-lane paving narrows. At a width transition
+            // the same Chuo face can straddle two collinear street IDs.
+            let in_range = margin <= 9.01 || (road.id == "north" && d <= 13.01);
+            let covers = a.min(b) <= -self.half + EPS && a.max(b) >= self.half - EPS;
+            let on_avenue = avenue && a.min(b) < self.half - EPS && a.max(b) > -self.half + EPS;
+            if (d - e).abs() < EPS
+                && in_range
+                && (covers || on_avenue)
+                && margin > 0.
+                && best.is_none_or(|(_, gap)| margin < gap)
+            {
+                best = Some((road, margin));
+            }
+        }
+        best.filter(|(_, gap)| *gap >= 1.5)
     }
 
     // The pilot has ground-based neighbors. Clip shared runs up to their
     // roofline. Gaps get a single skin even below the neighboring roof.
-    pub(super) fn exposed(&self, b: &Building, mut emit: impl FnMut(&Front, f32, Exposure)) {
-        let plan = akiba::plan();
+    pub(super) fn exposed(
+        &self,
+        b: &Building,
+        roads: &[Street],
+        buildings: &[Building],
+        mut emit: impl FnMut(&Front, f32, Exposure<'_>),
+    ) {
         let mut joins = Vec::new();
-        for other in &plan.buildings {
+        for other in buildings {
             if b.id == other.id {
                 continue;
             }
@@ -82,7 +98,9 @@ impl Front {
             }
         }
         if joins.is_empty() {
-            let role = self.street(plan).map_or(Exposure::Open, Exposure::Street);
+            let role = self
+                .street(roads)
+                .map_or(Exposure::Open, |(road, gap)| Exposure::Street(road, gap));
             emit(self, FOOT, role);
             return;
         }

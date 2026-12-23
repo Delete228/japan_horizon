@@ -9,7 +9,7 @@ const FRAME: u32 = 0x303942;
 const BRANDS: [u32; 5] = [0xa52e2d, 0x204b92, 0x343f47, 0x8b204c, 0x71382b];
 
 #[derive(Clone, Copy, PartialEq)]
-enum Use {
+pub(super) enum Use {
     Parts,
     Showroom,
     Upstairs,
@@ -61,7 +61,7 @@ impl Front {
         }
     }
 
-    fn tenant(&self, m: &mut Mesh, s: &Shop, kind: Use, detailed: bool) {
+    pub(super) fn tenant(&self, m: &mut Mesh, s: &Shop, kind: Use, detailed: bool) {
         use Use::*;
         let w = self.half;
         let trim = BRANDS[s.brand];

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The three shops opposite Electric Town South, from the Kanto sightline study.
-use super::{Mesh, cuboid, quad, shell, sign, world};
+use super::{Mesh, cuboid, quad, shops::station, sign, world};
 use glam::Vec3;
-use jh_art::{AD_H01, AD_H02, AD_H03, AD_P01, AD_P02, SHOP_01, SHOP_02, WINDOW_03};
+use jh_art::{AD_H01, AD_H02, AD_H03, AD_P02, SHOP_01, SHOP_02, WINDOW_03};
 use simulation::akiba::Building;
 
 const CREAM: u32 = 0xfff8e7;
@@ -120,52 +120,35 @@ impl<'a> Wall<'a> {
             color,
         );
     }
-
-    fn windows(&mut self, bays: usize, z: f32, height: f32, interval: f32) {
-        let span = self.width / bays as f32;
-        for i in 0..bays {
-            let u = i as f32 * span;
-            let mut sill = z;
-            while sill + 2.2 < height {
-                self.decal(
-                    [u + 0.3, u + span - 0.3],
-                    [sill, sill + 2.2],
-                    0.06,
-                    WINDOW_03,
-                    0xc0d1da,
-                );
-                sill += interval;
-            }
-        }
-    }
 }
 
 pub(super) fn build(m: &mut Mesh, b: &Building) {
-    shell(
-        m,
-        b,
-        if b.id == "radio_kaikan" {
-            0xb8b4ac
-        } else {
-            0xeae8df
-        },
-    );
+    let neighbor = if b.id == "radio_kaikan" {
+        simulation::akiba::plan()
+            .buildings
+            .iter()
+            .find(|n| n.id == "shop_180")
+    } else {
+        None
+    };
+    station::envelope(m, b, neighbor.map_or(0., |n| n.base + n.height - b.base));
     let mut front = Wall::new(m, b, 2);
     storefront(&mut front, b.id);
     match b.id {
         "namco" => {
             arcade(&mut front, b.height);
-            station_lane(&mut Wall::new(m, b, 1), b.height);
+            station_lane(&mut Wall::new(m, b, 1));
         }
         "sofmap" => escalators(&mut front),
         "radio_kaikan" => {
             let width = b.footprint[1][0] - b.footprint[0][0];
             radio(&mut front, width, b.height);
-            west_corner(&mut Wall::new(m, b, 4), b.height);
         }
         _ => unreachable!("only the three station landmarks have custom fronts"),
     }
-    card_lane(&mut Wall::new(m, b, 0), b);
+    if neighbor.is_none() {
+        card_lane(m, b);
+    }
 }
 
 fn storefront(f: &mut Wall<'_>, id: &str) {
@@ -397,8 +380,7 @@ fn escalators(f: &mut Wall<'_>) {
 }
 
 fn radio(f: &mut Wall<'_>, width: f32, h: f32) {
-    f.panel([0.0, f.width], [8.0, h - 8.0], 0.05, 0x223849);
-    f.windows(15, h - 7.6, h, 3.5);
+    f.panel([0.0, 20.2], [8.0, h - 8.0], 0.05, 0x223849);
     f.trim([0.6, 8.2], [9.0, h - 9.0], 0.27, CREAM);
     for (i, (word, bg)) in [
         ("TOOLS", 0x226c72),
@@ -414,25 +396,20 @@ fn radio(f: &mut Wall<'_>, width: f32, h: f32) {
         let z = 9.5 + i as f32 * 4.0;
         f.label([1.0, 7.8], [z, z + 3.5], 0.33, word, CREAM, bg);
     }
-    f.trim([8.7, 28.6], [9.0, h - 9.0], 0.28, CREAM);
-    f.panel([9.1, 28.2], [9.4, h - 9.4], 0.35, 0x137e9c);
-    f.sun(20.7, 21.5, 6.4, 0.41, 0xff8a56);
-    f.sun(20.7, 21.5, 5.1, 0.47, 0xffcd64);
+    f.trim([8.7, 19.8], [9.0, h - 9.0], 0.28, CREAM);
+    f.panel([9.1, 19.4], [9.4, h - 9.4], 0.35, 0x137e9c);
+    f.sun(14.1, 23.5, 4.8, 0.41, 0xff8a56);
+    f.sun(14.1, 23.5, 3.8, 0.47, 0xffcd64);
     f.print(
-        [[9.1, 9.4], [28.2, 9.4], [18.4, 22.0], [13.0, 15.5]],
+        [[9.1, 9.4], [19.4, 9.4], [16.7, 23.0], [13.0, 15.5]],
         0.53,
         CREAM,
     );
     f.print(
-        [[9.1, 9.4], [26.4, 9.4], [18.4, 18.0], [15.0, 15.5]],
+        [[9.1, 9.4], [18.7, 9.4], [16.0, 18.8], [14.2, 15.5]],
         0.59,
         0x194572,
     );
-    for i in 0..5 {
-        let u = 29.0 + i as f32 * 0.4;
-        f.trim([u, u + 0.19], [0.15, h - 0.4], 0.52, 0x59616a);
-    }
-
     // Only the entrance gets yellow louvers. The west bay stays dark.
     let split = width * 0.60;
     f.trim([0.0, f.width], [3.85, 8.6], 0.91, 0x1f242a);
@@ -450,7 +427,7 @@ fn radio(f: &mut Wall<'_>, width: f32, h: f32) {
         GOLD,
     );
     f.label(
-        [split + 0.22, 28.9],
+        [split + 0.22, f.width - 0.42],
         [4.7, 7.85],
         0.99,
         "THE AKIBA",
@@ -463,43 +440,37 @@ fn radio(f: &mut Wall<'_>, width: f32, h: f32) {
     }
 }
 
-fn west_corner(f: &mut Wall<'_>, height: f32) {
-    f.windows(8, 5.0, height, 4.0);
-    let bay = f.width / 8.0;
-    for i in 0..8 {
-        let u = i as f32 * bay;
-        f.panel([u + 0.1, u + bay - 0.1], [0.1, 3.6], 0.05, INK);
-        f.decal(
-            [u + 0.3, u + bay - 0.3],
-            [0.42, 2.65],
-            0.12,
-            if i % 3 == 1 { SHOP_02 } else { SHOP_01 },
-            0xe8e3d6,
-        );
-        f.panel([u + 0.4, u + bay - 0.4], [2.41, 2.56], 0.19, CREAM);
-        f.trim([u + 0.1, u + bay - 0.1], [2.8, 3.36], 0.46, 0x34526c);
-    }
-    // A card display stays in view after the north entrance leaves the frame.
-    f.trim([0.8, 4.0], [4.0, 19.0], 0.36, INK);
-    for (i, letter) in ["C", "A", "R", "D"].into_iter().enumerate() {
-        let z = 15.3 - i as f32 * 3.6;
-        f.label([0.98, 3.82], [z, z + 3.3], 0.42, letter, CREAM, 0x175390);
-    }
-    for (i, material) in [AD_P02, AD_P01, AD_P02].into_iter().enumerate() {
-        let u = 0.55 + i as f32 * 1.3;
-        f.decal([u, u + 1.05], [0.7, 2.23], 0.19, material, CREAM);
-    }
-}
-
-fn station_lane(f: &mut Wall<'_>, height: f32) {
-    f.windows(9, 7.1, height, 4.4);
+fn station_lane(f: &mut Wall<'_>) {
     let bay = f.width / 9.0;
     for i in 0..9 {
         let u = i as f32 * bay;
         f.panel([u, u + bay], [0.1, 3.76], 0.08, INK);
-        machines(f, u, bay, i);
+        if matches!(i, 2 | 7) {
+            f.decal(
+                [u + 0.26, u + bay - 0.26],
+                [0.18, 2.81],
+                0.13,
+                jh_art::ELECTRIC_WINDOW,
+                0x94afbe,
+            );
+            for x in [u + 0.23, u + bay * 0.5, u + bay - 0.31] {
+                f.panel([x, x + 0.08], [0.13, 2.88], 0.18, CREAM);
+            }
+            f.panel([u + 0.22, u + bay - 0.22], [1.08, 1.22], 0.22, 0xee553b);
+            f.trim([u + 0.13, u + bay - 0.13], [2.92, 3.13], 0.53, INK);
+        } else {
+            machines(f, u, bay, i);
+        }
         f.trim([u + 0.02, u + 0.14], [0.1, 3.21], 0.27, 0x66717a);
-        if i % 3 == 1 {
+        if i == 4 {
+            f.decal(
+                [u - bay * 0.5, u + bay * 1.5],
+                [3.92, 5.8],
+                0.15,
+                AD_H02,
+                CREAM,
+            );
+        } else if i % 3 == 1 {
             f.label(
                 [u - bay, u + bay * 2.0],
                 [3.9, 5.83],
@@ -528,9 +499,9 @@ fn station_lane(f: &mut Wall<'_>, height: f32) {
     }
 }
 
-fn card_lane(f: &mut Wall<'_>, b: &Building) {
-    let count = if b.id == "radio_kaikan" { 5 } else { 3 };
-    f.windows(count, 5.0, b.height, 4.0);
+pub(super) fn card_lane(m: &mut Mesh, b: &Building) {
+    let f = &mut Wall::new(m, b, 0);
+    let count = if f.width > 26. { 5 } else { 3 };
     let span = f.width / count as f32;
     let shops = [
         ("CARDS", 0x1a5888),
@@ -550,10 +521,22 @@ fn card_lane(f: &mut Wall<'_>, b: &Building) {
         let end = a + span;
         f.trim([a + 0.1, end - 0.1], [0.08, 3.15], 0.2, INK);
         f.panel([a + 0.35, end - 0.35], [0.52, 2.5], 0.26, GLASS);
-        let cell = (span - 1.0) / 6.0;
-        for k in 0..6 {
+        let door = if (i + offset) % 2 == 0 { 1.52 } else { 0. };
+        if door > 0. {
+            f.decal(
+                [a + 0.24, a + 1.6],
+                [0.12, 2.58],
+                0.36,
+                jh_art::DOOR_01,
+                CREAM,
+            );
+            f.panel([a + 1.21, a + 1.29], [0.88, 1.51], 0.41, 0xd1c3a8);
+        }
+        let count = if door > 0. { 4 } else { 6 };
+        let cell = (span - 1. - door) / count as f32;
+        for k in 0..count {
             for row in 0..2 {
-                let x = a + 0.5 + k as f32 * cell;
+                let x = a + door + 0.5 + k as f32 * cell;
                 let z = 0.72 + row as f32 * 0.83;
                 let color = [0xd69247, 0xabcad4, 0xc1a48a, 0xa9b865][(i + row * 2 + k) % 4];
                 f.panel([x, x + cell * 0.78], [z, z + 0.63], 0.32, color);
