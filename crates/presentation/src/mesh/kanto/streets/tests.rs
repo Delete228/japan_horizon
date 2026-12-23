@@ -194,7 +194,9 @@ fn exported_streets_keep_ground_contact_and_signal_supports() {
             );
         }
     }
-    if let Some((e, n)) = store_crossing(p) {
+    if terminal(p).is_none()
+        && let Some((e, n)) = store_crossing(p)
+    {
         let mut crossing = Mesh::default();
         for r in &p.roads {
             let axis = Section::new(r);
@@ -328,4 +330,39 @@ fn store_walk_follows_the_footprint_unless_a_junction_or_fence_occupies_it() {
     p.junctions.pop();
     p.barriers.push([36.5, 320., 36.5, 326.]);
     assert!(store_crossing(&p).is_none());
+}
+
+#[test]
+fn two_crossings_connect_the_island_and_stop_short_of_the_curbs() {
+    let mut p = fixture();
+    p.roads = vec![
+        strip("service", 5., &[[15., 300.], [15., 360.]]),
+        strip("local", 8., &[[37., 300.], [37., 360.]]),
+    ];
+    p.buildings.push(simulation::akiba::Building {
+        id: "terminal_island",
+        base: 0.,
+        height: 0.32,
+        footprint: vec![[21., 309.], [31., 309.], [31., 352.], [21., 352.]],
+    });
+    let t = terminal(&p).unwrap();
+    assert_eq!(t.crossing, 330.5);
+    assert!(t.open(&p));
+    for r in &p.roads {
+        let s = Section::new(r);
+        let mut m = Mesh::default();
+        s.detail(&mut m, r, &p);
+        let mut bars = 0;
+        for v in &m.verts {
+            if v.p[1] == 0.02 {
+                assert!((v.p[0] - s.center).abs() < s.half);
+                assert!((-v.p[2] - t.crossing).abs() <= 1.5);
+                bars += 1;
+            }
+        }
+        assert!(bars > 0);
+        assert!(stripes(&m, s, t.crossing).is_empty());
+    }
+    p.barriers.push([33., 309., 33., 352.]);
+    assert!(!t.open(&p));
 }

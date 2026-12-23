@@ -190,15 +190,22 @@ impl Section {
     pub fn detail(self, m: &mut Mesh, r: &Street, plan: &Plan) {
         let wide = r.kind == "arterial";
         let taper = self.transitions(r, plan);
-        let mut walk = None;
-        if self.along == 1
-            && r.kind == "local"
-            && let Some((x, n)) = super::store_crossing(plan)
-            && self.center == x
-            && (self.start..self.end).contains(&n)
-        {
+        let walk = if self.along != 1 {
+            None
+        } else if let Some(t) = super::terminal(plan) {
+            ([t.west.center, t.east.center].contains(&self.center)
+                && (self.start..self.end).contains(&t.crossing)
+                && t.open(plan))
+            .then_some(t.crossing)
+        } else {
+            super::store_crossing(plan)
+                .filter(|&(x, n)| {
+                    r.kind == "local" && self.center == x && (self.start..self.end).contains(&n)
+                })
+                .map(|(_, n)| n)
+        };
+        if let Some(n) = walk {
             self.zebra(m, n);
-            walk = Some(n);
         }
         self.corridor(r, plan).blocks(plan, walk, |a, b, from, to| {
             if a >= self.end || b <= self.start {

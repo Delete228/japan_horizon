@@ -162,21 +162,96 @@ fn store_crossing(plan: &Plan) -> Option<(f32, f32)> {
                 && (0. ..=8.).contains(&(west - s.center - s.half))
         })
         .max_by(|a, b| a.center.total_cmp(&b.center))?;
-    let e = street.center;
-    let clear = plan
-        .junctions
-        .iter()
-        .all(|&[x, y, radius]| (e - x).hypot(n - y) > radius + 7.)
+    crossing_clear(plan, street, n).then_some((street.center, n))
+}
+
+fn crossing_clear(plan: &Plan, street: Section, n: f32) -> bool {
+    (street.start + 2. ..=street.end - 2.).contains(&n)
+        && plan
+            .junctions
+            .iter()
+            .all(|&[x, y, radius]| (street.center - x).hypot(n - y) > radius + 7.)
         && plan.barriers.iter().all(|&[x, y, u, v]| {
-            x.min(u) > e + street.half + 1.
-                || x.max(u) < e - street.half - 1.
+            x.min(u) > street.center + street.half + 1.
+                || x.max(u) < street.center - street.half - 1.
                 || y.min(v) > n + 1.5
                 || y.max(v) < n - 1.5
-        });
-    clear.then_some((e, n))
+        })
+}
+
+// The gap between the two shelters is the pedestrian route. Use the
+// island footprint and both curbs, even when the approach moves east.
+struct Terminal {
+    island: [f32; 4],
+    west: Section,
+    east: Section,
+    crossing: f32,
+}
+
+fn terminal(plan: &Plan) -> Option<Terminal> {
+    let island = plan.buildings.iter().find(|b| b.id == "terminal_island")?;
+    let [x, y, u, v] = bounds(&island.footprint);
+    let n = (y + v) * 0.5;
+    let side = |edge: f32, sign: f32| {
+        let gap = |s: &Section| (s.center - edge) * sign - s.half;
+        plan.roads
+            .iter()
+            .map(Section::new)
+            .filter(|s| {
+                s.along == 1 && (s.start..s.end).contains(&n) && (0. ..=6.).contains(&gap(s))
+            })
+            .min_by(|a, b| gap(a).total_cmp(&gap(b)))
+    };
+    Some(Terminal {
+        island: [x, y, u, v],
+        west: side(x, -1.)?,
+        east: side(u, 1.)?,
+        crossing: n,
+    })
+}
+
+impl Terminal {
+    fn open(&self, plan: &Plan) -> bool {
+        [self.west, self.east]
+            .into_iter()
+            .all(|s| crossing_clear(plan, s, self.crossing))
+    }
+
+    fn paving(&self, m: &mut Mesh, plan: &Plan) {
+        let [x, y, u, v] = self.island;
+        let [w, _, a, _] = self.west.pavement();
+        let [b, _, e, _] = self.east.pavement();
+        let start = m.verts.len();
+        let station = plan
+            .buildings
+            .iter()
+            .map(|site| bounds(&site.footprint))
+            .filter(|&[_, low, end, high]| low < self.crossing && self.crossing < high && end < w)
+            .map(|site| site[2])
+            .fold(w - 20., f32::max);
+        surface(
+            m,
+            [station, self.west.start, w, self.west.end],
+            -0.019,
+            PAVING,
+        );
+        surface(m, [a, y - 2., b, v + 2.], -0.019, PAVING);
+        let shop = yodobashi(plan).map_or(e + 2., |site| site[0] - 2.);
+        surface(m, [e, y - 2., shop, v + 2.], -0.019, PAVING);
+        m.tile(start, jh_art::SIDEWALK, 3.2);
+        if self.open(plan) {
+            let n = self.crossing;
+            for (left, right) in [(station, w), (a, x), (u, b), (e, shop)] {
+                surface(m, [left, n - 0.2, right, n + 0.2], -0.004, 0xf0af3a);
+            }
+        }
+    }
 }
 
 fn paving(m: &mut Mesh, plan: &Plan) {
+    if let Some(t) = terminal(plan) {
+        t.paving(m, plan);
+    }
     let start = m.verts.len();
     // These separate pedestrian spaces connect the station, arcade and
     // forecourt. Ordinary sidewalks use the individual street profiles.
@@ -487,15 +562,21 @@ fn signals(m: &mut Mesh, plan: &Plan) {
 // The edge of the taxi rank on the station side is a closed rectangle.
 // Draw the shelter only when its entire enclosure has collision.
 fn taxi_rank(m: &mut Mesh, plan: &Plan) {
-    let Some(east) = plan.roads.iter().find(|r| r.id == "east") else {
-        return;
-    };
-    let curb = east.points[0][0] - east.width * 0.5;
     for &[x, y, u, v] in &plan.barriers {
-        if y != v || u - x != 4.5 || !(1.0..=5.0).contains(&(curb - u)) {
+        if y != v || u - x != 4.5 {
             continue;
         }
         let top = y + 19.;
+        let Some(curb) = plan
+            .roads
+            .iter()
+            .map(Section::new)
+            .filter(|s| s.along == 1 && s.start < top && s.end > y)
+            .map(|s| s.center - s.half)
+            .find(|edge| (1.0..=5.0).contains(&(edge - u)))
+        else {
+            continue;
+        };
         if ![[u, y, u, top], [u, top, x, top], [x, top, x, y]]
             .iter()
             .all(|e| plan.barriers.contains(e))
