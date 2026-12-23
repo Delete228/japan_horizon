@@ -50,8 +50,7 @@ fn stripes(m: &Mesh, axis: Section, at: f32) -> Vec<[f32; 2]> {
         for i in 0..4 {
             let point = |i: usize| {
                 let [x, _, z] = face[[0, 1, 2, 5][i]].p;
-                let p = [x, -z];
-                [p[axis.along], p[axis.across]]
+                axis.local([x, -z])
             };
             let [a, b] = point(i);
             let [u, v] = point((i + 1) % 4);
@@ -243,8 +242,11 @@ fn exported_streets_keep_ground_contact_and_signal_supports() {
                 assert!((x - market_west).abs() > 17. || (-z - market_south).abs() > 8.);
             }
             for r in &p.roads {
-                let [a, b, u, n] = Section::new(r).pavement();
-                assert!(x < a || x > u || -z < b || -z > n, "tree in {}", r.id);
+                assert!(
+                    Section::pieces(r).all(|s| !s.near([x, -z], 0.)),
+                    "tree in {}",
+                    r.id
+                );
             }
             assert!(
                 p.junctions
@@ -365,4 +367,122 @@ fn two_crossings_connect_the_island_and_stop_short_of_the_curbs() {
     }
     p.barriers.push([33., 309., 33., 352.]);
     assert!(!t.open(&p));
+}
+
+// Compare against each source segment independently of the mesh frame.
+// The same check runs on the old straight return and the angled export.
+fn check_edges(r: &Street, p: &Plan) {
+    let mut pieces = Section::pieces(r);
+    let straight = r.points.iter().all(|point| point[1] == r.points[0][1]);
+    let pairs = if straight {
+        vec![[r.points[0], *r.points.last().unwrap()]]
+    } else {
+        r.points.windows(2).map(|pair| [pair[0], pair[1]]).collect()
+    };
+    for [a, b] in pairs {
+        let axis = pieces.next().unwrap();
+        let dx = b[0] - a[0];
+        let dn = b[1] - a[1];
+        let len = dx.hypot(dn);
+        let normal = |[x, _, z]: [f32; 3]| ((-z - a[1]) * dx - (x - a[0]) * dn) / len;
+        let mut pavement = Mesh::default();
+        axis.lay(&mut pavement, p);
+        for side in [-1., 1.] {
+            for point in [a, b] {
+                let edge = [
+                    point[0] - side * dn / len * axis.half,
+                    point[1] + side * dx / len * axis.half,
+                ];
+                assert!(
+                    pavement
+                        .verts
+                        .iter()
+                        .any(|v| (edge[0] - v.p[0]).hypot(edge[1] + v.p[2]) < 0.001)
+                );
+            }
+        }
+        for v in &pavement.verts {
+            let [x, h, z] = v.p;
+            let dist = normal(v.p).abs();
+            assert!(dist <= r.width * 0.5 + 0.001);
+            if h > ground(-z) + 0.001 {
+                assert!(p.rail.iter().any(|deck| {
+                    let [w, s, e, n] = bounds(&deck.footprint);
+                    x >= w - 0.001 && x <= e + 0.001 && -z >= s - 0.001 && -z <= n + 0.001
+                }));
+            }
+        }
+        let mut paint = Mesh::default();
+        axis.detail(&mut paint, r, p);
+        for v in paint.verts.iter().filter(|v| v.p[1] == 0.015) {
+            let d = normal(v.p).abs();
+            assert!(
+                (d < 0.001 && a[1] == 0. && b[1] == 0.)
+                    || (d - 0.075).abs() < 0.001
+                    || ((d - 3.8).abs() - 0.075).abs() < 0.001
+            );
+            assert!(
+                p.junctions
+                    .iter()
+                    .all(|&[x, y, rad]| (v.p[0] - x).hypot(v.p[2] + y) >= rad + 0.49)
+            );
+        }
+        if a[1] == 0. && b[1] == 0. {
+            // On the bridge the center stripe is sliced at grade breaks.
+            assert!(
+                paint
+                    .verts
+                    .iter()
+                    .any(|v| (normal(v.p) - 3.875).abs() < 0.001)
+            );
+            continue;
+        }
+        let count = (1..(len * 2.) as usize)
+            .filter(|&i| {
+                let paint = stripes(&paint, axis, axis.start + i as f32 * 0.5 + 0.183);
+                if paint.len() != 3 {
+                    return false;
+                }
+                for pair in paint.windows(2) {
+                    assert!((pair[1][0] - pair[0][1] - 3.65).abs() < 0.001);
+                }
+                true
+            })
+            .count();
+        assert!(count > 0, "missing lane stripes {a:?} to {b:?}");
+        for (posts, w) in [
+            (&p.piers, simulation::akiba::PIER_HALF),
+            (&p.bollards, BOLLARD_HALF),
+        ] {
+            for &[x, y] in posts {
+                let along = ((x - a[0]) * dx + (y - a[1]) * dn) / len;
+                let reach = (dx.abs() + dn.abs()) / len * w;
+                if (-reach..=len + reach).contains(&along) {
+                    assert!(normal([x, 0., -y]).abs() > r.width * 0.5 + reach);
+                }
+            }
+        }
+        eprintln!("E/N {a:?} to {b:?}, {count} painted half-meter samples, clear gap 3.65 m");
+    }
+    assert!(pieces.next().is_none());
+}
+
+#[test]
+fn street_edges_paint_and_deck_shadow_follow_each_segment() {
+    let p = plan();
+    let source = p.roads.iter().find(|r| r.id == "return").unwrap();
+    check_edges(source, p);
+    let mut other = fixture();
+    other.roads = vec![strip("local", 8., &[[-40., 310.], [0., 314.], [48., 318.]])];
+    other
+        .roads
+        .push(strip("service", 5., &[[0., 314.], [0., 355.]]));
+    other.junctions = vec![[0., 314., 5.]];
+    other.rail.push(simulation::akiba::Building {
+        id: "deck",
+        base: 7.,
+        height: 2.,
+        footprint: vec![[15., 290.], [32., 290.], [32., 335.], [15., 335.]],
+    });
+    check_edges(&other.roads[0], &other);
 }

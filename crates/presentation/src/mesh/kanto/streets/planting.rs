@@ -14,7 +14,10 @@ fn clear(plan: &Plan, [x, n]: [f32; 2]) -> bool {
         let dy = (n - n.clamp(b, v)).abs();
         dx.max(dy) > BED + 0.15
     };
-    plan.roads.iter().all(|r| away(Section::new(r).pavement()))
+    plan.roads
+        .iter()
+        .flat_map(Section::pieces)
+        .all(|axis| !axis.near([x, n], BED + 0.15))
         && plan
             .junctions
             .iter()
@@ -48,7 +51,9 @@ fn sites(plan: &Plan, mut emit: impl FnMut(Section, f32, f32, f32)) {
                 continue; // The station side is reserved for the taxi shelter.
             }
             let axis = Section::new(road);
-            if a[axis.across] != b[axis.across] {
+            if road.points.iter().any(|p| p[axis.across] != axis.center)
+                || a[axis.across] != b[axis.across]
+            {
                 continue;
             }
             let offset = a[axis.across] - axis.center;

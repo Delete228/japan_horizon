@@ -2,6 +2,7 @@
 //! Streets and pedestrian margins use the same plan as the collision model.
 mod planting;
 mod profile;
+mod station;
 #[cfg(test)]
 mod tests;
 
@@ -14,7 +15,7 @@ const PAINT: u32 = 0xf2eee2;
 const STEEL: u32 = 0x556a74;
 const PAVING: u32 = 0xd8d1c1;
 
-// All streets in the pilot run east or north. Split even the transverse
+// Split the axis-aligned surfaces, including transverse
 // paint into the same one-meter strips on the eased approach to the bridge.
 fn surface(m: &mut Mesh, [x, mut y, u, v]: [f32; 4], lift: f32, tint: u32) {
     if u <= x {
@@ -252,17 +253,8 @@ fn paving(m: &mut Mesh, plan: &Plan) {
     if let Some(t) = terminal(plan) {
         t.paving(m, plan);
     }
+    station::paving(m, plan);
     let start = m.verts.len();
-    // These separate pedestrian spaces connect the station, arcade and
-    // forecourt. Ordinary sidewalks use the individual street profiles.
-    for area in [
-        [78., 95., 160., 118.],
-        [78., 48., 151., 54.],
-        [12., 118., 87., 124.],
-        [13., 104., 77., 118.],
-    ] {
-        surface(m, area, -0.017, PAVING);
-    }
     for b in &plan.rail {
         let [x, y, u, v] = bounds(&b.footprint);
         // Only the deck's shadow, never a land bridge over the river.
@@ -276,20 +268,11 @@ fn paving(m: &mut Mesh, plan: &Plan) {
         surface(m, [x - 4., y - 7., u + 4., v + 4.], -0.017, PAVING);
     }
     for r in &plan.roads {
-        Section::new(r).walks(m, r, plan);
+        for section in Section::pieces(r) {
+            section.walks(m, r, plan);
+        }
     }
     m.tile(start, jh_art::SIDEWALK, 3.2);
-    for area in [
-        [134.8, 113.8, 135.2, 118.],
-        [84.8, 113.8, 135.2, 114.2],
-        [84.8, 114., 85.2, 121.2],
-        [16., 120.8, 85., 121.2],
-        [134.8, 97., 135.2, 105.45],
-        [101.8, 95., 102.2, 97.4],
-        [102., 97., 135.2, 97.4],
-    ] {
-        surface(m, area, -0.004, 0xf0af3a);
-    }
     if let Some([x, y, u, v]) = store {
         for area in [
             [x - 2., y - 4.2, u, y - 3.8],
@@ -299,8 +282,6 @@ fn paving(m: &mut Mesh, plan: &Plan) {
             surface(m, area, -0.004, 0xf0af3a);
         }
     }
-    surface(m, [13., 122.4, 82., 124.], -0.009, 0x80786c);
-    surface(m, [78., 95., 151., 96.2], -0.008, 0xa1998d);
 }
 
 fn roads(m: &mut Mesh, plan: &Plan) {
@@ -309,14 +290,8 @@ fn roads(m: &mut Mesh, plan: &Plan) {
         if r.kind == "access" {
             continue;
         }
-        let [x, y, u, v] = Section::new(r).pavement();
-        surface(m, [x, y, u, v], 0., ASPHALT);
-        for b in &plan.rail {
-            let [a, c, e, n] = bounds(&b.footprint);
-            let overlap = [x.max(a), y.max(c), u.min(e), v.min(n)];
-            if overlap[0] < overlap[2] && overlap[1] < overlap[3] {
-                surface(m, overlap, 0.005, 0x343e50);
-            }
+        for section in Section::pieces(r) {
+            section.lay(m, plan);
         }
     }
     // Match the circular fillets used for wider turns. Slice across the
@@ -341,14 +316,18 @@ fn roads(m: &mut Mesh, plan: &Plan) {
     m.tile(start, jh_art::ASPHALT, 5.);
     for r in &plan.roads {
         match (r.kind, r.id) {
-            ("access", "station_lane") => lane(m, r, plan),
-            ("access", "frontage") => frontage(m, r, plan),
+            ("access", "station_lane") => station::lane(m, r, plan),
+            ("access", "frontage") => station::frontage(m, r, plan),
             ("access", _) => {
                 let tile = m.verts.len();
                 surface(m, Section::new(r).pavement(), 0.006, 0x92928d);
                 m.tile(tile, jh_art::SIDEWALK, 1.25);
             }
-            _ => Section::new(r).detail(m, r, plan),
+            _ => {
+                for section in Section::pieces(r) {
+                    section.detail(m, r, plan);
+                }
+            }
         }
     }
 }
@@ -369,151 +348,6 @@ fn bollard(m: &mut Mesh, x: f32, y: f32) {
         [x + w, y + w, z + 0.94],
         0xa8b6be,
     );
-}
-
-// The open south crossing and the frontage share a single paved lane.
-// Stop curb lines at the turn to keep the path clear in both directions.
-fn lane(m: &mut Mesh, r: &Street, plan: &Plan) {
-    let [x, y] = r.points[0];
-    let end = r.points[1][1];
-    let turn = r.points.last().unwrap()[1];
-    let curb = r.width * 0.5;
-    let half = plan
-        .roads
-        .iter()
-        .find(|road| road.id == "return")
-        .unwrap()
-        .width
-        * 0.5;
-    let start = y + half;
-    let tile = m.verts.len();
-    surface(m, [x - curb, start, x + curb, turn], 0.006, 0x92928d);
-    m.tile(tile, jh_art::SIDEWALK, 1.25);
-    for side in [-1., 1.] {
-        let edge = x + curb * side;
-        let to = if side < 0. { turn - 5. } else { turn + curb };
-        surface(m, [edge - 0.1, start, edge + 0.1, to], 0.015, STEEL);
-    }
-    let bars = (half * 2. / 0.90).floor() as usize;
-    for i in 0..bars {
-        let n = y + (i as f32 - (bars as f32 - 1.) * 0.5) * 0.90;
-        surface(m, [x - curb, n - 0.225, x + curb, n + 0.225], 0.02, PAINT);
-    }
-    // Put the lamps on the protected posts. The gaps are driveable
-    // wherever the plan supplies no physical post or barrier.
-    let mut next = start + 10.;
-    let mut posts: Vec<_> = plan
-        .bollards
-        .iter()
-        .copied()
-        .filter(|&[a, n]| (x + curb..=x + curb + 1.).contains(&a) && n < end)
-        .collect();
-    posts.sort_by(|a, b| a[1].total_cmp(&b[1]));
-    for [pole, n] in posts {
-        if n < next {
-            continue;
-        }
-        cuboid(
-            m,
-            [pole - 0.065, n - 0.065, 0.9],
-            [pole + 0.065, n + 0.065, 4.4],
-            STEEL,
-        );
-        cuboid(
-            m,
-            [pole - 0.84, n - 0.19, 4.29],
-            [pole + 0.12, n + 0.19, 4.5],
-            STEEL,
-        );
-        cuboid(
-            m,
-            [pole - 0.8, n - 0.16, 4.23],
-            [pole - 0.2, n + 0.16, 4.29],
-            0xffe9ae,
-        );
-        next = n + 16.;
-    }
-    // Suspend the light from the end wall behind the crossing.
-    let pole = x + curb;
-    let Some(n) = plan
-        .buildings
-        .iter()
-        .map(|b| bounds(&b.footprint))
-        .filter(|&[a, _, u, b]| a < pole - 2.6 && pole <= u && b <= y - half && b >= y - half - 6.)
-        .map(|b| b[3] + 0.3)
-        .next()
-    else {
-        return;
-    };
-    cuboid(m, [pole - 0.2, n - 0.4, 4.44], [pole, n, 4.6], STEEL);
-    cuboid(
-        m,
-        [pole - 2., n - 0.1, 4.44],
-        [pole, n + 0.1, 4.6],
-        0x657276,
-    );
-    cuboid(
-        m,
-        [pole - 2.58, n - 0.18, 4.19],
-        [pole - 1.23, n + 0.18, 4.76],
-        0x242f36,
-    );
-    for (i, light) in [0x42555d, 0x42555d, 0xff5941].into_iter().enumerate() {
-        let a = pole - 1.45 - i as f32 * 0.45;
-        cuboid(
-            m,
-            [a - 0.13, n + 0.18, 4.34],
-            [a + 0.13, n + 0.22, 4.6],
-            light,
-        );
-    }
-}
-
-fn frontage(m: &mut Mesh, r: &Street, plan: &Plan) {
-    let [west, n] = r.points[0];
-    let east = r.points.last().unwrap()[0];
-    let approach = plan
-        .roads
-        .iter()
-        .find(|road| road.id == "arcade")
-        .map_or(west, |road| west + road.width * 0.5);
-    let half = r.width * 0.5;
-    let south = n - half;
-    let start = m.verts.len();
-    surface(m, [approach, south, east + half, n + half], 0.006, 0x92928d);
-    m.tri(
-        super::world([east - 5., south, 0.006]),
-        super::world([east - half, n - 5., 0.006]),
-        super::world([east - half, south, 0.006]),
-        0x92928d,
-    );
-    m.tile(start, jh_art::SIDEWALK, 1.25);
-    let start = m.verts.len();
-    let [a, b, c, d] = plan.loading_bay;
-    quad(m, plan.loading_bay.map(|[x, y]| [x, y, 0.008]), 0x777c7b);
-    m.tile(start, jh_art::SIDEWALK, 1.25);
-    for (x, u) in [(approach, a[0]), (d[0], east - 5.)] {
-        surface(m, [x, south - 0.10, u, south + 0.10], 0.016, STEEL);
-    }
-    surface(
-        m,
-        [approach, n + half - 0.1, east + half, n + half + 0.1],
-        0.016,
-        STEEL,
-    );
-    // A parallel loading space. The tactile paving leads to a marked
-    // crossing rather than ending in the middle of the vehicle path.
-    for x in [b[0], c[0] - 0.12] {
-        surface(m, [x, b[1] + 0.18, x + 0.12, south - 0.18], 0.017, PAINT);
-    }
-    for i in 0..8 {
-        let x = b[0] + 0.25 + i as f32 * 1.9;
-        surface(m, [x, south - 0.15, x + 1., south], 0.017, PAINT);
-    }
-    for i in 0..6 {
-        let y = south + 0.22 + i as f32 * 0.81;
-        surface(m, [133., y, 137., y + 0.41], 0.019, PAINT);
-    }
 }
 
 // Signal masts use the exported posts at intersections. A change to
@@ -619,8 +453,10 @@ fn taxi_rank(m: &mut Mesh, plan: &Plan) {
 // the actual transverse barrier, never on a free end of a street strip.
 fn closures(m: &mut Mesh, plan: &Plan) {
     for r in &plan.roads {
-        let axis = Section::new(r);
-        for (end, toward) in [(axis.start, 1.), (axis.end, -1.)] {
+        let mut axis = Section::new(r);
+        for (point, toward) in [(r.points[0], 1.), (*r.points.last().unwrap(), -1.)] {
+            let end = point[axis.along];
+            axis.center = point[axis.across];
             let covered = plan.barriers.iter().any(|&[x, y, u, v]| {
                 let (a, b) = ([x, y], [u, v]);
                 let (lo, hi) = (a[axis.across], b[axis.across]);

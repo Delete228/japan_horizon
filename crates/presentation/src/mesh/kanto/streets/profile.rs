@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Lane stripes and sidewalk edges in the local frame of a straight pilot street.
+//! Lane stripes and sidewalks in each street segment’s own metric frame.
 use super::{Mesh, PAINT, Plan, Street, ground, quad, surface};
 
 const EDGE_INSET: f32 = 0.20;
@@ -8,16 +8,118 @@ const LINE: u32 = 0xdad8ce;
 
 #[derive(Clone, Copy)]
 pub(super) struct Section {
-    /// Coordinate indices along and across the axis. Streets run east or north.
+    /// Map indices for straight streets. An angled segment uses its own
+    /// local frame, with the left side positive as on an eastbound street.
     pub along: usize,
     pub across: usize,
     pub center: f32,
     pub start: f32,
     pub end: f32,
     pub half: f32,
+    span: Option<Span>,
+}
+
+#[derive(Clone, Copy)]
+struct Span {
+    origin: [f32; 2],
+    tangent: [f32; 2],
 }
 
 impl Section {
+    // Keep a long axis as one section for the existing bridge and shopping
+    // avenue. A street that changes heading uses the exact exported legs.
+    pub fn pieces(r: &Street) -> impl Iterator<Item = Self> + '_ {
+        let axis = Self::new(r);
+        let angled = r.points.iter().any(|p| p[axis.across] != axis.center);
+        r.points
+            .windows(2)
+            .take(if angled { usize::MAX } else { 1 })
+            .map(move |pair| {
+                if !angled {
+                    return axis;
+                }
+                let [x, y] = pair[0];
+                let [u, v] = pair[1];
+                let len = (u - x).hypot(v - y);
+                Self {
+                    start: 0.,
+                    end: len,
+                    center: 0.,
+                    along: 0,
+                    across: 1,
+                    half: axis.half,
+                    span: Some(Span {
+                        origin: [x, y],
+                        tangent: [(u - x) / len, (v - y) / len],
+                    }),
+                }
+            })
+    }
+
+    pub fn local(self, [x, n]: [f32; 2]) -> [f32; 2] {
+        if let Some(Span {
+            origin: [a, b],
+            tangent: [c, s],
+        }) = self.span
+        {
+            [(x - a) * c + (n - b) * s, (n - b) * c - (x - a) * s]
+        } else {
+            let p = [x, n];
+            [p[self.along], p[self.across] - self.center]
+        }
+    }
+
+    pub fn near(self, point: [f32; 2], margin: f32) -> bool {
+        let [s, t] = self.local(point);
+        s >= self.start - margin && s <= self.end + margin && t.abs() <= self.half + margin
+    }
+
+    pub fn lay(self, m: &mut Mesh, plan: &Plan) {
+        let half = self.half;
+        let a = self.start;
+        let b = self.end;
+        self.band(m, [a, b, -half, half], 0., super::ASPHALT);
+        for deck in &plan.rail {
+            let [x, n, u, v] = super::bounds(&deck.footprint);
+            if self.span.is_some() {
+                let mut ring = vec![
+                    self.point(a, -half),
+                    self.point(b, -half),
+                    self.point(b, half),
+                    self.point(a, half),
+                ];
+                // Clip the shadow in world space. Both pavement edges cross
+                // the western edge of the rail deck at different stations.
+                for (axis, edge, side) in [(0, x, 1.), (0, u, -1.), (1, n, 1.), (1, v, -1.)] {
+                    let Some(&first) = ring.last() else { break };
+                    let mut previous = first;
+                    let mut cuts = Vec::new();
+                    let inside = |p: [f32; 2]| (p[axis] - edge) * side >= 0.;
+                    for &current in &ring {
+                        if inside(previous) != inside(current) {
+                            let t = (edge - previous[axis]) / (current[axis] - previous[axis]);
+                            cuts.push(std::array::from_fn(|i| {
+                                previous[i] + (current[i] - previous[i]) * t
+                            }));
+                        }
+                        if inside(current) {
+                            cuts.push(current);
+                        }
+                        previous = current;
+                    }
+                    ring = cuts;
+                }
+                let at = |[x, n]: [f32; 2]| super::super::world([x, n, ground(n) + 0.005]);
+                for i in 2..ring.len() {
+                    m.tri(at(ring[0]), at(ring[i - 1]), at(ring[i]), 0x343e50);
+                }
+            } else {
+                let [w, s, e, t] = self.pavement();
+                surface(m, [x.max(w), n.max(s), u.min(e), v.min(t)], 0.005, 0x343e50);
+            }
+        }
+    }
+
     pub fn new(r: &Street) -> Self {
         let a = r.points[0];
         let b = *r.points.last().unwrap();
@@ -29,11 +131,18 @@ impl Section {
             start: a[along].min(b[along]),
             end: a[along].max(b[along]),
             half: r.width * 0.5,
+            span: None,
         }
     }
 
     pub fn point(self, s: f32, offset: f32) -> [f32; 2] {
-        if self.along == 1 {
+        if let Some(Span {
+            origin: [x, n],
+            tangent: [c, d],
+        }) = self.span
+        {
+            [x + c * s - d * offset, n + d * s + c * offset]
+        } else if self.along == 1 {
             [self.center + offset, s]
         } else {
             [s, self.center + offset]
@@ -53,6 +162,9 @@ impl Section {
     // Paint one uninterrupted sequence through collinear sections.
     // A zebra or stop bar may fall in the section preceding its junction.
     fn corridor(mut self, r: &Street, plan: &Plan) -> Self {
+        if self.span.is_some() {
+            return self;
+        }
         loop {
             let before = [self.start, self.end];
             for other in &plan.roads {
@@ -81,8 +193,8 @@ impl Section {
             cuts.push((s, 2., false));
         }
         for j in &plan.junctions {
-            let s = j[self.along];
-            if j[self.across] != self.center || !(self.start..=self.end).contains(&s) {
+            let [s, lateral] = self.local([j[0], j[1]]);
+            if lateral.abs() > 0.001 || s < self.start - 0.001 || s > self.end + 0.001 {
                 continue;
             }
             let at = [j[0], j[1]];
@@ -119,6 +231,9 @@ impl Section {
     // different widths meet. Ease the stripes *inside* the wider strip.
     fn transitions(self, r: &Street, plan: &Plan) -> [f32; 2] {
         let mut shrink = [0.; 2];
+        if self.span.is_some() {
+            return shrink;
+        }
         for next in &plan.roads {
             if next.kind != r.kind || next.width >= r.width {
                 continue;
@@ -162,6 +277,10 @@ impl Section {
         self.half - EDGE_INSET - taper(s - self.start, shrink[0]) - taper(self.end - s, shrink[1])
     }
 
+    fn band(self, m: &mut Mesh, [a, b, lo, hi]: [f32; 4], lift: f32, tint: u32) {
+        self.ribbon(m, [a, b], [lo, hi], [lo, hi], lift, tint);
+    }
+
     fn ribbon(
         self,
         m: &mut Mesh,
@@ -172,7 +291,7 @@ impl Section {
         tint: u32,
     ) {
         let [a, b] = range;
-        if lo == hi {
+        if lo == hi && self.span.is_none() {
             surface(m, self.rect(a, b, lo[0], lo[1]), lift, tint);
             return;
         }
@@ -215,9 +334,9 @@ impl Section {
             // material change only. Hard edges all come from Plan.
             for side in [-1., 1.] {
                 let edge = side * (self.half + 0.11);
-                surface(
+                self.band(
                     m,
-                    self.rect(a.max(self.start), b.min(self.end), edge - 0.10, edge + 0.10),
+                    [a.max(self.start), b.min(self.end), edge - 0.10, edge + 0.10],
                     -0.011,
                     0x98968e,
                 );
@@ -282,9 +401,9 @@ impl Section {
         let count = ((2. * self.half - 0.4) / 0.9).floor() as usize;
         for i in 0..count {
             let t = (i as f32 - (count as f32 - 1.) * 0.5) * 0.9;
-            surface(
+            self.band(
                 m,
-                self.rect(center - 1.5, center + 1.5, t - 0.225, t + 0.225),
+                [center - 1.5, center + 1.5, t - 0.225, t + 0.225],
                 0.02,
                 PAINT,
             );
@@ -307,9 +426,9 @@ impl Section {
             return;
         }
         let edge = side * self.edge(s, taper);
-        surface(
+        self.band(
             m,
-            self.rect(s - 0.2, s + 0.2, edge.min(0.), edge.max(0.)),
+            [s - 0.2, s + 0.2, edge.min(0.), edge.max(0.)],
             0.02,
             PAINT,
         );
@@ -332,8 +451,10 @@ impl Section {
         let distance = plan
             .junctions
             .iter()
-            .filter(|j| j[self.across] == self.center)
-            .map(|j| (j[self.along] - s).abs() - j[2])
+            .filter_map(|&[x, n, r]| {
+                let [at, offset] = self.local([x, n]);
+                (offset.abs() < 0.001).then_some((at - s).abs() - r)
+            })
             .fold(f32::INFINITY, f32::min);
         let t = ((12. - distance) / 10.).clamp(0., 1.);
         basic + (corner - basic) * t * t * (3. - 2. * t)
@@ -344,12 +465,17 @@ impl Section {
         for side in [-1., 1.] {
             let mut neighbors = Vec::new();
             for site in &plan.buildings {
-                let [x, n, u, v] = super::bounds(&site.footprint);
-                let [a, b] = [[x, n], [u, v]];
-                let face = if side < 0. { b } else { a };
-                let clear = (face[self.across] - self.center) * side - self.half;
+                let mut clear = f32::INFINITY;
+                let mut start = f32::INFINITY;
+                let mut end = f32::NEG_INFINITY;
+                for &point in &site.footprint {
+                    let [s, t] = self.local(point);
+                    clear = clear.min(side * t - self.half);
+                    start = start.min(s);
+                    end = end.max(s);
+                }
                 if (0. ..5.).contains(&clear) {
-                    neighbors.push((a[self.along] - 3. ..=b[self.along] + 3., clear));
+                    neighbors.push((start - 3. ..=end + 3., clear));
                 }
             }
             let limits = |s| {
