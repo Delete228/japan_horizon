@@ -164,6 +164,15 @@ function transit(plan) {
     }
   }
 
+  const island=sites.terminal_island;
+  shell(island,'#e1cd9e');
+  for (const y of [178,199]) {
+    box(209,y,3.66,216.3,y+14,3.98,'#296363');
+    for (const n of [y+.45,y+7,y+13.55])
+      box(212.3,n-.13,island.height,212.65,n+.13,3.68,steel);
+    sign([209,y+13],[209,y+1],2.61,3.65,'BUS',cream,'#276453');
+  }
+
   // Offset signs along each wall, including both diagonal street corners.
   for (const site of plan.buildings.filter(b=>b.id==='yodobashi' || b.id.startsWith('sobu_shops_'))) {
     const big = site===sites.yodobashi, ring = site.footprint;
@@ -197,6 +206,9 @@ function transit(plan) {
         const tone=i===2?'#25588b':'#bf4232';
         strip(7,34,tone,.16);
         label(8,10,i===2?'AUDIO':'PHOTO',cream,tone);
+      } else if (i>=6) {
+        strip(5,12,glass);
+        strip(13,28,i%2?'#8d3731':'#19524d');
       } else if (i===1) {
         strip(1,4.3,'#636866',.18);
         for (let z=1.3;z<4.3;z+=.34) strip(z,z+.07,steel,.21);

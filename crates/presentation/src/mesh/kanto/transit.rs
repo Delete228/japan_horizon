@@ -19,6 +19,7 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
             "station" | "atre" => station(m, site),
             "radio_center" => market(m, site),
             "yodobashi" => store(m, site),
+            "terminal_island" => boarding_island(m, site),
             id if id.starts_with("sobu_shops_") => sobu_shops(m, site),
             id if id.starts_with("station_bays_") => station_shops(m, site),
             id if id.starts_with("under_rail_") => {
@@ -1122,7 +1123,7 @@ fn expressway(m: &mut Mesh, b: &Building, plan: &Plan) {
     }
 }
 
-// All six Yodobashi faces and the shop returns share a left-to-right
+// The Yodobashi faces and the shop returns share a left-to-right
 // frame. The original counterclockwise ground ring remains solid.
 struct Face {
     start: Vec3,
@@ -1418,10 +1419,103 @@ fn showcase(m: &mut Mesh, f: &Face, side: usize) {
     );
 }
 
+// The collision ring is the raised curb. Every seat and canopy support
+// stands inside it, leaving the three public approaches unobstructed.
+fn boarding_island(m: &mut Mesh, b: &Building) {
+    shell(m, b, 0xe1cd9e);
+    let [x, y] = b.footprint[0];
+    let [u, v] = b.footprint[4];
+    let z = b.height;
+    for (lo, hi) in [(y + 4., y + 19.), (v - 18., v - 4.)] {
+        cuboid(m, [x - 1., lo, z], [u + 1., hi, z + 0.08], 0x7a8c8d);
+        for n in [lo + 0.45, (lo + hi) * 0.5, hi - 0.45] {
+            cuboid(m, [x + 1.3, n - 0.13, z], [x + 1.65, n + 0.13, 3.68], STEEL);
+            cuboid(
+                m,
+                [x - 1.9, n - 0.13, 3.51],
+                [u + 1.2, n + 0.13, 3.65],
+                STEEL,
+            );
+        }
+        cuboid(m, [x - 2., lo, 3.66], [u + 1.3, hi, 3.98], 0x296363);
+        cuboid(m, [x - 1.94, lo, 3.51], [x - 1.79, hi, 3.65], 0xffe2ad);
+        for n in [lo + 1., lo + 8.] {
+            cuboid(m, [x, n, z], [x + 1., n + 4., 0.81], 0xad794c);
+            cuboid(m, [x + 1., n, 0.68], [x + 1.12, n + 4., 1.42], 0x506765);
+        }
+        sign(
+            m,
+            [u + 1.35, lo + 0.3],
+            [u + 1.35, hi - 0.3],
+            [2.61, 3.65],
+            "BUS",
+            CREAM,
+            0x276453,
+        );
+        sign(
+            m,
+            [x - 1.99, hi - 0.3],
+            [x - 1.99, lo + 0.3],
+            [2.61, 3.65],
+            "BUS",
+            CREAM,
+            0x276453,
+        );
+    }
+    for n in [y + 1.6, v - 1.6] {
+        cuboid(m, [x + 1.5, n - 0.09, z], [x + 1.68, n + 0.09, 2.94], STEEL);
+        cuboid(
+            m,
+            [x + 1., n - 0.12, 2.13],
+            [x + 2.2, n + 0.12, 3.11],
+            0xf5bf48,
+        );
+    }
+}
+
+// The entrance opposite JR follows the south-west arc all the way to
+// the covered footpath. Keep the door pairs tangent to each solid facet.
+fn curved_gate(m: &mut Mesh, f: &Face, h: f32, side: usize) {
+    let w = f.width;
+    f.panel(m, [0., 0.05, w, 12.], 0.035, 0x263b45);
+    for i in 0..2 {
+        let a = i as f32 * w * 0.5 + 0.12;
+        let c = a + w * 0.5 - 0.24;
+        let door = matches!(side, 7..=9);
+        f.decal(
+            m,
+            [a, 0.12, c, 3.41],
+            0.09,
+            if door { DOOR_01 } else { SHOP_01 },
+            0xffe9bf,
+        );
+        if door {
+            f.panel(m, [a, 1.08, c, 1.21], 0.14, RED);
+        }
+    }
+    f.canopy(m, [0., w], 3.72, 1.12, RED);
+    f.panel(m, [0., 4.04, w, 4.22], 0.091, CREAM);
+    for z in [5., 7.24, 9.48] {
+        f.panel(m, [0., z, w, z + 0.12], 0.11, 0x899899);
+    }
+    f.panel(m, [0., 12., w, 30.], 0.06, 0x555653);
+    f.decal(
+        m,
+        [0.18, 13.1, w - 0.18, 27.7],
+        0.12,
+        if side % 2 == 1 { AD_P04 } else { AD_P01 },
+        0xf8f3db,
+    );
+    f.panel(m, [0., 30., w, h - 2.], 0.11, STONE);
+    f.panel(m, [0., h - 7., w, h - 6.6], 0.13, RED);
+    f.panel(m, [0., h - 2., w, h], 0.12, 0x586867);
+}
+
 fn store(m: &mut Mesh, b: &Building) {
     let h = b.height;
     shell(m, b, 0x736e6a);
-    let [west, south] = b.footprint[0];
+    let west = b.footprint[5][0];
+    let south = b.footprint[0][1];
     let [east, north] = b.footprint[3];
     // Recessed service plant leaves the parapet silhouette legible.
     cuboid(
@@ -1441,6 +1535,10 @@ fn store(m: &mut Mesh, b: &Building) {
     for side in 0..b.footprint.len() {
         let f = Face::new(b, side);
         let w = f.width;
+        if side >= 6 {
+            curved_gate(m, &f, h, side);
+            continue;
+        }
         if matches!(side, 2 | 4) {
             let station = side == 4;
             f.panel(m, [0., 0.02, w, 4.99], 0.06, 0x29393e);
@@ -1476,11 +1574,12 @@ fn store(m: &mut Mesh, b: &Building) {
                     CREAM,
                     ink,
                 );
-                for i in 0..5 {
-                    let a = 2.1 + i as f32 * 10.1;
+                let step = (w - 2.) / 4.;
+                for i in 0..4 {
+                    let a = 1. + i as f32 * step;
                     f.decal(
                         m,
-                        [a, 22., a + 9.6, 24.4],
+                        [a, 22., a + step - 0.24, 24.4],
                         0.23,
                         [AD_H01, AD_H02, AD_H03][i % 3],
                         0xf9ecdd,
@@ -1604,6 +1703,9 @@ fn rail_tenants_and_supports_clear_every_crossing() {
         "chuo",
         "return",
         "myojin",
+        "terminal_south",
+        "terminal_north",
+        "terminal_west",
         "station_lane",
         "frontage",
     ] {

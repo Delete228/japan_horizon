@@ -6,11 +6,11 @@
 continue north on Chuo-dori and return on the west street. Hide the elevated decks to inspect
 the shops below. The lane beside namco turns south and never crosses the railway.</desc>
 <defs>
-<clipPath id="district-crop"><path d="M48 112H378V622H726V1120H48Z"/></clipPath>
+<clipPath id="district-crop"><path d="M48 112H378V586H726V1120H48Z"/></clipPath>
 <clipPath id="station-crop"><path d="M782 112H1632V792H782Z"/></clipPath>
 </defs>
 <rect width="1680" height="1160" fill="#fbf8ef"/>
-<path d="M48 112H378V622H726V1120H48ZM782 112H1632V792H782Z" fill="#eeebdf"/>
+<path d="M48 112H378V586H726V1120H48ZM782 112H1632V792H782Z" fill="#eeebdf"/>
 <text x="48" y="36" font-size="15" fill="#47636a" font-weight="700" text-anchor="start" letter-spacing="2">KANTO   /   1A     •     DISTRICT</text>
 <text x="46" y="87" font-size="44" fill="#153845" font-weight="700" text-anchor="start" >Akihabara</text>
 <path d="M485 78h150" fill="none" stroke="#153845" stroke-width="8" />
@@ -40,8 +40,8 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M0,166 0,172" fill="none" stroke="#fffefa" stroke-width="18.5" />
 <path d="M0,172 0,178" fill="none" stroke="#fffefa" stroke-width="19.5" />
 <path d="M0,178 0,184" fill="none" stroke="#fffefa" stroke-width="20.5" />
-<path d="M0,184 0,192 0,222 0,330 0,432 0,552 0,600" fill="none" stroke="#fffefa" stroke-width="21" />
-<path d="M307,0 307,56 307,222 307,260" fill="none" stroke="#fffefa" stroke-width="17" />
+<path d="M0,184 0,192 0,246 0,330 0,432 0,552 0,600" fill="none" stroke="#fffefa" stroke-width="21" />
+<path d="M307,0 307,56 307,246 307,284" fill="none" stroke="#fffefa" stroke-width="17" />
 <path d="M-120,552 -52,552 0,552 58,552 100,552" fill="none" stroke="#fffefa" stroke-width="17" />
 </g></defs><g id="ground">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-ground" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
@@ -50,15 +50,18 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <defs><g id="plot-side-streets">
 <path d="M-52,0 -52,56 -52,108 -52,192 -52,330 -52,432 -52,552 -52,600" fill="none" stroke="#fffefa" stroke-width="10" />
 <path d="M68,0 68,108" fill="none" stroke="#fffefa" stroke-width="10" />
-<path d="M202,0 202,56 202,222 202,260" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M224,0 224,56 224,165 224,225 224,246 224,284" fill="none" stroke="#fffefa" stroke-width="11" />
 <path d="M-94,0 -94,56 -94,108 -94,192" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M36,0 36,56 36,108" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M-120,0 -94,0 -52,0 0,0 36,0 68,0 155.5,0 202,0 307,0 332,0" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M-120,0 -94,0 -52,0 0,0 36,0 68,0 155.5,0 224,0 307,0 332,0" fill="none" stroke="#fffefa" stroke-width="11" />
 <path d="M-120,108 -94,108 -52,108 0,108 36,108 68,108" fill="none" stroke="#fffefa" stroke-width="10" />
 <path d="M-120,192 -94,192 -52,192 0,192" fill="none" stroke="#fffefa" stroke-width="11" />
-<path d="M0,222 202,222 307,222" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M0,246 224,246 307,246" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M202,165 224,165" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M202,165 202,225" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M202,225 224,225" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M-120,56 -94,56 -52,56 0,56 36,56" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M202,56 307,56 332,56" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M224,56 307,56 332,56" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M155.5,0 155.5,95 155.5,108" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M68,108 155.5,108" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M-120,330 -52,330 0,330 58,330 100,330" fill="none" stroke="#fffefa" stroke-width="11" />
@@ -68,7 +71,7 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <circle cx="0" cy="56" r="7.0" fill="#728899"/>
 <circle cx="0" cy="108" r="10.5" fill="#728899"/>
 <circle cx="0" cy="192" r="10.5" fill="#728899"/>
-<circle cx="0" cy="222" r="9.0" fill="#728899"/>
+<circle cx="0" cy="246" r="9.0" fill="#728899"/>
 <circle cx="0" cy="330" r="9.0" fill="#728899"/>
 <circle cx="0" cy="432" r="9.0" fill="#728899"/>
 <circle cx="0" cy="552" r="11" fill="#728899"/>
@@ -81,9 +84,11 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <circle cx="-52" cy="552" r="9" fill="#728899"/>
 <circle cx="68" cy="0" r="6" fill="#728899"/>
 <circle cx="68" cy="108" r="6" fill="#728899"/>
-<circle cx="202" cy="0" r="4.0" fill="#728899"/>
-<circle cx="202" cy="56" r="4.0" fill="#728899"/>
-<circle cx="202" cy="222" r="8" fill="#728899"/>
+<circle cx="224" cy="0" r="4.0" fill="#728899"/>
+<circle cx="224" cy="56" r="4.0" fill="#728899"/>
+<circle cx="224" cy="165" r="7.5" fill="#728899"/>
+<circle cx="224" cy="225" r="7.5" fill="#728899"/>
+<circle cx="224" cy="246" r="8" fill="#728899"/>
 <circle cx="-94" cy="0" r="4.0" fill="#728899"/>
 <circle cx="-94" cy="56" r="2.5" fill="#728899"/>
 <circle cx="-94" cy="108" r="3.5" fill="#728899"/>
@@ -93,7 +98,9 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <circle cx="36" cy="108" r="3.5" fill="#728899"/>
 <circle cx="155.5" cy="0" r="4.0" fill="#728899"/>
 <circle cx="307" cy="0" r="7.0" fill="#728899"/>
-<circle cx="307" cy="222" r="10.5" fill="#728899"/>
+<circle cx="307" cy="246" r="10.5" fill="#728899"/>
+<circle cx="202" cy="165" r="7.25" fill="#728899"/>
+<circle cx="202" cy="225" r="8" fill="#728899"/>
 <circle cx="307" cy="56" r="7.0" fill="#728899"/>
 <circle cx="155.5" cy="108" r="3.4" fill="#728899"/>
 <circle cx="58" cy="330" r="4.0" fill="#728899"/>
@@ -104,15 +111,18 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M-120,330 -52,330 0,330 58,330 100,330" fill="none" stroke="#728899" stroke-width="8" />
 <path d="M68,108 155.5,108" fill="none" stroke="#b19a7e" stroke-width="5" />
 <path d="M155.5,0 155.5,95 155.5,108" fill="none" stroke="#b19a7e" stroke-width="5" />
-<path d="M202,56 307,56 332,56" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M224,56 307,56 332,56" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M-120,56 -94,56 -52,56 0,56 36,56" fill="none" stroke="#acc0c2" stroke-width="5" />
-<path d="M0,222 202,222 307,222" fill="none" stroke="#728899" stroke-width="8" />
+<path d="M202,225 224,225" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M202,165 202,225" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M202,165 224,165" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M0,246 224,246 307,246" fill="none" stroke="#728899" stroke-width="8" />
 <path d="M-120,192 -94,192 -52,192 0,192" fill="none" stroke="#728899" stroke-width="8" />
 <path d="M-120,108 -94,108 -52,108 0,108 36,108 68,108" fill="none" stroke="#728899" stroke-width="7" />
-<path d="M-120,0 -94,0 -52,0 0,0 36,0 68,0 155.5,0 202,0 307,0 332,0" fill="none" stroke="#728899" stroke-width="8" />
+<path d="M-120,0 -94,0 -52,0 0,0 36,0 68,0 155.5,0 224,0 307,0 332,0" fill="none" stroke="#728899" stroke-width="8" />
 <path d="M36,0 36,56 36,108" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M-94,0 -94,56 -94,108 -94,192" fill="none" stroke="#acc0c2" stroke-width="5" />
-<path d="M202,0 202,56 202,222 202,260" fill="none" stroke="#728899" stroke-width="8" />
+<path d="M224,0 224,56 224,165 224,225 224,246 224,284" fill="none" stroke="#728899" stroke-width="8" />
 <path d="M68,0 68,108" fill="none" stroke="#728899" stroke-width="7" />
 <path d="M-52,0 -52,56 -52,108 -52,192 -52,330 -52,432 -52,552 -52,600" fill="none" stroke="#728899" stroke-width="7" />
 <path d="M87,105.5 91,102.5 106,102.5 110,105.5Z" fill="#b19a7e"/>
@@ -131,10 +141,10 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M0,172 0,178" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 <path d="M0,178 0,184" fill="none" stroke="#e58855" stroke-width="17.5" />
 <path d="M0,178 0,184" fill="none" stroke="#ffe7be" stroke-width="0.65" />
-<path d="M0,184 0,192 0,222 0,330 0,432 0,552 0,600" fill="none" stroke="#e58855" stroke-width="18" />
-<path d="M0,184 0,192 0,222 0,330 0,432 0,552 0,600" fill="none" stroke="#ffe7be" stroke-width="0.65" />
-<path d="M307,0 307,56 307,222 307,260" fill="none" stroke="#e58855" stroke-width="14" />
-<path d="M307,0 307,56 307,222 307,260" fill="none" stroke="#ffe7be" stroke-width="0.65" />
+<path d="M0,184 0,192 0,246 0,330 0,432 0,552 0,600" fill="none" stroke="#e58855" stroke-width="18" />
+<path d="M0,184 0,192 0,246 0,330 0,432 0,552 0,600" fill="none" stroke="#ffe7be" stroke-width="0.65" />
+<path d="M307,0 307,56 307,246 307,284" fill="none" stroke="#e58855" stroke-width="14" />
+<path d="M307,0 307,56 307,246 307,284" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 <path d="M-120,552 -52,552 0,552 58,552 100,552" fill="none" stroke="#e58855" stroke-width="14" />
 <path d="M-120,552 -52,552 0,552 58,552 100,552" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 </g></defs><g id="arteries">
@@ -148,7 +158,7 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M87,118 123,118 123,168 87,168Z" fill="#acccbf" stroke="#94a69f" stroke-width=".35"/>
 <path d="M124,118 160,118 160,175 124,175Z" fill="#153845" stroke="#94a69f" stroke-width=".35"/>
 <path d="M13,124 82,124 82,149 13,149Z" fill="#67ad96" stroke="#94a69f" stroke-width=".35"/>
-<path d="M210,156 295,156 295,206 287,214 218,214 210,206Z" fill="#efb782" stroke="#94a69f" stroke-width=".35"/>
+<path d="M255,156 295,156 295,232 289,238 239,238 233,232 233,178 234,171 237,165 242,160 248,157Z" fill="#efb782" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-119,11 -113,11 -113,31 -117,31 -119,29Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-112,11 -103,11 -103,31 -112,31Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-85,11 -76,11 -76,31 -83,31 -85,29Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
@@ -257,17 +267,17 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M44,154 60,154 60,181 46,181 44,179Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M61,154 68,154 68,181 61,181Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M69,154 79,154 79,181 69,181Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,232 25,232 25,255 15,255 13,253Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13 253V232" fill="none" stroke="#23778c" stroke-width="1.45" />
-<path d="M26,232 37,232 37,255 26,255Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M38,232 45,232 45,255 38,255Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M46,232 54,232 54,255 48,255 46,253Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M55,232 71,232 71,255 55,255Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M72,232 91,232 91,255 72,255Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M92,232 101,232 101,255 94,255 92,253Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M102,232 113,232 113,255 102,255Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M114,232 122,232 122,255 114,255Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M123,232 146,232 146,255 125,255 123,253Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,216 25,216 25,237 15,237 13,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13 235V216" fill="none" stroke="#23778c" stroke-width="1.45" />
+<path d="M26,216 37,216 37,237 26,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M38,216 45,216 45,237 38,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M46,216 54,216 54,237 48,237 46,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M55,216 71,216 71,237 55,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M72,216 91,216 91,237 72,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M92,216 101,216 101,237 94,237 92,235Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M102,216 113,216 113,237 102,237Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M114,216 122,216 122,237 114,237Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M123,216 146,216 146,237 125,237 123,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M78,11 91,11 91,27 80,27 78,25Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M92,11 100,11 100,27 92,27Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M101,11 121,11 121,27 101,27Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
@@ -280,13 +290,13 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M119,29 131,29 131,48 119,48Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M132,29 138,29 138,48 132,48Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M139,29 151,29 151,48 141,48 139,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M212,11 228,11 228,46 214,46 212,44Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M229,11 239,11 239,46 229,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M212,66 228,66 228,109 214,109 212,107Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M229,66 239,66 239,109 229,109Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M212,231 221,231 221,258 214,258 212,256Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M222,231 230,231 230,258 222,258Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M231,231 239,231 239,258 231,258Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M234,11 250,11 250,46 236,46 234,44Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M251,11 261,11 261,46 251,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M234,66 250,66 250,109 236,109 234,107Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M251,66 261,66 261,109 251,109Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M234,255 243,255 243,282 236,282 234,280Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M244,255 252,255 252,282 244,282Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M253,255 261,255 261,282 253,282Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-118,-71 -106,-71 -106,-47 -116,-47 -118,-49Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-105,-71 -87,-71 -87,-47 -105,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-86,-71 -78,-71 -78,-47 -86,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
@@ -313,18 +323,18 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M146,-20 159,-20 159,-9 146,-9Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M159,-20 181,-20 181,-9 159,-9Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M182,-20 195,-20 195,-9 182,-9Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M240,11 262,11 262,46 242,46 240,44Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M263,11 295,11 295,46 263,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M240,66 259,66 259,109 242,109 240,107Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M260,66 295,66 295,109 260,109Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M240,231 265,231 265,258 242,258 240,256Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M266,231 295,231 295,258 266,258Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M212,111 234,111 234,132 214,132 212,130Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M235,111 266,111 266,132 235,132Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M267,111 295,111 295,132 267,132Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M211,136 238,136 238,149 211,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M239,136 266,136 266,149 239,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M267,136 294,136 294,149 267,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M262,11 276,11 276,46 264,46 262,44Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M277,11 295,11 295,46 277,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M262,66 274,66 274,109 264,109 262,107Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M275,66 295,66 295,109 275,109Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M262,255 277,255 277,282 264,282 262,280Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M278,255 295,255 295,282 278,282Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M234,111 254,111 254,132 236,132 234,130Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M255,111 274,111 274,132 255,132Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M275,111 295,111 295,132 275,132Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M233,136 252,136 252,149 233,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M253,136 273,136 273,149 253,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M274,136 294,136 294,149 274,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,10 332,10 332,27 320,27Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,28 332,28 332,47 320,47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,63 332,63 332,78 320,78Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
@@ -336,7 +346,7 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M320,173 332,173 332,184 320,184Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,185 332,185 332,202 320,202Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,203 332,203 332,221 320,221Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M320,222 332,222 332,259 320,259Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M320,222 332,222 332,283 320,283Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M78,54 111,54 111,66 78,66Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M13,199 26,199 26,214 15,214 13,212Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M13 212V199" fill="none" stroke="#ba503f" stroke-width="1.45" />
@@ -348,8 +358,8 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M131,181 151,181 151,214 131,214Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M160,118 181,118 181,148 160,148Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M160,148 181,148 181,175 160,175Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,175 181,175 181,214 160,214Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,230 181,230 181,260 160,260Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M160,175 181,175 181,238 160,238Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M160,254 181,254 181,284 160,284Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-46,241 -13,241 -13,253 -46,253Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-13 241V253" fill="none" stroke="#ba503f" stroke-width="1.45" />
 <path d="M-46,254 -13,254 -13,263 -46,263Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
@@ -430,6 +440,15 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M61,564 98,564 98,600 61,600Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M56,258 98,258 98,294 56,294Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M56,295 98,295 98,322 56,322Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M211,174 215,174 218,177 218,214 215,217 211,217 208,214 208,177Z" fill="#629b7d" stroke="#94a69f" stroke-width=".35"/>
+<path d="M101,256 127,256 127,281 101,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M128,256 151,256 151,281 128,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M183,135 215,135 215,149 183,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M183,12 212,12 212,49 183,49Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M183,51 213,51 213,91 183,91Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M183,92 212,92 212,132 183,132Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M183,234 213,234 213,240 183,240Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M183,256 214,256 214,281 183,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 </g></defs><g id="buildings">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-buildings" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
 <g clip-path="url(#station-crop)"><use xlink:href="#plot-buildings" transform="translate(802 737) scale(2.5 -2.5)"/></g>
@@ -443,15 +462,15 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M-120 144.0H332" fill="none" stroke="#d6e0de" stroke-width="7" />
 <path d="M-120 144.0H332" fill="none" stroke="#4a646e" stroke-width="3" />
 <path d="M-120 144.0H332" fill="none" stroke="#d6e0de" stroke-width="1" />
-<path d="M170.5 -72V260" fill="none" stroke="#153845" stroke-width="22" opacity=".13" transform="translate(1 -2)"/>
-<path d="M170.5 -72V260" fill="none" stroke="#546c75" stroke-width="21" />
-<path d="M170.5 -72V260" fill="none" stroke="#d4e0dc" stroke-width="19" />
-<path d="M170.5 -72V260" fill="none" stroke="#789094" stroke-width="17" stroke-dasharray="1 2"/>
-<path d="M170.5 -72V260" fill="none" stroke="#4a646e" stroke-width="9" />
-<path d="M170.5 -72V260" fill="none" stroke="#d6e0de" stroke-width="7" />
-<path d="M170.5 -72V260" fill="none" stroke="#4a646e" stroke-width="3" />
-<path d="M170.5 -72V260" fill="none" stroke="#d6e0de" stroke-width="1" />
-<path d="M299.8,0 314.2,0 314.2,260 299.8,260Z" fill="#405862" fill-opacity=".36" stroke="#4a646e" stroke-width=".8"/>
+<path d="M170.5 -72V284" fill="none" stroke="#153845" stroke-width="22" opacity=".13" transform="translate(1 -2)"/>
+<path d="M170.5 -72V284" fill="none" stroke="#546c75" stroke-width="21" />
+<path d="M170.5 -72V284" fill="none" stroke="#d4e0dc" stroke-width="19" />
+<path d="M170.5 -72V284" fill="none" stroke="#789094" stroke-width="17" stroke-dasharray="1 2"/>
+<path d="M170.5 -72V284" fill="none" stroke="#4a646e" stroke-width="9" />
+<path d="M170.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="7" />
+<path d="M170.5 -72V284" fill="none" stroke="#4a646e" stroke-width="3" />
+<path d="M170.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="1" />
+<path d="M299.8,0 314.2,0 314.2,284 299.8,284Z" fill="#405862" fill-opacity=".36" stroke="#4a646e" stroke-width=".8"/>
 </g></defs><g id="rail">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-rail" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
 <g clip-path="url(#station-crop)"><use xlink:href="#plot-rail" transform="translate(802 737) scale(2.5 -2.5)"/></g>
@@ -466,20 +485,20 @@ the shops below. The lane beside namco turns south and never crosses the railway
 </g>
 </g>
 <defs><g id="plot-walk">
-<path d="M-10.25 250V257" fill="none" stroke="#006f59" stroke-width="1.55" />
-<path d="M-10.25 290V298" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M-10.25 275V282" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M-10.25 301V308" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M-10.25 369V377" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M-10.25 395V402" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M-10.25 466V475" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M-10.25 511V519" fill="none" stroke="#006f59" stroke-width="1.55" />
-<path d="M10.25 269V277" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M10.25 270V278" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M10.25 300V307" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M10.25 358V365" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M10.25 400V409" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M10.25 458V466" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M10.25 506V514" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M78 95H151V99H78ZM78 112H160V118H78ZM78 48H151V54H78ZM12 118H87V124H12ZM210 149H295V156H210Z" fill="#9bdac5"/>
-<path d="M135 117V97H102V95M135 114H85V121H31M135 97H152V5M208 216V152H297" fill="none" stroke="#006f59" stroke-width="1.6" stroke-dasharray="1.8 1.7"/>
+<path d="M135 117V97H102V95M135 114H85V121H31M135 97H152V5M183 154H209L213 152H297M220 152L239 162" fill="none" stroke="#006f59" stroke-width="1.6" stroke-dasharray="1.8 1.7"/>
 <path d="M135 105.5V110.5" fill="none" stroke="#fbf8ef" stroke-width="4.2" stroke-dasharray=".5 .5"/>
 <path d="M155.5 4V-4" fill="none" stroke="#fbf8ef" stroke-width="5.2" stroke-dasharray=".9 .7"/>
 <path d="M152.65 10V94" fill="none" stroke="#153845" stroke-width="0.65" stroke-dasharray=".7 3"/>
@@ -541,10 +560,10 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <circle cx="151" cy="112" r=".65" fill="#153845"/>
 <circle cx="154" cy="112" r=".65" fill="#153845"/>
 <circle cx="157" cy="112" r=".65" fill="#153845"/>
-<circle cx="196.5" cy="215" r=".65" fill="#153845"/>
-<circle cx="207.5" cy="228.8" r=".65" fill="#153845"/>
-<circle cx="298" cy="215" r=".65" fill="#153845"/>
-<circle cx="316" cy="228" r=".65" fill="#153845"/>
+<circle cx="218.5" cy="239" r=".65" fill="#153845"/>
+<circle cx="229.5" cy="252.8" r=".65" fill="#153845"/>
+<circle cx="298" cy="239" r=".65" fill="#153845"/>
+<circle cx="316" cy="252" r=".65" fill="#153845"/>
 </g></defs><g id="walk">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-walk" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
 <g clip-path="url(#station-crop)"><use xlink:href="#plot-walk" transform="translate(802 737) scale(2.5 -2.5)"/></g>
@@ -574,7 +593,7 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-drive" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
 <g clip-path="url(#station-crop)"><use xlink:href="#plot-drive" transform="translate(802 737) scale(2.5 -2.5)"/></g>
 </g>
-<path d="M48 112H378V622H726V1120H48ZM782 112H1632V792H782Z" fill="none" stroke="#9aa9a5" stroke-width="1" />
+<path d="M48 112H378V586H726V1120H48ZM782 112H1632V792H782Z" fill="none" stroke="#9aa9a5" stroke-width="1" />
 <g transform="translate(258 438) rotate(-90)"><rect x="-54.0" y="-11" width="108" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">CHUO-DORI</text>
 </g>
@@ -591,7 +610,7 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">CHUO-DORI</text>
 </g>
 <g class="fronts">
-<g transform="translate(606 734) rotate(0)"><rect x="-55.0" y="-11" width="110" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(624 716) rotate(-90)"><rect x="-46.0" y="-11" width="92" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">YODOBASHI</text>
 </g>
 <g transform="translate(421 818) rotate(0)"><rect x="-18.5" y="-11" width="37" height="22" rx="3" fill="#fbf8ef"/>
@@ -606,8 +625,12 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <g transform="translate(1228 525) rotate(-90)"><rect x="-67.5" y="-11" width="135" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">SHOPS BELOW</text>
 </g>
-<text x="1433" y="278" font-size="25" fill="#153845" font-weight="700" text-anchor="middle" >Yodobashi</text>
-<text x="1433" y="302" font-size="14" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="3">AKIBA</text>
+<text x="1460" y="243" font-size="23" fill="#153845" font-weight="700" text-anchor="middle" >Yodobashi</text>
+<text x="1460" y="267" font-size="14" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="3">AKIBA</text>
+<text x="1339" y="247" font-size="13" fill="#fbf8ef" font-weight="700" text-anchor="middle" transform="rotate(-90 1339 247)">BUS</text>
+<g transform="translate(1280 316) rotate(-90)"><rect x="-24.0" y="-11" width="48" height="22" rx="3" fill="#fbf8ef"/>
+<text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">TAXI</text>
+</g>
 <text x="1064" y="417" font-size="20" fill="#153845" font-weight="700" text-anchor="middle" >atré</text>
 <text x="1157" y="417" font-size="21" fill="#fbf8ef" font-weight="700" text-anchor="middle" >JR</text>
 <text x="1038" y="529" font-size="17" fill="#153845" font-weight="700" text-anchor="middle" >Radio</text>

@@ -175,7 +175,7 @@ mod tests {
         let plan = plan();
         let avenue = plan.roads.iter().find(|r| r.id == "chuo_north").unwrap();
         for sign in [-1., 1.] {
-            let mut last = 222.;
+            let mut last = 246.;
             let mut count = 0;
             for &[x, n, u, v] in &plan.barriers {
                 if x != u || x.signum() != sign || x.abs() > 15. || n < 222. {
@@ -228,9 +228,9 @@ mod tests {
             .map(|([x, y], [u, v])| x * v - u * y)
             .sum::<f32>()
             * 0.5;
-        assert_eq!(area, 4866.);
-        for x in [202., 307.] {
-            assert!(plan.junctions.iter().any(|&[e, n, _]| e == x && n == 222.));
+        assert_eq!(area, 4942.5);
+        for x in [224., 307.] {
+            assert!(plan.junctions.iter().any(|&[e, n, _]| e == x && n == 246.));
         }
     }
 }

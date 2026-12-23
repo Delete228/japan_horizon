@@ -8,8 +8,8 @@ INK, PAPER, MUTED = "#153845", "#fbf8ef", "#47636a"
 BLUE, BERRY, GREEN = "#204ebf", "#b12058", "#006f59"
 ROADS = dict(arterial="#e58855", local="#728899", service="#acc0c2", access="#b19a7e")
 LANDMARKS = dict(radio_kaikan="#fed158", sofmap="#83bfe1", namco="#fb916f",
-                 station=INK, atre="#acccbf", radio_center="#67ad96", yodobashi="#efb782")
-OVERVIEW = "M48 112H378V622H726V1120H48Z"
+                 station=INK, atre="#acccbf", radio_center="#67ad96", terminal_island="#629b7d", yodobashi="#efb782")
+OVERVIEW = "M48 112H378V586H726V1120H48Z"
 STATION = "M782 112H1632V792H782Z"
 
 
@@ -161,7 +161,7 @@ the shops below. The lane beside namco turns south and never crosses the railway
             path(f"M{x} {n}V{v}", GREEN, 1.55)
         emit('<path d="M78 95H151V99H78ZM78 112H160V118H78ZM78 48H151V54H78Z'
              'M12 118H87V124H12ZM210 149H295V156H210Z" fill="#9bdac5"/>')
-        path("M135 117V97H102V95M135 114H85V121H31M135 97H152V5M208 216V152H297",
+        path("M135 117V97H102V95M135 114H85V121H31M135 97H152V5M183 154H209L213 152H297M220 152L239 162",
              GREEN, 1.6, 'stroke-dasharray="1.8 1.7"')
         path("M135 105.5V110.5", PAPER, 4.2, 'stroke-dasharray=".5 .5"')
         path("M155.5 4V-4", PAPER, 5.2, 'stroke-dasharray=".9 .7"')
@@ -195,13 +195,15 @@ the shops below. The lane beside namco turns south and never crosses the railway
     tag(1583, 578, "SHOWA-DORI", 118, -90)
     tag(840, 575, "CHUO-DORI", 108, -90)
     emit('<g class="fronts">')
-    tag(606, 734, "YODOBASHI", 110)
+    tag(624, 716, "YODOBASHI", 92, -90)
     tag(421, 818, "JR", 37)
     tag(921, 406, "RADIO CENTER", 133)
     tag(1082, 609, "CARD ALLEY", 114)
     tag(1228, 525, "SHOPS BELOW", 135, -90)
-    label(1433, 278, "Yodobashi", 25, INK, "middle")
-    label(1433, 302, "AKIBA", 14, INK, "middle", extra='letter-spacing="3"')
+    label(1460, 243, "Yodobashi", 23, INK, "middle")
+    label(1460, 267, "AKIBA", 14, INK, "middle", extra='letter-spacing="3"')
+    label(1339, 247, "BUS", 13, PAPER, "middle", extra='transform="rotate(-90 1339 247)"')
+    tag(1280, 316, "TAXI", 48, -90)
     label(1064, 417, "atré", 20, INK, "middle")
     label(1157, 417, "JR", 21, PAPER, "middle")
     for y, text in [(529, "Radio"), (550, "Kaikan")]:

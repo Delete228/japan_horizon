@@ -20,19 +20,22 @@ WIDTH_BY_ID = {"west": 7, "arcade": 7, "reveal": 7, "chuo_north": 18, **FLARE}
 STREETS = [
     ("chuo", "arterial", 0, [-72, 0, 56, 108, 160]),
     *((name, "arterial", 0, [160+6*i, 166+6*i]) for i, name in enumerate(FLARE)),
-    ("chuo_north", "arterial", 0, [184, 192, 222, 330, 432, 552, 600]),
+    ("chuo_north", "arterial", 0, [184, 192, 246, 330, 432, 552, 600]),
     ("west", "local", -52, [0, 56, 108, 192, 330, 432, 552, 600]),
     ("arcade", "local", 68, [0, 108]),
-    ("east", "local", 202, [0, 56, 222, 260]),
+    ("east", "local", 224, [0, 56, 165, 225, 246, 284]),
     ("repair", "service", -94, [0, 56, 108, 192]),
     ("loading", "service", 36, [0, 56, 108]),
-    ("return", "local", [-120, -94, -52, 0, 36, 68, 155.5, 202, 307, 332], 0),
+    ("return", "local", [-120, -94, -52, 0, 36, 68, 155.5, 224, 307, 332], 0),
     ("reveal", "local", [-120, -94, -52, 0, 36, 68], 108),
     ("north", "local", [-120, -94, -52, 0], 192),
-    ("myojin", "local", [0, 202, 307], 222),
+    ("myojin", "local", [0, 224, 307], 246),
+    ("terminal_south", "service", [202, 224], 165),
+    ("terminal_west", "service", 202, [165, 225]),
+    ("terminal_north", "service", [202, 224], 225),
     ("workshops", "service", [-120, -94, -52, 0, 36], 56),
-    ("east_bay", "service", [202, 307, 332], 56),
-    ("showa", "arterial", 307, [0, 56, 222, 260]),
+    ("east_bay", "service", [224, 307, 332], 56),
+    ("showa", "arterial", 307, [0, 56, 246, 284]),
     ("station_lane", "access", 155.5, [0, 95, 108]),
     ("frontage", "access", [68, 155.5], 108),
     ("parts", "local", [-120, -52, 0, 58, 100], 330),
@@ -67,7 +70,8 @@ def roads():
     # fit in the width of the wider road and need no added pavement.
     aprons = {(0, 0): 10.5, (0, 192): 10.5, (-52, 192): 8.75, (-52, 108): 8.75,
               (0, 108): 10.5, (68, 108): 6, (68, 0): 6, (155.5, 108): 3.4,
-              (202, 222): 8, (307, 222): 10.5, (-52, 552): 9, (0, 552): 11}
+              (202, 165): 7.25, (224, 165): 7.5, (224, 225): 7.5, (202, 225): 8,
+              (224, 246): 8, (307, 246): 10.5, (-52, 552): 9, (0, 552): 11}
     junctions = []
     for (x, y), names in nodes.items():
         if len(names) > 1 and not all(name.startswith("chuo") for name in names):
@@ -126,7 +130,8 @@ def buildings():
         block("station", 124, 118, 160, 175, 10),
         block("radio_center", 13, 124, 82, 149, 11.6),
         dict(id="yodobashi", base=0, height=44, footprint=[
-            [210, 156], [295, 156], [295, 206], [287, 214], [218, 214], [210, 206]]),
+            [255, 156], [295, 156], [295, 232], [289, 238], [239, 238],
+            [233, 232], [233, 178], [234, 171], [237, 165], [242, 160], [248, 157]]),
     ]
 
     def row(x, u, y, v, widths, heights):
@@ -156,12 +161,12 @@ def buildings():
         row(13, 30, y, v, [6, 10], [24, 33])
         row(42, 60, y, v, [9, 8], [16, 38 if y == 82 else 12])
     row(13, 79, 154, 181, [12, 6, 10, 16, 7, 10], [29, 19, 23, 37, 19, 22])
-    row(13, 146, 232, 255, [12, 11, 7, 8, 16, 19, 9, 11, 8, 23], [36, 25, 22, 23, 46, 32, 21, 16, 21, 28])
+    row(13, 146, 216, 237, [12, 11, 7, 8, 16, 19, 9, 11, 8, 23], [36, 25, 22, 23, 46, 32, 21, 16, 21, 28])
     row(78, 151, 11, 27, [13, 8, 20, 12, 16], [19, 12, 23, 28, 18])
     row(78, 151, 29, 48, [8, 9, 11, 9, 12, 6, 12], [13, 17, 28, 12, 14, 20, 24])
-    row(212, 239, 11, 46, [16, 10], [27, 30])
-    row(212, 239, 66, 109, [10, 16], [18, 16])
-    row(212, 239, 231, 258, [9, 8, 8], [25, 30, 18])
+    row(234, 261, 11, 46, [16, 10], [27, 30])
+    row(234, 261, 66, 109, [10, 16], [18, 16])
+    row(234, 261, 255, 282, [9, 8, 8], [25, 30, 18])
     row(-118, -15, -71, -47, [12, 18, 8, 9, 14, 23, 13], [15, 12, 19, 16, 23, 24, 35])
     row(15, 151, -71, -47, [8, 13, 33, 16, 18, 12, 20, 9], [33, 29, 19, 24, 16, 17, 27, 20])
     # The lane runs along the edge of these shops. There is no opening
@@ -176,24 +181,24 @@ def buildings():
         lots.append(block(f"shop_{len(lots)}", x, -20, u, -9, h, base=ground(-9)))
     # Finish the east-facing backs of the existing blocks, preserving all
     # earlier shop IDs. The larger parcels reach the new Showa frontage.
-    row(240, 295, 11, 46, [22, 32], [19, 25])
-    row(240, 295, 66, 109, [35, 19], [28, 17])
-    row(240, 295, 231, 258, [25, 29], [24, 32])
-    row(212, 295, 111, 132, [22, 31, 28], [22, 13, 17])
-    for i, (x,u) in enumerate([(211, 238), (239, 266), (267, 294)]):
+    row(262, 295, 11, 46, [14, 18], [19, 25])
+    row(262, 295, 66, 109, [20, 12], [28, 17])
+    row(262, 295, 255, 282, [15, 17], [24, 32])
+    row(234, 295, 111, 132, [20, 19, 20], [22, 13, 17])
+    for i, (x,u) in enumerate([(233, 252), (253, 273), (274, 294)]):
         lots.append(block(f"sobu_shops_{i}", x, 136, u, 149, 11.6))
     # A shallow slice of the opposite Showa frontage terminates the view
     # from the T. Keep the railway span occupied below its clearance plane.
     for y, v, h in [(10, 27, 27), (28, 47, 16), (63, 78, 20), (79, 102, 28),
                     (103, 116, 12), (117, 133, 25), (134, 154, 11.6),
                     (155, 172, 20), (173, 184, 24), (185, 202, 34),
-                    (203, 221, 16), (222, 259, 23)]:
+                    (203, 221, 16), (222, 283, 23)]:
         lots.append(block(f"shop_{len(lots)}", 320, y, EXTENT[2], v, h))
     lots.append(block("shop_180", 78, 54, 111, 66, 19))
     # Fill the space on the south side of the new eastbound crossing.
     row(13, 82, 199, 214, [13, 22, 14, 17], [25, 18, 32, 20])
     row(87, 151, 181, 214, [19, 23, 20], [20, 43, 26])
-    for i, (a, b) in enumerate([(118, 148), (148, 175), (175, 214), (230, 260)]):
+    for i, (a, b) in enumerate([(118, 148), (148, 175), (175, 238), (254, 284)]):
         lots.append(block(f"station_bays_{i}", 160, a, 181, b, 6.4))
 
     # Street-facing parcels in metres. One through-lot between Chuo and
@@ -223,14 +228,28 @@ def buildings():
     strip(64, 98, 438, 541, [(40, 16), (26, 20), (35, 26)])
     strip(61, 98, 564, 600, [(36, 25)])
     strip(56, 98, 258, 322, [(36, 21), (27, 14)])
+    # The raised island is one closed ground ring. Both the street mesh
+    # and the contact solver leave the road on all four sides open.
+    lots.append(dict(id="terminal_island", base=0, height=0.32, footprint=[
+        [211, 174], [215, 174], [218, 177], [218, 214],
+        [215, 217], [211, 217], [208, 214], [208, 177]]))
+    lots.append(block("shop_242", 101, 256, 127, 281, 25))
+    lots.append(block("shop_243", 128, 256, 151, 281, 36))
+    # Station-side back walls face the traffic loop across a low, sheltered square.
+    lots.append(block("sobu_shops_3", 183, 135, 215, 149, 11.6))
+    lots.append(block("shop_245", 183, 12, 212, 49, 20))
+    lots.append(block("shop_246", 183, 51, 213, 91, 24))
+    lots.append(block("shop_247", 183, 92, 212, 132, 28))
+    lots.append(block("shop_248", 183, 234, 213, 240, 13))
+    lots.append(block("shop_249", 183, 256, 214, 281, 24))
     return lots
 
 
 def planted_edges():
     """Short pedestrian rails beside planted pockets, staggered across Chuo."""
     for x, runs in [
-        (-10.25, [(250, 257), (290, 298), (369, 377), (395, 402), (466, 475), (511, 519)]),
-        (10.25, [(269, 277), (300, 307), (358, 365), (400, 409), (458, 466), (506, 514)]),
+        (-10.25, [(275, 282), (301, 308), (369, 377), (395, 402), (466, 475), (511, 519)]),
+        (10.25, [(270, 278), (300, 307), (358, 365), (400, 409), (458, 466), (506, 514)]),
     ]:
         for start, end in runs:
             yield [x, start, x, end]
@@ -243,13 +262,13 @@ def plan():
                        block("atre_south", 87, 118, 123, 134, 15.2, base=11),
                        block("atre_north", 87, 154, 123, 168, 3.8, base=11),
                        block("hotel_upper", 160, 11, 181, 117, 22, base=16),
-                       block("showa_upper", 299.8, 0, 314.2, 260, 2, base=21.5)],
+                       block("showa_upper", 299.8, 0, 314.2, 284, 2, base=21.5)],
                 rail=[block("sobu", -120, 135, 332, 153, 2.2, base=12.5),
-                      block("yamanote", 160, -72, 181, 260, 2, base=7)],
+                      block("yamanote", 160, -72, 181, 284, 2, base=7)],
                 bollards=[point(78, y) for y in (98, 100, 102, 104, 112, 114, 116, 118)]
                 + [point(x, 99) for x in range(82, 151, 3)]
                 + [point(x, 112) for x in range(82, 160, 3)]
-                + [point(x,y) for x,y in [(196.5,215), (207.5,228.8), (298,215), (316,228)]],
+                + [point(x,y) for x,y in [(218.5,239), (229.5,252.8), (298,239), (316,252)]],
                 loadingBay=[[87, 105.5], [91, 102.5], [106, 102.5], [110, 105.5]],
                 drive=drive())
 

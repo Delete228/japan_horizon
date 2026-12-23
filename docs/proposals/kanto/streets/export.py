@@ -16,12 +16,12 @@ def supports(data):
     for deck in data["rail"]:
         (west, south), _, (east, north), _ = deck["footprint"]
         if deck["id"] == "sobu":
-            for x in (-88.5, -45, -10, 10, 84.5, 184, 210, 238.5, 266.5, 295, 318):
+            for x in (-88.5, -45, -10, 10, 84.5, 184, 216.5, 231.5, 252.5, 273.5, 295, 318):
                 piers.extend([(x, south + 3), (x, north - 3)])
         elif deck["id"] == "yamanote":
-            for y in (-56, -7.7, 23, 53, 82, 126, 160, 182, 202, 232, 254):
+            for y in (-56, -7.7, 23, 53, 82, 126, 160, 182, 202, 231, 261, 278):
                 piers.extend([(west + 3, y), (east - 3, y)])
-    piers.extend((x, y) for y in (65, 117, 162, 205, 247) for x in (298, 316))
+    piers.extend((x, y) for y in (65, 117, 162, 205, 225, 267) for x in (298, 316))
     return piers
 
 
@@ -34,7 +34,7 @@ def closures(data):
     assert left[0] == west and rest[-1][0] == east
     assert left[1] == first[1] and left[0] < -bridge < bridge < first[0]
     bank = left[1]
-    ring = [left, (west, north), (100, north), (100, 260), (east, 260), *reversed(rest), first,
+    ring = [left, (west, north), (100, north), (100, 284), (east, 284), *reversed(rest), first,
             (bridge, bank), (bridge, -42), (east, -42), (east, south),
             (west, south), (west, -42), (-bridge, -42), (-bridge, bank), left]
     barriers = [(*a, *b) for a, b in zip(ring, ring[1:])]
@@ -60,9 +60,8 @@ def closures(data):
         (194.5, 152.5, 194.5, 171.5),
         (194.5, 171.5, 190, 171.5),
         (190, 171.5, 190, 152.5),
-        (210, 149, 210, 156),
+        (255, 149, 255, 156),
         (295, 149, 295, 156),
-        (210, 149, 211, 149),
         (294, 149, 295, 149),
         (*market[1], atre[0][0], market[1][1]),
     ])

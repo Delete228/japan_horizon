@@ -170,23 +170,43 @@ fn northern_blocks_and_west_return_in_both_directions() {
     }
 }
 
+// Start off the station guide, stationary and facing north. From the first
+// tick onward all travel, including the drop-off turns, uses player inputs.
+fn yodobashi_start(east: f32) -> Simulation {
+    let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+    sim.car.x = east;
+    sim.car.y = akiba::ground(74.);
+    sim.car.z = -74.;
+    sim.car.yaw = 0.;
+    sim
+}
+
 #[test]
 fn yodobashi_from_jr_and_showa_in_both_directions() {
-    check_turns([202., 307.], 222.);
+    check_turns([224., 307.], 246.);
     for clockwise in [false, true] {
         let (start, turns, finish) = if clockwise {
-            (200., [([200., 224.], 11.), ([308.75, 224.], 11.)], 308.75)
+            (222., [([222., 248.], 11.), ([308.75, 248.], 11.)], 308.75)
         } else {
-            (305.25, [([305.25, 220.5], 7.), ([203.5, 220.5], 6.)], 203.5)
+            (305.25, [([305.25, 244.5], 7.), ([225.5, 244.5], 6.)], 225.5)
         };
-        // Both starts are off the station guide. Place the stationary car
-        // facing north before the first tick, then use only player inputs.
-        let mut sim = Simulation::with_pilot(Pilot::Akihabara);
-        sim.car.x = start;
-        sim.car.y = akiba::ground(74.);
-        sim.car.z = -74.;
-        sim.car.yaw = 0.;
         let path = route([start, 74.], turns, [finish, 74.]);
-        drive(sim, &path, "Yodobashi", clockwise);
+        drive(yodobashi_start(start), &path, "Yodobashi", clockwise);
     }
+}
+
+#[test]
+fn yodobashi_drop_off_around_the_island_and_back_to_jr() {
+    check_turns([202., 224.], 165.);
+    check_turns([202., 224.], 225.);
+    // Stay in the northbound lane of the 8 m approach. Follow the center
+    // of the service lane around the raised boarding island.
+    let turns = [
+        ([222., 165.], 8.),
+        ([202., 165.], 7.5),
+        ([202., 225.], 7.5),
+        ([222., 225.], 8.),
+    ];
+    let path = route([222., 74.], turns, [222., 246.]);
+    drive(yodobashi_start(222.), &path, "Yodobashi drop-off", false);
 }
