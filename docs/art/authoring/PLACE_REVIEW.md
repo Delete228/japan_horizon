@@ -52,7 +52,7 @@ python3 -B tools/world-store/registry.py --store "${JH_WORLD_STORE:?}" \
 
 Roads owns the [profile table](../../proposals/kanto/roads/PROFILES.md) in the road or integrated pilot checkout. For each stretch between changes of use or constraint, record its purpose, direction, through and turning lanes, usable width per lane, paint, shoulders, separate sidewalks, crossing width, total paved width and transition points. Check independently against permitted street views, operator plans or public road drawings. Treat OSM `highway`, `width`, `lanes` and directional tags as clues. A divided road can have more than one mapped axis. Parking, boarding and turning space can look like through lanes.
 
-Where evidence is weak, mark the profile as an assumption and test it. Where it conflicts with a station entrance, pier or protected turn, resolve the section with World Builder and document the exception. Keep trials such as B2 Wide local until accepted. Use the same reviewed dimensions for pavement, paint, barriers, terrain, navigation and collision. Compare generated clearances against the chosen profile.
+Where evidence is weak, mark the profile as an assumption and test it. Where it conflicts with a station entrance, pier or protected turn, resolve the section with World Builder and document the exception. Keep experiments local until accepted. Use the B2 Wide section as the starting point for new open country roads. Identify deliberately narrow passes separately. Use the same reviewed dimensions for pavement, paint, barriers, terrain, navigation and collision. Compare generated clearances against the chosen profile.
 
 ## Review building complexity
 
