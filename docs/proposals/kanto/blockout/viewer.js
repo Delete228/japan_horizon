@@ -22,18 +22,18 @@ function driver(m) {
           pitch:Math.atan2(b[2]-a[2],Math.hypot(dx,dy))*180/Math.PI+1.5,fov:90,driver:true};
 }
 const views = [
-  ['JR South','Electric Town South','Look right from the arcade, past the glass escalators. Can you find the entrance with the lettering off?', [135,117,1.65],199,21,111],
+  ['JR South','Electric Town South','Look right from the arcade, past the glass escalators. Can you find the entrance with the lettering off?', [110,117,1.65],199,21,111],
   ['Driver','Left lane','Follow the bridge, pass beneath the tracks and take three lefts. Turn right at the paved frontage.'],
-  ['Market','Radio Center','Small electronics stalls sit across the pedestrian aisle from the station shops.',[91,115,1.65],295,5,86],
-  ['Card lane','Behind Radio Kaikan','A narrow pedestrian connection behind the shops. Look back toward the avenue.',[113,51,1.65],287,5,90],
-  ['East side','Across the tracks','Compare the height of Yodobashi with the smaller market stalls on the station side.',[186,160,1.65],78,30,105],
+  ['Market','Radio Center','Small electronics stalls sit across the pedestrian aisle from the station shops.',[66,115,1.65],295,5,86],
+  ['Card lane','Behind Radio Kaikan','A narrow pedestrian connection behind the shops. Look back toward the avenue.',[90,58,1.65],287,5,90],
+  ['East side','Across the tracks','Compare the height of Yodobashi with the smaller market stalls on the station side.',[196,155,1.65],73,18,105],
   ['Overview','The station district','North is up. Follow the paved frontage past Radio Kaikan and turn south beside namco.',[86,-185,353],0,-53,74],
   ['Beside namco','South along the tracks','The arcade stands on the right. Follow the pavers between the shops and the café to the crossing.',[laneX-1.65,107,1.65],174,2,88],
   ['Chuo','Past the station turn','The shopping avenue opens beyond the last bridge supports. Keep going to the crossroads and return on the west street.',[-6.5,268,1.7],1,7,83],
-  ['Showa','Under the expressway','The eastern corner has a high overhead road and service shutters. The lower span ahead carries Sobu.',[307,232,1.7],200,10,95],
-  ['Toward JR','North from the crossing','The café is on your right. Turn left at the top for Radio Kaikan. JR stays pedestrian. Drag to look back at the signal.',[laneX+.24,10,1.65],359,2,85]
+  ['Showa','Under the expressway','The eastern corner has a high overhead road and service shutters. The lower span ahead carries Sobu.',[307,257,1.7],200,10,95],
+  ['Toward JR','North from the crossing','The café is on your right. Turn left at the top for Radio Kaikan. JR stays pedestrian. Drag to look back at the signal.',[laneX+.24,46,1.65],359,2,85]
 ];
-const jumps = [['Bridge',0],['Rail',188],['Approach',465],['Before',480],['Turning',486],['After',499],['Return',620],['End',total]];
+const jumps = [['Bridge',0],['Rail',188],['Approach',439],['Before',454],['Turning',460],['After',473],['Return',568],['End',total]];
 let mode=0, pan=0, tilt=0, frame=0, settle=0;
 function camera() {
   const [, , ,eye,yaw,pitch,fov] = views[mode];

@@ -48,12 +48,12 @@ function pavement() {
     const foot = plan.buildings.find(b=>b.id==='station').footprint[0];
     const [limit] = plan.bollards[0];
     slab(limit,95,cafeX-limit,23,'#d9d1be');
-    slab(limit,48,75,6,'#ccbfab');
-    slab(12,118,75,6,'#cec7b6');
+    slab(62,55,63,6,'#ccbfab');
+    slab(12,118,51,6,'#cec7b6');
     for (let i=limit;i<cafeX;i+=1.6) slab(i,95,.055,23,'#9e988c');
     for (let i=95;i<118;i+=1.6) slab(limit,i,cafeX-limit,.055,'#9e988c');
-    line([[foot[0]+11,foot[1]],[foot[0]+11,114],[85,114],[85,121],[16,121]],.42,'#e7a93a');
-    line([[limit,97],[151,97]],.42,'#e7a93a');
+    line([[foot[0]+11,foot[1]],[foot[0]+11,114],[60,114],[60,121],[16,121]],.42,'#e7a93a');
+    line([[limit,97],[125,97]],.42,'#e7a93a');
     const paintRoads = (extra,ink) => {
       for (const j of plan.junctions) {
         if (j===turn) continue;
@@ -70,6 +70,10 @@ function pavement() {
     paintRoads(.22,'#f8efe0');
     paintRoads(0,'#505966');
     for (const r of plan.roads) {
+      if (r.id==='return') {
+        line(r.points,.17,'#d6d4c8',[2,3]);
+        continue;
+      }
       const a = r.points[0], b = r.points.at(-1);
       const axis = a[0]===b[0]?1:0;
       const bypass = plan.junctions.filter(j=>j.streets.includes(r.id));
@@ -156,7 +160,7 @@ function pavement() {
       const [[x,y],,[u,v]] = r.footprint;
       slab(x,y,u-x,v-y,'#13213973');
     }
-    slab(87,114,cafeX-87,4,'#23345444');
+    slab(63,114,cafeX-63,4,'#23345444');
     const [[mx,my],[end]] = plan.buildings.find(b=>b.id==='radio_center').footprint;
     slab(mx,my-1.95,end-mx,1.95,'#16283f35');
     slab(mx,my-1.43,end-mx,1.43,'#101f34a0');

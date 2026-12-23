@@ -16,18 +16,21 @@ The [TX station plan](https://www.mir.co.jp/en/howto/route_map/assets/pdf/2024_0
 
 [Townphoto's street sequence](https://townphoto.net/tokyo/akihabara5.html) documents the southwest and southeast approaches, the eastbound street ending at Showa-dori and the Ueno expressway overhead. The [Tokyo accessibility guide](https://www.daredemo-tokyo.metro.tokyo.lg.jp/en/facility/shopping/40344/) and [hotel access photographs](https://www.keikyu-exinn.co.jp/en/hotel/akihabara/access.html) inform the curved advertising surface, large graphics and the view across a crossing. Advertisers change. The paired faceted upper corners, colored poster choices, shutter placement and overhead structure dimensions are interpretations for recognition at speed.
 
+The [TX exit list](https://www.mir.co.jp/route_map/akihabara/) separates the square at A2 from the store at A3. Compare the bus terminal on the store diagram with the [coach operator’s approach](https://tour.vipliner.biz/map/akihabara/) and the [taxi stand listing](https://www.navitime.co.jp/poi?spot=02051-ta01798). Keep the taxi shelter near JR and the longer boarding space between the station and the store. These sources do not establish which vehicles can use each arm today.
+
 ## Check the east side
 
-Compare the same car, camera and time of day on both approaches. Start with the view from the bridge at the south end of the station street. Look past the filled shop bays to the west entrance. Then head east at northing 192 and turn south under the expressway. Repeat from Showa-dori looking north. Try hiding all lettering. The contrast between the two junctions should survive. Whether drivers can actually distinguish them in motion remains an open test.
+From E184 N155 beside JR, look east across the taxi shelter. The canopy partly hides the base of the store. Step toward the crossing to see the five facets of the entrance sweep toward Sobu. At street level drive north on E224. Turn east at N246 and south at E307. Repeat from the south on Showa with the same car, camera and light. Hide lettering and compare the low boarding canopies, tall stone side and expressway beam.
 
-| Check | Pilot result in meters |
+| Feature | Authored dimensions and position in meters |
 | --- | --- |
-| Store footprint and height | 53 × 28 envelope, two 5 × 5 corner cuts, 1,459 m² footprint and 44 high |
-| Regular setbacks | 4 to west and north walls, 5 to the service wall on the east |
-| Southern walk | 7 between walls before projecting awnings, piers and rails |
-| Pier at (266, 162) | 1.12 from the foot to the road, about 1.93 to the facings at the narrowest allowance |
-| Overhead | 11.66 to the Sobu lights, 19.31 to the expressway beam lights and 4.85 between the rail parapet and the expressway girders at the crossing |
+| Store | E233–295, N156–238. Envelope 62 × 82, footprint 4,942.5 m², height 44 |
+| Entry curve | E233 N178 to E255 N156. The doors occupy the middle three facets |
+| Setbacks before trim | 5 west, 4 north and 5 east from the straight pavement edges |
+| Southern walk | 7 between the Sobu row and the south wall. Rails protect it at both ends |
+| Boarding island | E208–218, N174–217. Two canopies on a raised, solid ring |
+| Drop-off | 5 wide on E202, connected to E224 at N165 and N225 |
+| Taxi shelter | E190–194.5, N152.5–171.5. Separated from the through street |
+| Raised decks | Sobu underside at 12.5, expressway at 21.5 before girders and lights |
 
-In the first offline frame comparison against `78e9b36`, the blank pale wall on the north approach was the store itself. It now shows the curved corner, stone courses and station screen. Looking into the southern walk shows occupied shopfronts on both sides, with the pedestrian fence in front. The Showa views separate the two decks. That comparison exposed repeated windows and open canopy ends, addressed in a second detail pass.
-
-The service-side pier originally left about 0.93 m behind its foot. Moving the east wall back one meter opened that route without moving the supports or narrowing a lane. A shallow strip of opposite storefronts closes the view from the T at the study boundary. The study makes no accessibility or live train clearance claim. The overhead road has no simulated traffic. Run `python3 -B docs/proposals/kanto/streets/export.py` and `cargo test --locked -p presentation eastern_underpasses_leave_both_carriageways_open` from the checkout. The visual test checks that low transit geometry clears the two streets at the crossing. The [simulation tests](../../../../crates/simulation/src/akiba.rs) check the supports against the road plan.
+The previous 85 × 58 envelope turned the long wall across the tracks and left too little room for a terminal. The current north–south mass and elongated island fix that relationship in the plan, mesh and contact surfaces. The southern curve and two northern corner cuts serve different approaches. The island is a single collision footprint. The vehicle tests use the B600, with no buses, taxi queue, station interior or garage route. The test does not establish bus swept paths or accessible walking clearances. See the [route checks](README.md#repeat-the-check).

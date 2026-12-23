@@ -13,8 +13,8 @@ function transit(plan) {
   const [[mx, my], [end]] = market.footprint;
   const blinds = ['#be4634', '#167469', '#b99a49', '#336094', '#904141'];
   const parts = ['AUDIO', 'LED', 'CABLE', 'TOOLS', 'PARTS'];
-  const pitch = (end - mx) / 18;
-  for (let i = 0; i < 18; ++i) {
+  const pitch = (end - mx) / 12;
+  for (let i = 0; i < 12; ++i) {
     const x = mx + i*pitch, u = x + pitch, color = blinds[i%5];
     panel(x+.16, my-.06, u-.16, my-.06, .4, 2.65, '#101e29');
     box(x, my-.42, .12, x+.13, my, 3.4, '#737f7c');
@@ -29,7 +29,7 @@ function transit(plan) {
     sign([x,my-1.43], [u,my-1.43], 2.55, 3.04, parts[i%5], cream, color);
   }
   sign([mx+1,my-.12], [mx+15,my-.12], 3.57, 4.84, 'RADIO CENTER', cream, '#204a47');
-  for (let i=0;i<18;i++) {
+  for (let i=0;i<12;i++) {
     const a=mx+i*pitch+.11, b=a+pitch-.22;
     panel(a,my-.08,b,my-.08,5.18,8.12,glass);
     panel(a,my-.08,b,my-.08,8.3,market.height-.5,steel);
@@ -164,6 +164,9 @@ function transit(plan) {
     }
   }
 
+  for (const b of plan.buildings.filter(b=>b.id.startsWith('walk_'))) shell(b,concrete);
+  for (const b of plan.walkDecks) shell(b,cream);
+
   const island=sites.terminal_island;
   shell(island,'#e1cd9e');
   for (const y of [178,199]) {
@@ -256,7 +259,8 @@ function transit(plan) {
       for (let i = a+1; i < b; i += 7.5)
         beam(i,i+.22,t-.11,t+.49,span.base+.09,top+.94,'#799398');
     }
-    for (const t of [c+(d-c)*.3,c+(d-c)*.7]) {
+    for (const f of (alongX?[.3,.7]:[.14,.34,.66,.86])) {
+      const t=c+(d-c)*f;
       beam(a,b,t-1.8,t+1.8,top,top+.15,'#666961');
       for (const rail of [t-.62,t+.62])
         beam(a,b,rail-.09,rail+.09,top+.15,top+.36,'#d8d9c9');
