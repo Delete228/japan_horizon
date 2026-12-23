@@ -47,36 +47,36 @@ impl Voice {
     fn timbre(self) -> Timbre {
         match self {
             Self::FlatFour => Timbre {
-                pipe_hz: 185.,
-                intake_hz: 745.,
-                edge: 0.62,
+                pipe_hz: 151.,
+                intake_hz: 635.,
+                edge: 0.68,
                 turbo: 0.,
                 shift_s: 0.12,
             },
             Self::Twelve => Timbre {
-                pipe_hz: 265.,
-                intake_hz: 880.,
+                pipe_hz: 282.,
+                intake_hz: 770.,
                 edge: 0.28,
                 turbo: 0.,
                 shift_s: 0.08,
             },
             Self::Diesel => Timbre {
-                pipe_hz: 117.,
-                intake_hz: 510.,
+                pipe_hz: 103.,
+                intake_hz: 450.,
                 edge: 0.42,
-                turbo: 0.46,
+                turbo: 0.55,
                 shift_s: 0.08,
             },
             Self::Rally => Timbre {
-                pipe_hz: 245.,
-                intake_hz: 980.,
+                pipe_hz: 212.,
+                intake_hz: 820.,
                 edge: 0.91,
                 turbo: 1.,
-                shift_s: 0.14,
+                shift_s: 0.095,
             },
             Self::Rotary => Timbre {
-                pipe_hz: 320.,
-                intake_hz: 1170.,
+                pipe_hz: 245.,
+                intake_hz: 925.,
                 edge: 0.79,
                 turbo: 0.8,
                 shift_s: 0.12,
@@ -90,6 +90,13 @@ pub(super) struct Engine {
     cycle: f32,
     flutter: f32,
     air: f32,
+    filtered: f32,
+    firing: f32,
+    charge: f32,
+    pressure: f32,
+    shell: Resonator,
+    manifold: Resonator,
+    coast: Resonator,
     boost: f32,
     shift: f32,
     upshift: bool,
@@ -104,28 +111,33 @@ impl Engine {
         self.upshift = upshift;
     }
 
-    pub fn next(&mut self, dt: f32, p: &Targets, noise: f32) -> f32 {
+    pub fn next(&mut self, dt: f32, p: &Targets, noise: f32, gain: f32) -> f32 {
         let voice = p.voice.timbre();
+        // Normalize energy per Hz for the filtered noise paths.
+        let random = noise;
+        let noise = random * gain;
         self.flutter += (noise - self.flutter) * 185. * dt;
-        self.air += (noise - self.air) * 6200. * dt;
+        self.air += (noise - self.air) * 4600. * dt;
+        self.filtered += (self.air - self.filtered) * (6200. * dt).min(1.);
 
         // A short torque cut on the way up, a blip on the way down.
         // The envelope starts and ends at zero to avoid a step in output.
         let engaged = (1. - fade(self.shift, 0.82, 1.)) * fade(self.shift, 0., 0.70);
         self.shift = (self.shift - dt / voice.shift_s).max(0.);
-        let demand = 0.73 * p.throttle + 0.27 * p.load;
+        let demand = 0.65 * p.throttle + 0.35 * p.load;
         let load = if self.upshift {
             demand * (1. - 0.88 * engaged)
         } else {
             demand + (1. - demand) * 0.55 * engaged
         };
         let revs = (p.rpm / 9000.).min(1.);
-        let idle = 1. - fade(p.rpm, 1200., 2600.);
+        let idle = 1. - fade(p.rpm, 1450., 2650.);
+        let coast = (1. - fade(load, 0.015, 0.4)) * (1. - idle);
 
         // Keep the exhaust banks, shaft and firing pulses phase locked.
         // One oscillator spans two revolutions. Derive shaft orders 1, 2
         // and 3 by angle addition, including during gear changes.
-        let flutter = self.flutter * (0.064 + 0.24 * idle);
+        let flutter = self.flutter * (0.088 + 0.43 * idle);
         self.cycle += p.rpm * (dt / 120.) * (1. + flutter);
         self.cycle -= self.cycle.floor();
         let (half, other) = (self.cycle * TAU).sin_cos();
@@ -136,32 +148,55 @@ impl Engine {
         // Return the firing wave, events per shaft turn and the lower
         // exhaust and mechanical components that survive throttle lift.
         let (s, c, order, body, level) = match p.voice {
-            Voice::FlatFour => (s2, c2, 2., 0.46 * c1 + 0.19 * half, 0.76 + 0.24 * s1),
+            Voice::FlatFour => (
+                s2,
+                c2,
+                2.,
+                0.63 * c1 + 0.24 * half + 0.15 * s3,
+                0.62 + 0.39 * s1,
+            ),
             Voice::Twelve => {
                 // Six events per turn, three per bank. At high RPM favor
                 // the bank over the merged exhaust to soften the top note.
                 let high = fade(p.rpm, 3500., 7800.);
-                let bank = (0.44 + 0.14 * high + 0.21 * s1) * c3 + 0.31 * s2 + 0.26 * c1;
+                let bank = (0.52 + 0.15 * high + 0.36 * s1) * c3 + 0.30 * s2 + 0.35 * c1;
                 (
                     2. * s3 * c3,
                     c3 * c3 - s3 * s3,
                     6.,
                     bank,
-                    0.69 - 0.29 * high + 0.10 * s1,
+                    0.64 - 0.26 * high + 0.13 * s1,
                 )
             }
-            Voice::Diesel => (s2, c2, 2., 0.57 * s1 + 0.17 * c1, 0.84 + 0.25 * half),
-            Voice::Rally => (s2, c2, 2., 0.39 * s1 + 0.22 * half, 0.72 + 0.36 * other),
+            Voice::Diesel => (s2, c2, 2., 0.56 * s1 + 0.27 * c1, 0.73 + 0.29 * half),
+            Voice::Rally => (
+                s2,
+                c2,
+                2.,
+                0.23 * s1 + 0.26 * half + 0.25 * c3,
+                0.71 + 0.47 * other,
+            ),
             // A three-rotor fires three times per eccentric shaft turn.
             Voice::Rotary => (
                 s3,
                 c3,
                 3.,
-                0.28 * c1 + 0.20 * s2,
-                0.77 + 0.21 * s1 + 0.57 * idle * half,
+                0.35 * c1 + 0.39 * s2 + 0.29 * idle * half,
+                0.69 + 0.34 * s1 + 0.60 * idle * half,
             ),
         };
+        // Vary the pressure of successive exhaust strokes without stepping
+        // the oscillator. Keep a noisy, short blowdown even at idle, where
+        // a handful of harmonics alone produces almost inaudible bass.
         let fire_step = p.rpm * order * dt / 60.;
+        let phase = (self.cycle * (2. * order) + 0.5).fract();
+        if phase < self.firing {
+            self.charge = (1. + (0.37 + idle * 0.26) * random).clamp(0.24, 1.8);
+        }
+        self.firing = phase;
+        let burst = self.charge * (0.5 + 0.5 * c).powi(3);
+        self.pressure += (burst - self.pressure) * (dt * 1800.).min(1.);
+        let plume = self.pressure;
         // Round off the exhaust pulse as it climbs out of the pipe's band.
         // Suppress orders before Nyquist even on an 8 kHz output device.
         let mut bright = 0.;
@@ -172,41 +207,66 @@ impl Engine {
                 break;
             }
             (sin, cos) = (sin * c + cos * s, cos * c - sin * s);
-            bright += (0.65 * cos + 0.76 * sin) * gain * (1. - fade(cycles, 0.32, 0.44));
+            // Let higher orders roll away as the note climbs.
+            let hz = cycles / dt;
+            bright += (0.65 * cos + 0.76 * sin)
+                * gain
+                * (1. - fade(cycles, 0.32, 0.44))
+                * (1. - 0.85 * fade(hz, 740., 1770.));
         }
-        let edge = voice.edge * (0.38 + 0.68 * load);
-        let pulse = (0.86 * c + 0.34 * s + edge * bright) * level;
-        let texture = 1. + self.flutter * (2.4 + 2.8 * idle) + self.air * 0.48;
-        let source = (pulse + body) * texture;
+        let edge = voice.edge * (0.2 + 0.96 * load);
+        let pulse = ((0.57 - 0.26 * coast) * c + 0.32 * s + edge * bright) * level;
+        let texture = 1. + self.flutter * (3.8 + 3.5 * idle);
+        let source = (pulse + body * (0.67 + 0.33 * coast)) * texture;
 
-        // Turbulence decays more slowly than the throttle. Release part
-        // of the stored pressure as a brief breath on lift and upshifts.
+        // A short discharge on lift. The Focus vents hardest, the diesel
+        // builds pressure slowly and the rotary keeps some air on overrun.
         let boost = voice.turbo * load * fade(p.rpm, 1300., 3900.);
-        self.boost += (boost - self.boost) * dt * 8.;
+        self.boost += (boost - self.boost) * dt * if p.voice == Voice::Diesel { 4. } else { 8. };
         let release = (self.boost - boost).max(0.);
-        let breath = self.air * (0.21 + 0.72 * load + 0.77 * self.boost + 3.6 * release);
-        // Uneven gas flow excites the pipe on each exhaust stroke. Keep
-        // the resonance audible between pulses, especially on overrun.
-        let flow = self.air * (1. + 0.61 * c) * (1.55 + 1.35 * load + 1.7 * self.boost);
-        let chatter = if p.voice == Voice::Diesel {
-            // Short injection clatter follows the compression peaks.
-            noise * (1. + c).powi(2) * (0.12 + 0.12 * idle)
-        } else {
-            0.
-        };
         let band = |hz: f32| (TAU * dt * hz).min(1.05);
-        let exhaust = self.pipe.process(source + flow, band(voice.pipe_hz), 0.85);
-        let intake = self.intake.process(
-            bright * edge * 0.66 + breath + chatter,
-            band(voice.intake_hz * (0.87 + 0.20 * revs)),
-            0.78,
+        let flow = self.filtered * (0.98 + 3.5 * plume) * (1.2 + 1.4 * load + self.boost * 0.48);
+        let exhaust = self.pipe.process(
+            source + flow + 1.4 * plume * level,
+            band(voice.pipe_hz),
+            1.08,
         );
+        let manifold = self.manifold.process(
+            flow + 0.43 * source,
+            band(voice.pipe_hz * (1.86 + 0.52 * load)),
+            0.82,
+        );
+
+        // The throttle opens the intake. A closed throttle leaves a lower,
+        // hollow exhaust and transmission noise at exactly the same RPM.
+        let air = self.air * (0.35 + 0.81 * load + 0.8 * self.boost + 8. * release);
+        let intake = self.intake.process(
+            bright * edge * 0.38 + air + 0.51 * flow,
+            band(voice.intake_hz * (0.74 + 0.16 * revs + 0.23 * load)),
+            1.03,
+        );
+        let drag = self.coast.process(
+            noise * (1. + 2. * plume) + 0.22 * s2,
+            band(330. + 180. * revs),
+            0.79,
+        );
+        let shell = self.shell.process(noise * plume, band(2180.), 0.93);
+        let mechanical = match p.voice {
+            Voice::Diesel => shell * (0.32 + 0.63 * idle) + 0.22 * drag,
+            Voice::Rally => shell * (0.15 + 0.12 * load) + 0.46 * release * intake,
+            Voice::Rotary => shell * 0.15 + 0.28 * manifold * (0.5 + idle * half),
+            Voice::Twelve => shell * 0.09 + 0.07 * intake,
+            Voice::FlatFour => shell * (0.09 + 0.23 * idle) + 0.14 * manifold * s1,
+        };
         let bump = self.mount.process(engaged, band(78.), 0.40);
-        let note = source * 0.71
-            + exhaust * 0.53
-            + intake * (0.23 + 0.26 * load + 0.40 * release)
-            + breath * 0.19;
-        let gain = (0.065 + 0.092 * load + 0.047 * revs) * (1. - 0.15 * voice.edge);
+        let note = source * 0.60
+            + exhaust * 0.51
+            + manifold * 0.31
+            + intake * (0.09 + 0.28 * load + 0.34 * release)
+            + mechanical
+            + 0.62 * coast * drag
+            + air * (0.035 + 0.15 * release);
+        let gain = (0.063 + 0.104 * load + 0.027 * revs) * (1. - 0.13 * voice.edge);
         note * gain + bump * (0.03 + 0.10 * demand)
     }
 }

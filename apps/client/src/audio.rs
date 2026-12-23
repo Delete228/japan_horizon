@@ -240,3 +240,6 @@ fn high_revs_fit_the_audio_frame_without_changing_throttle() {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod previews;
