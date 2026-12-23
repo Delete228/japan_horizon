@@ -142,8 +142,17 @@ mod tests {
     }
 
     #[test]
-    fn eastern_crossings_and_frontage_clear_every_pier_and_bollard() {
+    fn road_and_turn_surfaces_clear_every_pier_and_bollard() {
         let plan = plan();
+        for &[x, n, radius] in &plan.junctions {
+            for (props, half) in [(&plan.piers, PIER_HALF), (&plan.bollards, BOLLARD_HALF)] {
+                for &[a, b] in props {
+                    let dx = ((a - x).abs() - half).max(0.);
+                    let dy = ((b - n).abs() - half).max(0.);
+                    assert!(dx.hypot(dy) >= radius, "post in the turn at {x}, {n}");
+                }
+            }
+        }
         for r in &plan.roads {
             let [x, n] = r.points[0];
             let [u, v] = *r.points.last().unwrap();
@@ -158,6 +167,38 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn chuo_widens_beyond_the_span_and_keeps_both_shopping_approaches_open() {
+        let plan = plan();
+        let sections: Vec<_> = plan
+            .roads
+            .iter()
+            .filter(|s| s.id.starts_with("chuo"))
+            .collect();
+        assert_eq!(sections.first().unwrap().width, 14.);
+        assert_eq!(sections.first().unwrap().points.last(), Some(&[0., 160.]));
+        for pair in sections.windows(2) {
+            assert_eq!(pair[0].points.last(), pair[1].points.first());
+            assert!((0.5..=1.).contains(&(pair[1].width - pair[0].width)));
+        }
+        let avenue = sections.last().unwrap();
+        assert_eq!(avenue.points[0], [0., 184.]);
+        assert_eq!(avenue.points.last(), Some(&[0., 600.]));
+        assert_eq!(avenue.width, 18.);
+        let store = plan.buildings.iter().find(|b| b.id == "yodobashi").unwrap();
+        let area = store
+            .footprint
+            .iter()
+            .zip(store.footprint.iter().cycle().skip(1))
+            .map(|([x, y], [u, v])| x * v - u * y)
+            .sum::<f32>()
+            * 0.5;
+        assert_eq!(area, 4866.);
+        for x in [202., 307.] {
+            assert!(plan.junctions.iter().any(|&[e, n, _]| e == x && n == 222.));
         }
     }
 }

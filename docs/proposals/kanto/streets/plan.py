@@ -7,28 +7,38 @@ from math import ceil, cos, hypot, pi, sin
 from pathlib import Path
 import sys
 
-EXTENT = [-120, -72, 292, 240]
-NORTH_BANK = [[-120, -10], [60, -10], [115, -22], [190, -22], [240, -18], [292, -18]]
+EXTENT = [-120, -72, 332, 600]
+NORTH_BANK = [[-120, -10], [60, -10], [115, -22], [190, -22], [240, -18], [332, -18]]
 WIDTH = {"arterial": 14, "local": 8, "service": 5, "access": 5}
 # Only these street axes can carry traffic across a rail deck in this pilot.
 CROSSINGS = {"sobu": {"repair", "west", "chuo", "east", "showa"},
-             "yamanote": {"return", "north"}}
-# Each shared crossing is a vertex of every incident centerline.
+             "yamanote": {"return", "myojin"}}
+# The simulation represents a street by a constant width. Use four six-metre
+# steps after the last supports. These joints are not intersections.
+FLARE = {f"chuo_flare_{i}": 14.5+i for i in range(4)}
+WIDTH_BY_ID = {"west": 7, "arcade": 7, "reveal": 7, "chuo_north": 18, **FLARE}
 STREETS = [
-    ("chuo", "arterial", 0, [-72, 0, 56, 108, 192, 240]),
-    ("west", "local", -52, [0, 56, 108, 192, 240]),
+    ("chuo", "arterial", 0, [-72, 0, 56, 108, 160]),
+    *((name, "arterial", 0, [160+6*i, 166+6*i]) for i, name in enumerate(FLARE)),
+    ("chuo_north", "arterial", 0, [184, 192, 222, 330, 432, 552, 600]),
+    ("west", "local", -52, [0, 56, 108, 192, 330, 432, 552, 600]),
     ("arcade", "local", 68, [0, 108]),
-    ("east", "local", 202, [0, 56, 192, 240]),
+    ("east", "local", 202, [0, 56, 222, 260]),
     ("repair", "service", -94, [0, 56, 108, 192]),
     ("loading", "service", 36, [0, 56, 108]),
-    ("return", "local", [-120, -94, -52, 0, 36, 68, 155.5, 202, 275, 292], 0),
+    ("return", "local", [-120, -94, -52, 0, 36, 68, 155.5, 202, 307, 332], 0),
     ("reveal", "local", [-120, -94, -52, 0, 36, 68], 108),
-    ("north", "local", [-120, -94, -52, 0, 202, 275], 192),
+    ("north", "local", [-120, -94, -52, 0], 192),
+    ("myojin", "local", [0, 202, 307], 222),
     ("workshops", "service", [-120, -94, -52, 0, 36], 56),
-    ("east_bay", "service", [202, 275, 292], 56),
-    ("showa", "arterial", 275, [0, 56, 192, 240]),
+    ("east_bay", "service", [202, 307, 332], 56),
+    ("showa", "arterial", 307, [0, 56, 222, 260]),
     ("station_lane", "access", 155.5, [0, 95, 108]),
     ("frontage", "access", [68, 155.5], 108),
+    ("parts", "local", [-120, -52, 0, 58, 100], 330),
+    ("annex", "service", [-52, 0, 58, 100], 432),
+    ("outer", "arterial", [-120, -52, 0, 58, 100], 552),
+    ("backstreet", "service", 58, [330, 432, 552]),
 ]
 
 
@@ -52,14 +62,15 @@ def roads():
             steps = ceil(hypot(u-x, v-y) / 2) if y < 0 else 1
             path.extend(point(x+(u-x)*i/steps, y+(v-y)*i/steps) for i in range(steps))
         path.append(point(*corners[-1]))
-        sections.append(dict(id=name, kind=kind, width=WIDTH[kind], points=path))
-    # Open the original four turns and two new pinch points. Other nodes
+        sections.append(dict(id=name, kind=kind, width=WIDTH_BY_ID.get(name, WIDTH[kind]), points=path))
+    # Allow for the swept path of the station and north turns. Other nodes
     # fit in the width of the wider road and need no added pavement.
-    aprons = {(0, 0): 10.5, (0, 192): 10.5, (-52, 192): 7.75, (-52, 108): 7.75,
-              (155.5, 108): 3.4, (275, 192): 8.0}
+    aprons = {(0, 0): 10.5, (0, 192): 10.5, (-52, 192): 8.75, (-52, 108): 8.75,
+              (0, 108): 10.5, (68, 108): 6, (68, 0): 6, (155.5, 108): 3.4,
+              (202, 222): 8, (307, 222): 10.5, (-52, 552): 9, (0, 552): 11}
     junctions = []
     for (x, y), names in nodes.items():
-        if len(names) > 1:
+        if len(names) > 1 and not all(name.startswith("chuo") for name in names):
             radius = max(r["width"]/2 for r in sections if r["id"] in names)
             junctions.append(dict(id=f"j{len(junctions)}", center=point(x, y),
                                   streets=names, radius=aprons.get((x, y), radius)))
@@ -108,14 +119,14 @@ def block(name, x, y, u, v, height, cut=0, base=0):
 
 def buildings():
     lots = [
-        block("radio_kaikan", 78, 54, 111, 95, 43, 2),
+        block("radio_kaikan", 78, 67, 111, 95, 43, 2),
         block("sofmap", 112, 60, 130, 95, 26),
         block("namco", 131, 58, 151, 95, 33),
         block("atre", 87, 118, 123, 168, 11),
         block("station", 124, 118, 160, 175, 10),
-        block("radio_center", 13, 124, 82, 149, 5),
+        block("radio_center", 13, 124, 82, 149, 11.6),
         dict(id="yodobashi", base=0, height=44, footprint=[
-            [210, 156], [263, 156], [263, 179], [258, 184], [215, 184], [210, 179]]),
+            [210, 156], [295, 156], [295, 206], [287, 214], [218, 214], [210, 206]]),
     ]
 
     def row(x, u, y, v, widths, heights):
@@ -130,7 +141,7 @@ def buildings():
             cut = min(2, span/3) if index % 3 == 0 else 0
             h = heights[index]
             if y < 153 and v > 135:
-                h = 4.5 if index == 1 else 6
+                h = 11.4 if index == 1 else 11.6
             lots.append(block(f"shop_{len(lots)}", cursor, y, end, v, h, cut, ground(y)))
             cursor = end + 1
         assert cursor == u+1, (x, u, y, cursor-1)
@@ -143,41 +154,75 @@ def buildings():
         row(-42, -13, y, v, [8, 9, 10], [24, 28, 35])
     for y, v in [(11, 25), (27, 46), (66, 80), (82, 97)]:
         row(13, 30, y, v, [6, 10], [24, 33])
-        row(42, 60, y, v, [9, 8], [16, 12])
+        row(42, 60, y, v, [9, 8], [16, 38 if y == 82 else 12])
     row(13, 79, 154, 181, [12, 6, 10, 16, 7, 10], [29, 19, 23, 37, 19, 22])
-    row(13, 146, 205, 238, [12, 11, 7, 8, 16, 19, 9, 11, 8, 23], [36, 25, 22, 23, 46, 32, 21, 16, 21, 28])
+    row(13, 146, 232, 255, [12, 11, 7, 8, 16, 19, 9, 11, 8, 23], [36, 25, 22, 23, 46, 32, 21, 16, 21, 28])
     row(78, 151, 11, 27, [13, 8, 20, 12, 16], [19, 12, 23, 28, 18])
     row(78, 151, 29, 48, [8, 9, 11, 9, 12, 6, 12], [13, 17, 28, 12, 14, 20, 24])
     row(212, 239, 11, 46, [16, 10], [27, 30])
     row(212, 239, 66, 109, [10, 16], [18, 16])
-    row(212, 239, 203, 238, [9, 8, 8], [25, 30, 18])
+    row(212, 239, 231, 258, [9, 8, 8], [25, 30, 18])
     row(-118, -15, -71, -47, [12, 18, 8, 9, 14, 23, 13], [15, 12, 19, 16, 23, 24, 35])
     row(15, 151, -71, -47, [8, 13, 33, 16, 18, 12, 20, 9], [33, 29, 19, 24, 16, 17, 27, 20])
     # The lane runs along the edge of these shops. There is no opening
     # across the rail deck at the side of the arcade.
     seams = [9, 31, 54, 74, 95, 106, 118]
     for i, (a, b) in enumerate(zip(seams, seams[1:])):
-        lots.append(block(f"under_rail_{i}", 160, a, 181, b, 5.4))
+        lots.append(block(f"under_rail_{i}", 160, a, 181, b, 6.4))
     # The crossing ends at shops, with the river behind them. Extend the
     # low shop under the rail span. The corner shop catches the southern view.
     for x, u, h in [(118, 132, 17), (133, 145, 22), (146, 159, 28),
-                    (159, 181, 5.2), (182, 195, 19)]:
+                    (159, 181, 6.2), (182, 195, 19)]:
         lots.append(block(f"shop_{len(lots)}", x, -20, u, -9, h, base=ground(-9)))
     # Finish the east-facing backs of the existing blocks, preserving all
-    # earlier shop IDs. No additional parcel along the Kaikan frontage.
-    row(240, 263, 11, 46, [10, 12], [19, 25])
-    row(240, 263, 66, 109, [14, 8], [28, 17])
-    row(240, 263, 203, 238, [11, 11], [24, 32])
-    row(212, 263, 111, 132, [13, 17, 19], [22, 13, 17])
-    for i, (x,u) in enumerate([(211, 232), (233, 248), (249, 260)]):
-        lots.append(block(f"sobu_shops_{i}", x, 136, u, 149, 6.2))
+    # earlier shop IDs. The larger parcels reach the new Showa frontage.
+    row(240, 295, 11, 46, [22, 32], [19, 25])
+    row(240, 295, 66, 109, [35, 19], [28, 17])
+    row(240, 295, 231, 258, [25, 29], [24, 32])
+    row(212, 295, 111, 132, [22, 31, 28], [22, 13, 17])
+    for i, (x,u) in enumerate([(211, 238), (239, 266), (267, 294)]):
+        lots.append(block(f"sobu_shops_{i}", x, 136, u, 149, 11.6))
     # A shallow slice of the opposite Showa frontage terminates the view
     # from the T. Keep the railway span occupied below its clearance plane.
     for y, v, h in [(10, 27, 27), (28, 47, 16), (63, 78, 20), (79, 102, 28),
-                    (103, 116, 12), (117, 133, 25), (134, 154, 6),
+                    (103, 116, 12), (117, 133, 25), (134, 154, 11.6),
                     (155, 172, 20), (173, 184, 24), (185, 202, 34),
-                    (203, 221, 16), (222, 239, 23)]:
-        lots.append(block(f"shop_{len(lots)}", 288, y, EXTENT[2], v, h))
+                    (203, 221, 16), (222, 259, 23)]:
+        lots.append(block(f"shop_{len(lots)}", 320, y, EXTENT[2], v, h))
+    lots.append(block("shop_180", 78, 54, 111, 66, 19))
+    # Fill the space on the south side of the new eastbound crossing.
+    row(13, 82, 199, 214, [13, 22, 14, 17], [25, 18, 32, 20])
+    row(87, 151, 181, 214, [19, 23, 20], [20, 43, 26])
+    for i, (a, b) in enumerate([(118, 148), (148, 175), (175, 214), (230, 260)]):
+        lots.append(block(f"station_bays_{i}", 160, a, 181, b, 6.4))
+
+    # Street-facing parcels in metres. One through-lot between Chuo and
+    # the quieter west street avoids a hidden road down the middle.
+    def strip(x, u, start, end, sections):
+        cursor = start
+        for length, height in sections:
+            lots.append(block(f"shop_chuo_{len(lots)}", x, cursor, u, cursor+length, height))
+            cursor += length + 1
+        assert cursor == end + 1, (x, start, end, cursor)
+
+    # Parts shops, a pair of larger retail anchors, then the long approach
+    # to the crossroads. Offset the seams and leave room at the corners.
+    strip(-46, -13, 241, 322, [(12, 22), (9, 32), (15, 28), (10, 17), (13, 31), (17, 39)])
+    strip(13, 54, 256, 322, [(16, 34), (11, 22), (9, 27), (14, 18), (12, 26)])
+    strip(-45, -14, 338, 426, [(34, 44), (14, 18), (9, 17), (28, 31)])
+    strip(14, 52, 338, 426, [(23, 27), (42, 49), (21, 25)])
+    strip(-46, -13, 438, 541, [(18, 29), (13, 15), (10, 23), (32, 36), (26, 22)])
+    strip(13, 53, 438, 541, [(23, 40), (17, 22), (30, 24), (15, 32), (14, 15)])
+    strip(-46, -14, 564, 600, [(20, 25), (15, 17)])
+    strip(14, 47, 565, 600, [(35, 82)])
+    # Lower west-side workshops and the opposite service fronts.
+    strip(-96, -58, 241, 322, [(33, 14), (18, 20), (28, 11)])
+    strip(-86, -59, 338, 540, [(32, 16), (22, 11), (29, 14), (40, 21), (34, 10), (40, 17)])
+    strip(-99, -59, 564, 600, [(36, 21)])
+    strip(64, 98, 338, 426, [(45, 19), (42, 27)])
+    strip(64, 98, 438, 541, [(40, 16), (26, 20), (35, 26)])
+    strip(61, 98, 564, 600, [(36, 25)])
+    strip(56, 98, 258, 322, [(36, 21), (27, 14)])
     return lots
 
 
@@ -185,14 +230,16 @@ def plan():
     sections, nodes = roads()
     return dict(extent=EXTENT, northBank=NORTH_BANK, roads=sections, junctions=nodes, buildings=buildings(),
                 upper=[block("atre_upper", 124, 118, 160, 133, 18, base=10),
+                       block("atre_south", 87, 118, 123, 134, 15.2, base=11),
+                       block("atre_north", 87, 154, 123, 168, 3.8, base=11),
                        block("hotel_upper", 160, 11, 181, 117, 22, base=16),
-                       block("showa_upper", 267.8, 0, 282.2, 240, 2, base=21.5)],
-                rail=[block("sobu", -120, 135, 292, 153, 2.2, base=12.5),
-                      block("yamanote", 160, -72, 181, 240, 2, base=7)],
+                       block("showa_upper", 299.8, 0, 314.2, 260, 2, base=21.5)],
+                rail=[block("sobu", -120, 135, 332, 153, 2.2, base=12.5),
+                      block("yamanote", 160, -72, 181, 260, 2, base=7)],
                 bollards=[point(78, y) for y in (98, 100, 102, 104, 112, 114, 116, 118)]
                 + [point(x, 99) for x in range(82, 151, 3)]
                 + [point(x, 112) for x in range(82, 160, 3)]
-                + [point(x,y) for x,y in [(196.5,185), (207.5,198.8), (266,185), (284,198)]],
+                + [point(x,y) for x,y in [(196.5,215), (207.5,228.8), (298,215), (316,228)]],
                 loadingBay=[[87, 105.5], [91, 102.5], [106, 102.5], [110, 105.5]],
                 drive=drive())
 
@@ -211,6 +258,9 @@ def check(data):
         axes = list(zip(*site["footprint"]))
         return tuple(map(min, axes)), tuple(map(max, axes))
 
+    # A repeated ID would make asset selection and the blockout disagree.
+    objects = roads + sites + data["rail"] + data["upper"]
+    assert len({s["id"] for s in objects}) == len(objects)
     # Every geometric street intersection has exactly one shared graph node.
     assert len({n['id'] for n in junctions}) == len(junctions)
     for i, r in enumerate(roads):
@@ -218,6 +268,9 @@ def check(data):
         for t in roads[:i]:
             (a, b, _), (e, f, _) = t["points"][0], t["points"][-1]
             if max(x, a) <= min(u, e) and max(y, b) <= min(v, f):
+                if all(s["id"].startswith("chuo") for s in (r, t)):
+                    assert t["points"][-1] == r["points"][0]
+                    continue
                 shared = [n for n in junctions if {t["id"], r["id"]} <= set(n["streets"])]
                 assert len(shared) == 1
                 p = shared[0]["center"]
@@ -230,7 +283,7 @@ def check(data):
             if a[0] < d[0] and a[1] < d[1] and b[0] > c[0] and b[1] > c[1]:
                 assert site["base"] + site["height"] < other["base"], (site["id"], other["id"])
         for n in junctions:
-            assert distance(n['center'], a, b) >= n['radius'] + 1
+            assert distance(n["center"], a, b) >= n["radius"] + 1, (site["id"], n["center"])
         for r in roads:
             p, q = r["points"][0], r["points"][-1]
             assert any(b[k] + r["width"]/2 + 1 <= p[k] or a[k] - r["width"]/2 - 1 >= q[k]
@@ -263,6 +316,14 @@ def check(data):
     assert bounds(atrium)[0] == station and bounds(atrium)[1][0] <= west_edge
     sobu = next(r for r in data["rail"] if r["id"] == "sobu")
     assert max(bounds(b)[1][1] for b in (atrium, hotel)) < bounds(sobu)[0][1]
+    # Three storeys in the centre, four extra on the south, one on the north.
+    body = next(b for b in sites if b["id"] == "atre")
+    for key, levels in [("atre_south", 4), ("atre_north", 1)]:
+        wing = upper[key]
+        assert wing["base"] == body["height"] and wing["height"] == 3.8 * levels
+        a, b = bounds(wing)
+        assert all(distance(p, *bounds(body)) == 0 for p in (a, b))
+        assert b[1] < bounds(sobu)[0][1] or a[1] > bounds(sobu)[1][1]
     assert upper["showa_upper"]["base"] > sobu["base"] + sobu["height"] + 5
     lane = next(r for r in roads if r["id"] == "station_lane")
     first, last = lane["points"][0], lane["points"][-1]
@@ -324,189 +385,6 @@ def check(data):
     return length
 
 
-def drawing(data, length):
-    parts = []
-    emit = parts.append
-
-    def path(d, color, width, extra=""):
-        emit(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{width}" {extra}/>')
-
-    def label(x, y, text, size=17, attrs=""):
-        if 'class="light"' in attrs:
-            attrs += ' style="fill:#fbf8ef"'
-        emit(f'<text x="{x}" y="{y}" font-size="{size}" {attrs}>{text}</text>')
-
-    def points(rows):
-        return "M" + " ".join(f"{p[0]:g},{p[1]:g}" for p in rows)
-
-    ink, cream, blue, green = "#183844", "#fbf8ef", "#234db7", "#057766"
-    colors = dict(arterial="#db7547", local="#687e90", service="#acbfc1", access="#a8957c")
-    emit(f'''<svg xmlns="http://www.w3.org/2000/svg" width="1610" height="1000" viewBox="0 0 1610 1000" role="img" aria-labelledby="title desc">
-<title id="title">Akihabara at street scale</title>
-<desc id="desc">An original game proposal. Follow the left lane off Manseibashi, turn under the rail viaduct, reach the station corner and return. A second choice leads past Radio Kaikan and south alongside namco. The station entrance stays pedestrian.</desc>
-<style>
-text {{font-family:Arial,Helvetica,sans-serif;fill:{ink}}}
-.b {{font-weight:bold}}
-.cap {{font-weight:bold;letter-spacing:2px}}
-.small {{font-weight:bold;letter-spacing:1px;fill:{ink}}}
-.light {{fill:{cream};font-weight:bold}}
-</style>
-<defs><clipPath id="crop"><rect x="48" y="133" width="1030" height="780"/></clipPath></defs>
-<rect width="1610" height="1000" fill="{cream}"/>''')
-    label(48, 41, "JAPAN HORIZON   /   KANTO    •    1A", 16, 'class="cap"')
-    label(46, 102, "Akihabara at street scale", 54, 'class="b"')
-    for x, key, value in [(808, "DRIVE", f"{length:.0f} m"), (995, "STREETS", len(data["roads"])),
-                          (1157, "JUNCTIONS", len(data["junctions"])), (1320, "LOTS", len(data["buildings"]))]:
-        label(x+130, 54, key, 14, 'class="cap"')
-        label(x+130, 95, value, 36, 'class="b"')
-    emit('<g clip-path="url(#crop)"><g transform="translate(348 733) scale(2.5 -2.5)">')
-    emit('<rect x="-120" y="-72" width="412" height="312" fill="#efece1"/>')
-    bank = points(data["northBank"])
-    emit(f'<path d="{bank}V-42H-120Z" fill="#aedbe1"/>')
-    path("M-120-42H292" + bank, "#549499", 1)
-    path("M-120-26Q-50-24 10-30T130-32T292-31", "#d9ebec", .7)
-    path("M0-43V-9", ink, 22)
-    path("M0-43V-9", cream, 20)
-    # Keep the through route visible when comparing with the regional map.
-    for r in data["roads"]:
-        if r["kind"] == "arterial":
-            path(points(r["points"]), "#fffefa", r["width"]+3)
-    emit('<g id="side-streets">')
-    for r in data["roads"]:
-        if r["kind"] != "arterial":
-            path(points(r["points"]), "#fffefa", r["width"]+3)
-    for n in data["junctions"]:
-        x, y, _ = n["center"]
-        emit(f'<circle cx="{x}" cy="{y}" r="{n["radius"]}" fill="{colors["local"]}"/>')
-    for r in reversed(data["roads"]):
-        if r["kind"] != "arterial":
-            path(points(r["points"]), colors[r["kind"]], r["width"])
-    emit(f'<path d="{points(data["loadingBay"])}Z" fill="{colors["access"]}"/>')
-    emit('</g>')
-    for r in data["roads"]:
-        if r["kind"] == "arterial":
-            path(points(r["points"]), colors[r["kind"]], r["width"])
-    path("M0-72V240", "#fbdeb8", .7)
-    path("M-3.5-72V240M3.5-72V240", "#ffddb4", .32, 'stroke-dasharray="3 2"')
-    path("M275 0V240", "#fbdeb8", .7)
-    path("M271.5 0V240M278.5 0V240", "#ffddb4", .32, 'stroke-dasharray="3 2"')
-    emit('<path d="M78 95H151V99H78ZM78 112H160V118H78ZM78 48H151V54H78ZM12 118H87V124H12ZM210 149H263V156H210Z" fill="#9bdac5"/>')
-    landmarks = dict(radio_kaikan="#f8cb52", sofmap="#82b7db", namco="#f39070",
-                     station=ink, atre="#b7cebb", radio_center="#5f9484", yodobashi="#e8b791")
-    emit('<g id="buildings" stroke="#a3ada6" stroke-width=".35">')
-    for lot in data["buildings"]:
-        color = landmarks.get(lot["id"], "#cad2cc" if lot["height"] >= 22 else "#e0dcd1")
-        if lot["id"].startswith(("under_rail_", "sobu_shops_")):
-            color = "#977761"
-        emit(f'<path d="{points(lot["footprint"])}Z" fill="{color}"/>')
-    # Frontage fragments on Chuo-dori give a rhythm to the approach.
-    emit('</g><g class="fronts">')
-    for side in (-13, 13):
-        for row, tone in [(13, "#32869f"), (26, "#c65a50"), (66, "#d0a433"), (83, "#c65a50"),
-                          (167, "#32869f"), (205, "#c65a50"), (217, "#d0a433")]:
-            path(f"M{side} {row}v10", tone, 1.7)
-    emit('</g><g id="rail">')
-    for d in ("M170.5-72V240", "M-120 144H292"):
-        path(d, ink, 23, 'opacity=".14" transform="translate(1 -2)"')
-        path(d, "#506876", 17)
-        path(d, "#d6e0de", 14)
-        path(d, "#7d9498", 12, 'stroke-dasharray="1 2"')
-        path(d, "#4a646e", 9)
-        path(d, "#d6e0de", 7)
-        path(d, "#4a646e", 3)
-        path(d, "#d6e0de", 1)
-    emit('</g><g class="fronts">')
-    path("M275 0V240", "#4a646e", 14.4, 'opacity=".32"')
-    path("M268 0V240M282 0V240", "#4a646e", .75)
-    path("M160 9V48M160 95V106", "#ac432a", 1.5)
-    path("M160 48V95M160 106V118", "#176353", 1.5)
-    emit('</g><g id="walk">')
-    path("M135 117V97H102V95M135 114H85V121H31", green, 1.7, 'stroke-dasharray="1.8 1.7"')
-    path("M135 97H152V5M208 186V152H267", green, 1.3, 'stroke-dasharray="1.8 1.7"')
-    path("M135 105.5V110.5", cream, 4.2, 'stroke-dasharray=".5 .5"')
-    path("M155.5 4V-4", cream, 5.2, 'stroke-dasharray=".9 .7"')
-    for x in (152.65, 158.35):
-        path(f"M{x} 10V94", ink, .65, 'stroke-dasharray=".7 3"')
-    for x, y, _ in data["bollards"]:
-        emit(f'<circle cx="{x}" cy="{y}" r=".65" fill="{ink}"/>')
-    emit('</g><g id="drive">')
-    # Straight segments can be reduced to endpoints at the drawing scale.
-    route = data["drive"]
-    trace = [route[0]]
-    for i, p in enumerate(route[1:-1], 1):
-        if not any(route[i-1][k] == p[k] == route[i+1][k] for k in [0, 1]):
-            trace.append(p)
-    d = points(trace+[route[-1]])
-    path(d, cream, 3.3)
-    path(d, blue, 2)
-    for x, y, angle in [(-5.25,-25,90), (-5.25,77,90), (-5.25,160,90), (-30,190,180),
-                        (-50,130,-90), (-24,110,0), (26,110,0), (70,60,-90),
-                        (31,-2,180), (5.25,-34,-90)]:
-        emit(f'<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="{blue}" stroke="{cream}" stroke-width=".6" transform="translate({x} {y}) rotate({angle})"/>')
-    emit('</g></g></g><rect x="48" y="133" width="1030" height="780" stroke="#97a59f" fill="none"/>')
-    def tag(x, y, w, title, rotation=0):
-        emit(f'<g transform="translate({x} {y}) rotate({rotation})">')
-        emit(f'<rect x="{-w/2}" y="-11" width="{w}" height="22" rx="3" fill="{cream}"/>')
-        label(0, 5, title, 13, 'class="small" text-anchor="middle"')
-        emit('</g>')
-
-    emit('<rect x="56" y="149" width="38" height="78" rx="9" fill="#fbf8ef"/>')
-    label(68, 177, "N", 19, 'class="small"')
-    emit(f'<path d="M75 188L65 219L75 210L85 219Z" fill="{ink}"/>')
-    tag(425, 163, 90, "NORTH ↑")
-    tag(119, 373, 104, "SOBU LINE")
-    tag(450, 409, 132, "RADIO CENTER")
-    tag(940, 308, 106, "YODOBASHI")
-    label(682, 426, "JR", 16, 'class="light"')
-    label(555, 549, "Radio", 16, 'class="b"')
-    label(553, 569, "Kaikan", 16, 'class="b"')
-    label(657, 570, "Sofmap", 15, 'class="b" transform="rotate(-90 657 570)"')
-    label(705, 566, "namco", 15, 'class="b" transform="rotate(-90 705 566)"')
-    tag(625, 605, 111, "CARD ALLEY")
-    tag(779, 527, 146, "SHOPS BELOW", -90)
-    tag(371, 630, 101, "CHUO-DORI", -90)
-    label(104, 804, "KANDA RIVER", 17, 'class="cap"')
-    label(392, 803, "Manseibashi", 18, 'class="b"')
-    tag(78, 699, 55, "WEST")
-    tag(1036, 632, 115, "SHOWA-DORI", -90)
-    for x, y, key, tone in [(686, 446, "A", green), (335, 847, "B", blue), (458, 458, "C", blue)]:
-        emit('<g class="walk-pin">' if key == "A" else '<g class="drive-pin">')
-        emit(f'<circle cx="{x}" cy="{y}" r="15" fill="{tone}" stroke="{cream}" stroke-width="2"/>')
-        label(x, y+6, key, 17, 'class="light" text-anchor="middle"')
-        emit('</g>')
-    label(48, 959, "412 × 312 m   /   Authored geometry for the game", 17, 'class="b"')
-    path("M694 952H944", ink, 9)
-    path("M756.5 952H819M881.5 952H944", "#98bbb6", 9)
-    for x, dist in [(694, "0"), (819, "50"), (943, "100 m")]:
-        label(x, 940, dist, 14, 'text-anchor="middle"')
-
-    emit('<g transform="translate(130 0)">')
-    emit('<rect x="983" y="133" width="451" height="382" rx="9" fill="#e9ece4"/>')
-    label(1010, 176, "ONE DISTRICT   /   FOUR SCALES", 16, 'class="cap"')
-    samples = [(colors["arterial"], 14, "Chuo and Showa", "14 m   /   Four through lanes"),
-               (colors["local"], 8, "Local streets", "8 m   /   Links between blocks"),
-               (colors["service"], 5, "Service and access", "5 m   /   Slow, shared access"),
-               (green, 1.8, "Pedestrians", "Stalls, card alley and JR walk")]
-    for i, (color, width, name, note) in enumerate(samples):
-        y = 235 + 76*i
-        path(f"M1012 {y}h60", color, width*2.5, 'stroke-dasharray="5 4"' if i == 3 else "")
-        label(1093, y-3, name, 22, 'class="b"')
-        label(1093, y+21, note)
-    label(987, 567, "FOLLOW THE BLUE LANE", 17, 'class="cap"')
-    for y, key, title, first, second in [
-        (612, "B", "Cross the river", "Keep left on the bridge. Turn west", "after the tracks, then turn left twice."),
-        (724, "C", "Read the corner", "Look ahead to the yellow frontage.", "Turn right or pass the shops."),
-        (836, "A", "Walk the last few meters", "The exit faces the arcade. Turn right", "for Radio Kaikan and the market.")]:
-        emit(f'<circle cx="1004" cy="{y}" r="17" fill="{green if key == "A" else blue}"/>')
-        label(1004, y+6, key, 18, 'class="light" text-anchor="middle"')
-        label(1038, y+7, title, 24, 'class="b"')
-        label(1038, y+37, first, 19)
-        label(1038, y+63, second, 19)
-    label(987, 961, "Concept only   /   No real traffic directions", 16)
-    emit("</g></svg>")
-    return "\n".join(parts) + "\n"
-
-
 if __name__ == "__main__":
     if not __debug__ or sys.argv[1:] not in ([], ["--json"], ["--write"]):
         sys.exit("Run python3 plan.py [--write | --json] without -O")
@@ -516,6 +394,7 @@ if __name__ == "__main__":
         print(json.dumps(data, separators=(",", ":")))
     else:
         output = Path(__file__).with_name("streets.svg")
+        from sheet import drawing
         rendered = drawing(data, length).encode()
         if "--write" in sys.argv:
             output.write_bytes(rendered)

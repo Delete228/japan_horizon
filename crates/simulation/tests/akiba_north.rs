@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Check both directions through the northern blocks and around Yodobashi.
+use model::{Input, STEP};
+use simulation::{Base, Car, Pilot, Simulation, akiba};
+
+type Position = [f32; 2]; // east, north
+
+// Follow the left side in both directions. Zero-radius waypoints change
+// the lane offset on a straight. The four turns use tangent quarter circles.
+fn north_corners(clockwise: bool) -> [(Position, f32); 8] {
+    if clockwise {
+        [
+            // This left turn goes from the outer lane into a 7 m street.
+            ([-5.25, 106.7], 6.),
+            ([-53.75, 106.7], 11.),
+            ([-53.75, 553.75], 11.),
+            ([2.25, 553.75], 12.),
+            ([2.25, 510.], 0.),
+            ([6.5, 450.], 0.),
+            ([6.5, 184.], 0.),
+            ([5.25, 160.], 0.),
+        ]
+    } else {
+        [
+            ([-5.25, 160.], 0.),
+            ([-6.5, 184.], 0.),
+            ([-6.5, 550.25], 7.),
+            ([-50.25, 550.25], 7.),
+            ([-50.25, 109.75], 7.),
+            ([1.75, 109.75], 11.),
+            ([1.75, 80.], 0.),
+            ([5.25, 25.], 0.),
+        ]
+    }
+}
+
+fn route<const N: usize>(
+    mut start: Position,
+    corners: [(Position, f32); N],
+    finish: Position,
+) -> Vec<(Position, f32)> {
+    let mut path = Vec::new();
+    let direction = |[x, n]: Position, [u, v]: Position| {
+        let length = (u - x).hypot(v - n);
+        [(u - x) / length, (v - n) / length]
+    };
+    for (i, (corner, r)) in corners.into_iter().chain([(finish, 0.)]).enumerate() {
+        let a = direction(start, corner);
+        let entry: Position = std::array::from_fn(|k| corner[k] - r * a[k]);
+        let steps = (entry[0] - start[0]).hypot(entry[1] - start[1]).ceil() as usize;
+        for j in 0..steps {
+            let t = j as f32 / steps as f32;
+            let p = std::array::from_fn(|k| start[k] + (entry[k] - start[k]) * t);
+            path.push((p, 12_f32));
+        }
+        start = corner;
+        if r > 0. {
+            let b = direction(corner, corners.get(i + 1).map_or(finish, |p| p.0));
+            let steps = (r * std::f32::consts::FRAC_PI_2).ceil() as usize;
+            for j in 0..steps {
+                let (s, c) = (std::f32::consts::FRAC_PI_2 * j as f32 / steps as f32).sin_cos();
+                let p = std::array::from_fn(|k| entry[k] + r * (s * a[k] + (1. - c) * b[k]));
+                path.push((p, 4.5));
+            }
+            start = std::array::from_fn(|k| corner[k] + r * b[k]);
+        }
+    }
+    path.push((finish, 2.));
+    // Leave 3 m/s² for braking as in the short station comparison.
+    for i in (0..path.len() - 1).rev() {
+        let ([x, n], speed) = path[i + 1];
+        let ([u, v], target) = &mut path[i];
+        *target = target.min((speed * speed + 6. * (x - *u).hypot(n - *v)).sqrt());
+    }
+    path
+}
+
+fn check_wheels(car: &Car) {
+    let plan = akiba::plan();
+    let (s, c) = car.yaw.sin_cos();
+    for wheel in 0..4 {
+        let [right, forward] = car.hub_offset(wheel);
+        let x = car.x + c * right + s * forward;
+        let n = -car.z - s * right + c * forward;
+        let paved = plan.roads.iter().any(|r| {
+            let [a, b] = r.points[0];
+            let [u, v] = *r.points.last().unwrap();
+            if a == u {
+                (b..=v).contains(&n) && (x - a).abs() <= r.width * 0.5
+            } else {
+                (a..=u).contains(&x) && (n - b).abs() <= r.width * 0.5
+            }
+        }) || plan
+            .junctions
+            .iter()
+            .any(|&[a, b, r]| (x - a).hypot(n - b) <= r);
+        assert!(paved, "wheel {wheel} outside the pavement at E{x}, N{n}");
+    }
+}
+
+fn drive(mut sim: Simulation, path: &[(Position, f32)], name: &str, clockwise: bool) {
+    assert_eq!(sim.setup().base, Base::B600);
+    check_wheels(&sim.car);
+    let mut index = 0;
+    let mut length = 0.;
+    for _ in 0..(210. / STEP) as usize {
+        let car = sim.car;
+        let gap = |i: usize| (path[i].0[0] - car.x).hypot(path[i].0[1] + car.z);
+        while index + 1 < path.len() && gap(index + 1) < gap(index) {
+            index += 1;
+        }
+        assert!(
+            gap(index) < 1.5,
+            "missed {:?} on {name} clockwise={clockwise}",
+            path[index].0
+        );
+        let input = if index + 1 == path.len() {
+            if car.speed.hypot(car.side_speed) < 0.1 {
+                break;
+            }
+            Input {
+                brake: 1.,
+                ..Input::default()
+            }
+        } else {
+            let [x, n] = path[(index + 4).min(path.len() - 1)].0;
+            let (dx, dz) = (x - car.x, -n - car.z);
+            let (s, c) = car.yaw.sin_cos();
+            let curvature = 2. * (dx * c + dz * s) / (dx * dx + dz * dz).max(1.);
+            let steer = (sim.setup().wheelbase_m * curvature).atan()
+                * (1.3 + 0.014 * car.speed * car.speed);
+            Input {
+                steer: steer.clamp(-1., 1.),
+                ..sim.autopilot(path[index].1)
+            }
+        };
+        sim.tick(input);
+        let step = (sim.car.x - car.x).hypot(sim.car.z - car.z);
+        assert!(step < 0.5, "pose jump near {:?}", path[index].0);
+        length += step;
+        assert_eq!(sim.contacts, 0, "impact near {:?}", path[index].0);
+        check_wheels(&sim.car);
+    }
+    assert_eq!(index + 1, path.len(), "stalled near {:?}", path[index].0);
+    assert!(sim.car.speed.hypot(sim.car.side_speed) < 0.1);
+    let elapsed = sim.ticks as f64 * STEP;
+    println!("{name} clockwise={clockwise} B600 {length:.1} m in {elapsed:.1} s");
+}
+
+fn check_turns(east: [f32; 2], north: f32) {
+    for x in east {
+        assert!(
+            akiba::plan()
+                .junctions
+                .iter()
+                .any(|&[e, n, _]| e == x && n == north),
+            "missing turn at E{x}, N{north}"
+        );
+    }
+}
+
+#[test]
+fn northern_blocks_and_west_return_in_both_directions() {
+    check_turns([0., -52.], 552.);
+    for clockwise in [false, true] {
+        let sim = Simulation::with_pilot(Pilot::Akihabara);
+        assert_eq!([sim.car.x, -sim.car.z, sim.car.speed], [-5.25, -65., 0.]);
+        let path = route([-5.25, -65.], north_corners(clockwise), [5.25, -65.]);
+        drive(sim, &path, "North loop", clockwise);
+    }
+}
+
+#[test]
+fn yodobashi_from_jr_and_showa_in_both_directions() {
+    check_turns([202., 307.], 222.);
+    for clockwise in [false, true] {
+        let (start, turns, finish) = if clockwise {
+            (200., [([200., 224.], 11.), ([308.75, 224.], 11.)], 308.75)
+        } else {
+            (305.25, [([305.25, 220.5], 7.), ([203.5, 220.5], 6.)], 203.5)
+        };
+        // Both starts are off the station guide. Place the stationary car
+        // facing north before the first tick, then use only player inputs.
+        let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+        sim.car.x = start;
+        sim.car.y = akiba::ground(74.);
+        sim.car.z = -74.;
+        sim.car.yaw = 0.;
+        let path = route([start, 74.], turns, [finish, 74.]);
+        drive(sim, &path, "Yodobashi", clockwise);
+    }
+}

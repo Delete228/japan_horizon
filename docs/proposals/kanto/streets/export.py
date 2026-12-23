@@ -11,17 +11,17 @@ OUTPUT = Path(__file__).resolve().parents[4] / "crates/simulation/src/akiba/bake
 
 
 def supports(data):
-    """Ground supports from blockout/rail.js. Roof supports never reach a car."""
+    """Ground supports for both the blockout and the simulation. Roof supports never reach a car."""
     piers = []
     for deck in data["rail"]:
         (west, south), _, (east, north), _ = deck["footprint"]
         if deck["id"] == "sobu":
-            for x in (-88.5, -45, -10, 10, 84.5, 184, 210, 236, 261, 286):
+            for x in (-88.5, -45, -10, 10, 84.5, 184, 210, 238.5, 266.5, 295, 318):
                 piers.extend([(x, south + 3), (x, north - 3)])
         elif deck["id"] == "yamanote":
-            for y in (-56, -7.7, 23, 53, 82, 126, 160, 182, 202, 232):
+            for y in (-56, -7.7, 23, 53, 82, 126, 160, 182, 202, 232, 254):
                 piers.extend([(west + 3, y), (east - 3, y)])
-    piers.extend((x, y) for y in (65, 117, 162, 205, 235) for x in (266, 284))
+    piers.extend((x, y) for y in (65, 117, 162, 205, 247) for x in (298, 316))
     return piers
 
 
@@ -34,7 +34,7 @@ def closures(data):
     assert left[0] == west and rest[-1][0] == east
     assert left[1] == first[1] and left[0] < -bridge < bridge < first[0]
     bank = left[1]
-    ring = [left, (west, north), (east, north), *reversed(rest), first,
+    ring = [left, (west, north), (100, north), (100, 260), (east, 260), *reversed(rest), first,
             (bridge, bank), (bridge, -42), (east, -42), (east, south),
             (west, south), (west, -42), (-bridge, -42), (-bridge, bank), left]
     barriers = [(*a, *b) for a, b in zip(ring, ring[1:])]
@@ -54,16 +54,16 @@ def closures(data):
         (x, 112, 160, 112),
         (12, atre[0][1], x, atre[0][1]),
         (12, atre[0][1], *market[0]),
-        (78, 48, *lots["radio_kaikan"][0]),
+        (78, 48, *lots["shop_180"][0]),
         (151, 48, *lots["namco"][1]),
         (190, 152.5, 194.5, 152.5),
         (194.5, 152.5, 194.5, 171.5),
         (194.5, 171.5, 190, 171.5),
         (190, 171.5, 190, 152.5),
         (210, 149, 210, 156),
-        (263, 149, 263, 156),
+        (295, 149, 295, 156),
         (210, 149, 211, 149),
-        (260, 149, 263, 149),
+        (294, 149, 295, 149),
         (*market[1], atre[0][0], market[1][1]),
     ])
     return barriers
