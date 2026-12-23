@@ -4,7 +4,7 @@
 use crate::{Car, District, Pilot, Simulation, Track};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 type Position = [f32; 3];
 const SPACING: f32 = 4.;
@@ -57,6 +57,48 @@ struct Network {
 
 fn squared([x, y, z]: Position, [u, v, w]: Position) -> f32 {
     (x - u).powi(2) + (y - v).powi(2) + (z - w).powi(2)
+}
+
+// World XZ bounds. Include both ends of every barrier, even beyond the
+// last road segment. The exported plan is immutable throughout a session.
+fn city_bounds() -> [[f32; 2]; 2] {
+    static BOUNDS: OnceLock<[[f32; 2]; 2]> = OnceLock::new();
+    *BOUNDS.get_or_init(|| {
+        let plan = crate::akiba::plan();
+        let roads = plan.roads.iter().flat_map(|r| r.points.iter().copied());
+        let ends = plan
+            .barriers
+            .iter()
+            .flat_map(|&[e, n, u, v]| [[e, n], [u, v]]);
+        let mut min = [f32::INFINITY; 2];
+        let mut max = [f32::NEG_INFINITY; 2];
+        for [x, n] in roads.chain(ends) {
+            for (i, v) in [x, -n].into_iter().enumerate() {
+                min[i] = min[i].min(v);
+                max[i] = max[i].max(v);
+            }
+        }
+        [min, max]
+    })
+}
+
+// Distance along a unit vector in east/north coordinates to a closed end.
+// Parallel barriers, including fences beside an access lane, leave it open.
+fn city_stop([x, n]: [f32; 2], [dx, dn]: [f32; 2]) -> f32 {
+    crate::akiba::plan()
+        .barriers
+        .iter()
+        .filter_map(|&[a, b, c, d]| {
+            let (u, v) = (c - a, d - b);
+            let det = dx * v - dn * u;
+            if det.abs() < 1e-5 {
+                return None;
+            }
+            let along = ((a - x) * v - (b - n) * u) / det;
+            let t = ((a - x) * dn - (b - n) * dx) / det;
+            (along >= 0. && (0.0..=1.).contains(&t)).then_some(along)
+        })
+        .fold(f32::INFINITY, f32::min)
 }
 
 impl Network {
@@ -137,11 +179,18 @@ impl Network {
             // All junctions are explicit vertices. Inset the dead ends from
             // the construction barriers so a parked car clears them.
             for street in &crate::akiba::plan().roads {
-                let point = |[x, n]: [f32; 2]| [x.clamp(-116., 288.), -n.clamp(-68., 236.)];
                 for pair in street.points.windows(2) {
-                    let (a, b) = (point(pair[0]), point(pair[1]));
-                    if a != b {
-                        line(a, b, false);
+                    let [[x, n], [u, v]] = [pair[0], pair[1]];
+                    let len = (u - x).hypot(v - n);
+                    if len == 0. {
+                        continue;
+                    }
+                    let (dx, dn) = ((u - x) / len, (v - n) / len);
+                    let inset = |p, dir| (SPACING - city_stop(p, dir)).max(0.);
+                    let a = inset(pair[0], [-dx, -dn]);
+                    let b = inset(pair[1], [dx, dn]);
+                    if a + b < len {
+                        line([x + a * dx, -n - a * dn], [u - b * dx, -v + b * dn], false);
                     }
                 }
             }
@@ -218,7 +267,10 @@ impl Atlas {
     /// World-space extent and center, shared by pointer and gamepad.
     pub fn frame(&self) -> ([f32; 2], [f32; 2]) {
         match self.pilot {
-            Some(Pilot::Akihabara) => ([452., 350.], [86., -84.]),
+            Some(Pilot::Akihabara) => {
+                let [[x, z], [u, v]] = city_bounds();
+                ([u - x + 40., v - z + 40.], [(x + u) * 0.5, (z + v) * 0.5])
+            }
             Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2) => {
                 ([4500., 2550.], [2000., -1050.])
             }
@@ -307,7 +359,7 @@ impl Simulation {
             if self.track.pilot == Some(Pilot::Akihabara) {
                 start.distance = self.track.project(x, z, 0.).0.distance;
                 // Park facing away from the barriers at blind ends.
-                if x >= 284. || z <= -232. {
+                if city_stop([x, -z], [yaw.sin(), yaw.cos()]) <= 2. * SPACING {
                     start.yaw = crate::wrap(yaw + std::f32::consts::PI);
                 }
             }
@@ -335,6 +387,32 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::RoadKind;
+    #[test]
+    fn city_frame_and_jumps_reach_the_current_perimeter() {
+        let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+        let ([w, h], [cx, cz]) = sim.atlas.frame();
+        for &[a, b, c, d] in &crate::akiba::plan().barriers {
+            for [x, n] in [[a, b], [c, d]] {
+                assert!((x - cx).abs() <= w * 0.5 - 20. && (n + cz).abs() <= h * 0.5 - 20.);
+            }
+        }
+        for road in &crate::akiba::plan().roads {
+            for &[x, n] in &road.points {
+                assert_eq!(sim.atlas.bounded([x, -n]), [x, -n]);
+                sim.jump_to([x, -n]);
+                let c = &sim.car;
+                assert!((x - c.x).hypot(n + c.z) <= SPACING + 0.01, "{}", road.id);
+                assert!(
+                    city_stop([c.x, -c.z], [c.yaw.sin(), c.yaw.cos()]) > SPACING,
+                    "{}",
+                    road.id
+                );
+            }
+        }
+        let graph = sim.roads();
+        assert!(graph.paths_to(0).iter().all(|&(cost, _)| cost < u32::MAX));
+    }
+
     #[test]
     fn routes_are_connected_and_do_not_jump_decks() {
         let mut s = Simulation::default();
