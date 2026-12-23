@@ -16,10 +16,10 @@ def supports(data):
     for deck in data["rail"]:
         (west, south), _, (east, north), _ = deck["footprint"]
         if deck["id"] == "sobu":
-            for x in (-88.5, -45, -10, 10, 84.5, 184, 216.5, 231.5, 252.5, 273.5, 295, 318):
+            for x in (-88.5, -45, -10, 10, 60.5, 184, 216.5, 231.5, 252.5, 273.5, 295, 318):
                 piers.extend([(x, south + 3), (x, north - 3)])
         elif deck["id"] == "yamanote":
-            for y in (-56, -7.7, 23, 53, 82, 126, 160, 182, 202, 231, 261, 278):
+            for y in (-56, -13, 33.5, 54, 82, 126, 160, 182, 202, 231, 261, 278):
                 piers.extend([(west + 3, y), (east - 3, y)])
     piers.extend((x, y) for y in (65, 117, 162, 205, 225, 267) for x in (298, 316))
     return piers
@@ -48,14 +48,14 @@ def closures(data):
     # rails keep both ends of the card alley open to pedestrians only.
     barriers.extend([
         (x, lots["radio_kaikan"][-1][1], x, 99),
-        (x, 99, 151, 99),
-        (151, 99, *lots["namco"][2]),
+        (x, 99, 125, 99),
+        (125, 99, *lots["namco"][2]),
         (x, 112, x, atre[0][1]),
-        (x, 112, 160, 112),
+        (x, 112, 134, 112),
         (12, atre[0][1], x, atre[0][1]),
         (12, atre[0][1], *market[0]),
-        (78, 48, *lots["shop_180"][0]),
-        (151, 48, *lots["namco"][1]),
+        (62, 62, 86, 62),
+        (125, 55, *lots["namco"][1]),
         (190, 152.5, 194.5, 152.5),
         (194.5, 152.5, 194.5, 171.5),
         (194.5, 171.5, 190, 171.5),

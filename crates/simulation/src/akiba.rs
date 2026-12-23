@@ -20,6 +20,23 @@ pub struct Street {
     pub points: Vec<[f32; 2]>,
 }
 
+impl Street {
+    /// Test the actual paved strip, including the angled river street.
+    /// Intersection aprons and the loading bay are separate surfaces.
+    pub fn contains(&self, [x, n]: [f32; 2]) -> bool {
+        self.points.windows(2).any(|pair| {
+            let [[a, b], [e, f]] = [pair[0], pair[1]];
+            let (dx, dn) = (e - a, f - b);
+            let len2 = dx * dx + dn * dn;
+            let along = (x - a) * dx + (n - b) * dn;
+            let across = (x - a) * dn - (n - b) * dx;
+            len2 > 0.
+                && (0. ..=len2).contains(&along)
+                && across * across <= len2 * self.width * self.width * 0.25
+        })
+    }
+}
+
 #[derive(Debug)]
 pub struct Building {
     pub id: &'static str,
@@ -86,7 +103,7 @@ mod tests {
             assert!((ground(v) - ground(y)).abs() <= run * 0.05);
             length += run;
         }
-        assert!((length - 718.85).abs() < 0.01);
+        assert!((length - 666.85).abs() < 0.01);
         assert_eq!([ground(-65.), ground(-19.), ground(0.)], [1.25, 0.625, 0.]);
         for &p in &plan.drive {
             for &line in &plan.barriers {
@@ -108,10 +125,10 @@ mod tests {
     fn access_follows_the_frontage_but_stops_at_the_station_and_the_tracks() {
         let plan = plan();
         let lane = plan.roads.iter().find(|r| r.id == "station_lane").unwrap();
-        assert_eq!(lane.points, [[155.5, 0.], [155.5, 95.], [155.5, 108.]]);
-        assert!(plan.barriers.contains(&[78., 112., 160., 112.]));
-        assert!(plan.barriers.contains(&[78., 99., 151., 99.]));
-        for east in 68..=155 {
+        assert_eq!(lane.points, [[129.5, 40.], [129.5, 95.], [129.5, 108.]]);
+        assert!(plan.barriers.contains(&[52., 112., 134., 112.]));
+        assert!(plan.barriers.contains(&[52., 99., 125., 99.]));
+        for east in 42..=129 {
             let p = [east as f32, 108.];
             assert!(plan.barriers.iter().all(|&b| line_distance(p, b) > 2.5));
             assert!(
@@ -120,20 +137,20 @@ mod tests {
                     .all(|&[x, y]| (p[0] - x).hypot(p[1] - y) > 2.5)
             );
         }
-        assert!(plan.barriers.contains(&[12., 118., 78., 118.]));
-        assert!(plan.barriers.contains(&[78., 48., 78., 54.]));
-        assert!(plan.barriers.contains(&[151., 48., 151., 58.]));
-        for n in 0..=108 {
-            let p = [155.5, n as f32];
+        assert!(plan.barriers.contains(&[12., 118., 52., 118.]));
+        assert!(plan.barriers.contains(&[62., 62., 86., 62.]));
+        assert!(plan.barriers.contains(&[125., 55., 125., 61.]));
+        for n in 40..=108 {
+            let p = [129.5, n as f32];
             assert!(plan.barriers.iter().all(|&b| line_distance(p, b) > 2.5));
         }
-        let mut edge = 9.;
+        let mut edge = 49.;
         for b in plan
             .buildings
             .iter()
             .filter(|b| b.id.starts_with("under_rail_"))
         {
-            assert_eq!(b.footprint[0], [160., edge]);
+            assert_eq!(b.footprint[0], [134., edge]);
             assert_eq!(b.footprint[2][0], 181.);
             assert!(b.base == 0. && b.height >= 3. && b.height < 7.);
             edge = b.footprint[2][1];
@@ -154,17 +171,21 @@ mod tests {
             }
         }
         for r in &plan.roads {
-            let [x, n] = r.points[0];
-            let [u, v] = *r.points.last().unwrap();
-            for (props, half) in [(&plan.piers, PIER_HALF), (&plan.bollards, BOLLARD_HALF)] {
-                for &[a, b] in props {
-                    let dx = (a - a.clamp(x, u)).abs();
-                    let dy = (b - b.clamp(n, v)).abs();
-                    assert!(
-                        dx.hypot(dy) >= r.width * 0.5 + half,
-                        "{} cuts a post at {a}, {b}",
-                        r.id
-                    );
+            for pair in r.points.windows(2) {
+                let [[x, n], [u, v]] = [pair[0], pair[1]];
+                for (props, half) in [(&plan.piers, PIER_HALF), (&plan.bollards, BOLLARD_HALF)] {
+                    for &[a, b] in props {
+                        let radius = if u == x || n == v {
+                            half
+                        } else {
+                            half * 2_f32.sqrt()
+                        };
+                        assert!(
+                            line_distance([a, b], [x, n, u, v]) >= r.width * 0.5 + radius,
+                            "{} cuts a post at {a}, {b}",
+                            r.id
+                        );
+                    }
                 }
             }
         }

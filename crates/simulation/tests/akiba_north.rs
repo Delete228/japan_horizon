@@ -82,18 +82,11 @@ fn check_wheels(car: &Car) {
         let [right, forward] = car.hub_offset(wheel);
         let x = car.x + c * right + s * forward;
         let n = -car.z - s * right + c * forward;
-        let paved = plan.roads.iter().any(|r| {
-            let [a, b] = r.points[0];
-            let [u, v] = *r.points.last().unwrap();
-            if a == u {
-                (b..=v).contains(&n) && (x - a).abs() <= r.width * 0.5
-            } else {
-                (a..=u).contains(&x) && (n - b).abs() <= r.width * 0.5
-            }
-        }) || plan
-            .junctions
-            .iter()
-            .any(|&[a, b, r]| (x - a).hypot(n - b) <= r);
+        let paved = plan.roads.iter().any(|r| r.contains([x, n]))
+            || plan
+                .junctions
+                .iter()
+                .any(|&[a, b, r]| (x - a).hypot(n - b) <= r);
         assert!(paved, "wheel {wheel} outside the pavement at E{x}, N{n}");
     }
 }
@@ -209,4 +202,44 @@ fn yodobashi_drop_off_around_the_island_and_back_to_jr() {
     ];
     let path = route([222., 74.], turns, [222., 246.]);
     drive(yodobashi_start(222.), &path, "Yodobashi drop-off", false);
+}
+
+#[test]
+fn east_along_radio_kaikan_then_south_beside_namco() {
+    let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+    sim.car.x = 80.;
+    sim.car.y = akiba::ground(109.);
+    sim.car.z = -109.;
+    sim.car.yaw = std::f32::consts::FRAC_PI_2;
+    let path = route([80., 109.], [([130.4, 109.], 6.5)], [130.4, 47.]);
+    drive(sim, &path, "Namco southbound", true);
+}
+
+#[test]
+fn angled_river_street_passes_the_station_lane_and_both_rows_of_piers() {
+    for eastbound in [true, false] {
+        let mut sim = Simulation::with_pilot(Pilot::Akihabara);
+        let offset = if eastbound { 2. } else { -2. };
+        let mut turns = [
+            ([42., 34. + offset], 0.),
+            ([68., 36. + offset], 0.),
+            ([129.5, 40. + offset], 0.),
+            ([224., 46. + offset], 0.),
+            ([307., 51. + offset], 0.),
+        ];
+        let (mut start, mut end) = ([13., 34. + offset], [323., 52.28 + offset]);
+        if !eastbound {
+            turns.reverse();
+            std::mem::swap(&mut start, &mut end);
+        }
+        sim.car.x = start[0];
+        sim.car.y = 0.;
+        sim.car.z = -start[1];
+        sim.car.yaw = if eastbound {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            -std::f32::consts::FRAC_PI_2
+        };
+        drive(sim, &route(start, turns, end), "River street", eastbound);
+    }
 }

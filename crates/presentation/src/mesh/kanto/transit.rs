@@ -20,6 +20,22 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
             "radio_center" => market(m, site),
             "yodobashi" => store(m, site),
             "terminal_island" => boarding_island(m, site),
+            id if id.starts_with("walk_column_") => shell(m, site, CONCRETE),
+            id if id.starts_with("walk_landing_") => {
+                shell(m, site, 0x667375);
+                for edge in 0..4 {
+                    let f = Face::new(site, edge);
+                    f.decal(
+                        m,
+                        [0.17, 0.15, f.width - 0.17, 3.11],
+                        0.05,
+                        DOOR_01,
+                        0xc3d4d4,
+                    );
+                    f.panel(m, [0., 3.23, f.width, 3.68], 0.09, 0x286754);
+                    f.panel(m, [0.14, 3.81, f.width - 0.14, 6.67], 0.07, GLASS);
+                }
+            }
             id if id.starts_with("sobu_shops_") => sobu_shops(m, site),
             id if id.starts_with("station_bays_") => station_shops(m, site),
             id if id.starts_with("under_rail_") => {
@@ -98,6 +114,21 @@ pub(super) fn build(m: &mut Mesh, plan: &Plan) {
     for site in &plan.upper {
         match site.id {
             "atre_upper" => atrium(m, site),
+            "plaza_walk" => {
+                shell(m, site, 0xe2e1d6);
+                for edge in [1, 3] {
+                    let f = Face::new(site, edge);
+                    let z = site.height;
+                    f.panel(m, [0., z, f.width, z + 0.94], 0.06, 0x728c94);
+                    f.panel(m, [0., z + 0.94, f.width, z + 1.04], 0.08, CREAM);
+                    f.panel(m, [0., 0.07, f.width, 0.19], 0.08, STEEL);
+                    let mut d = 0.;
+                    while d + 0.11 < f.width {
+                        f.panel(m, [d, z, d + 0.11, z + 0.94], 0.1, STEEL);
+                        d += 2.8;
+                    }
+                }
+            }
             "atre_south" | "atre_north" => stepped_wing(m, site),
             "showa_upper" => expressway(m, site, plan),
             "hotel_upper" => {
@@ -212,7 +243,12 @@ fn deck(m: &mut Mesh, b: &Building) {
         strip(edge, 0.18, top, top + 1., CONCRETE);
         strip(edge, 0.25, top + 1., top + 1.12, STEEL);
     }
-    for track in [0.3, 0.7] {
+    let tracks: &[f32] = if b.id == "sobu" {
+        &[0.3, 0.7]
+    } else {
+        &[0.14, 0.34, 0.66, 0.86]
+    };
+    for &track in tracks {
         let center = left + (right - left) * track;
         strip(center, 1.8, top, top + 0.15, 0x666961);
         for rail in [center - 0.62, center + 0.62] {
@@ -598,7 +634,8 @@ fn station(m: &mut Mesh, b: &Building) {
 
 fn market(m: &mut Mesh, b: &Building) {
     let [x, y] = b.footprint[0];
-    let pitch = (b.footprint[1][0] - x) / 18.;
+    let count = 12;
+    let pitch = (b.footprint[1][0] - x) / count as f32;
     let colors = [0xbe4634, 0x167469, 0xb99a49, 0x336094, 0x904141];
     shell(m, b, 0x243841);
     // A second floor of small dealers above the market. The west opening
@@ -639,7 +676,7 @@ fn market(m: &mut Mesh, b: &Building) {
         }
         f.canopy(m, [0., f.width], 4.88, 0.42, 0x525553);
     }
-    for i in 0..18 {
+    for i in 0..count {
         let a = x + i as f32 * pitch;
         let end = a + pitch;
         let tone = colors[i % 5];
@@ -885,7 +922,7 @@ fn cafe(m: &mut Mesh, b: &Building, index: usize) {
         for i in 0..5 {
             let a = end.width * i as f32 / 5. + 0.18;
             let e = a + end.width / 5. - 0.36;
-            end.decal(m, [a, 0.14, e, 3.14], 0.09, SHOP_02, 0xffefc6);
+            end.decal(m, [a, 0.14, e, 3.15], 0.09, SHOP_02, 0xffefc6);
             end.panel(m, [a, 4.4, e, roof - 0.43], 0.07, 0x384344);
         }
         end.canopy(m, [0., end.width], 3.31, 0.7, tone);
@@ -942,12 +979,26 @@ fn station_shops(m: &mut Mesh, b: &Building) {
         let count = (f.width / 3.75).round() as usize;
         let step = f.width / count as f32;
         let tint = if edge == 1 { 0x2a5748 } else { 0x63483b };
+        let central = edge == 1 && b.id == "station_bays_1";
+        if central {
+            f.label(
+                m,
+                [0.28, 3.82, f.width - 0.28, 5.32],
+                0.31,
+                "JR   CENTRAL GATE",
+                CREAM,
+                0x205a47,
+            );
+        }
         f.canopy(m, [0., f.width], 3.63, 0.72, tint);
         f.panel(m, [0., 3.99, f.width, 4.13], 0.08, 0xf7dfa6);
         for i in 0..count {
             let a = i as f32 * step + 0.14;
             let e = a + step - 0.28;
-            if i % 6 == 2 {
+            if central && (1..count - 1).contains(&i) {
+                f.decal(m, [a, 0.14, e, 3.32], 0.11, DOOR_01, 0xe1f0dd);
+                f.panel(m, [a, 1.22, e, 1.43], 0.17, 0x33884b);
+            } else if i % 6 == 2 {
                 f.shutter(m, a, e);
             } else {
                 f.decal(
@@ -1696,6 +1747,7 @@ fn rail_tenants_and_supports_clear_every_crossing() {
     // The footprint test in simulation covers the pier feet. Here include
     // the actual trim, awnings and beams when checking both road corridors.
     for id in [
+        "plaza",
         "east",
         "showa",
         "west",
@@ -1710,20 +1762,31 @@ fn rail_tenants_and_supports_clear_every_crossing() {
         "frontage",
     ] {
         let road = plan.roads.iter().find(|r| r.id == id).unwrap();
-        let [x, n] = road.points[0];
-        let [u, v] = *road.points.last().unwrap();
-        let half = road.width * 0.5;
-        let dx = if x == u { half } else { 0. };
-        let dn = if n == v { half } else { 0. };
-        for triangle in m.verts.as_chunks::<3>().0 {
-            let [a, b, c] = triangle.each_ref().map(|v| Vec3::from(v.p));
-            let lo = a.min(b).min(c);
-            let hi = a.max(b).max(c);
-            if lo.y < 4. && -hi.z <= v + dn && -lo.z >= n - dn {
-                assert!(
-                    hi.x < x - dx || lo.x > u + dx,
-                    "obstructed {id}: {lo:?}..{hi:?}"
-                );
+        for segment in road.points.windows(2) {
+            let [[x, n], [u, v]] = [segment[0], segment[1]];
+            let len = (u - x).hypot(v - n);
+            let (dx, dn) = ((u - x) / len, (v - n) / len);
+            let half = road.width * 0.5;
+            for triangle in m.verts.as_chunks::<3>().0 {
+                let verts = triangle.each_ref().map(|v| Vec3::from(v.p));
+                // Project each triangle into the road frame. A segment can
+                // change heading on the oblique approach along the bank.
+                let project = |v: Vec3| {
+                    Vec3::new(
+                        (v.x - x) * dx + (-v.z - n) * dn,
+                        v.y,
+                        (v.x - x) * dn - (-v.z - n) * dx,
+                    )
+                };
+                let [a, b, c] = verts.map(project);
+                let lo = a.min(b).min(c);
+                let hi = a.max(b).max(c);
+                if lo.y < 4. && lo.x <= len && hi.x >= 0. {
+                    assert!(
+                        hi.z < -half || lo.z > half,
+                        "obstructed {id} at {x},{n}: {verts:?}"
+                    );
+                }
             }
         }
     }

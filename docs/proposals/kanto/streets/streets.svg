@@ -35,39 +35,50 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M-120-25Q-50-31 10-26T130-32T332-31" fill="none" stroke="#d5eaec" stroke-width="0.8" />
 <path d="M0-43V-9" fill="none" stroke="#153845" stroke-width="22" />
 <path d="M0-43V-9" fill="none" stroke="#fbf8ef" stroke-width="20" />
-<path d="M0,-72 0,-70 0,-68 0,-66 0,-64 0,-62 0,-60 0,-58 0,-56 0,-54 0,-52 0,-50 0,-48 0,-46 0,-44 0,-42 0,-40 0,-38 0,-36 0,-34 0,-32 0,-30 0,-28 0,-26 0,-24 0,-22 0,-20 0,-18 0,-16 0,-14 0,-12 0,-10 0,-8 0,-6 0,-4 0,-2 0,0 0,56 0,108 0,160" fill="none" stroke="#fffefa" stroke-width="17" />
+<path d="M0,-72 0,-70 0,-68 0,-66 0,-64 0,-62 0,-60 0,-58 0,-56 0,-54 0,-52 0,-50 0,-48 0,-46 0,-44 0,-42 0,-40 0,-38 0,-36 0,-34 0,-32 0,-30 0,-28 0,-26 0,-24 0,-22 0,-20 0,-18 0,-16 0,-14 0,-12 0,-10 0,-8 0,-6 0,-4 0,-2 0,0 0,34 0,56 0,108 0,160" fill="none" stroke="#fffefa" stroke-width="17" />
 <path d="M0,160 0,166" fill="none" stroke="#fffefa" stroke-width="17.5" />
 <path d="M0,166 0,172" fill="none" stroke="#fffefa" stroke-width="18.5" />
 <path d="M0,172 0,178" fill="none" stroke="#fffefa" stroke-width="19.5" />
 <path d="M0,178 0,184" fill="none" stroke="#fffefa" stroke-width="20.5" />
 <path d="M0,184 0,192 0,246 0,330 0,432 0,552 0,600" fill="none" stroke="#fffefa" stroke-width="21" />
-<path d="M307,0 307,56 307,246 307,284" fill="none" stroke="#fffefa" stroke-width="17" />
+<path d="M307,51 307,126 307,246 307,284" fill="none" stroke="#fffefa" stroke-width="17" />
 <path d="M-120,552 -52,552 0,552 58,552 100,552" fill="none" stroke="#fffefa" stroke-width="17" />
 </g></defs><g id="ground">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-ground" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
-<g clip-path="url(#station-crop)"><use xlink:href="#plot-ground" transform="translate(802 737) scale(2.5 -2.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-ground" transform="translate(802 782) scale(2.5 -2.5)"/></g>
+</g>
+<g class="walk-pin">
+<defs><g id="plot-paving">
+<path d="M52 95H125V99H52ZM52 112H134V118H52ZM52 55H125V60H52ZM12 118H61V124H12ZM210 149H295V156H210ZM82 175H134V238H82Z" fill="#9bdac5"/>
+</g></defs><g id="paving">
+<g clip-path="url(#district-crop)"><use xlink:href="#plot-paving" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-paving" transform="translate(802 782) scale(2.5 -2.5)"/></g>
+</g>
 </g>
 <defs><g id="plot-side-streets">
 <path d="M-52,0 -52,56 -52,108 -52,192 -52,330 -52,432 -52,552 -52,600" fill="none" stroke="#fffefa" stroke-width="10" />
-<path d="M68,0 68,108" fill="none" stroke="#fffefa" stroke-width="10" />
-<path d="M224,0 224,56 224,165 224,225 224,246 224,284" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M42,34 42,108" fill="none" stroke="#fffefa" stroke-width="10" />
+<path d="M224,46 224,126 224,165 224,225 224,246 224,284" fill="none" stroke="#fffefa" stroke-width="11" />
 <path d="M-94,0 -94,56 -94,108 -94,192" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M36,0 36,56 36,108" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M-120,0 -94,0 -52,0 0,0 36,0 68,0 155.5,0 224,0 307,0 332,0" fill="none" stroke="#fffefa" stroke-width="11" />
-<path d="M-120,108 -94,108 -52,108 0,108 36,108 68,108" fill="none" stroke="#fffefa" stroke-width="10" />
+<path d="M68,36 68,56" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M-120,0 -94,0 -52,0 0,0" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M0,34 42,34 68,36 129.5,40 224,46 307,51 332,53" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M-120,108 -94,108 -52,108 0,108 42,108" fill="none" stroke="#fffefa" stroke-width="10" />
 <path d="M-120,192 -94,192 -52,192 0,192" fill="none" stroke="#fffefa" stroke-width="11" />
-<path d="M0,246 224,246 307,246" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M0,246 118,246 224,246 307,246" fill="none" stroke="#fffefa" stroke-width="11" />
+<path d="M118,196 118,246" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M202,165 224,165" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M202,165 202,225" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M202,225 224,225" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M-120,56 -94,56 -52,56 0,56 36,56" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M224,56 307,56 332,56" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M155.5,0 155.5,95 155.5,108" fill="none" stroke="#fffefa" stroke-width="8" />
-<path d="M68,108 155.5,108" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M-120,56 -94,56 -52,56 0,56" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M224,126 307,126" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M129.5,40 129.5,95 129.5,108" fill="none" stroke="#fffefa" stroke-width="8" />
+<path d="M42,108 129.5,108" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M-120,330 -52,330 0,330 58,330 100,330" fill="none" stroke="#fffefa" stroke-width="11" />
 <path d="M-52,432 0,432 58,432 100,432" fill="none" stroke="#fffefa" stroke-width="8" />
 <path d="M58,330 58,432 58,552" fill="none" stroke="#fffefa" stroke-width="8" />
 <circle cx="0" cy="0" r="10.5" fill="#728899"/>
+<circle cx="0" cy="34" r="10.5" fill="#728899"/>
 <circle cx="0" cy="56" r="7.0" fill="#728899"/>
 <circle cx="0" cy="108" r="10.5" fill="#728899"/>
 <circle cx="0" cy="192" r="10.5" fill="#728899"/>
@@ -82,10 +93,10 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <circle cx="-52" cy="330" r="4.0" fill="#728899"/>
 <circle cx="-52" cy="432" r="3.5" fill="#728899"/>
 <circle cx="-52" cy="552" r="9" fill="#728899"/>
-<circle cx="68" cy="0" r="6" fill="#728899"/>
-<circle cx="68" cy="108" r="6" fill="#728899"/>
-<circle cx="224" cy="0" r="4.0" fill="#728899"/>
-<circle cx="224" cy="56" r="4.0" fill="#728899"/>
+<circle cx="42" cy="34" r="6" fill="#728899"/>
+<circle cx="42" cy="108" r="6" fill="#728899"/>
+<circle cx="224" cy="46" r="4.0" fill="#728899"/>
+<circle cx="224" cy="126" r="4.0" fill="#728899"/>
 <circle cx="224" cy="165" r="7.5" fill="#728899"/>
 <circle cx="224" cy="225" r="7.5" fill="#728899"/>
 <circle cx="224" cy="246" r="8" fill="#728899"/>
@@ -93,46 +104,47 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <circle cx="-94" cy="56" r="2.5" fill="#728899"/>
 <circle cx="-94" cy="108" r="3.5" fill="#728899"/>
 <circle cx="-94" cy="192" r="4.0" fill="#728899"/>
-<circle cx="36" cy="0" r="4.0" fill="#728899"/>
-<circle cx="36" cy="56" r="2.5" fill="#728899"/>
-<circle cx="36" cy="108" r="3.5" fill="#728899"/>
-<circle cx="155.5" cy="0" r="4.0" fill="#728899"/>
-<circle cx="307" cy="0" r="7.0" fill="#728899"/>
+<circle cx="68" cy="36" r="4.0" fill="#728899"/>
+<circle cx="129.5" cy="40" r="5.5" fill="#728899"/>
+<circle cx="307" cy="51" r="7.0" fill="#728899"/>
+<circle cx="118" cy="246" r="5.5" fill="#728899"/>
 <circle cx="307" cy="246" r="10.5" fill="#728899"/>
 <circle cx="202" cy="165" r="7.25" fill="#728899"/>
 <circle cx="202" cy="225" r="8" fill="#728899"/>
-<circle cx="307" cy="56" r="7.0" fill="#728899"/>
-<circle cx="155.5" cy="108" r="3.4" fill="#728899"/>
+<circle cx="307" cy="126" r="7.0" fill="#728899"/>
+<circle cx="129.5" cy="108" r="3.4" fill="#728899"/>
 <circle cx="58" cy="330" r="4.0" fill="#728899"/>
 <circle cx="58" cy="432" r="2.5" fill="#728899"/>
 <circle cx="58" cy="552" r="7.0" fill="#728899"/>
 <path d="M58,330 58,432 58,552" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M-52,432 0,432 58,432 100,432" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M-120,330 -52,330 0,330 58,330 100,330" fill="none" stroke="#728899" stroke-width="8" />
-<path d="M68,108 155.5,108" fill="none" stroke="#b19a7e" stroke-width="5" />
-<path d="M155.5,0 155.5,95 155.5,108" fill="none" stroke="#b19a7e" stroke-width="5" />
-<path d="M224,56 307,56 332,56" fill="none" stroke="#acc0c2" stroke-width="5" />
-<path d="M-120,56 -94,56 -52,56 0,56 36,56" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M42,108 129.5,108" fill="none" stroke="#b19a7e" stroke-width="5" />
+<path d="M129.5,40 129.5,95 129.5,108" fill="none" stroke="#b19a7e" stroke-width="5" />
+<path d="M224,126 307,126" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M-120,56 -94,56 -52,56 0,56" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M202,225 224,225" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M202,165 202,225" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M202,165 224,165" fill="none" stroke="#acc0c2" stroke-width="5" />
-<path d="M0,246 224,246 307,246" fill="none" stroke="#728899" stroke-width="8" />
+<path d="M118,196 118,246" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M0,246 118,246 224,246 307,246" fill="none" stroke="#728899" stroke-width="8" />
 <path d="M-120,192 -94,192 -52,192 0,192" fill="none" stroke="#728899" stroke-width="8" />
-<path d="M-120,108 -94,108 -52,108 0,108 36,108 68,108" fill="none" stroke="#728899" stroke-width="7" />
-<path d="M-120,0 -94,0 -52,0 0,0 36,0 68,0 155.5,0 224,0 307,0 332,0" fill="none" stroke="#728899" stroke-width="8" />
-<path d="M36,0 36,56 36,108" fill="none" stroke="#acc0c2" stroke-width="5" />
+<path d="M-120,108 -94,108 -52,108 0,108 42,108" fill="none" stroke="#728899" stroke-width="7" />
+<path d="M0,34 42,34 68,36 129.5,40 224,46 307,51 332,53" fill="none" stroke="#728899" stroke-width="8" />
+<path d="M-120,0 -94,0 -52,0 0,0" fill="none" stroke="#728899" stroke-width="8" />
+<path d="M68,36 68,56" fill="none" stroke="#acc0c2" stroke-width="5" />
 <path d="M-94,0 -94,56 -94,108 -94,192" fill="none" stroke="#acc0c2" stroke-width="5" />
-<path d="M224,0 224,56 224,165 224,225 224,246 224,284" fill="none" stroke="#728899" stroke-width="8" />
-<path d="M68,0 68,108" fill="none" stroke="#728899" stroke-width="7" />
+<path d="M224,46 224,126 224,165 224,225 224,246 224,284" fill="none" stroke="#728899" stroke-width="8" />
+<path d="M42,34 42,108" fill="none" stroke="#728899" stroke-width="7" />
 <path d="M-52,0 -52,56 -52,108 -52,192 -52,330 -52,432 -52,552 -52,600" fill="none" stroke="#728899" stroke-width="7" />
-<path d="M87,105.5 91,102.5 106,102.5 110,105.5Z" fill="#b19a7e"/>
+<path d="M61,105.5 65,102.5 80,102.5 84,105.5Z" fill="#b19a7e"/>
 </g></defs><g id="side-streets">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-side-streets" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
-<g clip-path="url(#station-crop)"><use xlink:href="#plot-side-streets" transform="translate(802 737) scale(2.5 -2.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-side-streets" transform="translate(802 782) scale(2.5 -2.5)"/></g>
 </g>
 <defs><g id="plot-arteries">
-<path d="M0,-72 0,-70 0,-68 0,-66 0,-64 0,-62 0,-60 0,-58 0,-56 0,-54 0,-52 0,-50 0,-48 0,-46 0,-44 0,-42 0,-40 0,-38 0,-36 0,-34 0,-32 0,-30 0,-28 0,-26 0,-24 0,-22 0,-20 0,-18 0,-16 0,-14 0,-12 0,-10 0,-8 0,-6 0,-4 0,-2 0,0 0,56 0,108 0,160" fill="none" stroke="#e58855" stroke-width="14" />
-<path d="M0,-72 0,-70 0,-68 0,-66 0,-64 0,-62 0,-60 0,-58 0,-56 0,-54 0,-52 0,-50 0,-48 0,-46 0,-44 0,-42 0,-40 0,-38 0,-36 0,-34 0,-32 0,-30 0,-28 0,-26 0,-24 0,-22 0,-20 0,-18 0,-16 0,-14 0,-12 0,-10 0,-8 0,-6 0,-4 0,-2 0,0 0,56 0,108 0,160" fill="none" stroke="#ffe7be" stroke-width="0.65" />
+<path d="M0,-72 0,-70 0,-68 0,-66 0,-64 0,-62 0,-60 0,-58 0,-56 0,-54 0,-52 0,-50 0,-48 0,-46 0,-44 0,-42 0,-40 0,-38 0,-36 0,-34 0,-32 0,-30 0,-28 0,-26 0,-24 0,-22 0,-20 0,-18 0,-16 0,-14 0,-12 0,-10 0,-8 0,-6 0,-4 0,-2 0,0 0,34 0,56 0,108 0,160" fill="none" stroke="#e58855" stroke-width="14" />
+<path d="M0,-72 0,-70 0,-68 0,-66 0,-64 0,-62 0,-60 0,-58 0,-56 0,-54 0,-52 0,-50 0,-48 0,-46 0,-44 0,-42 0,-40 0,-38 0,-36 0,-34 0,-32 0,-30 0,-28 0,-26 0,-24 0,-22 0,-20 0,-18 0,-16 0,-14 0,-12 0,-10 0,-8 0,-6 0,-4 0,-2 0,0 0,34 0,56 0,108 0,160" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 <path d="M0,160 0,166" fill="none" stroke="#e58855" stroke-width="14.5" />
 <path d="M0,160 0,166" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 <path d="M0,166 0,172" fill="none" stroke="#e58855" stroke-width="15.5" />
@@ -143,21 +155,21 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M0,178 0,184" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 <path d="M0,184 0,192 0,246 0,330 0,432 0,552 0,600" fill="none" stroke="#e58855" stroke-width="18" />
 <path d="M0,184 0,192 0,246 0,330 0,432 0,552 0,600" fill="none" stroke="#ffe7be" stroke-width="0.65" />
-<path d="M307,0 307,56 307,246 307,284" fill="none" stroke="#e58855" stroke-width="14" />
-<path d="M307,0 307,56 307,246 307,284" fill="none" stroke="#ffe7be" stroke-width="0.65" />
+<path d="M307,51 307,126 307,246 307,284" fill="none" stroke="#e58855" stroke-width="14" />
+<path d="M307,51 307,126 307,246 307,284" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 <path d="M-120,552 -52,552 0,552 58,552 100,552" fill="none" stroke="#e58855" stroke-width="14" />
 <path d="M-120,552 -52,552 0,552 58,552 100,552" fill="none" stroke="#ffe7be" stroke-width="0.65" />
 </g></defs><g id="arteries">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-arteries" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
-<g clip-path="url(#station-crop)"><use xlink:href="#plot-arteries" transform="translate(802 737) scale(2.5 -2.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-arteries" transform="translate(802 782) scale(2.5 -2.5)"/></g>
 </g>
 <defs><g id="plot-buildings">
-<path d="M78,67 111,67 111,95 80,95 78,93Z" fill="#fed158" stroke="#94a69f" stroke-width=".35"/>
-<path d="M112,60 130,60 130,95 112,95Z" fill="#83bfe1" stroke="#94a69f" stroke-width=".35"/>
-<path d="M131,58 151,58 151,95 131,95Z" fill="#fb916f" stroke="#94a69f" stroke-width=".35"/>
-<path d="M87,118 123,118 123,168 87,168Z" fill="#acccbf" stroke="#94a69f" stroke-width=".35"/>
-<path d="M124,118 160,118 160,175 124,175Z" fill="#153845" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,124 82,124 82,149 13,149Z" fill="#67ad96" stroke="#94a69f" stroke-width=".35"/>
+<path d="M52,67 85,67 85,95 54,95 52,93Z" fill="#fed158" stroke="#94a69f" stroke-width=".35"/>
+<path d="M86,61 104,61 104,95 86,95Z" fill="#83bfe1" stroke="#94a69f" stroke-width=".35"/>
+<path d="M105,61 125,61 125,95 105,95Z" fill="#fb916f" stroke="#94a69f" stroke-width=".35"/>
+<path d="M63,118 98,118 98,168 63,168Z" fill="#acccbf" stroke="#94a69f" stroke-width=".35"/>
+<path d="M99,118 134,118 134,175 99,175Z" fill="#153845" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,124 58,124 58,149 13,149Z" fill="#67ad96" stroke="#94a69f" stroke-width=".35"/>
 <path d="M255,156 295,156 295,232 289,238 239,238 233,232 233,178 234,171 237,165 242,160 248,157Z" fill="#efb782" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-119,11 -113,11 -113,31 -117,31 -119,29Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-112,11 -103,11 -103,31 -112,31Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
@@ -240,60 +252,60 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M-33,220 -24,220 -24,239 -33,239Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-23,220 -13,220 -13,239 -23,239Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-13 220V239" fill="none" stroke="#23778c" stroke-width="1.45" />
-<path d="M13,11 19,11 19,25 15,25 13,23Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13 23V11" fill="none" stroke="#23778c" stroke-width="1.45" />
-<path d="M20,11 30,11 30,25 20,25Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M42,11 51,11 51,25 44,25 42,23Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M52,11 60,11 60,25 52,25Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,27 19,27 19,46 15,46 13,44Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13 44V27" fill="none" stroke="#23778c" stroke-width="1.45" />
-<path d="M20,27 30,27 30,46 20,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M42,27 51,27 51,46 44,46 42,44Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M52,27 60,27 60,46 52,46Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,66 23,66 23,80 15,80 13,78Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13 78V66" fill="none" stroke="#23778c" stroke-width="1.45" />
-<path d="M24,66 30,66 30,80 24,80Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M42,66 50,66 50,80 44,80 42,78Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M51,66 60,66 60,80 51,80Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,82 19,82 19,97 15,97 13,95Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13 95V82" fill="none" stroke="#23778c" stroke-width="1.45" />
-<path d="M20,82 30,82 30,97 20,97Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M42,82 51,82 51,97 44,97 42,95Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M52,82 60,82 60,97 52,97Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,154 25,154 25,181 15,181 13,179Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,0 19,0 19,12 15,12 13,10Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13 10V0" fill="none" stroke="#23778c" stroke-width="1.45" />
+<path d="M20,0 25,0 25,12 20,12Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M26,0 29,0 29,12 26,12Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M30,0 34,0 34,12 31.3333,12 30,10.6667Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,14 19,14 19,25 15,25 13,23Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13 23V14" fill="none" stroke="#23778c" stroke-width="1.45" />
+<path d="M20,14 25,14 25,25 20,25Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M26,14 29,14 29,25 26,25Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M30,14 34,14 34,25 31.3333,25 30,23.6667Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,43 19,43 19,68 15,68 13,66Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13 66V43" fill="none" stroke="#23778c" stroke-width="1.45" />
+<path d="M20,43 25,43 25,68 20,68Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M26,43 29,43 29,68 26,68Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M30,43 34,43 34,68 31.3333,68 30,66.6667Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,70 19,70 19,97 15,97 13,95Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13 95V70" fill="none" stroke="#23778c" stroke-width="1.45" />
+<path d="M20,70 25,70 25,97 20,97Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M26,70 29,70 29,97 26,97Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M30,70 34,70 34,97 31.3333,97 30,95.6667Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,154 19,154 19,181 15,181 13,179Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M13 179V154" fill="none" stroke="#bf922f" stroke-width="1.45" />
-<path d="M26,154 32,154 32,181 26,181Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M33,154 43,154 43,181 33,181Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M44,154 60,154 60,181 46,181 44,179Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M61,154 68,154 68,181 61,181Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M69,154 79,154 79,181 69,181Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,216 25,216 25,237 15,237 13,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M20,154 26,154 26,181 20,181Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M27,154 34,154 34,181 27,181Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M35,154 44,154 44,181 37,181 35,179Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M45,154 51,154 51,181 45,181Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M52,154 57,154 57,181 52,181Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,216 20,216 20,237 15,237 13,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M13 235V216" fill="none" stroke="#23778c" stroke-width="1.45" />
-<path d="M26,216 37,216 37,237 26,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M38,216 45,216 45,237 38,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M46,216 54,216 54,237 48,237 46,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M55,216 71,216 71,237 55,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M72,216 91,216 91,237 72,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M92,216 101,216 101,237 94,237 92,235Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M102,216 113,216 113,237 102,237Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M114,216 122,216 122,237 114,237Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M123,216 146,216 146,237 125,237 123,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M78,11 91,11 91,27 80,27 78,25Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M92,11 100,11 100,27 92,27Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M101,11 121,11 121,27 101,27Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M122,11 134,11 134,27 124,27 122,25Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M135,11 151,11 151,27 135,27Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M78,29 86,29 86,48 80,48 78,46Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M87,29 96,29 96,48 87,48Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M97,29 108,29 108,48 97,48Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M109,29 118,29 118,48 111,48 109,46Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M119,29 131,29 131,48 119,48Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M132,29 138,29 138,48 132,48Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M139,29 151,29 151,48 141,48 139,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M234,11 250,11 250,46 236,46 234,44Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M251,11 261,11 261,46 251,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M234,66 250,66 250,109 236,109 234,107Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M251,66 261,66 261,109 251,109Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M21,216 27,216 27,237 21,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M28,216 33,216 33,237 28,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M34,216 40,216 40,237 36,237 34,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M41,216 50,216 50,237 41,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M51,216 57,216 57,237 51,237Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M58,216 67,216 67,237 60,237 58,235Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M68,216 75,216 75,237 68,237Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M76,216 82,216 82,237 76,237Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M83,216 92,216 92,237 85,237 83,235Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M36,-5 47,-5 47,26 38,26 36,24Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M48,-5 57,-5 57,26 48,26Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M58,-5 68,-5 68,26 58,26Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M69,-5 77,-5 77,26 71,26 69,24Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M78,-5 87,-5 87,26 78,26Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M73,47 78,47 78,55 74.6667,55 73,53.3333Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M79,47 85,47 85,55 79,55Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M86,47 92,47 92,55 86,55Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M93,47 99,47 99,55 95,55 93,53Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M100,47 106,47 106,55 100,55Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M107,47 112,47 112,55 107,55Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M113,47 125,47 125,55 115,55 113,53Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M234,-9 250,-9 250,38 236,38 234,36Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M251,-9 261,-9 261,38 251,38Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M234,59 244,59 244,102 236,102 234,100Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M245,59 261,59 261,102 245,102Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M234,255 243,255 243,282 236,282 234,280Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M244,255 252,255 252,282 244,282Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M253,255 261,255 261,282 253,282Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
@@ -306,37 +318,37 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M-28,-71 -15,-71 -15,-47 -26,-47 -28,-49Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M15,-71 23,-71 23,-47 17,-47 15,-49Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M24,-71 37,-71 37,-47 24,-47Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M38,-71 71,-71 71,-47 38,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M72,-71 88,-71 88,-47 74,-47 72,-49Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M89,-71 107,-71 107,-47 89,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M108,-71 120,-71 120,-47 108,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M121,-71 141,-71 141,-47 123,-47 121,-49Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M142,-71 151,-71 151,-47 142,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,9 181,9 181,31 160,31Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,31 181,31 181,54 160,54Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,54 181,54 181,74 160,74Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,74 181,74 181,95 160,95Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,95 181,95 181,106 160,106Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,106 181,106 181,118 160,118Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M118,-20 132,-20 132,-9 118,-9Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M133,-20 145,-20 145,-9 133,-9Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M146,-20 159,-20 159,-9 146,-9Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M159,-20 181,-20 181,-9 159,-9Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M182,-20 195,-20 195,-9 182,-9Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M262,11 276,11 276,46 264,46 262,44Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M277,11 295,11 295,46 277,46Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M262,66 274,66 274,109 264,109 262,107Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M275,66 295,66 295,109 275,109Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M38,-71 59,-71 59,-47 38,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M60,-71 76,-71 76,-47 62,-47 60,-49Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M77,-71 93,-71 93,-47 77,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M94,-71 106,-71 106,-47 94,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M107,-71 123,-71 123,-47 109,-47 107,-49Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M124,-71 132,-71 132,-47 124,-47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,49 181,49 181,58 134,58Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,58 181,58 181,68 134,68Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,68 181,68 181,82 134,82Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,82 181,82 181,95 134,95Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,95 181,95 181,106 134,106Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,106 181,106 181,118 134,118Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M89,-11 101,-11 101,31 89,31Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M102,-11 115,-11 115,31 102,31Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M116,-11 133,-11 133,31 116,31Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,-11 181,-11 181,31 134,31Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M182,-11 211,-11 211,31 182,31Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M262,-9 276,-9 276,41 264,41 262,39Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M277,-9 295,-9 295,41 277,41Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M262,59 282,59 282,102 264,102 262,100Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M283,59 295,59 295,102 283,102Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M262,255 277,255 277,282 264,282 262,280Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M278,255 295,255 295,282 278,282Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M234,111 254,111 254,132 236,132 234,130Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M255,111 274,111 274,132 255,132Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M275,111 295,111 295,132 275,132Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M234,104 254,104 254,119 236,119 234,117Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M255,104 274,104 274,119 255,119Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M275,104 295,104 295,119 275,119Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M233,136 252,136 252,149 233,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M253,136 273,136 273,149 253,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M274,136 294,136 294,149 274,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,10 332,10 332,27 320,27Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M320,28 332,28 332,47 320,47Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M320,28 332,28 332,45 320,45Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,63 332,63 332,78 320,78Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,79 332,79 332,102 320,102Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,103 332,103 332,116 320,116Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
@@ -347,19 +359,19 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M320,185 332,185 332,202 320,202Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,203 332,203 332,221 320,221Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M320,222 332,222 332,283 320,283Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M78,54 111,54 111,66 78,66Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13,199 26,199 26,214 15,214 13,212Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M13 212V199" fill="none" stroke="#ba503f" stroke-width="1.45" />
-<path d="M27,199 49,199 49,214 27,214Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M50,199 64,199 64,214 50,214Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M65,199 82,199 82,214 67,214 65,212Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M87,181 106,181 106,214 89,214 87,212Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M107,181 130,181 130,214 107,214Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M131,181 151,181 151,214 131,214Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,118 181,118 181,148 160,148Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,148 181,148 181,175 160,175Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,175 181,175 181,238 160,238Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M160,254 181,254 181,284 160,284Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M52,43 62,43 62,66 52,66Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13,184 25,184 25,214 15,214 13,212Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M13 212V184" fill="none" stroke="#ba503f" stroke-width="1.45" />
+<path d="M26,184 35,184 35,214 26,214Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M36,184 49,184 49,214 36,214Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M50,184 57,184 57,214 52,214 50,212Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M61,181 72,181 72,214 63,214 61,212Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M73,181 82,181 82,214 73,214Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M83,181 92,181 92,214 83,214Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,118 181,118 181,148 134,148Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,148 181,148 181,175 134,175Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,175 181,175 181,238 134,238Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
+<path d="M134,254 181,254 181,284 134,284Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-46,241 -13,241 -13,253 -46,253Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M-13 241V253" fill="none" stroke="#ba503f" stroke-width="1.45" />
 <path d="M-46,254 -13,254 -13,263 -46,263Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
@@ -438,49 +450,63 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M64,479 98,479 98,505 64,505Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M64,506 98,506 98,541 64,541Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M61,564 98,564 98,600 61,600Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M56,258 98,258 98,294 56,294Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M56,295 98,295 98,322 56,322Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M56,258 94,258 94,294 56,294Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M56,295 94,295 94,322 56,322Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M211,174 215,174 218,177 218,214 215,217 211,217 208,214 208,177Z" fill="#629b7d" stroke="#94a69f" stroke-width=".35"/>
-<path d="M101,256 127,256 127,281 101,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
-<path d="M128,256 151,256 151,281 128,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M105,256 116,256 116,281 105,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M117,256 131,256 131,281 117,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M183,135 215,135 215,149 183,149Z" fill="#956c58" stroke="#94a69f" stroke-width=".35"/>
-<path d="M183,12 212,12 212,49 183,49Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
-<path d="M183,51 213,51 213,91 183,91Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M212,-8 229,-8 229,38 212,38Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M183,54 213,54 213,91 183,91Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M183,92 212,92 212,132 183,132Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
 <path d="M183,234 213,234 213,240 183,240Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 <path d="M183,256 214,256 214,281 183,281Z" fill="#c0cec9" stroke="#94a69f" stroke-width=".35"/>
+<path d="M108,178 114,178 114,181 108,181Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M106.5,205 108.3,205 108.3,206.8 106.5,206.8Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M102,234 103.8,234 103.8,235.8 102,235.8Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
+<path d="M96,262 102,262 102,267 96,267Z" fill="#ddd9ce" stroke="#94a69f" stroke-width=".35"/>
 </g></defs><g id="buildings">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-buildings" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
-<g clip-path="url(#station-crop)"><use xlink:href="#plot-buildings" transform="translate(802 737) scale(2.5 -2.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-buildings" transform="translate(802 782) scale(2.5 -2.5)"/></g>
 </g>
 <defs><g id="plot-rail">
 <path d="M-120 144.0H332" fill="none" stroke="#153845" stroke-width="19" opacity=".13" transform="translate(1 -2)"/>
 <path d="M-120 144.0H332" fill="none" stroke="#546c75" stroke-width="18" />
 <path d="M-120 144.0H332" fill="none" stroke="#d4e0dc" stroke-width="16" />
-<path d="M-120 144.0H332" fill="none" stroke="#789094" stroke-width="14" stroke-dasharray="1 2"/>
+<path d="M-120 144.0H332" fill="none" stroke="#789094" stroke-width="12" stroke-dasharray="1 2"/>
 <path d="M-120 144.0H332" fill="none" stroke="#4a646e" stroke-width="9" />
 <path d="M-120 144.0H332" fill="none" stroke="#d6e0de" stroke-width="7" />
 <path d="M-120 144.0H332" fill="none" stroke="#4a646e" stroke-width="3" />
 <path d="M-120 144.0H332" fill="none" stroke="#d6e0de" stroke-width="1" />
-<path d="M170.5 -72V284" fill="none" stroke="#153845" stroke-width="22" opacity=".13" transform="translate(1 -2)"/>
-<path d="M170.5 -72V284" fill="none" stroke="#546c75" stroke-width="21" />
-<path d="M170.5 -72V284" fill="none" stroke="#d4e0dc" stroke-width="19" />
-<path d="M170.5 -72V284" fill="none" stroke="#789094" stroke-width="17" stroke-dasharray="1 2"/>
-<path d="M170.5 -72V284" fill="none" stroke="#4a646e" stroke-width="9" />
-<path d="M170.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="7" />
-<path d="M170.5 -72V284" fill="none" stroke="#4a646e" stroke-width="3" />
-<path d="M170.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="1" />
+<path d="M157.5 -72V284" fill="none" stroke="#153845" stroke-width="48" opacity=".13" transform="translate(1 -2)"/>
+<path d="M157.5 -72V284" fill="none" stroke="#546c75" stroke-width="47" />
+<path d="M157.5 -72V284" fill="none" stroke="#d4e0dc" stroke-width="45" />
+<path d="M142.5 -72V284" fill="none" stroke="#789094" stroke-width="12" stroke-dasharray="1 2"/>
+<path d="M142.5 -72V284" fill="none" stroke="#4a646e" stroke-width="9" />
+<path d="M142.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="7" />
+<path d="M142.5 -72V284" fill="none" stroke="#4a646e" stroke-width="3" />
+<path d="M142.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="1" />
+<path d="M157.5 -72V284" fill="none" stroke="#789094" stroke-width="12" stroke-dasharray="1 2"/>
+<path d="M157.5 -72V284" fill="none" stroke="#4a646e" stroke-width="9" />
+<path d="M157.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="7" />
+<path d="M157.5 -72V284" fill="none" stroke="#4a646e" stroke-width="3" />
+<path d="M157.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="1" />
+<path d="M172.5 -72V284" fill="none" stroke="#789094" stroke-width="12" stroke-dasharray="1 2"/>
+<path d="M172.5 -72V284" fill="none" stroke="#4a646e" stroke-width="9" />
+<path d="M172.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="7" />
+<path d="M172.5 -72V284" fill="none" stroke="#4a646e" stroke-width="3" />
+<path d="M172.5 -72V284" fill="none" stroke="#d6e0de" stroke-width="1" />
 <path d="M299.8,0 314.2,0 314.2,284 299.8,284Z" fill="#405862" fill-opacity=".36" stroke="#4a646e" stroke-width=".8"/>
 </g></defs><g id="rail">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-rail" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
-<g clip-path="url(#station-crop)"><use xlink:href="#plot-rail" transform="translate(802 737) scale(2.5 -2.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-rail" transform="translate(802 782) scale(2.5 -2.5)"/></g>
 <g transform="translate(97 796) rotate(0)"><rect x="-31.0" y="-11" width="62" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">SOBU</text>
 </g>
-<g transform="translate(1228 230) rotate(-90)"><rect x="-51.0" y="-11" width="102" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(1195.75 272.0) rotate(-90)"><rect x="-51.0" y="-11" width="102" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">YAMANOTE</text>
 </g>
-<g transform="translate(1434 378) rotate(0)"><rect x="-51.5" y="-11" width="103" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(1432.0 422.0) rotate(0)"><rect x="-51.5" y="-11" width="103" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">SOBU LINE</text>
 </g>
 </g>
@@ -497,101 +523,108 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <path d="M10.25 400V409" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M10.25 458V466" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M10.25 506V514" fill="none" stroke="#006f59" stroke-width="1.55" />
-<path d="M78 95H151V99H78ZM78 112H160V118H78ZM78 48H151V54H78ZM12 118H87V124H12ZM210 149H295V156H210Z" fill="#9bdac5"/>
-<path d="M135 117V97H102V95M135 114H85V121H31M135 97H152V5M183 154H209L213 152H297M220 152L239 162" fill="none" stroke="#006f59" stroke-width="1.6" stroke-dasharray="1.8 1.7"/>
-<path d="M135 105.5V110.5" fill="none" stroke="#fbf8ef" stroke-width="4.2" stroke-dasharray=".5 .5"/>
-<path d="M155.5 4V-4" fill="none" stroke="#fbf8ef" stroke-width="5.2" stroke-dasharray=".9 .7"/>
-<path d="M152.65 10V94" fill="none" stroke="#153845" stroke-width="0.65" stroke-dasharray=".7 3"/>
-<path d="M158.35 10V94" fill="none" stroke="#153845" stroke-width="0.65" stroke-dasharray=".7 3"/>
-<circle cx="78" cy="98" r=".65" fill="#153845"/>
-<circle cx="78" cy="100" r=".65" fill="#153845"/>
-<circle cx="78" cy="102" r=".65" fill="#153845"/>
-<circle cx="78" cy="104" r=".65" fill="#153845"/>
-<circle cx="78" cy="112" r=".65" fill="#153845"/>
-<circle cx="78" cy="114" r=".65" fill="#153845"/>
-<circle cx="78" cy="116" r=".65" fill="#153845"/>
-<circle cx="78" cy="118" r=".65" fill="#153845"/>
-<circle cx="82" cy="99" r=".65" fill="#153845"/>
-<circle cx="85" cy="99" r=".65" fill="#153845"/>
-<circle cx="88" cy="99" r=".65" fill="#153845"/>
-<circle cx="91" cy="99" r=".65" fill="#153845"/>
-<circle cx="94" cy="99" r=".65" fill="#153845"/>
-<circle cx="97" cy="99" r=".65" fill="#153845"/>
-<circle cx="100" cy="99" r=".65" fill="#153845"/>
-<circle cx="103" cy="99" r=".65" fill="#153845"/>
-<circle cx="106" cy="99" r=".65" fill="#153845"/>
-<circle cx="109" cy="99" r=".65" fill="#153845"/>
-<circle cx="112" cy="99" r=".65" fill="#153845"/>
-<circle cx="115" cy="99" r=".65" fill="#153845"/>
-<circle cx="118" cy="99" r=".65" fill="#153845"/>
-<circle cx="121" cy="99" r=".65" fill="#153845"/>
-<circle cx="124" cy="99" r=".65" fill="#153845"/>
-<circle cx="127" cy="99" r=".65" fill="#153845"/>
-<circle cx="130" cy="99" r=".65" fill="#153845"/>
-<circle cx="133" cy="99" r=".65" fill="#153845"/>
-<circle cx="136" cy="99" r=".65" fill="#153845"/>
-<circle cx="139" cy="99" r=".65" fill="#153845"/>
-<circle cx="142" cy="99" r=".65" fill="#153845"/>
-<circle cx="145" cy="99" r=".65" fill="#153845"/>
-<circle cx="148" cy="99" r=".65" fill="#153845"/>
-<circle cx="82" cy="112" r=".65" fill="#153845"/>
-<circle cx="85" cy="112" r=".65" fill="#153845"/>
-<circle cx="88" cy="112" r=".65" fill="#153845"/>
-<circle cx="91" cy="112" r=".65" fill="#153845"/>
-<circle cx="94" cy="112" r=".65" fill="#153845"/>
-<circle cx="97" cy="112" r=".65" fill="#153845"/>
-<circle cx="100" cy="112" r=".65" fill="#153845"/>
-<circle cx="103" cy="112" r=".65" fill="#153845"/>
-<circle cx="106" cy="112" r=".65" fill="#153845"/>
-<circle cx="109" cy="112" r=".65" fill="#153845"/>
-<circle cx="112" cy="112" r=".65" fill="#153845"/>
-<circle cx="115" cy="112" r=".65" fill="#153845"/>
-<circle cx="118" cy="112" r=".65" fill="#153845"/>
-<circle cx="121" cy="112" r=".65" fill="#153845"/>
-<circle cx="124" cy="112" r=".65" fill="#153845"/>
-<circle cx="127" cy="112" r=".65" fill="#153845"/>
-<circle cx="130" cy="112" r=".65" fill="#153845"/>
-<circle cx="133" cy="112" r=".65" fill="#153845"/>
-<circle cx="136" cy="112" r=".65" fill="#153845"/>
-<circle cx="139" cy="112" r=".65" fill="#153845"/>
-<circle cx="142" cy="112" r=".65" fill="#153845"/>
-<circle cx="145" cy="112" r=".65" fill="#153845"/>
-<circle cx="148" cy="112" r=".65" fill="#153845"/>
-<circle cx="151" cy="112" r=".65" fill="#153845"/>
-<circle cx="154" cy="112" r=".65" fill="#153845"/>
-<circle cx="157" cy="112" r=".65" fill="#153845"/>
+<path d="M110 117V97H76V95M110 114H59V121H31M110 97H126V45M183 154H209L213 152H297M220 152L239 162" fill="none" stroke="#006f59" stroke-width="1.6" stroke-dasharray="1.8 1.7"/>
+<path d="M110 105.5V110.5" fill="none" stroke="#fbf8ef" stroke-width="4.2" stroke-dasharray=".5 .5"/>
+<path d="M129.5 44V36" fill="none" stroke="#fbf8ef" stroke-width="5.2" stroke-dasharray=".9 .7"/>
+<path d="M126.65 50V94" fill="none" stroke="#153845" stroke-width="0.65" stroke-dasharray=".7 3"/>
+<path d="M132.35 50V94" fill="none" stroke="#153845" stroke-width="0.65" stroke-dasharray=".7 3"/>
+<path d="M108,181 114,181 102,262 96,262Z" fill="#153845" opacity=".25" transform="translate(1 -2)"/>
+<path d="M108,181 114,181 102,262 96,262Z" fill="#eff7db" stroke="#006f59" stroke-width=".8"/>
+<circle cx="52" cy="98" r=".65" fill="#153845"/>
+<circle cx="52" cy="100" r=".65" fill="#153845"/>
+<circle cx="52" cy="102" r=".65" fill="#153845"/>
+<circle cx="52" cy="104" r=".65" fill="#153845"/>
+<circle cx="52" cy="112" r=".65" fill="#153845"/>
+<circle cx="52" cy="114" r=".65" fill="#153845"/>
+<circle cx="52" cy="116" r=".65" fill="#153845"/>
+<circle cx="52" cy="118" r=".65" fill="#153845"/>
+<circle cx="56" cy="99" r=".65" fill="#153845"/>
+<circle cx="59" cy="99" r=".65" fill="#153845"/>
+<circle cx="62" cy="99" r=".65" fill="#153845"/>
+<circle cx="65" cy="99" r=".65" fill="#153845"/>
+<circle cx="68" cy="99" r=".65" fill="#153845"/>
+<circle cx="71" cy="99" r=".65" fill="#153845"/>
+<circle cx="74" cy="99" r=".65" fill="#153845"/>
+<circle cx="77" cy="99" r=".65" fill="#153845"/>
+<circle cx="80" cy="99" r=".65" fill="#153845"/>
+<circle cx="83" cy="99" r=".65" fill="#153845"/>
+<circle cx="86" cy="99" r=".65" fill="#153845"/>
+<circle cx="89" cy="99" r=".65" fill="#153845"/>
+<circle cx="92" cy="99" r=".65" fill="#153845"/>
+<circle cx="95" cy="99" r=".65" fill="#153845"/>
+<circle cx="98" cy="99" r=".65" fill="#153845"/>
+<circle cx="101" cy="99" r=".65" fill="#153845"/>
+<circle cx="104" cy="99" r=".65" fill="#153845"/>
+<circle cx="107" cy="99" r=".65" fill="#153845"/>
+<circle cx="110" cy="99" r=".65" fill="#153845"/>
+<circle cx="113" cy="99" r=".65" fill="#153845"/>
+<circle cx="116" cy="99" r=".65" fill="#153845"/>
+<circle cx="119" cy="99" r=".65" fill="#153845"/>
+<circle cx="122" cy="99" r=".65" fill="#153845"/>
+<circle cx="56" cy="112" r=".65" fill="#153845"/>
+<circle cx="59" cy="112" r=".65" fill="#153845"/>
+<circle cx="62" cy="112" r=".65" fill="#153845"/>
+<circle cx="65" cy="112" r=".65" fill="#153845"/>
+<circle cx="68" cy="112" r=".65" fill="#153845"/>
+<circle cx="71" cy="112" r=".65" fill="#153845"/>
+<circle cx="74" cy="112" r=".65" fill="#153845"/>
+<circle cx="77" cy="112" r=".65" fill="#153845"/>
+<circle cx="80" cy="112" r=".65" fill="#153845"/>
+<circle cx="83" cy="112" r=".65" fill="#153845"/>
+<circle cx="86" cy="112" r=".65" fill="#153845"/>
+<circle cx="89" cy="112" r=".65" fill="#153845"/>
+<circle cx="92" cy="112" r=".65" fill="#153845"/>
+<circle cx="95" cy="112" r=".65" fill="#153845"/>
+<circle cx="98" cy="112" r=".65" fill="#153845"/>
+<circle cx="101" cy="112" r=".65" fill="#153845"/>
+<circle cx="104" cy="112" r=".65" fill="#153845"/>
+<circle cx="107" cy="112" r=".65" fill="#153845"/>
+<circle cx="110" cy="112" r=".65" fill="#153845"/>
+<circle cx="113" cy="112" r=".65" fill="#153845"/>
+<circle cx="116" cy="112" r=".65" fill="#153845"/>
+<circle cx="119" cy="112" r=".65" fill="#153845"/>
+<circle cx="122" cy="112" r=".65" fill="#153845"/>
+<circle cx="125" cy="112" r=".65" fill="#153845"/>
+<circle cx="128" cy="112" r=".65" fill="#153845"/>
+<circle cx="131" cy="112" r=".65" fill="#153845"/>
 <circle cx="218.5" cy="239" r=".65" fill="#153845"/>
 <circle cx="229.5" cy="252.8" r=".65" fill="#153845"/>
 <circle cx="298" cy="239" r=".65" fill="#153845"/>
 <circle cx="316" cy="252" r=".65" fill="#153845"/>
 </g></defs><g id="walk">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-walk" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
-<g clip-path="url(#station-crop)"><use xlink:href="#plot-walk" transform="translate(802 737) scale(2.5 -2.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-walk" transform="translate(802 782) scale(2.5 -2.5)"/></g>
+<g transform="translate(1119.5 267.0) rotate(-90)"><rect x="-61.0" y="-11" width="122" height="22" rx="3" fill="#fbf8ef"/>
+<text x="0" y="5" font-size="13" fill="#006f59" font-weight="700" text-anchor="middle" letter-spacing="1">NORTH PLAZA</text>
+</g>
+</g>
+<g class="walk-pin">
+<text x="1064.5" y="232.25" font-size="11" fill="#006f59" font-weight="700" text-anchor="middle" transform="rotate(81.57303097851933 1064.5 228.25)" letter-spacing="1">FOOTBRIDGE</text>
 </g>
 <defs><g id="plot-drive">
 <path d="M-5.25 160L-6.5 184V543.25A7 7 0 0 1 -13.5 550.25H-43.25A7 7 0 0 1 -50.25 543.25V116.75A7 7 0 0 1 -43.25 109.75H-9.25A11 11 0 0 0 1.75 98.75V80L5.25 25V-12" fill="none" stroke="#fbf8ef" stroke-width="3.4" />
 <path d="M-5.25 160L-6.5 184V543.25A7 7 0 0 1 -13.5 550.25H-43.25A7 7 0 0 1 -50.25 543.25V116.75A7 7 0 0 1 -43.25 109.75H-9.25A11 11 0 0 0 1.75 98.75V80L5.25 25V-12" fill="none" stroke="#b12058" stroke-width="1.95" />
-<path d="M-5.25,-65 -5.25,183 -5.32125,183.996 -5.53355,184.972 -5.88258,185.908 -6.36123,186.784 -6.95975,187.584 -7.66597,188.29 -8.46551,188.889 -9.34209,189.367 -10.2779,189.716 -11.2538,189.929 -12.25,190 -43,190 -43.9962,189.929 -44.9721,189.716 -45.9079,189.367 -46.7845,188.889 -47.584,188.29 -48.2903,187.584 -48.8888,186.784 -49.3674,185.908 -49.7165,184.972 -49.9288,183.996 -50,183 -50,117 -49.9288,116.004 -49.7165,115.028 -49.3674,114.092 -48.8888,113.216 -48.2903,112.416 -47.584,111.71 -46.7845,111.111 -45.9079,110.633 -44.9721,110.284 -43.9962,110.071 -43,110 60,110 60.9802,109.952 61.9509,109.808 62.9029,109.569 63.8268,109.239 64.714,108.819 65.5557,108.315 66.3439,107.73 67.0711,107.071 67.7301,106.344 68.3147,105.556 68.8192,104.714 69.2388,103.827 69.5694,102.903 69.8079,101.951 69.9518,100.98 70,100 70,8 69.9518,7.01983 69.8079,6.0491 69.5694,5.09715 69.2388,4.17317 68.8192,3.28603 68.3147,2.4443 67.7301,1.65607 67.0711,0.92893 66.3439,0.2699 65.5557,-0.3147 64.714,-0.81921 63.8268,-1.2388 62.9029,-1.5694 61.9509,-1.80785 60.9802,-1.95185 60,-2 12.25,-2 11.2538,-2.07125 10.2779,-2.28355 9.34209,-2.63258 8.46551,-3.11123 7.66597,-3.70975 6.95975,-4.41597 6.36123,-5.21551 5.88258,-6.09209 5.53355,-7.02787 5.32125,-8.0038 5.25,-9 5.25,-65" fill="none" stroke="#fbf8ef" stroke-width="4.05" />
-<path d="M-5.25,-65 -5.25,183 -5.32125,183.996 -5.53355,184.972 -5.88258,185.908 -6.36123,186.784 -6.95975,187.584 -7.66597,188.29 -8.46551,188.889 -9.34209,189.367 -10.2779,189.716 -11.2538,189.929 -12.25,190 -43,190 -43.9962,189.929 -44.9721,189.716 -45.9079,189.367 -46.7845,188.889 -47.584,188.29 -48.2903,187.584 -48.8888,186.784 -49.3674,185.908 -49.7165,184.972 -49.9288,183.996 -50,183 -50,117 -49.9288,116.004 -49.7165,115.028 -49.3674,114.092 -48.8888,113.216 -48.2903,112.416 -47.584,111.71 -46.7845,111.111 -45.9079,110.633 -44.9721,110.284 -43.9962,110.071 -43,110 60,110 60.9802,109.952 61.9509,109.808 62.9029,109.569 63.8268,109.239 64.714,108.819 65.5557,108.315 66.3439,107.73 67.0711,107.071 67.7301,106.344 68.3147,105.556 68.8192,104.714 69.2388,103.827 69.5694,102.903 69.8079,101.951 69.9518,100.98 70,100 70,8 69.9518,7.01983 69.8079,6.0491 69.5694,5.09715 69.2388,4.17317 68.8192,3.28603 68.3147,2.4443 67.7301,1.65607 67.0711,0.92893 66.3439,0.2699 65.5557,-0.3147 64.714,-0.81921 63.8268,-1.2388 62.9029,-1.5694 61.9509,-1.80785 60.9802,-1.95185 60,-2 12.25,-2 11.2538,-2.07125 10.2779,-2.28355 9.34209,-2.63258 8.46551,-3.11123 7.66597,-3.70975 6.95975,-4.41597 6.36123,-5.21551 5.88258,-6.09209 5.53355,-7.02787 5.32125,-8.0038 5.25,-9 5.25,-65" fill="none" stroke="#204ebf" stroke-width="2.6" />
+<path d="M-5.25,-65 -5.25,183 -5.32125,183.996 -5.53355,184.972 -5.88258,185.908 -6.36123,186.784 -6.95975,187.584 -7.66597,188.29 -8.46551,188.889 -9.34209,189.367 -10.2779,189.716 -11.2538,189.929 -12.25,190 -43,190 -43.9962,189.929 -44.9721,189.716 -45.9079,189.367 -46.7845,188.889 -47.584,188.29 -48.2903,187.584 -48.8888,186.784 -49.3674,185.908 -49.7165,184.972 -49.9288,183.996 -50,183 -50,117 -49.9288,116.004 -49.7165,115.028 -49.3674,114.092 -48.8888,113.216 -48.2903,112.416 -47.584,111.71 -46.7845,111.111 -45.9079,110.633 -44.9721,110.284 -43.9962,110.071 -43,110 34,110 34.9802,109.952 35.9509,109.808 36.9029,109.569 37.8268,109.239 38.714,108.819 39.5557,108.315 40.3439,107.73 41.0711,107.071 41.7301,106.344 42.3147,105.556 42.8192,104.714 43.2388,103.827 43.5694,102.903 43.8079,101.951 43.9519,100.98 44,100 44,42 43.9519,41.0198 43.8079,40.0491 43.5694,39.0971 43.2388,38.1732 42.8192,37.286 42.3147,36.4443 41.7301,35.6561 41.0711,34.9289 40.3439,34.2699 39.5557,33.6853 38.714,33.1808 37.8268,32.7612 36.9029,32.4306 35.9509,32.1921 34.9802,32.0481 34,32 12.25,32 11.2538,31.9288 10.2779,31.7164 9.34209,31.3674 8.46551,30.8888 7.66597,30.2903 6.95975,29.584 6.36123,28.7845 5.88258,27.9079 5.53355,26.9721 5.32125,25.9962 5.25,25 5.25,-65" fill="none" stroke="#fbf8ef" stroke-width="4.05" />
+<path d="M-5.25,-65 -5.25,183 -5.32125,183.996 -5.53355,184.972 -5.88258,185.908 -6.36123,186.784 -6.95975,187.584 -7.66597,188.29 -8.46551,188.889 -9.34209,189.367 -10.2779,189.716 -11.2538,189.929 -12.25,190 -43,190 -43.9962,189.929 -44.9721,189.716 -45.9079,189.367 -46.7845,188.889 -47.584,188.29 -48.2903,187.584 -48.8888,186.784 -49.3674,185.908 -49.7165,184.972 -49.9288,183.996 -50,183 -50,117 -49.9288,116.004 -49.7165,115.028 -49.3674,114.092 -48.8888,113.216 -48.2903,112.416 -47.584,111.71 -46.7845,111.111 -45.9079,110.633 -44.9721,110.284 -43.9962,110.071 -43,110 34,110 34.9802,109.952 35.9509,109.808 36.9029,109.569 37.8268,109.239 38.714,108.819 39.5557,108.315 40.3439,107.73 41.0711,107.071 41.7301,106.344 42.3147,105.556 42.8192,104.714 43.2388,103.827 43.5694,102.903 43.8079,101.951 43.9519,100.98 44,100 44,42 43.9519,41.0198 43.8079,40.0491 43.5694,39.0971 43.2388,38.1732 42.8192,37.286 42.3147,36.4443 41.7301,35.6561 41.0711,34.9289 40.3439,34.2699 39.5557,33.6853 38.714,33.1808 37.8268,32.7612 36.9029,32.4306 35.9509,32.1921 34.9802,32.0481 34,32 12.25,32 11.2538,31.9288 10.2779,31.7164 9.34209,31.3674 8.46551,30.8888 7.66597,30.2903 6.95975,29.584 6.36123,28.7845 5.88258,27.9079 5.53355,26.9721 5.32125,25.9962 5.25,25 5.25,-65" fill="none" stroke="#204ebf" stroke-width="2.6" />
 <path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#b12058" stroke="#fbf8ef" stroke-width=".6" transform="translate(-6.5 275) rotate(90)"/>
 <path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#b12058" stroke="#fbf8ef" stroke-width=".6" transform="translate(-6.5 480) rotate(90)"/>
 <path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#b12058" stroke="#fbf8ef" stroke-width=".6" transform="translate(-34 550.25) rotate(180)"/>
 <path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#b12058" stroke="#fbf8ef" stroke-width=".6" transform="translate(-50.25 370) rotate(-90)"/>
 <path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#b12058" stroke="#fbf8ef" stroke-width=".6" transform="translate(-50.25 227) rotate(-90)"/>
 <path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#b12058" stroke="#fbf8ef" stroke-width=".6" transform="translate(1.75 90) rotate(-90)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-5.25 -25) rotate(90)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-5.25 77) rotate(90)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-5.25 160) rotate(90)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-30 190) rotate(180)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-50 130) rotate(-90)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-24 110) rotate(0)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(26 110) rotate(0)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(70 60) rotate(-90)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(31 -2) rotate(180)"/>
-<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(5.25 -34) rotate(-90)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-5.25 -25.0) rotate(90.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-5.25 77.0) rotate(90.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-5.25 160.0) rotate(90.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-30.10484 190.0) rotate(180.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-50.0 130.0) rotate(-90.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(-24.0 110.0) rotate(0.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(12.0 110.0) rotate(0.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(44.0 75.0) rotate(-90.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(25.10227 32.0) rotate(180.0)"/>
+<path d="M5 0L-4 3.7 -2 0 -4-3.7Z" fill="#204ebf" stroke="#fbf8ef" stroke-width=".6" transform="translate(5.25 -34.0) rotate(-90.0)"/>
 </g></defs><g id="drive">
 <g clip-path="url(#district-crop)"><use xlink:href="#plot-drive" transform="translate(228 1012) scale(1.5 -1.5)"/></g>
-<g clip-path="url(#station-crop)"><use xlink:href="#plot-drive" transform="translate(802 737) scale(2.5 -2.5)"/></g>
+<g clip-path="url(#station-crop)"><use xlink:href="#plot-drive" transform="translate(802 782) scale(2.5 -2.5)"/></g>
 </g>
 <path d="M48 112H378V586H726V1120H48ZM782 112H1632V792H782Z" fill="none" stroke="#9aa9a5" stroke-width="1" />
 <g transform="translate(258 438) rotate(-90)"><rect x="-54.0" y="-11" width="108" height="22" rx="3" fill="#fbf8ef"/>
@@ -603,56 +636,56 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <g transform="translate(313 1051) rotate(0)"><rect x="-65.0" y="-11" width="130" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">MANSEIBASHI</text>
 </g>
-<g transform="translate(1583 578) rotate(-90)"><rect x="-59.0" y="-11" width="118" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(1582.0 624.5) rotate(-90)"><rect x="-59.0" y="-11" width="118" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">SHOWA-DORI</text>
 </g>
-<g transform="translate(840 575) rotate(-90)"><rect x="-54.0" y="-11" width="108" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(839.5 619.5) rotate(-90)"><rect x="-54.0" y="-11" width="108" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">CHUO-DORI</text>
 </g>
 <g class="fronts">
-<g transform="translate(624 716) rotate(-90)"><rect x="-46.0" y="-11" width="92" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(624.0 716.5) rotate(-90)"><rect x="-50.0" y="-11" width="100" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">YODOBASHI</text>
 </g>
-<g transform="translate(421 818) rotate(0)"><rect x="-18.5" y="-11" width="37" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(402.0 818.5) rotate(0)"><rect x="-18.5" y="-11" width="37" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">JR</text>
 </g>
-<g transform="translate(921 406) rotate(0)"><rect x="-66.5" y="-11" width="133" height="22" rx="3" fill="#fbf8ef"/>
-<text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">RADIO CENTER</text>
+<g transform="translate(890.75 457.0) rotate(0)"><rect x="-53.5" y="-11" width="107" height="22" rx="3" fill="#fbf8ef"/>
+<text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">Radio Center</text>
 </g>
-<g transform="translate(1082 609) rotate(0)"><rect x="-57.0" y="-11" width="114" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(1023.25 638.25) rotate(0)"><rect x="-57.0" y="-11" width="114" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">CARD ALLEY</text>
 </g>
-<g transform="translate(1228 525) rotate(-90)"><rect x="-67.5" y="-11" width="135" height="22" rx="3" fill="#fbf8ef"/>
+<g transform="translate(1195.75 584.5) rotate(-90)"><rect x="-67.5" y="-11" width="135" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">SHOPS BELOW</text>
 </g>
-<text x="1460" y="243" font-size="23" fill="#153845" font-weight="700" text-anchor="middle" >Yodobashi</text>
-<text x="1460" y="267" font-size="14" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="3">AKIBA</text>
-<text x="1339" y="247" font-size="13" fill="#fbf8ef" font-weight="700" text-anchor="middle" transform="rotate(-90 1339 247)">BUS</text>
-<g transform="translate(1280 316) rotate(-90)"><rect x="-24.0" y="-11" width="48" height="22" rx="3" fill="#fbf8ef"/>
+<text x="1462.0" y="287.5" font-size="23" fill="#153845" font-weight="700" text-anchor="middle" >Yodobashi</text>
+<text x="1462.0" y="311.5" font-size="14" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="3">AKIBA</text>
+<text x="1334.5" y="298.25" font-size="13" fill="#fbf8ef" font-weight="700" text-anchor="middle" transform="rotate(-90 1334.5 293.25)">BUS</text>
+<g transform="translate(1279.5 362.0) rotate(-90)"><rect x="-24.0" y="-11" width="48" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#153845" font-weight="700" text-anchor="middle" letter-spacing="1">TAXI</text>
 </g>
-<text x="1064" y="417" font-size="20" fill="#153845" font-weight="700" text-anchor="middle" >atré</text>
-<text x="1157" y="417" font-size="21" fill="#fbf8ef" font-weight="700" text-anchor="middle" >JR</text>
-<text x="1038" y="529" font-size="17" fill="#153845" font-weight="700" text-anchor="middle" >Radio</text>
-<text x="1038" y="550" font-size="17" fill="#153845" font-weight="700" text-anchor="middle" >Kaikan</text>
-<text x="1105" y="548" font-size="16" fill="#153845" font-weight="700" text-anchor="middle" transform="rotate(-90 1105 543)">Sofmap</text>
-<text x="1155" y="548" font-size="16" fill="#153845" font-weight="700" text-anchor="middle" transform="rotate(-90 1155 543)">namco</text>
+<text x="1000.75" y="464.5" font-size="20" fill="#153845" font-weight="700" text-anchor="middle" >atré</text>
+<text x="1093.25" y="464.5" font-size="21" fill="#fbf8ef" font-weight="700" text-anchor="middle" >JR</text>
+<text x="973.25" y="574.5" font-size="17" fill="#153845" font-weight="700" text-anchor="middle" >Radio</text>
+<text x="973.25" y="595.5" font-size="17" fill="#153845" font-weight="700" text-anchor="middle" >Kaikan</text>
+<text x="1039.5" y="592.0" font-size="16" fill="#153845" font-weight="700" text-anchor="middle" transform="rotate(-90 1039.5 587.0)">Sofmap</text>
+<text x="1089.5" y="592.0" font-size="16" fill="#153845" font-weight="700" text-anchor="middle" transform="rotate(-90 1089.5 587.0)">namco</text>
 </g><g class="drive-pin">
 <g transform="translate(123 435) rotate(-90)"><rect x="-65.0" y="-11" width="130" height="22" rx="3" fill="#fbf8ef"/>
 <text x="0" y="5" font-size="13" fill="#b12058" font-weight="700" text-anchor="middle" letter-spacing="1">WEST RETURN</text>
 </g>
 </g>
 <g class="walk-pin">
-<circle cx="1139.5" cy="444" r="16" fill="#006f59" stroke="#fbf8ef" stroke-width="2"/>
-<text x="1139.5" y="450" font-size="17" fill="#fbf8ef" font-weight="700" text-anchor="middle" >A</text>
+<circle cx="1077.0" cy="489.5" r="16" fill="#006f59" stroke="#fbf8ef" stroke-width="2"/>
+<text x="1077.0" y="495.5" font-size="17" fill="#fbf8ef" font-weight="700" text-anchor="middle" >A</text>
 </g>
 <g class="drive-pin">
 <circle cx="220" cy="1101" r="16" fill="#204ebf" stroke="#fbf8ef" stroke-width="2"/>
 <text x="220" y="1107" font-size="17" fill="#fbf8ef" font-weight="700" text-anchor="middle" >B</text>
 </g>
 <g class="drive-pin">
-<circle cx="912" cy="462" r="16" fill="#204ebf" stroke="#fbf8ef" stroke-width="2"/>
-<text x="912" y="468" font-size="17" fill="#fbf8ef" font-weight="700" text-anchor="middle" >C</text>
+<circle cx="867.0" cy="507.0" r="16" fill="#204ebf" stroke="#fbf8ef" stroke-width="2"/>
+<text x="867.0" y="513.0" font-size="17" fill="#fbf8ef" font-weight="700" text-anchor="middle" >C</text>
 </g>
 <g class="drive-pin">
 <circle cx="201" cy="187" r="16" fill="#b12058" stroke="#fbf8ef" stroke-width="2"/>
@@ -661,7 +694,7 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <text x="410" y="136" font-size="15" fill="#47636a" font-weight="700" text-anchor="start" letter-spacing="2">READ THE MAP</text>
 <path d="M410 153H726M410 319H726M410 526H726" fill="none" stroke="#c6cfc8" stroke-width="1.5" />
 <path d="M410 186h62" fill="none" stroke="#204ebf" stroke-width="5" />
-<text x="491" y="192" font-size="18" fill="#153845" font-weight="700" text-anchor="start" >Station drive  /  719 m</text>
+<text x="491" y="192" font-size="18" fill="#153845" font-weight="700" text-anchor="start" >Station drive  /  667 m</text>
 <path d="M410 235h62" fill="none" stroke="#b12058" stroke-width="3" />
 <text x="491" y="241" font-size="18" fill="#153845" font-weight="700" text-anchor="start" >Northern loop</text>
 <path d="M410 284h62" fill="none" stroke="#006f59" stroke-width="3" stroke-dasharray="6 4"/>
@@ -675,8 +708,8 @@ the shops below. The lane beside namco turns south and never crosses the railway
 <text x="491" y="448" font-size="18" fill="#153845" font-weight="700" text-anchor="start" >Service or shared lane</text>
 <path d="M410 488h62" fill="none" stroke="#956c58" stroke-width="21" />
 <text x="491" y="494" font-size="18" fill="#153845" font-weight="700" text-anchor="start" >Occupied rail bay</text>
-<text x="410" y="558" font-size="18" fill="#153845" font-weight="700" text-anchor="start" >Hide Rail to see the ground floor</text>
-<text x="410" y="582" font-size="18" fill="#47636a" font-weight="400" text-anchor="start" >under the tracks and expressway.</text>
+<text x="410" y="550" font-size="18" fill="#153845" font-weight="700" text-anchor="start" >Hide Rail to see the ground floor</text>
+<text x="410" y="573" font-size="18" fill="#47636a" font-weight="400" text-anchor="start" >under the tracks and expressway.</text>
 <circle cx="800" cy="847" r="16" fill="#204ebf" stroke="#fbf8ef" stroke-width="2"/>
 <text x="800" y="853" font-size="17" fill="#fbf8ef" font-weight="700" text-anchor="middle" >B</text>
 <text x="832" y="854" font-size="24" fill="#153845" font-weight="700" text-anchor="start" >From Manseibashi</text>
