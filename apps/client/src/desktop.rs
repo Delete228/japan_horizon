@@ -336,7 +336,7 @@ fn pilot_from_args(
         .into_iter()
         .find(|p| Some(std::ffi::OsStr::new(p.id())) == id.as_deref())
         .map(Some)
-        .ok_or("Expected --pilot with akihabara, haruna-a, haruna-b or haruna-b2")
+        .ok_or("Expected --pilot with akihabara, haruna-a, haruna-b, haruna-b2 or haruna-b2-wide")
 }
 
 pub fn run() {
@@ -369,6 +369,10 @@ mod tests {
         for pilot in simulation::Pilot::ALL {
             assert_eq!(parse(&["--pilot", pilot.id()]), Ok(Some(pilot)));
         }
+        assert_eq!(
+            parse(&["--pilot", "haruna-b2-wide"]),
+            Ok(Some(simulation::Pilot::HarunaB2Wide))
+        );
         assert!(parse(&["--pilot"]).is_err());
         assert!(parse(&["--pilot", "akihabara2"]).is_err());
     }

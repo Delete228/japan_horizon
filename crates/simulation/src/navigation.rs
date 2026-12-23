@@ -112,7 +112,7 @@ impl Network {
         let mut network = Self::default();
         if matches!(
             track.pilot,
-            Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2)
+            Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2 | Pilot::HarunaB2Wide)
         ) {
             // A pass has no turn-offs. A nearby switchback is never a junction.
             for (i, point) in track.points.iter().enumerate() {
@@ -271,7 +271,7 @@ impl Atlas {
                 let [[x, z], [u, v]] = city_bounds();
                 ([u - x + 40., v - z + 40.], [(x + u) * 0.5, (z + v) * 0.5])
             }
-            Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2) => {
+            Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2 | Pilot::HarunaB2Wide) => {
                 ([4500., 2550.], [2000., -1050.])
             }
             None => ([8800., 7000.], [-3700., -900.]),

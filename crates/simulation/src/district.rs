@@ -479,6 +479,24 @@ impl District {
                     kind: RoadKind::Pass,
                     shape: Shape::Lane,
                 });
+                // The paved strip takes precedence in wheel_surfaces. Sweep
+                // gravel inward from the outer rail, overlapping the shoulder
+                // so the existing tire blend also covers both tapers.
+                let extra = kind.apron(a.distance).max(kind.apron(b.distance));
+                if extra > 0. {
+                    let radius = 0.5 * extra + 0.5;
+                    let center = |p: Point| {
+                        let r = p.half_width + kind.apron(p.distance) - radius;
+                        [p.x + p.yaw.cos() * r, p.z + p.yaw.sin() * r]
+                    };
+                    roads.push(Road {
+                        a: center(a),
+                        b: center(b),
+                        half_width: radius,
+                        kind: RoadKind::Gravel,
+                        shape: Shape::Lane,
+                    });
+                }
             }
         }
         Self::from_roads(roads)
@@ -688,7 +706,9 @@ impl Simulation {
         if let Some(kind) = self.track.pilot {
             let stops: &[f32] = match kind {
                 crate::Pilot::Akihabara => &[170., 385., 465., 500., 610.],
-                crate::Pilot::HarunaB2 => &[592., 1682., 2082., 2542., 3452., 5422.],
+                crate::Pilot::HarunaB2 | crate::Pilot::HarunaB2Wide => {
+                    &[592., 1682., 2082., 2542., crate::Pilot::TAKANE_M, 5422.]
+                }
                 crate::Pilot::HarunaA | crate::Pilot::HarunaB => {
                     &[1000., 2090., 2550., 3070., 4500., 5950.]
                 }

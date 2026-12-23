@@ -118,7 +118,7 @@ pub(super) fn resolve(
             let x = c.x + along * sin + across * cos;
             let z = c.z - along * cos + across * sin;
             let (p, d) = track.project(x, z, point.distance);
-            let depth = d.abs() - p.half_width;
+            let depth = d.abs() - track.edge_width(p, d);
             // In the overlap keep whichever surface extends farther. A
             // glancing entry then meets the side of the road, not the pad's
             // curved end behind it. Both solvers use this same normal at JOIN.
@@ -138,7 +138,10 @@ pub(super) fn resolve(
             }
             // Gradient of |offset| - half_width. One meter of centerline
             // spans a different distance at the inside and outside rails.
-            let slope = if track.pilot == Some(super::Pilot::HarunaB2) {
+            let slope = if matches!(
+                track.pilot,
+                Some(super::Pilot::HarunaB2 | super::Pilot::HarunaB2Wide)
+            ) {
                 track.b2_edge_slope(p, d)
             } else if track.pilot.is_some() {
                 0. // The two comparison passes have constant width.

@@ -9,7 +9,7 @@ pub(crate) fn samples(pilot: Pilot) -> Vec<Point> {
         Pilot::Akihabara => return station_drive(),
         Pilot::HarunaA => (original, Some("A")),
         Pilot::HarunaB => (original, Some("B")),
-        Pilot::HarunaB2 => (
+        Pilot::HarunaB2 | Pilot::HarunaB2Wide => (
             include_str!("../../../docs/proposals/kanto/pass/b2.csv"),
             None,
         ),
@@ -43,7 +43,13 @@ pub(crate) fn samples(pilot: Pilot) -> Vec<Point> {
                 pitch: (number() * 0.01).atan(),
                 // The drawing measures heading counterclockwise from east.
                 yaw: wrap((90. - number()).to_radians()),
-                half_width: if variant.is_some() { 4. } else { number() },
+                // The CSV includes the two 3.5 m lanes and paved shoulders.
+                // Keep this field symmetric and account for gravel separately.
+                half_width: match pilot {
+                    Pilot::HarunaB2Wide => number() + (Pilot::WIDE_LANE_M - 3.5),
+                    Pilot::HarunaB2 => number(),
+                    _ => 4.,
+                },
             })
         })
         .collect()
@@ -72,7 +78,41 @@ fn station_drive() -> Vec<Point> {
     points
 }
 
+impl Pilot {
+    pub const WIDE_LANE_M: f32 = 4.4;
+
+    // Follow the old timber fence at 10.8 m on the flat part of the
+    // terrace. Sample a smooth 24 m taper at the same 4 m knots as B2,
+    // then interpolate linearly so the mesh and contact normals agree.
+    pub(crate) fn apron(self, distance: f32) -> f32 {
+        if self != Self::HarunaB2Wide {
+            return 0.;
+        }
+        let run = 64. - (distance - Self::TAKANE_M).abs();
+        if run <= 0. {
+            return 0.;
+        }
+        let smooth = |u: f32| u * u * (3. - 2. * u);
+        let knot = (run / 4.).min(6.);
+        let a = knot.floor();
+        let t = knot - a;
+        4.9 * (smooth(a / 6.) + t * (smooth((a + 1.) / 6.) - smooth(a / 6.)))
+    }
+}
+
 impl Track {
+    /// Distance in meters to the contact face on a pass. Positive side
+    /// points right looking downhill, even when the car is climbing.
+    pub fn edge_width(&self, p: Point, side: f32) -> f32 {
+        if side > 0.
+            && let Some(kind) = self.pilot
+        {
+            p.half_width + kind.apron(p.distance)
+        } else {
+            p.half_width
+        }
+    }
+
     pub(crate) fn sample_pilot(&self, distance: f32) -> Point {
         let distance = distance.clamp(0., self.length);
         let i = self.points.partition_point(|p| p.distance < distance);
@@ -94,7 +134,7 @@ impl Track {
     }
 
     // Differentiate the same interpolated edge used for the B2 mesh.
-    // Width changes move both rails outward. The center chord also moves
+    // The right rail alone follows the apron. The center chord also moves
     // across the interpolated heading, in opposite senses for the two rails.
     pub(crate) fn b2_edge_slope(&self, p: Point, lateral: f32) -> f32 {
         if p.distance <= 0. || p.distance >= self.length {
@@ -106,7 +146,8 @@ impl Track {
         let (dx, dz) = (b.x - a.x, b.z - a.z);
         let ahead = dx * sin - dz * cos - lateral * wrap(b.yaw - a.yaw);
         let across = dx * cos + dz * sin;
-        (b.half_width - a.half_width + lateral.signum() * across) / ahead
+        (self.edge_width(b, lateral) - self.edge_width(a, lateral) + lateral.signum() * across)
+            / ahead
     }
 
     pub(crate) fn project_pilot(&self, x: f32, z: f32, previous: f32) -> (Point, f32) {
@@ -114,8 +155,11 @@ impl Track {
         // Stay on the current leg at crossings. A full search is only needed
         // after leaving the suggested drive or moving to a distant position.
         let squared = |p: &Point| (p.x - x).powi(2) + (p.z - z).powi(2);
-        const LOCAL_RADIUS_SQUARED: f32 = 7. * 7.;
-        if squared(&point) > LOCAL_RADIUS_SQUARED {
+        // At Takane the outer rail is 10.8 m away. Include the nose
+        // and a tick of travel without broadening the city crossing test.
+        let wide = self.pilot == Some(Pilot::HarunaB2Wide);
+        let local_radius_squared = if wide { 15. * 15. } else { 7. * 7. };
+        if squared(&point) > local_radius_squared {
             point = *self
                 .points
                 .iter()
@@ -124,12 +168,12 @@ impl Track {
         }
         // Follow the interpolated road normal. Using the nearest chord alone
         // would make a car beside the outer rail pause at every chord joint.
-        for _ in 0..5 {
+        for _ in 0..if wide { 8 } else { 5 } {
             let (s, c) = point.yaw.sin_cos();
             let advance = (x - point.x) * s - (z - point.z) * c;
             // Off the drive, stay at the nearest guide sample. A normal
             // projection beyond a tight city bend's radius can diverge.
-            if advance.abs() < 0.00025 || squared(&point) > LOCAL_RADIUS_SQUARED {
+            if advance.abs() < 0.00025 || squared(&point) > local_radius_squared {
                 break;
             }
             point = self.sample_pilot(point.distance + advance);
@@ -231,3 +275,6 @@ mod tests {
         assert!(t.points.iter().any(|p| p.half_width < 4.));
     }
 }
+
+#[cfg(test)]
+mod haruna_wide;

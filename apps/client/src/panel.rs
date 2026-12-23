@@ -101,6 +101,7 @@ pub(super) fn publish(sim: &Simulation, stats: &Stats, now: Instant) -> bool {
             Some(Pilot::HarunaA) => 18.,
             Some(Pilot::HarunaB) => 19.,
             Some(Pilot::HarunaB2) => 20.,
+            Some(Pilot::HarunaB2Wide) => 21.,
             None => sim.road_kind().map_or(0., |kind| f32::from(palette(kind))),
         },
         // Dashboard menu snapshot. Row is one-based (zero shows the map).
@@ -209,9 +210,16 @@ fn map_path(track: &Track) -> Vec<f32> {
     } else {
         let count = track.points.len() as f32;
         path.push(if track.pilot.is_some() { -count } else { count });
-        for p in &track.points {
+        for &p in &track.points {
             let (s, c) = p.yaw.sin_cos();
-            path.extend([p.x, p.z, p.half_width * c, p.half_width * s, p.y]);
+            // The canvas reconstructs both edges as midpoint ± offset.
+            // Shift only the strip midpoint at a one-sided pullout. The
+            // player and route still use the original world coordinates.
+            let left = track.edge_width(p, -1.);
+            let right = track.edge_width(p, 1.);
+            let shift = (right - left) * 0.5;
+            let half = (right + left) * 0.5;
+            path.extend([p.x + shift * c, p.z + shift * s, half * c, half * s, p.y]);
         }
         if track.pilot.is_some() {
             return path;
@@ -337,5 +345,29 @@ fn city_features(path: &mut Vec<f32>) {
     for pair in city.drive.windows(2) {
         let [[x, n], [u, v]] = [pair[0], pair[1]];
         path.extend([-8., 0., x, -n, u, -v]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn haruna_wide_panel_reconstructs_both_rails_in_world_meters() {
+        let track = Track::pilot(Pilot::HarunaB2Wide);
+        let path = map_path(&track);
+        assert_eq!(path[0], -(track.points.len() as f32));
+        assert_eq!(path.len(), 1 + track.points.len() * 5);
+        for (&p, record) in track.points.iter().zip(path[1..].chunks_exact(5)) {
+            let (s, c) = p.yaw.sin_cos();
+            assert_eq!(record[4], p.y);
+            for side in [-1., 1.] {
+                // Decode the five-float strip as Dashboard.buildMap does.
+                let x = record[0] + side * record[2];
+                let z = record[1] + side * record[3];
+                let offset = side * track.edge_width(p, side);
+                assert!((x - p.x - c * offset).hypot(z - p.z - s * offset) < 0.001);
+            }
+        }
     }
 }

@@ -193,12 +193,12 @@ public final class DriveActivity extends NativeActivity implements DisplayManage
         private static final int[] ROAD = {
             0xffb4cce0, 0xffffca62, 0xff44ddda, 0xffbdabf7, 0xff87c995, 0xffd69061, 0xfff09cb5,
             0xff66b9b6, 0xffb4895e, 0xffff719d, 0xffffd46b, 0xff69dbff, 0xffb9dd77, 0xffe69259,
-            0xffc2a2ff, 0xffcedfff, 0xffffcc83, MINT, 0xffc2a2ff, 0xffc2a2ff, 0xffffb26b
+            0xffc2a2ff, 0xffcedfff, 0xffffcc83, MINT, 0xffc2a2ff, 0xffc2a2ff, 0xffffb26b, 0xffffb26b
         };
         private static final String[] AREA = {
             "CIRCUIT", "MILE", "ELECTRIC", "OLD TOWN", "RURAL", "GRAVEL", "HILL", "PROVING GROUND",
             "GRAVEL PAD", "ARCADE", "TEMPLE", "HARBOR", "FIELDS", "TRAIL", "PASS", "SUMMIT", "BEACH",
-            "AKIHABARA", "HARUNA A", "HARUNA B", "HARUNA B2"
+            "AKIHABARA", "HARUNA A", "HARUNA B", "HARUNA B2", "HARUNA B2 WIDE"
         };
         private static final float START = -310f, FINISH = -1919f;
         private static final class Street {

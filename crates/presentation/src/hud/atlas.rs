@@ -140,7 +140,7 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
     let city = atlas.pilot == Some(Pilot::Akihabara);
     let pass = matches!(
         atlas.pilot,
-        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2)
+        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2 | Pilot::HarunaB2Wide)
     );
     let at = |x: f32, y: f32| [x * s, y * s, 0.];
     let map = |x, z| view.point([x, z]);
@@ -162,7 +162,7 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
             (2., "2 M"),
             (1., "1 M"),
         ],
-        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2) => [
+        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2 | Pilot::HarunaB2Wide) => [
             (500., "500 M"),
             (250., "250 M"),
             (100., "100 M"),
@@ -247,7 +247,7 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
         Some(([(x + u) * 0.5, -(n + v) * 0.5], zoom, name, side, LANDMARK))
     });
     let points = &sim.track.points;
-    let finish = if atlas.pilot == Some(Pilot::HarunaB2) {
+    let finish = if matches!(atlas.pilot, Some(Pilot::HarunaB2 | Pilot::HarunaB2Wide)) {
         "750 M"
     } else {
         "753 M"
@@ -258,7 +258,13 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
             let p = p.filter(|_| pass)?;
             Some(([p.x, p.z], 1., name, side, LANDMARK))
         });
-    for (world, min_zoom, name, side, tint) in bay.chain(shops).chain(ends) {
+    let lookout = (atlas.pilot == Some(Pilot::HarunaB2Wide)).then(|| {
+        let p = sim.track.sample(Pilot::TAKANE_M);
+        let (s, c) = p.yaw.sin_cos();
+        let r = sim.track.edge_width(p, 1.);
+        ([p.x + c * r, p.z + s * r], 1., "TAKANE", 1., LANDMARK)
+    });
+    for (world, min_zoom, name, side, tint) in bay.chain(shops).chain(ends).chain(lookout) {
         if atlas.zoom < min_zoom || (name == "AKIHABARA" && atlas.zoom > 2.) {
             continue;
         }
@@ -393,10 +399,12 @@ pub(super) fn draw(m: &mut Mesh, w: f32, h: f32, s: f32, sim: &Simulation) {
         Some(Pilot::HarunaA) => "HARUNA A",
         Some(Pilot::HarunaB) => "HARUNA B",
         Some(Pilot::HarunaB2) => "HARUNA B2",
+        Some(Pilot::HarunaB2Wide) => "HARUNA B2 WIDE",
         None => "TOKYO BAY",
     };
     label(m, title, at(46., 21.), 4.5 * s, 1., ICE);
-    label(m, "WORLD MAP", at(230., 25.), 3. * s, 1., MINT);
+    let caption_x = 230_f32.max(46. + title.len() as f32 * 18. + 22.);
+    label(m, "WORLD MAP", at(caption_x, 25.), 3. * s, 1., MINT);
     let mag = ["1X", "2X", "4X", "8X", "16X", "32X"][level];
     label(m, mag, at(w * 0.5 - 168., 25.), 3. * s, 1., ICE);
     label(m, caption, at(w * 0.5 - 104., 25.), 3. * s, 1., ICE);
@@ -478,12 +486,7 @@ mod tests {
         let mut m = Mesh::default();
         let color = |n: u32| [16, 8, 0].map(|shift| ((n >> shift) & 255) as f32 / 255.);
         let has = |m: &Mesh, tint| m.verts.iter().any(|v| v.color == color(tint));
-        for pilot in [
-            Pilot::Akihabara,
-            Pilot::HarunaA,
-            Pilot::HarunaB,
-            Pilot::HarunaB2,
-        ] {
+        for pilot in Pilot::ALL {
             let city = pilot == Pilot::Akihabara;
             let mut sim = Simulation::with_pilot(pilot);
             sim.atlas.open = true;
@@ -524,12 +527,7 @@ mod tests {
     #[test]
     fn rotating_pilot_instruments_stay_inside_their_panel() {
         let mut m = Mesh::default();
-        for pilot in [
-            Pilot::Akihabara,
-            Pilot::HarunaA,
-            Pilot::HarunaB,
-            Pilot::HarunaB2,
-        ] {
+        for pilot in Pilot::ALL {
             let mut sim = Simulation::with_pilot(pilot);
             for p in sim.track.points.iter().step_by(13) {
                 (sim.car.x, sim.car.z, sim.car.yaw) = (p.x, p.z, p.yaw);
@@ -545,7 +543,12 @@ mod tests {
 
     #[test]
     fn pass_roads_share_edges_without_a_finish_to_start_shortcut() {
-        for kind in [Pilot::HarunaA, Pilot::HarunaB, Pilot::HarunaB2] {
+        for kind in [
+            Pilot::HarunaA,
+            Pilot::HarunaB,
+            Pilot::HarunaB2,
+            Pilot::HarunaB2Wide,
+        ] {
             let sim = Simulation::with_pilot(kind);
             let mut edges = Vec::new();
             geography(
@@ -560,6 +563,13 @@ mod tests {
             for pair in edges.windows(2) {
                 assert_eq!(pair[0][2], pair[1][1]);
                 assert_eq!(pair[0][3], pair[1][0]);
+            }
+            for (quad, &p) in edges.iter().zip(&sim.track.points) {
+                let (s, c) = p.yaw.sin_cos();
+                for (side, [x, z]) in [(-1., quad[0]), (1., quad[1])] {
+                    let offset = side * sim.track.edge_width(p, side);
+                    assert!((x - p.x - c * offset).hypot(z - p.z - s * offset) < 0.001);
+                }
             }
         }
     }

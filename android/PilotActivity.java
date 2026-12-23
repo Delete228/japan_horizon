@@ -4,6 +4,7 @@ package org.japanhorizon.engine;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.SpannableString;
@@ -25,7 +26,7 @@ public final class PilotActivity extends Activity {
         {android.R.attr.state_pressed}, {android.R.attr.state_selected}, {}
     };
 
-    private final Button[] choices = new Button[4];
+    private final Button[] choices = new Button[5];
     private int current;
     private boolean opening, hatHeld;
 
@@ -45,6 +46,7 @@ public final class PilotActivity extends Activity {
         route(list, 1, "haruna-a", "Haruna A", "6.73 km    ·    Three evenly matched hairpins");
         route(list, 2, "haruna-b", "Haruna B", "6.73 km    ·    A tighter second hairpin");
         route(list, 3, "haruna-b2", "Haruna B2", "6.20 km    ·    Shorter descent with variable shoulders");
+        route(list, 4, "haruna-b2-wide", "Haruna B2 Wide", "6.20 km    ·    4.4 m lanes and the Takane pullout");
         list.addView(label("D-pad  Choose     ·     A  Drive     ·     Tap a route", 14, TEXT));
         setContentView(screen);
         choose(saved == null ? 0 : saved.getInt("route"));
@@ -111,7 +113,12 @@ public final class PilotActivity extends Activity {
 
     private void choose(int index) {
         select(Math.floorMod(index, choices.length));
-        choices[current].requestFocus();
+        Button button = choices[current];
+        // The fifth choice can be below the fold. A joystick hat may
+        // leave Android in touch mode, where requestFocus() can fail.
+        if (!button.requestFocus()) {
+            button.requestRectangleOnScreen(new Rect(0, 0, button.getWidth(), button.getHeight()));
+        }
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {

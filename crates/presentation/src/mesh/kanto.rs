@@ -14,7 +14,9 @@ pub(super) fn build(m: &mut Mesh, track: &Track) {
     m.layer = 1;
     match pilot {
         Pilot::Akihabara => city(m, akiba::plan()),
-        Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2 => haruna::build(m, track),
+        Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2 | Pilot::HarunaB2Wide => {
+            haruna::build(m, track)
+        }
     }
 }
 

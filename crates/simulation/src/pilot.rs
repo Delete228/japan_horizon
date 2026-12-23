@@ -8,14 +8,18 @@ pub enum Pilot {
     HarunaA,
     HarunaB,
     HarunaB2,
+    HarunaB2Wide,
 }
 
 impl Pilot {
-    pub const ALL: [Self; 4] = [
+    /// Center of the downhill-right overlook on the B2 line, in meters.
+    pub const TAKANE_M: f32 = 3452.;
+    pub const ALL: [Self; 5] = [
         Self::Akihabara,
         Self::HarunaA,
         Self::HarunaB,
         Self::HarunaB2,
+        Self::HarunaB2Wide,
     ];
 
     pub fn id(self) -> &'static str {
@@ -24,6 +28,7 @@ impl Pilot {
             Self::HarunaA => "haruna-a",
             Self::HarunaB => "haruna-b",
             Self::HarunaB2 => "haruna-b2",
+            Self::HarunaB2Wide => "haruna-b2-wide",
         }
     }
 }

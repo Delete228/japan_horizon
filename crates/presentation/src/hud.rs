@@ -193,8 +193,10 @@ pub fn draw(
             Pilot::HarunaA => "PASS A",
             Pilot::HarunaB => "PASS B",
             Pilot::HarunaB2 => "PASS B2",
+            Pilot::HarunaB2Wide => "B2 WIDE",
         };
-        text(45., 73., name, unit, mint);
+        let scale = if name.len() > 6 { 2.75 } else { unit };
+        text(45., 73., name, scale, mint);
     } else if let Some(kind) = sim.road_kind() {
         let (name, tint) = area(kind);
         text(45., 73., name, unit, tint);
@@ -644,9 +646,7 @@ fn city_geography(map: impl Fn(f32, f32) -> [f32; 2], mut patch: impl FnMut([[f3
     }
 }
 
-/// Map coordinates are logical HUD pixels. Only the instrument panel
-/// needs CPU clipping. The north-up atlas can use the whole framebuffer.
-fn geography(
+fn map_surface(
     sim: &Simulation,
     [cx, cz]: [f32; 2],
     zoom: f32,
@@ -655,17 +655,37 @@ fn geography(
     mut patch: impl FnMut([[f32; 2]; 4], u32),
 ) {
     let city = sim.track.pilot == Some(Pilot::Akihabara);
-    let pass = matches!(
-        sim.track.pilot,
-        Some(Pilot::HarunaA | Pilot::HarunaB | Pilot::HarunaB2)
-    );
     if city {
         city_geography(&map, &mut patch);
-    } else if !pass {
+    } else if sim.track.pilot.is_none() {
         bay_geography(sim, [cx, cz], zoom, radius, &map, &mut patch);
+    } else {
+        // Share the normal at each station. Trace each side independently
+        // so a pullout adds space only on its own side of the pass.
+        let widths = |p| [-1., 1.].map(|side| sim.track.edge_width(p, side).max(1.1 / zoom));
+        let edges = |p: simulation::Point, [left, right]: [f32; 2]| {
+            let (sin, cos) = p.yaw.sin_cos();
+            [-left, right].map(|r| map(p.x + r * cos, p.z + r * sin))
+        };
+        for pair in sim.track.points.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let (wa, wb) = (widths(a), widths(b));
+            let reach = radius + wa[0].max(wa[1]).max(wb[0]).max(wb[1]);
+            if cx < a.x.min(b.x) - reach
+                || cx > a.x.max(b.x) + reach
+                || cz < a.z.min(b.z) - reach
+                || cz > a.z.max(b.z) + reach
+            {
+                continue;
+            }
+            let [al, ar] = edges(a, wa);
+            let [bl, br] = edges(b, wb);
+            patch([al, ar, br, bl], area(RoadKind::Pass).1);
+        }
+        return;
     }
 
-    for (i, road) in sim.track.district.roads.iter().enumerate() {
+    for road in &sim.track.district.roads {
         let [x, z] = road.a;
         let [u, v] = road.b;
         let radius = radius + road.half_width;
@@ -677,25 +697,6 @@ fn geography(
             continue;
         }
         let r = road.half_width.max(1.1 / zoom);
-        if pass {
-            // Adjacent four-meter road segments share the normal at each
-            // station. This closes wedges in hairpins without joining ends.
-            let edge = |[x, z]: [f32; 2], index: usize, side: f32| {
-                let (sin, cos) = sim.track.points[index].yaw.sin_cos();
-                let r = sim.track.points[index].half_width.max(1.1 / zoom);
-                map(x + r * side * cos, z + r * side * sin)
-            };
-            patch(
-                [
-                    edge(road.a, i, -1.),
-                    edge(road.a, i, 1.),
-                    edge(road.b, i + 1, 1.),
-                    edge(road.b, i + 1, -1.),
-                ],
-                area(road.kind).1,
-            );
-            continue;
-        }
         let k = r / (u - x).hypot(v - z);
         let (dx, dz) = ((v - z) * k, (x - u) * k);
         let tint = if city {
@@ -742,8 +743,21 @@ fn geography(
             }
         }
     }
+}
+
+/// Map coordinates are logical HUD pixels. Only the instrument panel
+/// needs CPU clipping. The north-up atlas can use the whole framebuffer.
+fn geography(
+    sim: &Simulation,
+    [cx, cz]: [f32; 2],
+    zoom: f32,
+    radius: f32,
+    map: impl Fn(f32, f32) -> [f32; 2],
+    mut patch: impl FnMut([[f32; 2]; 4], u32),
+) {
+    map_surface(sim, [cx, cz], zoom, radius, &map, &mut patch);
     let Some([tx, tz]) = sim.atlas.target else {
-        if city {
+        if sim.track.pilot == Some(Pilot::Akihabara) {
             // The two bridge lanes are separate ends of an optional drive.
             let edge = |p: simulation::Point, side: f32| {
                 let (sin, cos) = p.yaw.sin_cos();

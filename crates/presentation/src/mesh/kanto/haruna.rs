@@ -13,6 +13,8 @@ struct Section {
     origin: Vec3,
     right: Vec3,
     edge: f32,
+    right_rail: f32,
+    wide: bool,
     station: f32,
     turn: f32,
     revised: bool,
@@ -49,8 +51,8 @@ impl Section {
             .clamp(0., 1.)
     }
 
-    // The protected gravel terraces follow the two widened shoulders.
-    // They stop outside the rail and do not add a new drivable lane.
+    // Flatten the bank at both terraces. Only the wide Takane apron
+    // moves inside the rail, with a separate strip for loose gravel.
     fn terrace(self, side: f32) -> f32 {
         if !self.revised || side < 0. {
             return 0.;
@@ -81,15 +83,25 @@ impl Section {
             * (1. - self.terrace(side))
     }
 
-    fn from_point(p: Point, turn: f32, revised: bool) -> Self {
+    fn rail(self, side: f32) -> f32 {
+        if side > 0. {
+            self.right_rail
+        } else {
+            self.edge
+        }
+    }
+
+    fn from_point(track: &Track, p: Point, turn: f32) -> Self {
         let (sin, cos) = p.yaw.sin_cos();
         Self {
             origin: Vec3::new(p.x, p.y, p.z),
             right: Vec3::new(cos, 0., sin),
             edge: p.half_width,
+            right_rail: track.edge_width(p, 1.),
+            wide: track.pilot == Some(Pilot::HarunaB2Wide),
             station: p.distance,
             turn,
-            revised,
+            revised: matches!(track.pilot, Some(Pilot::HarunaB2 | Pilot::HarunaB2Wide)),
         }
     }
 }
@@ -98,11 +110,7 @@ fn section(track: &Track, i: usize) -> Section {
     let points = &track.points;
     let a = points[i.saturating_sub(5)];
     let b = points[(i + 5).min(points.len() - 1)];
-    Section::from_point(
-        points[i],
-        (b.yaw - a.yaw).sin(),
-        track.pilot == Some(Pilot::HarunaB2),
-    )
+    Section::from_point(track, points[i], (b.yaw - a.yaw).sin())
 }
 
 // The solver interpolates heading, not the Cartesian rail endpoints. Limit
@@ -111,12 +119,16 @@ fn subdivisions(a: Section, b: Section) -> usize {
     if !a.revised {
         return 1;
     }
+    // A changing radius also curves the rail within the 4 m sample.
+    if (a.right_rail != a.edge || b.right_rail != b.edge) && a.right_rail != b.right_rail {
+        return 2;
+    }
     (a.right.angle_between(b.right) / 0.04).ceil().max(1.) as usize
 }
 
 pub(super) fn build(m: &mut Mesh, track: &Track) {
     let mut a = section(track, 0);
-    landscape(m, &track.points, a.revised);
+    landscape(m, track, a.revised);
     terminus(m, a, -1.);
     for i in 1..track.points.len() {
         let b = section(track, i);
@@ -134,7 +146,7 @@ pub(super) fn build(m: &mut Mesh, track: &Track) {
             } else {
                 let t = step as f32 / parts as f32;
                 let p = track.sample(a.station + (b.station - a.station) * t);
-                Section::from_point(p, a.turn + (b.turn - a.turn) * t, true)
+                Section::from_point(track, p, a.turn + (b.turn - a.turn) * t)
             };
             road(m, from, to, warning);
             for side in [-1., 1.] {
@@ -157,20 +169,25 @@ fn road(m: &mut Mesh, a: Section, b: Section, warning: bool) {
     let start = m.verts.len();
     let strip = |l, r| [a.at(l, 0.), a.at(r, 0.), b.at(r, 0.), b.at(l, 0.)];
     quad(m, strip(-0.075, 0.075), 0xf3a340);
+    let (inner, outer) = if a.wide {
+        (Pilot::WIDE_LANE_M - 0.07, Pilot::WIDE_LANE_M + 0.07)
+    } else {
+        (3.43, 3.57)
+    };
     for s in [-1., 1.] {
-        let lane = strip(0.075 * s, 3.43 * s);
+        let lane = strip(0.075 * s, inner * s);
         m.tiled_quad(
             lane.map(|v| v.to_array()),
             if warning { 0x9b5d4e } else { 0x535865 },
             jh_art::ASPHALT,
             5.,
         );
-        quad(m, strip(3.43 * s, 3.57 * s), 0xfaf2d9);
+        quad(m, strip(inner * s, outer * s), 0xfaf2d9);
         let shoulder = [
-            a.at(3.57 * s, 0.),
+            a.at(outer * s, 0.),
             a.at(s * a.edge, 0.),
             b.at(s * b.edge, 0.),
-            b.at(3.57 * s, 0.),
+            b.at(outer * s, 0.),
         ];
         if a.revised {
             m.tiled_quad(
@@ -182,8 +199,17 @@ fn road(m: &mut Mesh, a: Section, b: Section, warning: bool) {
         } else {
             quad(m, shoulder, 0x414956);
         }
+        if s > 0. && (a.right_rail > a.edge || b.right_rail > b.edge) {
+            let gravel = [
+                a.at(a.edge, 0.),
+                a.at(a.right_rail, 0.),
+                b.at(b.right_rail, 0.),
+                b.at(b.edge, 0.),
+            ];
+            m.tiled_quad(gravel.map(|v| v.to_array()), 0xb2ac96, jh_art::GRAVEL, 3.);
+        }
         let beam = |p: Section| {
-            let edge = p.edge * s;
+            let edge = p.rail(s) * s;
             [
                 p.at(edge, 0.43),
                 p.at(edge, 0.72),
@@ -259,7 +285,7 @@ fn terminus(m: &mut Mesh, a: Section, direction: f32) {
 fn profile(p: Section, s: f32) -> [Vec3; 5] {
     let h = p.bank(s);
     let apron = p.terrace(s);
-    let toe = if p.revised { p.edge + 0.62 } else { 5.25 };
+    let toe = if p.revised { p.rail(s) + 0.62 } else { 5.25 };
     let cut = if p.revised {
         (h - 1.).clamp(0., 1.)
     } else {
@@ -267,7 +293,7 @@ fn profile(p: Section, s: f32) -> [Vec3; 5] {
     };
     let back = 9. + 3. * apron - 1.9 * cut;
     [
-        p.at(s * p.edge, 0.),
+        p.at(s * p.rail(s), 0.),
         p.at(s * toe, -0.1),
         p.at(s * back, h),
         p.at(s * 16., h - 0.6),
@@ -319,7 +345,7 @@ fn cut_and_fill(m: &mut Mesh, a: Section, b: Section, s: f32, face: [Vec3; 4], s
         0x829456
     };
     m.tiled_quad(slope.map(|v| v.to_array()), grass, jh_art::GRASS, 6.);
-    if s > 0. && a.lookout() && a.terrace(s) >= 1. && b.terrace(s) >= 1. {
+    if !a.wide && s > 0. && a.lookout() && a.terrace(s) >= 1. && b.terrace(s) >= 1. {
         for lift in [0.48, 0.95] {
             let start = a.at(10.8, lift);
             let end = b.at(10.8, lift);
@@ -362,7 +388,7 @@ fn cut_and_fill(m: &mut Mesh, a: Section, b: Section, s: f32, face: [Vec3; 4], s
 
 fn furniture(m: &mut Mesh, p: Section, i: usize, s: f32) {
     let f = p.forward();
-    let post = p.at(s * (p.edge + 0.085), 0.);
+    let post = p.at(s * (p.rail(s) + 0.085), 0.);
     let w = f * 0.08;
     quad(
         m,
@@ -540,7 +566,7 @@ fn mast(m: &mut Mesh, p: Section) {
 fn board(m: &mut Mesh, p: Section, side: f32, word: &str, color: u32) {
     // Keep the entire panel clear of the rock cut even when reversed.
     let shoulder = if p.bank(side) > 0.5 { -side } else { side };
-    let base = p.at(shoulder * (p.edge + 2.35), 0.);
+    let base = p.at(shoulder * (p.rail(shoulder) + 2.35), 0.);
     let r = p.right * (-side);
     let front = base + p.forward() * side * 0.1;
     let at = |v: Vec3| [v.x, -v.z];
@@ -587,7 +613,7 @@ fn landmarks(m: &mut Mesh, p: Section) {
         5996 => board(m, p, -1., "IKAHO", 0x246395),
         _ => {}
     }
-    if p.terrace(1.) >= 1. && p.lookout() {
+    if !p.wide && p.terrace(1.) >= 1. && p.lookout() {
         let a = p.at(10.8, -0.2);
         let post = a + Vec3::Y * 0.69;
         m.block(post.to_array(), [0.22, 1.38, 0.22], 0x684335);
@@ -598,7 +624,7 @@ fn chevron(m: &mut Mesh, p: Section, s: f32) {
     // In a rock cut the full-size chevron would disappear into the
     // retaining wall. Use a narrower plate on a higher shoulder post.
     let cut = p.revised && p.bank(s) > 0.7;
-    let foot = p.at(s * (p.edge + if cut { 0.54 } else { 1. }), -0.2);
+    let foot = p.at(s * (p.rail(s) + if cut { 0.54 } else { 1. }), -0.2);
     let c = foot + Vec3::Y * if cut { 2.78 } else { 1.95 };
     let x = p.right * -s * if cut { 0.57 } else { 1. };
     let y = Vec3::Y * if cut { 0.78 } else { 1. };
@@ -825,7 +851,8 @@ fn inn(m: &mut Mesh, p: Section, s: f32) {
 // Stitch the narrow embankments into a single landscape under all traversals.
 // A 24 m cell has a 34 m diagonal. A vertex of any cell touching pavement
 // is within 48 m of a road sample, even on the short end extensions.
-fn landscape(m: &mut Mesh, points: &[Point], revised: bool) {
+fn landscape(m: &mut Mesh, track: &Track, revised: bool) {
+    let points = &track.points;
     const STEP: f32 = 24.;
     const PAD: usize = 15;
     let mut low = Vec3::splat(f32::INFINITY);
@@ -859,7 +886,7 @@ fn landscape(m: &mut Mesh, points: &[Point], revised: bool) {
         vec![]
     };
     for p in points {
-        let section = Section::from_point(*p, 0., revised);
+        let section = Section::from_point(track, *p, 0.);
         let switchbacks = section.switchbacks();
         let wooded = section.forest();
         let i = ((p.x - corner.x) / STEP).round() as usize;
@@ -1003,7 +1030,12 @@ fn cedar_crowns_keep_the_existing_sightline_envelope() {
 
 #[test]
 fn pass_mesh_stays_under_the_pilot_vertex_budget() {
-    for pilot in [Pilot::HarunaA, Pilot::HarunaB, Pilot::HarunaB2] {
+    for pilot in [
+        Pilot::HarunaA,
+        Pilot::HarunaB,
+        Pilot::HarunaB2,
+        Pilot::HarunaB2Wide,
+    ] {
         let track = Track::pilot(pilot);
         let (mesh, _, _) = super::super::build(&track);
         eprintln!("{pilot:?} with vehicles, {} vertices", mesh.verts.len());
@@ -1013,7 +1045,12 @@ fn pass_mesh_stays_under_the_pilot_vertex_budget() {
 
 #[test]
 fn passes_extend_to_the_terminal_walls() {
-    for pilot in [Pilot::HarunaA, Pilot::HarunaB, Pilot::HarunaB2] {
+    for pilot in [
+        Pilot::HarunaA,
+        Pilot::HarunaB,
+        Pilot::HarunaB2,
+        Pilot::HarunaB2Wide,
+    ] {
         let track = Track::pilot(pilot);
         for (i, dir) in [(0, -1.), (track.points.len() - 1, 1.)] {
             let mut mesh = Mesh::default();
@@ -1050,10 +1087,10 @@ fn b2_guardrail_matches_the_interpolated_driving_edge() {
         for step in 1..=parts {
             let t = step as f32 / parts as f32;
             let p = track.sample(first.station + (last.station - first.station) * t);
-            let b = Section::from_point(p, 0., true);
+            let b = Section::from_point(&track, p, 0.);
             mesh.verts.clear();
             road(&mut mesh, a, b, false);
-            let mid = Section::from_point(track.sample((a.station + b.station) * 0.5), 0., true);
+            let mid = Section::from_point(&track, track.sample((a.station + b.station) * 0.5), 0.);
             for sign in [-1., 1.] {
                 let left = a.at(sign * a.edge, 0.);
                 let right = b.at(sign * b.edge, 0.);
@@ -1072,4 +1109,79 @@ fn b2_guardrail_matches_the_interpolated_driving_edge() {
             a = b;
         }
     }
+}
+
+#[test]
+fn haruna_wide_mesh_follows_each_rail_without_inner_posts() {
+    let track = Track::pilot(Pilot::HarunaB2Wide);
+    let mut mesh = Mesh::default();
+    let mut max_error = 0_f32;
+    for i in 1..track.points.len() {
+        let first = section(&track, i - 1);
+        let last = section(&track, i);
+        let parts = subdivisions(first, last);
+        let mut a = first;
+        for step in 1..=parts {
+            let t = step as f32 / parts as f32;
+            let b = Section::from_point(
+                &track,
+                track.sample(first.station + (last.station - first.station) * t),
+                0.,
+            );
+            mesh.verts.clear();
+            road(&mut mesh, a, b, false);
+            let p = track.sample((a.station + b.station) * 0.5);
+            let mid = Section::from_point(&track, p, 0.);
+            for side in [-1., 1.] {
+                let left = a.at(side * a.rail(side), 0.);
+                let right = b.at(side * b.rail(side), 0.);
+                let exact = mid.at(side * track.edge_width(p, side), 0.);
+                max_error = max_error.max(exact.distance((left + right) * 0.5));
+                for expected in [
+                    left,
+                    right,
+                    left + Vec3::Y * 0.43,
+                    right + Vec3::Y * 0.43,
+                    a.at(side * 4.33, 0.),
+                    a.at(side * 4.47, 0.),
+                ] {
+                    assert!(
+                        mesh.verts
+                            .iter()
+                            .any(|v| Vec3::from(v.p).distance(expected) < 0.001)
+                    );
+                }
+            }
+            if mid.right_rail > mid.edge {
+                assert!(mesh.verts.iter().any(|v| v.material == jh_art::GRAVEL));
+                for end in [a, b] {
+                    if end.right_rail > end.edge {
+                        let old_face = end.at(end.edge, 0.43);
+                        assert!(
+                            !mesh
+                                .verts
+                                .iter()
+                                .any(|v| Vec3::from(v.p).distance(old_face) < 0.001)
+                        );
+                    }
+                }
+            }
+            a = b;
+        }
+        if first.right_rail > first.edge {
+            mesh.verts.clear();
+            furniture(&mut mesh, first, i, 1.);
+            landmarks(&mut mesh, first);
+            for v in &mesh.verts {
+                let r = (Vec3::from(v.p) - first.origin).dot(first.right);
+                assert!(
+                    r >= first.right_rail,
+                    "post inside Takane at {} m",
+                    first.station
+                );
+            }
+        }
+    }
+    eprintln!("Wide max midpoint error {max_error:.6} m");
+    assert!(max_error < 0.002);
 }
