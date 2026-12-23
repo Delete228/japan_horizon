@@ -157,6 +157,8 @@ the shops below. The lane beside namco turns south and never crosses the railway
                      'stroke="#4a646e" stroke-width=".8"/>')
 
     with layer("walk"):
+        for x, n, _, v in data["plantedEdges"]:
+            path(f"M{x} {n}V{v}", GREEN, 1.55)
         emit('<path d="M78 95H151V99H78ZM78 112H160V118H78ZM78 48H151V54H78Z'
              'M12 118H87V124H12ZM210 149H295V156H210Z" fill="#9bdac5"/>')
         path("M135 117V97H102V95M135 114H85V121H31M135 97H152V5M208 216V152H297",

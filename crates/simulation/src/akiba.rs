@@ -171,6 +171,38 @@ mod tests {
     }
 
     #[test]
+    fn short_rails_leave_room_for_the_outer_lanes_and_crossings() {
+        let plan = plan();
+        let avenue = plan.roads.iter().find(|r| r.id == "chuo_north").unwrap();
+        for sign in [-1., 1.] {
+            let mut last = 222.;
+            let mut count = 0;
+            for &[x, n, u, v] in &plan.barriers {
+                if x != u || x.signum() != sign || x.abs() > 15. || n < 222. {
+                    continue;
+                }
+                assert!(x.abs() - BARRIER_HALF > avenue.width * 0.5 + 1.);
+                assert!(n - last >= 16. && (6. ..=10.).contains(&(v - n)));
+                for &[e, y, radius] in &plan.junctions {
+                    if e == 0. {
+                        assert!((y - y.clamp(n, v)).abs() > radius + 12.);
+                    }
+                }
+                for b in &plan.buildings {
+                    let [a, s] = b.footprint[0];
+                    let [c, t] = b.footprint[2];
+                    if n <= t && v >= s {
+                        assert!((x - x.clamp(a, c)).abs() - BARRIER_HALF >= 2.5);
+                    }
+                }
+                last = v;
+                count += 1;
+            }
+            assert_eq!(count, 6);
+        }
+    }
+
+    #[test]
     fn chuo_widens_beyond_the_span_and_keeps_both_shopping_approaches_open() {
         let plan = plan();
         let sections: Vec<_> = plan

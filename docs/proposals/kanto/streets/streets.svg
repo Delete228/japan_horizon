@@ -466,6 +466,18 @@ the shops below. The lane beside namco turns south and never crosses the railway
 </g>
 </g>
 <defs><g id="plot-walk">
+<path d="M-10.25 250V257" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M-10.25 290V298" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M-10.25 369V377" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M-10.25 395V402" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M-10.25 466V475" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M-10.25 511V519" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M10.25 269V277" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M10.25 300V307" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M10.25 358V365" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M10.25 400V409" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M10.25 458V466" fill="none" stroke="#006f59" stroke-width="1.55" />
+<path d="M10.25 506V514" fill="none" stroke="#006f59" stroke-width="1.55" />
 <path d="M78 95H151V99H78ZM78 112H160V118H78ZM78 48H151V54H78ZM12 118H87V124H12ZM210 149H295V156H210Z" fill="#9bdac5"/>
 <path d="M135 117V97H102V95M135 114H85V121H31M135 97H152V5M208 216V152H297" fill="none" stroke="#006f59" stroke-width="1.6" stroke-dasharray="1.8 1.7"/>
 <path d="M135 105.5V110.5" fill="none" stroke="#fbf8ef" stroke-width="4.2" stroke-dasharray=".5 .5"/>

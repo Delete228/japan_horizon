@@ -226,9 +226,19 @@ def buildings():
     return lots
 
 
+def planted_edges():
+    """Short pedestrian rails beside planted pockets, staggered across Chuo."""
+    for x, runs in [
+        (-10.25, [(250, 257), (290, 298), (369, 377), (395, 402), (466, 475), (511, 519)]),
+        (10.25, [(269, 277), (300, 307), (358, 365), (400, 409), (458, 466), (506, 514)]),
+    ]:
+        for start, end in runs:
+            yield [x, start, x, end]
+
+
 def plan():
     sections, nodes = roads()
-    return dict(extent=EXTENT, northBank=NORTH_BANK, roads=sections, junctions=nodes, buildings=buildings(),
+    return dict(extent=EXTENT, plantedEdges=list(planted_edges()), northBank=NORTH_BANK, roads=sections, junctions=nodes, buildings=buildings(),
                 upper=[block("atre_upper", 124, 118, 160, 133, 18, base=10),
                        block("atre_south", 87, 118, 123, 134, 15.2, base=11),
                        block("atre_north", 87, 154, 123, 168, 3.8, base=11),

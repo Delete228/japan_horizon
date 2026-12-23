@@ -66,6 +66,7 @@ def closures(data):
         (294, 149, 295, 149),
         (*market[1], atre[0][0], market[1][1]),
     ])
+    barriers.extend(data["plantedEdges"])
     return barriers
 
 
