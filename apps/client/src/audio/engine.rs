@@ -191,7 +191,7 @@ impl Engine {
         let fire_step = p.rpm * order * dt / 60.;
         let phase = (self.cycle * (2. * order) + 0.5).fract();
         if phase < self.firing {
-            self.charge = (1. + (0.37 + idle * 0.26) * random).clamp(0.24, 1.8);
+            self.charge = (1. + (0.37 + idle * 0.13) * random).clamp(0.24, 1.8);
         }
         self.firing = phase;
         let burst = self.charge * (0.5 + 0.5 * c).powi(3);
@@ -252,11 +252,11 @@ impl Engine {
         );
         let shell = self.shell.process(noise * plume, band(2180.), 0.93);
         let mechanical = match p.voice {
-            Voice::Diesel => shell * (0.32 + 0.63 * idle) + 0.22 * drag,
+            Voice::Diesel => shell * (0.32 + 0.46 * idle) + 0.22 * drag,
             Voice::Rally => shell * (0.15 + 0.12 * load) + 0.46 * release * intake,
             Voice::Rotary => shell * 0.15 + 0.28 * manifold * (0.5 + idle * half),
             Voice::Twelve => shell * 0.09 + 0.07 * intake,
-            Voice::FlatFour => shell * (0.09 + 0.23 * idle) + 0.14 * manifold * s1,
+            Voice::FlatFour => shell * (0.09 + 0.12 * idle) + 0.14 * manifold * s1,
         };
         let bump = self.mount.process(engaged, band(78.), 0.40);
         let note = source * 0.60
@@ -267,6 +267,9 @@ impl Engine {
             + 0.62 * coast * drag
             + air * (0.035 + 0.15 * release);
         let gain = (0.063 + 0.104 * load + 0.027 * revs) * (1. - 0.13 * voice.edge);
-        note * gain + bump * (0.03 + 0.10 * demand)
+        // Give the environment space while parked. The pedal brings the
+        // engine back immediately, even before the shaft speeds up.
+        let parked = idle * (1. - load) * (1. - fade(p.speed_mps, 0.5, 4.));
+        note * gain * (1. - 0.26 * parked) + bump * (0.03 + 0.10 * demand)
     }
 }
