@@ -4,6 +4,21 @@
 
 These are authoring rules for the [playable study](../README.md). The public references below inform proportions and placement. All pilot dimensions are authored in meters. No survey, photographs or real traffic restrictions are embedded.
 
+## Choose a profile before generation
+
+For a specific place, start with building outlines and approximate street axes from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Use World Store for visual reference only. Do not import the full dataset or extract geometry or measurements from Google. Treat [`width`](https://wiki.openstreetmap.org/wiki/Key:width), [`lanes`](https://wiki.openstreetmap.org/wiki/Key:lanes) and [`highway`](https://wiki.openstreetmap.org/wiki/Key:highway) as clues.
+
+Roads independently checks lane count, direction, use and available width against permitted evidence such as published cross sections and street views cleared for review. Distinguish through lanes from turning, loading and parking space. Choose by segment function.
+
+| Situation | Starting profile | Check separately |
+|---|---|---|
+| Shared delivery access | 5 m shared strip | Bay, doorways and walking space |
+| Two-way approach or return | 6.5–7 m near shops, 8 m on the existing link | Sidewalk on each side and turning clearance |
+| Four lanes under a deck or beyond it | 14 m at the piers, trial 18 m on open Chuo | Transition length, supports and planting space |
+| Country road or pass | 3.5 m per lane, 4.4 m only for the B2 Wide comparison | Each shoulder, slope and pullout |
+
+Before generation, Roads sends World Builder the segment limits, lane roles and widths, transitions, crossings, sidewalks and shoulders by side. Include the evidence, unresolved dimensions and the reason for each departure from the reference.
+
 ## Measure a lane
 
 Take a section perpendicular to the road axis, away from a junction, taper or stopping bay. For a dashed boundary, measure through a painted dash. Record the distance between stripe centers `L`, the two paint widths `a` and `b`, and the clear gap `L − (a + b) / 2`. Measure the remaining shoulder to the inner face of the rail separately. A stripe has no collision.
@@ -28,7 +43,7 @@ For the [1.625 m Trueno and 1.875 m SUV](../../../physics/CHASSIS.md), centering
 ## Fit the street to the site
 
 1. **Keep a common ground plan.** Match east, north, elevation, heading and grade at each join. Use the exported strips, junction aprons, loading polygon, piers and closures. Follow `ground(north)` across the whole Manseibashi approach, including transverse paint and sidewalks. The 1.25 m rise over 38 m has a peak grade of 4.93% with cubic easing. Preserve the water cut. Check the deck and ground separately with rail visible and hidden. A crossing on the drawing grants no turn through a station or an occupied bay.
-2. **Ease a width change.** Where straight segments of the same class meet, move the stripes inside the wider section. Allow 12 m per meter of edge shift with a minimum run of 6 m. Limit the run to the wider segment, or half of it if both ends taper. On segments longer than 6 m use `t²(3 − 2t)` for the fraction of the shift after fraction `t` of the run, giving zero slope at each end. On shorter steps use linear interpolation. For example, the `29ec54e` trial widens Chuo in four 6 m steps of 14.5, 15.5, 16.5 and 17.5 m from N160, then reaches 18 m at N184 before the N192 junction. From 14 to 18 m on a long block the run is 24 m. Halfway, the edge stripe center is 7.80 m from the axis. Keep the exact pavement supplied by the plan. A physical taper requires matching surface and route checks by World Builder. Reserve the full pier envelope before starting the flare.
+2. **Ease a width change.** Where straight segments of the same class meet, move the stripes inside the wider section. Allow 12 m per meter of edge shift with a minimum run of 6 m. Limit the run to the wider segment, or half of it if both ends taper. On segments longer than 6 m use `t²(3 − 2t)` for the fraction of the shift after fraction `t` of the run, giving zero slope at each end. On shorter steps use linear interpolation. For example, the `29ec54e` trial widens Chuo in four 6 m steps of 14.5, 15.5, 16.5 and 17.5 m from N160, then reaches 18 m at N184 before the N192 junction. From 14 to 18 m on a long block the run is 24 m. Halfway, the edge stripe center is 7.80 m from the axis. Keep the exact pavement supplied by the plan. On a changing alignment measure from each segment normal. Clip markings to the clear distance between aprons, project the deck shadow onto the strip and keep each side of a pedestrian crossing within the corresponding edge. A physical taper requires matching surface and route checks by World Builder. Reserve the full pier envelope before starting the flare.
 3. **Protect the turn.** Break paint, gutters and street furniture where the cross street or apron reaches the approach. Place zebra bars across the usable width, with a stop bar on the approaching half only. Check both directions with left-hand traffic. Keep the waiting area, corner view, loading bay and return beside namco clear. Face signs toward incoming cars. Check the view from a low car before repeating a tree or signal.
 4. **Allocate each side independently.** Start at 2 m along namco, 1.5–2 m on service streets, 3.5 along `loading` and 2–3.5 on local streets. Keep the constrained bridge margin of 1.56. Try 3.5 at busy storefronts and up to 5 where a tree row needs another 1.5 or people wait at crossings. Widen into available space, easing back toward doors, supports and corners. Measure the narrowest clear walk after furniture. A facade setback may include private space. Skip a tree or hedge where the crown, trunk or foliage would intrude. Draw solid fences and bollards only on actual collision geometry. An opening requires the corresponding change in that geometry.
 
