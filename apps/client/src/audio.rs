@@ -1,17 +1,22 @@
 //! Vehicle feedback. Game state flows one way into the audio callback.
+mod band;
+mod district;
 mod engine;
+mod score;
 mod synth;
 
 use cpal::{
     Device, FromSample, SizedSample, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use district::Mixer;
 use engine::Voice;
 use model::Input;
+use score::Area;
 use simulation::Simulation;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+    atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed},
 };
 use synth::Synth;
 
@@ -124,6 +129,7 @@ impl Targets {
 #[derive(Default)]
 struct Shared {
     targets: AtomicU64,
+    area: AtomicU8,
     failed: AtomicBool,
 }
 
@@ -156,6 +162,11 @@ impl Audio {
         } else {
             0
         };
+        // The pilot label can lag one buffer. It never changes contact or handling.
+        self.shared.area.store(
+            Area::pilot(sim.track.pilot.map(simulation::Pilot::id)) as u8,
+            Relaxed,
+        );
         self.shared.targets.store(targets, Relaxed);
         if self.shared.failed.load(Relaxed) {
             self.stream = None;
@@ -210,16 +221,24 @@ fn build<T: SizedSample + FromSample<f32>>(
     if channels == 0 || config.sample_rate.0 < 8000 {
         return Err("invalid output configuration".into());
     }
-    let mut synth = Synth::new(config.sample_rate.0);
+    let mut mixer = Mixer::resume(config.sample_rate.0);
     let control = shared.clone();
     let errors = shared.clone();
     let stream = device.build_output_stream(
         config,
         move |data: &mut [T], _| {
             let targets = Targets::unpack(control.targets.load(Relaxed));
+            let area = Area::decode(control.area.load(Relaxed));
             for frame in data.chunks_mut(channels) {
-                frame.fill(T::from_sample(synth.next(targets)));
+                let [left, right] = mixer.next(targets, area);
+                if let [l, r] = frame {
+                    *l = T::from_sample(left);
+                    *r = T::from_sample(right);
+                } else {
+                    frame.fill(T::from_sample((left + right) * 0.5));
+                }
             }
+            mixer.checkpoint();
         },
         move |_| errors.failed.store(true, Relaxed),
         None,
