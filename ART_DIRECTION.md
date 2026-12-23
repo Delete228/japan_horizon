@@ -12,6 +12,8 @@ Imagine a mid-2000s driving game set in Japan, running on a modern display. Pull
 
 **Make places recognisable from the road.** Preserve scale, the sequence of turns and sightlines to landmarks. A shared library supplies windows, roofs, shopfronts and materials. For future real-world districts, the world compiler will select combinations that suit each lot and street. Artists can model distinctive landmarks individually. See [AD-002](docs/art/DECISIONS.md#ad-002).
 
+**Protect the shape of places the player knows.** For a requested close reconstruction, compare the footprints, open spaces, levels and approaches with the real place before dressing the street. Preserve the core at local scale and shorten journeys in the surrounding transition. Follow the [place review](docs/art/authoring/PLACE_REVIEW.md) and [AD-003](docs/art/DECISIONS.md#ad-003).
+
 ## Composing the scene
 
 Use these ideas for early experiments. Compare them in the game before settling on a palette, level of detail, lighting or instrument design.

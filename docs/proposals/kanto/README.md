@@ -92,6 +92,8 @@ Open `output/akiba-blockout.html`. The [3D study](blockout/) uses the same stree
 
 ## Protect the memory before compressing the map
 
+Use the [place review](../../art/authoring/PLACE_REVIEW.md#akihabara-example) for the station core and the transition to the longer shopping street. Keep the plan and ground-level access checks together.
+
 The first important camera belongs to a person leaving the station. The second belongs to a driver. They have different jobs. Do not put a through road across the forecourt just to show the first view from inside a car.
 
 **At the exit.** Start at JR Electric Town South and look slightly to the right. Frame the tall screen at the arcade, the glass diagonal at Sofmap, the yellow Radio Kaikan entrance and the smaller shop fronts continuing toward Chuo-dori. The [walk from the gates](https://www.c-labo.jp/shop/kaitoricenter/access/), [Sofmap frontage](https://www.gdm.or.jp/crew/2022/0430/437662) and [arcade](https://en.japantravel.com/tokyo/bandai-namco-arcade-akihabara/69652) inform the order. Original shapes and abstract art stand in for advertising. Keep a route back toward the dark electronics stalls under the railway. Try a tiny card shop beside a narrow lane. Protect the contrast with the large [Yodobashi Akiba](https://www.yodobashi.com/ec/store/floor/0018/) volume across the tracks.

@@ -6,6 +6,8 @@ A building index supports a building-only study. For street work supply the comp
 
 ## Generated files
 
+For a comparison against OpenStreetMap, start with [the scoped, read-only checks](PLACE_REVIEW.md#check-an-openstreetmap-export). A place review can use an existing snapshot without starting production or changing any source records.
+
 **Use the right checkout.** On main at `ba9f181`, `tools/world-store/` contains the shared trait catalog. The producer, viewer and `docs/world/PRODUCTION.md` are in the separate `codex/world-viewer` checkout (tested at `f72c9a6`). Once combined, the same relative paths apply. The building agent can work from an existing export without running map acquisition, importing the map branch or calling Qwen.
 
 Use `JH_WORLD_STORE` for the absolute private store path and `EXPORT` for the chosen export root. Keep both outside any source checkout. The map owner supplies those locations and the run ID privately. `RUN` below is the durable name of a collection, for example `akihabara_3x3`. There is no hard-coded store path in a building record.
