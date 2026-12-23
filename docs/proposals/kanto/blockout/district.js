@@ -22,7 +22,8 @@ const arcade = plan.buildings.find(b=>b.id==='namco');
 const cafeX = plan.rail.find(b=>b.id==='yamanote').footprint[0][0];
 
 function pavement() {
-  const density = 10;
+  // Keep the larger sheet within the original texture budget.
+  const density = 6;
   const w = (east-west)*density, h = (north-south)*density;
   const ground = paint(w,h,g => {
     g.scale(density,density);
@@ -90,8 +91,10 @@ function pavement() {
             if (wide) line(segment(start,end,side*r.width/4),.18,'#faf7df',[3,3]);
           }
           if (wide && j.radius && end-start>12) {
-            for (let x=-6;x<6;x+=.96) line(segment(end-3,end,x),.45,'#e2e1d9');
-            line([[a[0]-6.7,end-4],[a[0]-.1,end-4]],.4,'#f6f6ee');
+            const edge=r.width/2-.55;
+            for (let x=-edge;x<edge;x+=.96) line(segment(end-3,end,x),.45,'#e2e1d9');
+            const stop=axis ? -edge : edge;
+            line([segment(end-4,end,stop)[0],segment(end-4,end,0)[0]],.4,'#f6f6ee');
           }
         }
         start = j.center[axis]+j.radius+1;

@@ -29,6 +29,8 @@ const views = [
   ['East side','Across the tracks','Compare the height of Yodobashi with the smaller market stalls on the station side.',[186,160,1.65],78,30,105],
   ['Overview','The station district','North is up. Follow the paved frontage past Radio Kaikan and turn south beside namco.',[86,-185,353],0,-53,74],
   ['Beside namco','South along the tracks','The arcade stands on the right. Follow the pavers between the shops and the café to the crossing.',[laneX-1.65,107,1.65],174,2,88],
+  ['Chuo','Past the station turn','The shopping avenue opens beyond the last bridge supports. Keep going to the crossroads and return on the west street.',[-6.5,268,1.7],1,7,83],
+  ['Showa','Under the expressway','The eastern corner has a high overhead road and service shutters. The lower span ahead carries Sobu.',[307,232,1.7],200,10,95],
   ['Toward JR','North from the crossing','The café is on your right. Turn left at the top for Radio Kaikan. JR stays pedestrian. Drag to look back at the signal.',[laneX+.24,10,1.65],359,2,85]
 ];
 const jumps = [['Bridge',0],['Rail',188],['Approach',465],['Before',480],['Turning',486],['After',499],['Return',620],['End',total]];

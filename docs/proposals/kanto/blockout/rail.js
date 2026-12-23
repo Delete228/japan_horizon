@@ -29,9 +29,16 @@ function transit(plan) {
     sign([x,my-1.43], [u,my-1.43], 2.55, 3.04, parts[i%5], cream, color);
   }
   sign([mx+1,my-.12], [mx+15,my-.12], 3.57, 4.84, 'RADIO CENTER', cream, '#204a47');
+  for (let i=0;i<18;i++) {
+    const a=mx+i*pitch+.11, b=a+pitch-.22;
+    panel(a,my-.08,b,my-.08,5.18,8.12,glass);
+    panel(a,my-.08,b,my-.08,8.3,market.height-.5,steel);
+  }
   // The west gate presents a second, short face to the avenue.
   for (let i = 0; i < 4; ++i) {
     const y = my + i*6;
+    panel(mx-.08,y+.25,mx-.08,y+5.72,5.1,8.1,glass);
+    panel(mx-.08,y+.25,mx-.08,y+5.72,8.3,market.height-.5,steel);
     panel(mx-.08, y+.25, mx-.08, y+5.72, .25, 2.87, '#102836');
     box(mx-1.4,y,2.88, mx,y+5.94,3.31, blinds[i]);
     panel(mx-.14, y+.24, mx-.14, y+5.73, 2.54, 2.7, '#ffebb7');
@@ -55,7 +62,7 @@ function transit(plan) {
 
   // The access lane faces a continuous run of occupied bays. Keep the
   // opaque shells behind the glazing, including at the end of the lane.
-  const stalls = plan.buildings.filter(b => b.id.startsWith('under_rail_'));
+  const stalls = plan.buildings.filter(b => b.id.startsWith('under_rail_') || b.id.startsWith('station_bays_'));
   const cafes = [
     ['#554339', 'ROASTERY'], ['#30534c', '茶房'], ['#735647', 'BAKERY'],
     ['#354854', 'KISSA'], ['#544238', '珈琲店'], ['#2c514c', 'COFFEE']
@@ -103,6 +110,18 @@ function transit(plan) {
 
   // The burgundy end wall is visible above JR from the southern crossing.
   const upper = Object.fromEntries(plan.upper.map(b => [b.id,b]));
+  for (const wing of [upper.atre_south, upper.atre_north]) {
+    const [[w,s],,[e,n]] = wing.footprint;
+    shell(wing, '#9a6049');
+    for (let z=wing.base+.5;z+2.4<wing.base+wing.height;z+=3.8) {
+      for (let x=w+.28;x<e-3;x+=4) {
+        panel(x,s-.07,x+3.44,s-.07,z,z+2.4,glass);
+        panel(x,n+.07,x+3.44,n+.07,z,z+2.4,glass);
+      }
+      for (let y=s+.25;y<n-3;y+=4)
+        panel(w-.07,y,w-.07,y+3.44,z,z+2.4,glass);
+    }
+  }
   const atrium = upper.atre_upper, hotel = upper.hotel_upper;
   const [[,ay],[au]] = atrium.footprint;
   const cap = atrium.base + atrium.height, wine = '#723c40';
@@ -167,13 +186,13 @@ function transit(plan) {
         strip(3.7,4.8,tone);
         if (i===1 || i===3) label(3.8,4.7,'SOBU SHOPS',cream,tone);
         strip(5,5.9,steel);
+        strip(6.2,8.8,glass);
+        strip(9.2,site.height-.42,steel);
         return;
       }
       strip(4.2,5.8,'#a63b33');
-      strip(8,11,glass);
+      strip(7.8,8.1,steel);
       strip(34,36,steel);
-      for (let t=3;t<len;t+=3)
-        panel(...at(t-.07,.1),...at(t,.1),11,34,'#766b61');
       if (i===2 || i===4) {
         const tone=i===2?'#25588b':'#bf4232';
         strip(7,34,tone,.16);
@@ -232,6 +251,8 @@ function transit(plan) {
     }
 
     if (alongX) {
+      for (const edge of [c-.08,d+.08])
+        beam(a,86,edge-.12,edge+.12,span.base-.21,top+.09,'#357565');
       for (const site of [market,sites.atre,sites.station]) {
         const [[west], [east]] = site.footprint;
         for (let i = west+3; i < east; i += 13)
