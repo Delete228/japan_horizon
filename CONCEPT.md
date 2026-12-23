@@ -1,26 +1,26 @@
 # Driving through Japan
 
-[Development plan and first playable build](PLAN.md) · [Architecture](ARCHITECTURE.md)
+[Play the game](README.md) · [Development plan](PLAN.md) · [Architecture](ARCHITECTURE.md)
 
-**Concept approved.** This document sets out what we’ll play and what we want to preserve as the project grows. The [architecture](ARCHITECTURE.md) describes how to build it. We still need to validate the numerical budgets, chunk sizes and library choices. Features for future versions are marked separately.
+**Make a place you can navigate from memory and a road you want to drive again.** Japan Horizon is an offline, open-world driving sandbox. You might recognize the turn by a yellow shop entrance, take the wrong street on purpose and find a quieter way back. A mountain road should give you a reason to turn around at the bottom and drive it uphill.
 
-An open-world driving sandbox on Japan’s real roads at 1:1 scale. Two things should keep you coming back. Sometimes you just want to drive. Other times you want to try new routes shared by people and agents. On your first drive, we’d like you to miss the turn toward the finish because you’re curious where the next street goes.
+We design first for a handheld and gamepad, with native Android support. On a computer you can both play and build the world. Contributors can work on one stretch of road, a building style, a car or a race. Players can pick a car and start driving without unlocking it through a career.
 
-The game works offline in installed districts. Native Android support is essential, with a handheld and gamepad as the primary way to play. On a computer you can both play and build the world. The project is open by design. Contributors can work on a single stretch of road, an architectural style, a car or a race.
+**Playable today.** The standard game starts in Tokyo Bay. The [Kanto pilot](docs/proposals/kanto/README.md) offers Akihabara and four versions of a Haruna descent as independent drives. Both worlds use the same five cars. You can explore, drift, navigate and jump to a road.
 
-Think back to a walk from Akihabara to Asakusa. Find a familiar corner, drive a similar route by car and save it as a sprint. The next day, see how a friend drove the same route and try to catch their ghost. Or browse the daily picks and choose a short circuit in Chiba. Cars and drives are available without a mandatory career, economy or progression system.
+**Longer term.** Imagine saving a familiar drive from Akihabara to Asakusa as a sprint, then trying to catch a friend’s ghost. Traffic, races, rewind, downloadable districts and online play below are design goals. The [roadmap](PLAN.md) separates them from the current work.
 
-Free roam supports drifting, traffic and fast travel. For a race, the organizer chooses a point-to-point sprint or a circuit with a set number of laps. Different rules use the same world. Roadworks at the edge of the finished world stay in place for that map version. Race barriers exist only during the event.
+## 1. Local scale and shorter journeys
 
-## 1. Geography at 1:1 scale and regional installation
+The original goal was to reproduce real distances across Honshu at 1:1 scale. We now choose where to spend distance. Kanto is the first region we are building this way. The [island proposal](docs/proposals/HONSHU_WORLD_PROPOSAL.md) explores how far this could extend. Its boundaries, route lengths and settlement counts are open.
 
-**Kanto pilot exception.** The [authored Kanto experiment](docs/proposals/kanto/README.md) preserves local dimensions in meters while shortening selected journeys. The following distance commitments describe the original production concept. We will evaluate the pilot before deciding which approach to extend.
+- **Protect a familiar place.** Start from the views people remember, then check the plan. Preserve street angles, the order of turns, building orientation, open spaces, levels and the sightlines that make the next turn legible. At Akihabara this includes the station exits, Radio Kaikan, the shops under the tracks and the boarding loop beside Yodobashi.
+- **Design the transition.** Keep enough ordinary streets for a second route home. Let shop fronts give way to offices and service entrances gradually. Drive from the detailed core into the next blocks and back at the same speed. A quieter street still deserves the same care.
+- **Shorten the journey selectively.** Remove repeated blocks or design a new connection where it improves the drive. Keep a long approach when it sets up a view or a braking decision. Set lane widths and clearances in meters. Check grades and sightlines with the car and camera in motion. Each place has its own constraints, so there is no global shrink factor.
 
-We’re designing for the whole of Honshu. Completed neighboring areas connect without loading screens. At first, there may be separate playable districts with fast travel between them. Later, open roads will connect them at real-world distances. You can always choose to drive the full distance.
+Tools suggest layouts, assemble reusable parts and check geometry. Authors and agents choose what stays, place buildings, shape road profiles and check the result from a moving car. Keep reviewed decisions stable across rebuilds. See [district design](ART_DIRECTION.md#author-a-district) and the [place review](docs/art/authoring/PLACE_REVIEW.md).
 
-The unit of installation is a district or a connecting route between districts. Players can download the entire available world, keep just their favorite places, remove a region and reinstall it later without losing results. Districts share common windows, trees, streetlights and materials. Chunks store their positions, variants and any unique shapes. We process geodata and detailed models ahead of time on a computer.
-
-At 4–32 MB of local data per km², a rough estimate for Tokyo’s 23 wards is 2.5–20.1 GB, excluding the shared library. For all of Honshu, plan for hundreds of gigabytes and selective installation. The [estimates](ARCHITECTURE.md#budgets) discuss how density affects these figures and where the uncertainty lies. Road scale stays the same at every graphics quality setting.
+**Future regional installation.** The aim is to connect finished areas without loading screens. We intend to package districts and connecting roads separately so players can keep the places they want offline. Shared materials and models can serve many districts. Measure installed size and streaming on a representative drive before choosing the extent of the map. The [capacity estimates](ARCHITECTURE.md#budgets) include the old full-island scenario for comparison.
 
 ## 2. Handheld play and native Android
 
@@ -38,7 +38,7 @@ You can drive the same section yourself, have a bot test it or open it in the ed
 
 ## 5. Roads, rivers, bridges and interchanges
 
-Preserve the 1:1 scale, the sequence of bends, the views that open up and the positions of landmarks. Allow local adjustments for smooth road surfaces, visibility and camera movement. One road profile should determine the surface beneath the wheels, the edge of the asphalt, road markings and curb placement. The key test is crossing a junction and a bridge joint at speed without bouncing or jolting the camera.
+Preserve the approach, the view through each turn and the way out. Choose a [road profile](docs/proposals/kanto/roads/PROFILES.md) for the street’s use. Measure lanes, shoulders and sidewalks separately. Ease changes in grade and width through a turn. One road profile should determine the surface beneath the wheels, the edge of the asphalt, road markings and curb placement. The key test is crossing a junction and a bridge joint at speed without bouncing or jolting the camera.
 
 Each road needs linked descriptions of traffic flow, physical surface and appearance. That way the driver, traffic and a bot can all use the same exit ramp. Reconstruct unknown terrain with smooth transitions to known elevations. Preserve river locations, transitions between levels and the sequence of bends. Artistic adjustments must be local and verifiable.
 
@@ -46,9 +46,11 @@ For a complex interchange, give an agent the geodata, viewpoints, boundaries and
 
 ### Checked sources and limitations
 
+For a close reconstruction, begin with OpenStreetMap building outlines and approximate street axes. Use World Store to compare the relevant area. Roads checks lane counts and widths independently before generation. Keep simple footprints. Simplify complex outlines only after checking the silhouette, entrances, collision and sightlines. Supplement the comparison where a specific question calls for it.
+
 | Source | How to use it | What to check |
 |---|---|---|
-| [OpenStreetMap, Kanto extract](https://download.geofabrik.de/asia/japan/kanto.html) | Street connections, directions, road classes, bridges and tunnels. Lanes and restrictions where mapped | Permitted turns, gaps, private access roads and crossings at different levels |
+| [OpenStreetMap, Kanto extract](https://download.geofabrik.de/asia/japan/kanto.html) | Building outlines, approximate street axes, connections, bridges and tunnels | Permitted turns, gaps, private access roads and crossings at different levels |
 | [Project PLATEAU, Chiyoda, 2025](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13101-chiyoda-ku-2025) | Building volumes, road surfaces, terrain, bridges and, in places, vegetation and street furniture | Coverage of each layer and alignment with OSM. The dataset’s release year doesn’t guarantee that all features were surveyed at the same time |
 | PLATEAU for [Taito](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13106-taito-ku-2025) and [Chiba City](https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-12100-chiba-shi-2024) | Reference material for comparison with Akihabara | Choose sections and check precisely what is available there |
 | [GSI elevation models](https://service.gsi.go.jp/kiban/app/help/) | Base terrain, including rural areas. Grids with 1, 5 and 10 m spacing are available with varying coverage | Ground elevation under a bridge differs from the height of the roadway |
@@ -62,7 +64,7 @@ During world preparation, record the source, version and terms of use of each la
 
 ## 6. Low-poly Japanese streets
 
-Start by comparing one area of roughly 500 × 500 m in each location, using the same car, camera, palette and time of day. These are three experimental samples. They don’t need road connections between them at first.
+Akihabara is the first playable example. Asakusa and Chiba are candidates for comparison. When comparing districts, use the same car, camera, palette and time of day.
 
 | Place | What should come through without the district name | Main risk |
 |---|---|---|
@@ -99,7 +101,7 @@ Match trees to their setting. Use a consistent tree species and spacing along an
 
 It’s evening and there’s still light in the sky. Coming from Kanda, you reach the red-brick viaduct, cross the river on Manseibashi Bridge and enter Chuo-dori. Storefronts line the road ahead and a train passes overhead. Turn a corner and you see the same buildings’ outdoor staircases, bicycles and delivery entrances. You can still hear traffic from the main street. A couple of turns later, you recognize the viaduct again.
 
-This scenario will help us choose a route. We still need to check the exact turns, one-way streets and whether we can close the loop. Artists can use [the former Manseibashi Station and its brick arches](https://visit-chiyoda.tokyo/app/en/spot/detail/355) as a reference.
+This is a target scene. The [playable approach](docs/proposals/kanto/streets/README.md) already includes a short station loop and a longer return west of Chuo-dori. The routes follow the game’s street plan. Artists can use [the former Manseibashi Station and its brick arches](https://visit-chiyoda.tokyo/app/en/spot/detail/355) as a reference.
 
 Try three tests on the same stretch of roughly 1–2 km.
 
@@ -109,7 +111,7 @@ Try three tests on the same stretch of roughly 1–2 km.
 
 ## 7. The pleasure of driving
 
-**Choose the level of assistance behind the wheel.** On the test figure eight, the driver compares several options with the same car, camera and track. Favorite Forza settings can provide a starting point. Numerical values can’t transfer directly between vehicle models. Judge the result by how well you can turn in, catch a slide and straighten the car on exit. Wait until we’ve done this test before settling on the level of assistance or expanding the game world.
+**Choose the level of assistance behind the wheel.** On the test figure eight, the driver compares several options with the same car, camera and track. Favorite Forza settings can provide a starting point. Numerical values can’t transfer directly between vehicle models. Judge the result by how well you can turn in, catch a slide and straighten the car on exit. Repeat the comparison on the pass before settling on the level of assistance.
 
 We started with a lightweight rear-wheel-drive coupé. The reference for the second variant is an all-wheel-drive B600 car that the driver chose after comparing several setups. You can feel the weight shift on entry, use the throttle to tighten your line on exit and catch a slight slide with the stick. The player gets a car ready to drive with an automatic gearbox. The developer defines the car’s specifications and the changes allowed. Later, we can expose some parameters to players and allow them to share tunes within the limits of the original car.
 
@@ -117,7 +119,9 @@ You should feel the car’s mass, inertia, suspension movement and load transfer
 
 ## 8. Mountain roads
 
-On Mount Fuji, the forest, terrain, unfolding views and sheer scale of the mountain matter. Another promising area is [Mount Haruna in Gunma, the inspiration for Akina in Initial D](https://www.visit-gunma.jp/en/spots/lake-haruna/). Start with the real descent toward Ikaho and work out the hairpins, gradients, guardrails and sight distances. There’s no expectation that every turn will match the screen version.
+The [Haruna study](docs/proposals/kanto/pass/B2.md) is an original road inspired by the descent toward Ikaho in [Gunma](https://www.visit-gunma.jp/en/spots/lake-haruna/). B2 Wide sets the starting width for open country roads at 4.40 m per lane between stripe centers. Leave shoulders separate. Use the narrower B2 when testing the feel of a confined pass. Preserve the view down through the bends and back up the slope. Give a lookout enough room to leave the road completely, and place it where stopping reveals a different view.
+
+Let the terrain shape a straight as carefully as a hairpin. A gradual climb can hide the valley until the next bend. Check how the road crests and falls away before adding another turn. A future Fuji drive would need its own study of the forest, terrain and scale of the mountain.
 
 It’s useful to drive the same route in both directions. Downhill runs bring out braking mistakes and the car’s response as the rear axle unloads. Uphill runs reveal engine performance and grip at the driven wheels. Pay particular attention to retaining walls, gaps in the forest, views from above and the sense of speed on a narrow road.
 
@@ -166,7 +170,7 @@ Development takes place openly on GitHub. To change a single interchange, buildi
 | Risk | How to tell the solution works |
 |---|---|
 | Unconvincing handling | On a familiar hairpin you can deliberately adjust your line with the throttle and repeat a good exit |
-| Interchange errors | Every real branch is drivable and the lower road never triggers a gate above it |
+| Interchange errors | Every intended vehicle connection works and the lower road never triggers a gate above it |
 | Districts look alike | You can distinguish Akihabara, Asakusa and a suburb in Chiba without labels |
 | Latency, overheating and rising memory use | Controls stay responsive after a long drive, a change of district and several restarts |
 | Complexity of a custom engine | The bot, editor and game use the same rules, and a small example runs without the full map |

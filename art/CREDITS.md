@@ -11,6 +11,8 @@
 | `docs/electric.png`, `docs/old-town.png` | Frames of the Japan Horizon test district from the game renderer |
 | `docs/agent-control.png`, `docs/bridge-debug.png`, `docs/circuit.png` | In-game captures from the Japan Horizon 0.1.13 debug client on macOS, showing the English HUD |
 
+The six [Kanto screenshots](../docs/kanto/) are original Japan Horizon captures by the project contributors under [GPL-3.0-only](../LICENSE). The [camera notes](../docs/art/RESEARCH.md#r-009) identify the game sources and views. The PNGs come directly from the game renderer with the HUD hidden.
+
 For each new work, record the path, author, source, license and changes. Include the source file in a format that others can edit. For third-party material, keep the terms and permissions for redistribution.
 
 ## Building kit v1

@@ -1,10 +1,20 @@
 # Driving sandbox architecture
 
-[Development sequence and scope of the first build](PLAN.md)
+[Current milestone](PLAN.md#current-milestone) · [World design](CONCEPT.md) · [Kanto driving checks](docs/proposals/kanto/README.md#reproduce-the-driving-checks)
+
+## Playable worlds
+
+The default client opens Tokyo Bay. On desktop `--pilot` selects one [Kanto scene](crates/simulation/src/pilot.rs) at startup. The separate Android pilot starts a new drive through the route selector. Each drive uses a resident track. District streaming, downloadable packages, races and network sessions in the numbered sections below are design targets.
+
+- **Akihabara.** The [street exporter](docs/proposals/kanto/streets/export.py) checks the authored plan against [baked Rust data](crates/simulation/src/akiba/baked.rs). Run it with `--write` only to regenerate that file. [Ground footprints](crates/simulation/src/akiba.rs), supports and barriers define vehicle access independently of elevated spans.
+- **Haruna.** The [path sampler](crates/simulation/src/pilot_path.rs) uses embedded [A and B](docs/proposals/kanto/pass/centerline.csv) and [B2](docs/proposals/kanto/pass/b2.csv) tables. B2 Wide uses the B2 centerline and grade. Its wider lanes and one-sided turnout change the road edges, collision and maps together.
+- **Shared driving.** Both worlds use the same 120 Hz simulation, [chassis and hub positions](docs/physics/CHASSIS.md) and [engine and tire synthesis](docs/physics/AUDIO.md). Changes to these systems also affect Tokyo Bay. The selected pilot adds district music and ambience. No map service or source dataset is required at runtime.
+
+## Client behavior and implementation history
 
 **Pause and preferences.** The client receives individual `MenuButton` presses from the adapters and manages the menu in [menu.rs](apps/client/src/menu.rs). Opening or closing the menu clears accumulated time and driver commands. Starting a new input generation lets the client ignore held axes until they return to neutral. While paused, the client keeps presenting frames and processing input. It suspends simulation steps and sends silence to the audio stream. On focus loss, the client keeps a player-initiated pause in effect and clears restart confirmation. The in-game pause is independent of the debug clock freeze.
 
-The main HUD and Android panel receive the same eight-row `PauseView` snapshot. The client checks the selected mode when it creates or resizes the surface. MSAA 4× requires compatible color and depth formats and support for resolving color into a single-sample frame. If the driver rejects the mode, the client falls back to 1×. The 1×, 2× and 4× sampler pairs share textures.
+The main HUD and Android panel receive the same `PauseView` snapshot. Its eight standard rows expand to ten in the Android pilot with Change route and Exit game. The client checks the selected mode when it creates or resizes the surface. MSAA 4× requires compatible color and depth formats and support for resolving color into a single-sample frame. If the driver rejects the mode, the client falls back to 1×. The 1×, 2× and 4× sampler pairs share textures.
 
 After a local change, the client writes a temporary file and renames it to `display-v1.bin`. The filename stays the same across format versions. Version 3 stores seven bytes in order, one per field.
 
@@ -254,9 +264,11 @@ We maintain one consistent road description with three representations.
 
 A bridge segment and the street below may overlap on a flat map. In the graph, only a real ramp connects them. A checkpoint is tied to a segment, distance along it, direction and a three-dimensional gate. Passing underneath does not count. Check for crossings along the entire line segment the car travels during a step.
 
-**Coordinates.** The builder preserves the source geodetic reference system and vertical datum. For transitions between regional grids, use global Earth coordinates in f64 and a transform to a local tangent basis defined for each grid. Use meters as the length unit for road distance and curvature calculations. A single flat f32 field cannot represent all of Honshu. Outside physics, the position key is `GridId + ChunkId + local offset`. At grid boundaries, explicitly define the shared junction point and the transformation of direction, elevation and velocity. Half-open boundaries prevent double ownership. Round negative coordinates down when computing addresses.
+**Coordinates.** The playable plan uses local meters. For Akihabara the drawing stores east and north. The engine uses X east, Y up and −Z north. For reference work, keep the source coordinate system and vertical datum with each source. An authored connection can change length and direction between protected places. Compute distance, curvature, elevation and route costs from the approved game geometry.
 
-**Interaction region.** Nearby bodies use local f32 coordinates in meters around `OriginId`. Physics uses a right-handed coordinate system with X east, Y up and −Z north. Start with one region. The acceptable wheel contact error sets the origin shift threshold. A shift between steps transforms static and dynamic objects, velocities, previous poses, queries and camera history. Check updates to the Rapier spatial index and contact data against a scene without an origin shift. Interpolate separate snapshots in a common basis. Changing the origin never creates movement through a gate.
+**Future regional grids.** Define a shared junction point, tangent, elevation and velocity transform at every grid boundary. Use a high-precision game frame for long distances and `GridId + ChunkId + local offset` for addresses. Preserve any transformation from reference coordinates separately for each authored area. Half-open boundaries prevent double ownership. Round negative coordinates down when computing addresses.
+
+**Interaction region.** Nearby bodies use local f32 coordinates in meters around `OriginId`. Physics uses a right-handed coordinate system. Start with one region. The acceptable wheel contact error sets the origin shift threshold. A shift between steps transforms static and dynamic objects, velocities, previous poses, queries and camera history. Check updates to the Rapier spatial index and contact data against a scene without an origin shift. Interpolate separate snapshots in a common basis. Changing the origin never creates movement through a gate.
 
 **Widely separated participants.** The simulation owns the region. In future, several distant groups may have separate regions. Merge groups before they come close, allowing a braking margin, and transfer body ownership at a step boundary. One owner computes contact for each pair. While only one region is supported, check the maximum separation between participants using full physics before the start. The route length alone poses no such obstacle for a solo sprint. The camera, a ghost or an open map never determines the physics origin.
 
@@ -285,10 +297,12 @@ A level-of-detail change must never make nearby traffic appear in the player’s
 <a id="builder"></a>
 ## 6. World compilation and determinism
 
-1. Pin snapshots of OSM, PLATEAU and terrain data and record their provenance. Evaluate [PLATEAU GIS Converter](https://github.com/Project-PLATEAU/PLATEAU-GIS-Converter) for CityGML. Store each source’s date, terms, checksum and accuracy.
-2. Convert coordinates and elevations to consistent reference systems. Retain a high-precision global reference for national coverage. The simulation works in meters around a local origin. On long journeys, shift the origin between steps consistently for physics, the camera and previous positions. Network messages and saves use a cell and offset.
+For a named place, use the [place review](docs/art/authoring/PLACE_REVIEW.md) to define the core, transition and reference views first. The following steps describe a future regional pipeline. The pilot uses the checked plans above.
+
+1. Start with OpenStreetMap building outlines and approximate road axes. Use World Store for scoped comparison. Add terrain or building surveys only where needed. Record the date, terms, checksum and accuracy of each source.
+2. Establish the local game frame and design the connections. Roads checks lane counts and selects [profiles](docs/proposals/kanto/roads/PROFILES.md) before geometry generation. Keep authored elevations and widths in the approved plan. On long journeys, shift the origin between steps consistently for physics, the camera and previous positions. Network messages and saves use a cell and offset.
 3. Match road centerlines, surfaces, bridges, rivers, tunnels and buildings. Assign stable internal IDs. When sources change, track mappings between old and new segments and send ambiguous splits for review.
-4. Solve elevations and joins for an entire junction with a margin around the boundaries. Fix measured elevations in place and fill gaps using gradients and nearby segments. Mark reconstructed areas. At multilevel interchanges, check clearances, ramp tangents, intersections with supports and sign visibility.
+4. Solve elevations and joins for an entire junction with a margin around the boundaries. Fix reviewed deck and road elevations in place and fill gaps using gradients and nearby segments. Mark reconstructed areas. At multilevel interchanges, check clearances, ramp tangents, intersections with supports and sign visibility.
 5. Give an agent a disputed interchange along with the source data, road-level views and a list of errors. The output is a local correction to the junction model. Automatically check all branches afterward. An individual building may use a custom model with an anchor point, simplified variants and a detail limit.
 6. Generate buildings, vegetation and street furniture around the usable road space. The world key, object and purpose of each detail determine its variant. Use separate random sequences for shop windows, trees and other details. A new version of a single rule should leave unrelated houses unchanged.
 7. Split into cells once the geometry is consistent. Boundary vertices belong to the shared boundary. Each object has a single owner. Assemble physics data, instances of repeated details, near-field models, combined distant blocks and mountain silhouettes.
@@ -561,7 +575,7 @@ Repackaging, palette changes and a new street outside the race area preserve the
 <a id="budgets"></a>
 ## 14. Budgets and measurements
 
-All figures below are hypotheses to test. MB and GB are decimal units. Source map archives and game packages differ in size. Assume a 250 × 250 m cell, giving 16 cells per km². The figures include packaged local data for roads, buildings, surroundings and simplified representations. Account separately for shared models, audio, textures, UI, temporary update space and the game itself.
+All figures below are hypotheses to test. The full Tokyo and Honshu rows illustrate the cost of the original 1:1 concept. Size the authored region from the cells it actually needs. MB and GB are decimal units. Source map archives and game packages differ in size. Assume a 250 × 250 m cell, giving 16 cells per km². The figures include packaged local data for roads, buildings, surroundings and simplified representations. Account separately for shared models, audio, textures, UI, temporary update space and the game itself.
 
 To see how the middle estimate per km² is derived, assume 1,000 buildings × 4 KB of local shapes and façade descriptions, 20,000 repeated objects × 32 bytes, 4 MB for roads with collision data and 3.36 MB for everything else. This totals 12 MB. The breakdown is illustrative and serves to test the idea. If each house contains 50 KB of unique geometry, buildings alone will take 50 MB. This is why shared façade modules and measurements matter.
 

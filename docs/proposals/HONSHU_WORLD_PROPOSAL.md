@@ -4,11 +4,9 @@
 
 Imagine leaving Akihabara Station. You recognize Radio Kaikan before you can read the sign. You take a side street beneath the tracks, find your way to the Sumida and head out to a second-hand shop in Hamano. On another evening you take the long way home through the mountains. Both drives should feel worth repeating.
 
-**The decision for review is where to spend distance.** Give a familiar corner enough space for a visitor to find their way from memory. Cut repetitive stretches between places. Keep a whole island to explore, with short local loops, alternative routes and a continuous cross-island drive.
+**Current direction.** The [game concept](../../CONCEPT.md) adopts the idea of keeping familiar places at local scale and shortening selected journeys. The [Kanto pilot](kanto/README.md) is playable as separate city and mountain drives. Its accepted street layout and road widths take precedence over the early sketches here.
 
-The [Kanto pilot](kanto/README.md) is authorized to shorten journeys and design connecting roads while preserving physical dimensions in meters. The [original 1:1 concept](../../CONCEPT.md) remains the reference outside this experiment. Island size, production steps after the pilot and changes to [art direction](../../ART_DIRECTION.md) remain open. Follow the [development plan](../../PLAN.md) and [architecture](../../ARCHITECTURE.md).
-
-**Start with the [Kanto prototype](#step-1-kanto-prototype).** Build one recognizable street and one mountain road in parallel. Test streaming on AYN Thor, then connect the routes into a small region. Use those drives to decide how much space to give the rest of Honshu.
+**Still a proposal.** A continuous island drive, the size of Honshu in the game, district counts, distance ratios and the production sequence below remain open. Use the [development plan](../../PLAN.md), [art direction](../../ART_DIRECTION.md) and [architecture](../../ARCHITECTURE.md) for current work. Test streaming on the handheld before connecting the routes.
 
 ## 1. Decide what makes a place worth keeping
 
@@ -111,7 +109,7 @@ The maintainer chooses the geography, tone, key views and changes accepted into 
 
 Give each assignment a boundary, stable IDs, external road and rail connections, reference views, protected features, editable fields and a short drive to test. Reuse the [authoring project format](https://github.com/Delete228/japan_horizon/blob/main/docs/art/authoring/PROJECTS.md) and [map handoff](https://github.com/Delete228/japan_horizon/blob/main/docs/art/authoring/MAP_HANDOFF.md). A contributor should be able to improve a block without reauthoring a city.
 
-Use the map tools to gather evidence. OpenStreetMap can suggest topology and directions, PLATEAU can supply building footprints and road polygons, and GSI terrain or point clouds can help check grades. Keep source versions, rights, confidence and observed facts separate from design choices. Keep imported geodata and private photographs outside Git. Review distribution rights and credits for each released layer.
+Start with OpenStreetMap outlines and approximate road axes. Check lane counts and widths separately using the [road profiles](kanto/roads/PROFILES.md). Use World Store to compare a specific area. PLATEAU can help resolve a building shape and GSI terrain can help check grades. Keep source versions, rights, confidence and observed facts separate from design choices. Keep imported geodata and private photographs outside Git. Review distribution rights and credits for each released layer.
 
 A local model such as Qwen can classify a visible facade or flag a repeated pattern. Give it bounded choices and an unknown option. An author can then make a deliberate exception, model an entrance or revise a junction. Store accepted choices against a stable object and source revision. Preserve them on rebuild and flag conflicts if the base changes. A clean repeat build should require zero model calls. The installed game works offline.
 

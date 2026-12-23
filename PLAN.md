@@ -2,11 +2,29 @@
 
 [Concept](CONCEPT.md) · [Architecture](ARCHITECTURE.md)
 
-**The first milestone is to drive a figure eight on AYN Thor and immediately retry a corner that went wrong.** We’ll move on to a larger world once the driver can brake predictably and catch a slide, and still wants another lap. We’ll choose the level of assistance on a gamepad. Settings from a favorite game are useful for comparison, but we can start without them.
+## Current milestone
 
-The [README](README.md) covers the current build and controls. We’ll estimate the schedule and cost of producing content after the first measurements. Each step keeps the preceding test runnable.
+**Make the two Kanto drives worth repeating before connecting them.** The [playable pilot](docs/proposals/kanto/README.md) puts the station district and the mountain road in separate scenes. Tokyo Bay remains the default world and the figure eight remains available for handling tests. See the [launch commands](README.md#start-a-drive).
 
-## What to expect in the first builds
+Keep the Akihabara layout, the turn past Radio Kaikan, the Yodobashi forecourt, the longer avenue and the quieter return. On Haruna keep the views from above and below, the long climb and the accessible Takane turnout. B2 Wide sets the open-country reference at **4.40 m per lane**. B2 is the narrower comparison.
+
+## Next driving checks
+
+| Work | What to try | What should change |
+| --- | --- | --- |
+| Junctions and sidewalks | Drive the Yodobashi loop, a T junction, the angled southern street and the 14–18 m change on Chuo-dori | Join the curbs smoothly. Remove protruding circular patches and stepped sidewalk edges. Preserve accepted widths and routes on the road and both maps |
+| Street detail | [Drive continuously](docs/art/authoring/PLACE_REVIEW.md#drive-across-the-boundary) from Radio Kaikan past Radio Center onto Chuo-dori and back along the side street | Carry the quality of the station frontage into the avenue. Vary shop colors, signs, window depth and entrances by tenant. Let offices repeat a consistent window style. Keep the return quiet |
+| Sound | Compare the same piece while parked, accelerating and sliding on Thor at fixed volume | Make music audible, check the length of silent gaps and keep each engine distinct. Separate the effect of the mix from the choice of music |
+| Railway and ground | Review the Sobu supports, occupied bays, the underpass and the low row beside Yodobashi from both ends | Check clearance and actual ground access before opening a route. Keep the district broadly flat with local changes in grade |
+| Mountain road | Drive both directions on the same bends with the same car and camera | Preserve the view at the crest. Try widening only the second hairpin to [4.70 m per lane](docs/proposals/kanto/roads/PROFILES.md#check-against-japanese-roads) and easing back to 4.40 m. Compare corrections and contact before adopting it |
+
+Keep handling comparisons separate from scenery changes. Revisit downhill rolling in the B600 and slide recovery in the Drift RWD. Test the same inputs in Tokyo Bay too, since the five chassis and contact rules are shared.
+
+**Before joining districts**, test streaming across a boundary on Thor, including a turn back, a restart and a map jump. Measure frame times, heat, memory and input latency over a sustained drive. Compare wheel contact, braking and reachable roads on desktop and Android. The [Honshu proposal](docs/proposals/HONSHU_WORLD_PROPOSAL.md) leaves the final extent open.
+
+## Original milestone outline
+
+These numbers describe the original sequence of experiments. Work on world design advanced in parallel with driving. Rewind, races, bots and regional streaming remain future work. Use the [README](README.md) for playable features.
 
 | Build | What you can try | What to check before moving on |
 |---|---|---|
@@ -19,7 +37,7 @@ The [README](README.md) covers the current build and controls. We’ll estimate 
 | 0.6 · Three streets | Drive the same car through Akihabara’s shopping district, Asakusa’s quiet streets and a suburb in Chiba | Measure data size and build time. Can you recognize the district without a label? Did the custom building survive a rebuild? |
 | 0.7 · First drive through Japan | Link the completed sections of Akihabara and Asakusa with a driving route. Explore freely and save the route as a race | The whole route works offline with no gap at the district boundary. Driving under a bridge cannot trigger a finish on top. You can share the course with another player as a standalone file |
 
-## Where to start in the code
+## Earlier milestones and technical notes
 
 **0.1.4.** The all-wheel-drive B600 profile works in the client. The [vehicle model](docs/HANDLING.md) covers its internal parameters and limits. On Thor with a gamepad, check throttle modulation, response to partial stick deflection and how the car straightens up after using the handbrake. Follow up with an independent drive on a dry road. The in-game editor and tune sharing are on hold. Rewind remains a goal for 0.2.
 
@@ -69,22 +87,20 @@ This shows the order of operations. [Architecture § 1](ARCHITECTURE.md#modules)
 
 **Tokyo Bay preview.** Compare an authored fictional region with the separate map production work. Drive from the station to the temple, cross the bay, leave the pavement and return via the summit. Check whether the driver can recognize the junctions and follow a route after a wrong turn. Review the angular shoreline, distant facades and performance over a sustained drive on Thor before expanding the region.
 
-**Authored Kanto pilot.** The [pilot brief](docs/proposals/kanto/README.md) pairs a 500–800 m approach to Akihabara Station with a separate 5–10 km descent inspired by Mount Haruna. Begin with a 2D plan. Test recognition and driving independently, then check streaming on AYN Thor before joining routes. Keep Tokyo Bay as the default. The rest of [A drive across Honshu](docs/proposals/HONSHU_WORLD_PROPOSAL.md) remains a proposal.
+**Authored Kanto pilot.** The [street drawing](docs/proposals/kanto/streets/README.md) and [Haruna profiles](docs/proposals/kanto/pass/B2.md) now feed playable scenes. Keep their reproducible tests alongside the plan. Use the [current milestone](#current-milestone) for the next comparisons.
 
 ## How we’ll tune the car
 
 1. Drive several laps with one setup. Record entry speed, braking point and stick position. Note where the car behaves differently from what you expect.
 2. Pick one symptom. The rear may break away abruptly, the car may take too long to straighten up or the camera may lag. Rule out input latency.
-3. Rewind to the same instant before the corner. Compare two variants that differ by one change. Apply the development menu setting to the practice branch after restoring state.
+3. Repeat the approach from a fixed start or replay a recorded input sequence in a test. Compare two variants that differ by one change. Once rewind is available, repeat from the same instant before the corner.
 4. Keep the better variant and test it again on another corner at a different pace. Choose a baseline profile after a hands-on drive. If it still doesn’t feel right, keep working on this step.
 
 ## What can run in parallel
 
-After the first launch we can independently check the availability of geodata for the three districts and collect visual references. The test road is enough for physics. Once handling has been tested, work on rules and package preparation can proceed in parallel using one test world. Changes to shared formats require compatibility checks across all consumers.
+Use a shared plan for each road, its ground-level openings and the buildings beside it. Review the drive before extending the same rules to another district. Changes to shared formats require compatibility checks across all consumers.
 
-After the first city drive, work splits into three areas.
-
-- **World.** New districts, regional generators, landmarks, Haruna and Fuji. Expand the connected road network at 1:1 scale.
+- **World.** Refine Kanto first. Use [district rules](ART_DIRECTION.md#author-a-district) to select the stretches that need close reconstruction, design shorter connections and check both approaches.
 - **Events.** Route editor, headless bot validation, importing another player’s race, a catalog and daily picks. Ghost sharing and leaderboards follow.
 - **Driving together.** Start with two participants in one process and input latency checks. Later, add a dedicated server that confirms vehicle states and synchronizes clients. Test networked contact separately from local races with a bot.
 

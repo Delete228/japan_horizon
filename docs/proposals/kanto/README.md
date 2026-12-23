@@ -1,6 +1,8 @@
 # Kanto pilot · The first two drives
 
-**Playable desktop and Thor study.** The pilot keeps local dimensions in meters. We can shorten the distance between districts, remove repetitive blocks and design connections. Tokyo Bay remains the playable default. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) has no fixed production footprint.
+**Playable on desktop and AYN Thor.** These drives put the [world design](../../../CONCEPT.md) into practice. Akihabara preserves the relationship between a station exit, its shops and the roads around the tracks. Haruna tests how the sequence of bends feels in both directions. The scenes are separate. Tokyo Bay remains the default world.
+
+**What to keep after the Thor drive.** Preserve Akihabara’s street layout, building placement, widths and quieter return. Use B2 Wide for open country roads and keep B2 for narrow-road comparisons. The [next checks](../../../PLAN.md#next-driving-checks) focus on junction edges, sidewalk transitions, street detail, sound and railway clearance. The [wider proposal](../HONSHU_WORLD_PROPOSAL.md) leaves the size of the island open.
 
 ## Drive the five scenes
 
@@ -14,7 +16,7 @@ cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b2
 cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b2-wide
 ```
 
-- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the approach at 439 m. For the approach to the second hairpin, press it three times from rest. This puts the car at 2,550 m on A and B, or 2,082 m on either B2. B and both B2 variants leave 298 m to the center of the second hairpin. The fifth stop on either B2 is the lookout at 3,452 m.
+- **R or T** returns to the start. **Y** steps through places along the drive. In town the third stop is the Radio Kaikan approach at 439 m. On Haruna press Y three times from the start to approach the second hairpin. This puts the car at 2,550 m on A and B, or 2,082 m on either B2. B and both B2 variants leave 298 m to the center of the second hairpin. The fifth stop on either B2 is the lookout at 3,452 m.
 - **M or Select** opens the map. Move with the arrows or the stick and zoom with − and + or LB and RB. **Enter or A** sets a route. **X** moves the car to a nearby drivable point. **Backspace or Y** clears the route. Close the map with **Esc or B**. The current route replaces the suggested line.
 - **C** cycles through camera views. Keep the same camera and car across the mountain variants. To drive uphill, use the map to jump to the very end. The car faces back along the road.
 
@@ -34,15 +36,21 @@ For wireless ADB select the paired connection listed for **AYN Thor**. The norma
 
 ### What to look for
 
+![The B600 at Radio Kaikan](../../kanto/akihabara.png)
+
 **Akihabara.** Start at Manseibashi, follow the mint guide north and take three lefts. At 460 m the yellow Radio Kaikan sign comes into view. Turn right to follow the original line. On the second run continue straight onto the pavers. Pull into the 15 × 3 m loading bay beside the display windows. Continue past Sofmap, then head south between namco and the occupied railway bays. Look across the zebra crossing for New Akihabara Center.
 
 **Chuo-dori.** On another pass keep going north beyond the railway. Compare the narrow two-lane station approach with the four lanes of the shopping avenue. Continue to the wide junction at north 552 m, turn west and return south on the quieter parallel street. The longer route is available independently of the short mint guide.
 
 **Yodobashi.** Head east on the return street under the station. Turn north, pass under Sobu and turn east at the four-way intersection. Look for the T under the Showa expressway. The JR doors, the indoor market and the walk on the south side of Yodobashi stay closed to cars. See the [street plan](streets/README.md), [store study](streets/yodobashi.md) and [reusable shop parts](../../../crates/presentation/src/mesh/kanto/shops/README.md). Look between the store and JR for the boarding island. Follow the loop around it. The long side of the store runs north to south and the road by the river changes direction gradually.
 
+![Haruna B2 Wide seen from the valley, with the village below and the hairpins on the far ridge](../../kanto/haruna-route.png)
+
+*Follow the climb from the houses at lower left. The road disappears behind the folds in the slope. [See the three hairpins up close](../../kanto/haruna-hairpins.png).*
+
 **Haruna.** At the top, descend toward the wooded section. The three main turns in A have similar radii. In B a wider first turn feeds a much tighter second one. Look for the first braking cue before the bend. Can a driver decide how much to slow down with the map hidden from view? A and B share the same grade and a 406.6 m drop. [B2](pass/B2.md) shortens the approach, shifts the second bend about 61 m east and varies the paved shoulders from 0.4 to 1.5 m per side. It descends 410.4 m. Compare B and B2 in the same car, then repeat with a steady push against the outside rail. There is no through connection to Tokyo or to a separate valley road yet.
 
-**B2 Wide.** Follow the [road comparison](roads/PROFILES.md) with the same car and camera. Keep the first hairpin vista in view at 1,868 m. The lane centers move from 3.50 to 4.40 m apart with the same variable shoulders. On Wide the outer rail wraps around the Takane pullout. Enter from either direction, stop completely clear of traffic and rejoin. B2 keeps the original rail for comparison.
+**B2 Wide.** Follow the [road comparison](roads/PROFILES.md) with the same car and camera. Keep the first hairpin vista in view at 1,868 m. Each lane widens from 3.50 to 4.40 m between stripe centers. The variable shoulders stay the same. On Wide the outer rail wraps around the Takane pullout. Enter from either direction, stop completely clear of traffic and rejoin. B2 keeps the original rail for comparison.
 
 **Sound.** Listen to the same car accelerating, coasting and sliding, then park in both districts. The [audio guide](../../physics/AUDIO.md) describes five voices, tire contact and three original instrumental pieces per district. A new stream starts a new playback history.
 
@@ -106,7 +114,7 @@ The first important camera belongs to a person leaving the station. The second b
 
 **At the exit.** Start at JR Electric Town South and look slightly to the right. Frame the tall screen at the arcade, the glass diagonal at Sofmap, the yellow Radio Kaikan entrance and the smaller shop fronts continuing toward Chuo-dori. The [walk from the gates](https://www.c-labo.jp/shop/kaitoricenter/access/), [Sofmap frontage](https://www.gdm.or.jp/crew/2022/0430/437662) and [arcade](https://en.japantravel.com/tokyo/bandai-namco-arcade-akihabara/69652) inform the order. Original shapes and abstract art stand in for advertising. Keep a route back toward the dark electronics stalls under the railway. Try a tiny card shop beside a narrow lane. Protect the contrast with the large [Yodobashi Akiba](https://www.yodobashi.com/ec/store/floor/0018/) volume across the tracks.
 
-**At the wheel.** Try 500–800 m of street first. Start with the bridge, the viaduct and the corner of the yellow fascia. Test the turn from both directions before committing to buildings. Let the next couple of blocks lose their oversized signs while small workshops, cables, piers and service entrances carry the transition. Keep the first quiet stretch free of another major attraction. The target is a driver who can find the entrance without guidance and come back another way. Record where they slowed down or missed it. If the view appears only after the turn, move the corner or open a sightline before adding signs.
+**At the wheel.** Drive the 667 m station loop from the bridge past the viaduct and the yellow fascia. Check the turn from both directions. Continue past Radio Center to the colorful avenue, then look for small workshops, cables, piers and service entrances on the quieter return. Keep the first quiet stretch free of another major attraction. The target is a driver who can find the entrance without guidance and come back another way. Record where they slowed down or missed it. If the view appears only after the turn, move the corner or open a sightline before adding signs.
 
 **In the mountains.** The separate northeast descent toward Ikaho sits beyond the regional square. Hold the profile and endpoints fixed. Compare an even sequence with a broad opening left, tighter right and intermediate left. Then drive uphill. A strong downhill sequence can be dull on the climb. Only a driven comparison can settle the choice.
 
@@ -118,9 +126,10 @@ The first draft makes the coastal route both shorter and potentially faster. Thi
 
 ## Next playable checks
 
-1. Review the station corner from the exit and the driver's seat. Compare the same view with the shop names hidden. Keep the lane and shop row distinct. Both Tokyo Station approaches have design approval. Test the open Marunouchi square and covered Yaesu curb in a separate study.
-2. Compare B with B2 manually before choosing one. Check braking visibility on the second hairpin in both directions. All three decks currently have longitudinal grade with no banking. Evaluate crossfall separately with matching wheel contact.
-3. Use the same fixed-step vehicle simulation, tune, grip, contact geometry and route rules on Thor and PC. Replay a shared input sequence and review differences in trajectory, contact and braking. Reduce decorative detail before sacrificing a route cue or changing gameplay. Keep the physics tune and building generator unchanged for this phase.
-4. Run the separate streaming trial before joining districts. Mark unsupported rewind or travel scenarios pending. Report actual device timings and thermal behavior when available. A drawing, an estimated journey time or a headless test cannot settle this.
+1. Repeat the [continuous drive](../../art/authoring/PLACE_REVIEW.md#drive-across-the-boundary) with the same car and camera. Check shop detail with lettering hidden. Compare the Yodobashi loop, the angled sidewalk and the avenue taper on the plan, both maps and the road.
+2. Check the structures below Sobu and the route under JR from both sides. Confirm both entrances before adding a vehicle connection beside Yodobashi. Keep the Tokyo Station approaches in a separate study.
+3. Compare B2 Wide and B2 on the second hairpin in both directions. Keep banking and shoulder widths fixed in a lane test. Confirm that a car can pull completely off the road at Takane on Wide.
+4. Replay the same inputs on Thor and PC with the same tune. Review differences in trajectory, contact and braking. Reduce decorative detail before sacrificing a route cue or changing gameplay.
+5. Run the separate streaming trial before joining districts. Mark unsupported rewind or travel scenarios pending. Record device timings and thermal behavior on a sustained drive.
 
 No source map tiles, private records, commercial game assets or imported coordinates are included. See the individual sheets for geography references. The maintainer judges recognition and enjoyment.

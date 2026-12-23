@@ -2,7 +2,44 @@
 
 **[Download the game](https://github.com/Delete228/japan_horizon/releases/latest)** · [All releases](https://github.com/Delete228/japan_horizon/releases) · [Builds and checks](https://github.com/Delete228/japan_horizon/actions/workflows/release.yml)
 
-Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five cars and start on the shopping avenue outside Akihabara Station. On the outskirts, asphalt gives way to gravel and the road past the rice fields winds up into the mountains. The game runs offline. The current district is fictional. We plan to recreate real roads in Japan at 1:1 scale and let you race on your favorite routes.
+Japan Horizon is an offline driving sandbox for handhelds and computers, built with Rust and wgpu. Choose one of five cars, take a side street past a station or practice a mountain descent with a gamepad.
+
+![A white B600 passing the yellow Radio Kaikan entrance opposite Akihabara Station](docs/kanto/akihabara.png)
+
+**We’re building a compact, hand-designed version of Japan, starting in Kanto.** The original plan called for reproducing Honshu at 1:1 scale. Now we keep the turns and sightlines that help you recognize a place and shorten repetitive stretches between districts. Tools lay out the first draft. Artists and agents choose the buildings, shape each road and check the view in both directions.
+
+[Try Kanto](#start-a-drive) · [Game concept](CONCEPT.md) · [What’s next](PLAN.md) · [How to drive](#how-to-drive) · [Build from source](#building) · [Contribute](AGENTS.md)
+
+## Two places to try in Kanto
+
+**Akihabara.** Cross Manseibashi, pass under the railway and follow the mint line to the yellow corner of Radio Kaikan. The short drive covers 667 m. On the next lap, stay on Chuo-dori for three more shopping blocks and return by the quieter parallel street. Across the tracks, look for the boarding island in front of Yodobashi. [Street plan](docs/proposals/kanto/streets/streets.svg) · [Station and crossings](docs/proposals/kanto/streets/README.md)
+
+| The lane beside the railway shops | Yodobashi and the boarding island |
+| --- | --- |
+| ![Blue Drift RWD between shop fronts and the occupied railway bays](docs/kanto/station-lane.png) | ![The curved corner of Yodobashi facing the bus shelters across the road](docs/kanto/yodobashi.png) |
+
+**Haruna.** Start with **B2 Wide**. The road drops 410 m over 6.2 km. Watch the next hairpins come into view, pull off at Takane and turn around to see the same bends on the climb. Try B2 for a narrower road, or A and B to compare the rhythm of the turns. [Pass design](docs/proposals/kanto/pass/B2.md) · [Lane widths](docs/proposals/kanto/roads/PROFILES.md)
+
+![Looking uphill at the three hairpins on Haruna B2 Wide](docs/kanto/haruna-hairpins.png)
+
+| [The 6.2 km route from the valley](docs/kanto/haruna-route.png) | [Driving back up at sunset](docs/kanto/haruna-ascent.png) |
+| --- | --- |
+| ![The valley road climbs from the houses on the left toward the distant ridge](docs/kanto/haruna-route.png) | ![Supercar climbing between the cedars and a retaining wall](docs/kanto/haruna-ascent.png) |
+
+*All six views use the game renderer with the HUD hidden. [Camera positions and capture settings](docs/art/RESEARCH.md#r-009).*
+
+### Start a drive
+
+These are **separate drives**. The regular game still opens in the fictional **Tokyo Bay** region. To play the Kanto pilot on desktop, run either command from a source checkout with [Rust and the platform dependencies](#building).
+
+```sh
+cargo run --locked -p client --bin japan-horizon -- --pilot akihabara
+cargo run --locked -p client --bin japan-horizon -- --pilot haruna-b2-wide
+```
+
+On Android, build the separate [ARM64 Kanto Pilot](docs/proposals/kanto/README.md#play-on-ayn-thor) with `JH_KANTO=1 ./scripts/android.sh`. Use **Start → Change route** to switch drives. The regular universal APK opens Tokyo Bay. See [all five starts and checkpoints](docs/proposals/kanto/README.md#drive-the-five-scenes).
+
+## Release downloads
 
 | Platform | Release file | How to play |
 | --- | --- | --- |
@@ -11,17 +48,9 @@ Japan Horizon is a driving sandbox built with Rust and wgpu. Pick one of five ca
 | Windows x64 | `windows-x64.zip` | Unzip and run `japan-horizon.exe`. The executable has no publisher signature |
 | Linux x64 | `linux-x64.tar.gz` | Extract the archive and run `./japan-horizon`. This build targets Ubuntu 24.04 with Vulkan |
 
-![The Electric shopping district in Japan Horizon 0.1.12](docs/electric.png)
+**Earlier builds** · [Electric in 0.1.12](docs/electric.png) · [Old Town](docs/old-town.png) · [First lap on Thor](docs/figure-eight.png) · [Figure eight from above](docs/circuit.png) · [Wheel diagnostics](docs/bridge-debug.png)
 
-**Graphics in 0.1.12** · [Art Workshop and artist guide](ART_GUIDE.md) · [Source assets](art/) · [Design agent brief and texture budget](art/AGENTS.md)
-
-[Art direction](ART_DIRECTION.md) · [Research](docs/art/RESEARCH.md) · [Decision log](docs/art/DECISIONS.md)
-
-The game now has shared materials, facades for three districts and interchangeable car bodies. The image above shows a frame from the game renderer with the interface hidden. [Old Town](docs/old-town.png) · [Starting out on Thor in 0.1](docs/figure-eight.png)
-
-**0.1 · First lap.** The 1.22 km figure-eight practice track has two distinct bends, a 7.5 m high bridge and a wide skidpad for drifting. The track is fictional. Code generates the road, the scenery and the lightweight coupe. Each lap takes you over the crossing first, then under it. [Track from above in 0.1.13](docs/circuit.png) · [Wheel diagnostics under the bridge in 0.1.13](docs/bridge-debug.png)
-
-[Concept](CONCEPT.md) · [Architecture](ARCHITECTURE.md) · [Roadmap](PLAN.md) · [Contribution guidelines](AGENTS.md) · [MCP and automated tests](docs/DEBUG.md)
+The 1.22 km practice circuit crosses itself on a 7.5 m bridge. Each lap takes you over the crossing first, then under it. A wide skidpad gives you room to practice slides.
 
 ## How to drive
 
@@ -35,7 +64,7 @@ The game saves these settings on the device. You can compare graphics from the s
 | --- | --- | --- |
 | **ANTI-ALIASING** | Off (default), MSAA 4× | Smooths jagged edges on buildings and road markings |
 | **ANISOTROPY** | Off (default), 2×, 4× | Keeps distant road textures clear when viewed at an angle |
-| **SOUND** | On (default), off | Turns engine and tire sounds on or off |
+| **SOUND** | On (default), off | Switches all audio on or off, including music and ambience in Kanto |
 | **FPS LIMIT** | Auto (default), 30, 60, 90, 120 | Caps the frame rate. Auto lets the display and renderer set the pace |
 | **SPEED FOV** | 0%, 50%, 100%, 150% (default), 200% | Controls how much the field of view widens as you accelerate and pick up speed |
 | **CHASE LAG** | 0%, 50%, 100% (default), 150%, 200% | Higher values let the car rotate farther before the chase view catches up. Choose 0% for the earlier close follow |
@@ -56,27 +85,29 @@ On Android, choosing 120 FPS also requests 120 Hz on a compatible main screen. T
 
 The guidance line follows roads and changes when you miss a turn. On the pavement, teal arrows turn amber for bends and red for approaching tight turns at speed. A jump, reset or vehicle change starts a fresh run and clears the destination.
 
-**Shortcuts.** Cut through the courtyards or leave the road on the rice plain and the beach. Sand and dirt change grip at each wheel. Trees and light guardrail panels in these open areas can fall on impact. They disappear after two seconds and return after you leave the area. Buildings, bridge rails and perimeter fences remain solid.
+**Tokyo Bay shortcuts.** Cut through the courtyards or leave the road on the rice plain and the beach. Sand and dirt change grip at each wheel. Trees and light guardrail panels in these open areas can fall on impact. They disappear after two seconds and return after you leave the area. Buildings, bridge rails and perimeter fences remain solid.
 
-**Fifteen starting points.** Y cycles through Mile, Electric, Old Town, Gravel, Rural, Hill, Test, Arcade, Temple, Harbor, Fields, Trail, Pass, Summit and Beach. While driving, X takes you to the skidpad. Use **RETURN TO START** in the pause menu or R to return to the circuit. The starting arch at the measured mile also connects to the circuit.
+**Fifteen starting points in Tokyo Bay.** Y cycles through Mile, Electric, Old Town, Gravel, Rural, Hill, Test, Arcade, Temple, Harbor, Fields, Trail, Pass, Summit and Beach. While driving, X takes you to the skidpad. Use **RETURN TO START** in the pause menu or R to return to the circuit. The starting arch at the measured mile also connects to the circuit.
 
-**Proving ground.** Press Y once after Hill. The main HUD shows **TEST** and Thor shows **PROVING GROUND**. You start facing down a marked 400 m stretch on a 500 × 500 m asphalt pad. Drive straight through the connecting lane to try the same circles and figure eight on gravel. Take the S-bend back or follow the northern exit to the mile.
+**Kanto checkpoints.** While driving, press **Y** three times from the start to reach the Radio Kaikan approach in town or the approach to the second hairpin on Haruna. Five presses from the start on B2 Wide take you to the lookout. **R** and **T** both restart the selected drive.
+
+**Tokyo Bay proving ground.** Press Y once after Hill. The main HUD shows **TEST** and Thor shows **PROVING GROUND**. You start facing down a marked 400 m stretch on a 500 × 500 m asphalt pad. Drive straight through the connecting lane to try the same circles and figure eight on gravel. Take the S-bend back or follow the northern exit to the mile.
 
 **Compare steering modes.** Click the left stick (L3) or press G while driving. The top left of the screen shows **CURVE** or **LINEAR**. The game starts in CURVE, which gives you finer control near the center. Half stick travel sends a 20% steering command in CURVE and 50% in LINEAR. Both reach full steering input at 90% travel.
 
 Press LB or V to change how quickly the front wheels respond. **STEER A** is the standard setting. **STEER B** smooths out short movements. To compare the two stick responses, keep STEER A and take the same corner at the same speed.
 
-Use ← / → on the D-pad to switch cars. On the figure eight, the new car appears on the centerline. In the district, it keeps your position and heading. Switching cars keeps CURVE or LINEAR, resets speed, lap count and tuning, and restores STEER A. Returning to the start or pressing X or Y keeps your car and both steering settings. All profiles share the same [handling model](docs/HANDLING.md).
+Use ← / → on the D-pad to switch cars. On the figure eight, the new car appears on the centerline. In the district, it keeps your position and heading. Switching cars keeps CURVE or LINEAR, resets speed, lap count and tuning, and restores STEER A. Returning to the start or pressing X or Y keeps your car and both steering settings. All profiles share the same [handling model](docs/HANDLING.md). The updated [chassis dimensions and wheel positions](docs/physics/CHASSIS.md) affect handling and contact in both Tokyo Bay and Kanto.
 
 | Car | Characteristics | 0–100 km/h | 100–0 km/h |
 | --- | --- | ---: | ---: |
 | B600 AWD | Lightweight coupe with rear-biased all-wheel drive | 3.32 s | 36.9 m |
-| Supercar | Four long gears, strong downforce at speed and little grip on gravel | 2.09 s | 14.5 m |
-| SUV | Heavy vehicle with soft suspension and steady handling on gravel | 4.40 s | 19.5 m |
-| Rally AWD | Short gearing, quick turn-in on asphalt and precise steering on gravel | 3.82 s | 26.7 m |
-| Drift RWD | Rear-wheel drive, wheelspin off the line and a wide countersteering range | 4.32 s | 22.4 m |
+| Supercar | Four long gears, strong downforce at speed and little grip on gravel | 2.08 s | 14.6 m |
+| SUV | Heavy vehicle with soft suspension and steady handling on gravel | 4.40 s | 20.3 m |
+| Rally AWD | Short gearing, quick turn-in on asphalt and precise steering on gravel | 3.81 s | 27.0 m |
+| Drift RWD | Rear-wheel drive, wheelspin off the line and a wide countersteering range | 4.37 s | 22.4 m |
 
-These [simulation tests](crates/simulation/src/profiles.rs) use level asphalt and full braking from 100 km/h. Launches use full throttle except for the Drift RWD, which uses 70% to limit wheelspin. [Short drives for comparing versions](docs/HANDLING.md#how-to-compare-versions) help you assess the physics and the sense of speed separately.
+These [simulation tests](crates/simulation/src/profiles.rs) ran on macOS ARM64 with level asphalt and full braking from 100 km/h. Launches use full throttle except for the Drift RWD, which uses 70% to limit wheelspin. [Short drives for comparing versions](docs/HANDLING.md#how-to-compare-versions) help you assess the physics and the sense of speed separately.
 
 At speed, the B600 responds more quickly to steering. Try holding 85–90 km/h with light throttle through the first bend. Start at 75–80 km/h on the second. If the rear steps out, move the stick in the direction of the slide.
 
@@ -98,8 +129,8 @@ On the figure eight, follow the right-hand bend after the bridge. Pass underneat
 | Pause | Esc | Start | Top left corner |
 | World map | M | Select / View | VIEW/M MAP |
 | Return to start | R while driving | Confirm twice in the menu | Confirm twice in the menu |
-| Go to skidpad | T | X | Top right corner |
-| Next road | Y | Y | Top, 62–82% of screen width |
+| Go to skidpad in Tokyo Bay / restart in Kanto | T | X | Top right corner |
+| Next road or pilot checkpoint | Y | Y | Top, 62–82% of screen width |
 | Switch stick response (CURVE / LINEAR) | G | Click left stick (L3) | — |
 | Compare steering A/B | V | LB / L1 | Top, 18–38% of screen width |
 
@@ -112,6 +143,8 @@ The cameras cycle through near chase, far chase, hood and bumper views. Pull the
 Try the same straight at **SPEED FOV** 0% and 150%. At rest, all five cars start with the same vertical field of view of about 55°. At 0% it stays fixed. The chase camera can still move closer under braking and follow the rear axle through a slide.
 
 Each car has its own [engine sound](docs/physics/AUDIO.md). Listen for the change in tone under load, the brief cut on upshifts and the blip on downshifts. Tires start to scrub before a sustained slide. Wheelspin, locked wheels and loose gravel each sound different. On asphalt, look behind you to see the marks left by individual tires. They fade as you drive.
+
+Kanto adds local ambience and six original instrumental pieces. Akihabara and Haruna each have three, with quiet intervals between them. The mix is still in progress. Music can be difficult to hear over the engine and tires.
 
 The game goes quiet when paused or in the background. If the audio output device is unavailable, the game keeps running and tries to reopen it the next time the window regains focus.
 
@@ -182,9 +215,11 @@ sudo apt-get install build-essential pkg-config libasound2-dev libudev-dev libxk
 - [crates/debug-api](crates/debug-api/src) and [tools/mcp](tools/mcp/src) let you run headless scenarios or connect to the debug client over a local port, using ADB on Android.
 - [tools/physics-lab](tools/physics-lab/README.md) replays private [drive logs](tools/drive-log/README.md) through the vehicle simulation at 120 Hz. Compare launches, braking, slides and paths offline.
 
-## Optional Kanto drives
+## Design and development
 
-The [desktop pilot](docs/proposals/kanto/README.md#drive-the-five-scenes) opens the Akihabara station approach or one of four Haruna descents with the regular driving controls. Tokyo Bay remains the default.
+- [Kanto pilot](docs/proposals/kanto/README.md) · [Rebuild the plans and 3D study](docs/proposals/kanto/README.md#review-the-six-sheets) · [Review a familiar place](docs/art/authoring/PLACE_REVIEW.md)
+- [Art direction](ART_DIRECTION.md) · [Art Workshop and artist guide](ART_GUIDE.md) · [Source assets](art/) · [Design brief and texture budget](art/AGENTS.md)
+- [Research](docs/art/RESEARCH.md) · [Design decisions](docs/art/DECISIONS.md) · [Architecture](ARCHITECTURE.md) · [MCP and automated tests](docs/DEBUG.md)
 
 ## Checking changes
 
@@ -196,7 +231,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo build --locked -p jh-mcp
 python3 scripts/mcp-smoke.py
+python3 scripts/mcp-smoke.py --b600
 python3 scripts/drift-check.py
+python3 scripts/drift-check.py --b600
 python3 -B -m unittest discover -s tools/physics-lab
 ```
 
@@ -204,4 +241,4 @@ On the device, press each trigger in turn and then both together. Check that the
 
 ## Credits
 
-© 2026 [Delete228](https://github.com/Delete228). The code and [original artwork](art/CREDITS.md) are licensed under [GPL-3.0-only](LICENSE). See [AUTHORS](AUTHORS). Third-party dependencies retain their own licenses. The repository contains no map data.
+© 2026 [Delete228](https://github.com/Delete228). The code and [original artwork](art/CREDITS.md) are licensed under [GPL-3.0-only](LICENSE). See [AUTHORS](AUTHORS). Third-party dependencies retain their own licenses. This repository includes original street plans and mountain road profiles. Source map datasets and private drive recordings stay outside the repository.
